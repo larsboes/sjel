@@ -1,0 +1,115 @@
+import SjelKit
+import XCTest
+@testable import Sjel
+
+@MainActor
+final class AppNavigatorTests: XCTestCase {
+    /// `SjelRoute.place` has no default case, so a new route does not compile without a place. This table says which one.
+    func testEveryRouteLeadsToItsPlace() {
+        let needs = SjelPlace(tab: .today, page: .todayList(.needs))
+        let places: [(SjelRoute, SjelPlace?)] = [
+            (.today, SjelPlace(tab: .today)),
+            (.calendar, SjelPlace(tab: .today, page: .todayList(.calendar))),
+            (.decision("x"), needs),
+            (.soundscape, SjelPlace(tab: .soundscape)),
+            (.sleep, SjelPlace(tab: .soundscape, page: .sleepPlan)),
+            (.headphones, SjelPlace(tab: .soundscape, sheet: .headphoneAlarm)),
+            (.reflect, SjelPlace(tab: .library, page: .library(.reflect))),
+            (.reflectCheckIn, SjelPlace(tab: .library, page: .library(.reflect), sheet: .checkIn(nil))),
+            (.vault, SjelPlace(tab: .library, page: .library(nil))),
+            (.rooms, SjelPlace(tab: .library, page: .library(.rooms))),
+            (.gear, SjelPlace(tab: .library, page: .library(.gear))),
+            (.bike, SjelPlace(tab: .travel, page: .bike)),
+            (.transit, SjelPlace(tab: .travel, page: .trips)),
+            (.homelab, SjelPlace(sheet: .homelab)),
+            (.photos, nil),
+            (.documents, nil),
+            (.media(link: "https://example.com"), nil),
+            (.package("zod"), nil),
+            (.project("own/alpha"), SjelPlace(tab: .library, page: .library(.project("own/alpha")))),
+            (.technology("uv"), SjelPlace(tab: .library, page: .library(.tool("uv")))),
+            (.securityTarget("own/alpha"), SjelPlace(tab: .library, page: .library(.security))),
+        ] + SjelRoute.MacSection.allCases.map { section in
+            let place: SjelPlace? = switch section {
+            case .needsYou: needs
+            case .projects: SjelPlace(tab: .library, page: .library(.projects))
+            case .security: SjelPlace(tab: .library, page: .library(.security))
+            case .stack: SjelPlace(tab: .library, page: .library(.tools))
+            default: nil
+            }
+            return (.mac(section), place)
+        }
+        for (route, place) in places { XCTAssertEqual(route.place, place, "\(route.url)") }
+    }
+
+    func testAPageClosesTheSheetAndASheetReplacesIt() {
+        let navigator = AppNavigator()
+        navigator.sheet = .settings
+        navigator.open(.reflectCheckIn)
+        XCTAssertEqual(navigator.tab, .library)
+        XCTAssertEqual(navigator.libraryPath, [.reflect])
+        XCTAssertEqual(navigator.sheet, .checkIn(nil))
+        navigator.open(.homelab)
+        XCTAssertEqual(navigator.libraryPath, [.reflect], "a sheet without a tab keeps the tab")
+        XCTAssertEqual(navigator.sheet, .homelab)
+        navigator.open(.gear)
+        XCTAssertNil(navigator.sheet)
+        XCTAssertEqual(navigator.libraryPath, [.gear])
+        XCTAssertEqual(navigator.handoffDestination, .vault)
+        navigator.open(.rooms)
+        XCTAssertEqual(navigator.handoffDestination, .rooms)
+        navigator.open(.soundscape)
+        XCTAssertEqual(navigator.libraryPath, [.rooms], "another tab leaves the Library where it was")
+        navigator.open(.vault)
+        XCTAssertEqual(navigator.libraryPath, [], "the vault link shows the list")
+    }
+
+    func testAMacPlaceChangesNothing() {
+        let navigator = AppNavigator()
+        navigator.tab = .library
+        navigator.libraryPath = [.gear]
+        navigator.sheet = .settings
+        navigator.open(.photos)
+        XCTAssertEqual(navigator.libraryPath, [.gear])
+        XCTAssertEqual(navigator.sheet, .settings)
+    }
+
+    func testTheSearchFindsPagesByTheirWords() {
+        XCTAssertEqual(SearchPlace.find("gear").first?.title, "Gear")
+        XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
+        XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
+        XCTAssertEqual(SearchPlace.find("jour stu").map(\.title), ["Journal and Study"])
+        XCTAssertTrue(SearchPlace.find("zzz").isEmpty)
+        XCTAssertTrue(SearchPlace.find("?").isEmpty)
+        XCTAssertFalse(SearchPlace.find("  ").isEmpty, "nothing typed shows the first pages")
+        XCTAssertEqual(Set(SearchPlace.all.map(\.title)).count, SearchPlace.all.count)
+    }
+
+    func testAProjectOpensAboveItsList() {
+        let navigator = AppNavigator()
+        navigator.open(.project("own/alpha"))
+        XCTAssertEqual(navigator.libraryPath, [.projects, .project("own/alpha")])
+        XCTAssertEqual(LibraryPage.project("own/alpha").id, "project", "The count of opened pages names no project")
+        XCTAssertEqual(LibraryPage.map("project:own/alpha").id, "map")
+        XCTAssertEqual(LibraryPage.tool("uv").id, "tool")
+        XCTAssertEqual(LibraryPage.homelab.id, "homelab")
+    }
+
+    func testLinksOpenAndClosePagesInsideATab() {
+        let navigator = AppNavigator()
+        navigator.open(.sleep)
+        XCTAssertEqual(navigator.tab, .soundscape)
+        XCTAssertEqual(navigator.soundscapePage, .sleep)
+        XCTAssertTrue(navigator.showingSoundscapePlayer)
+        navigator.open(.calendar)
+        XCTAssertEqual(navigator.tab, .today)
+        XCTAssertEqual(navigator.todayPage, .calendar)
+        navigator.open(.bike)
+        XCTAssertEqual(navigator.handoffDestination, .bike)
+        navigator.open(.transit, keepsBikePage: true)
+        XCTAssertTrue(navigator.showingBike, "a bell upload keeps the bike page")
+        navigator.open(.transit)
+        XCTAssertFalse(navigator.showingBike)
+        XCTAssertEqual(navigator.handoffDestination, .transit)
+    }
+}

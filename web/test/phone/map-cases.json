@@ -1,0 +1,2124 @@
+{
+	"answer": {
+		"schema": 1,
+		"saved_at": 1909130400000,
+		"sources": [
+			{
+				"name": "stack",
+				"label": "Technologies and projects",
+				"state": "old",
+				"at": 1909123200000
+			},
+			{
+				"name": "stars",
+				"label": "Repositories and packages",
+				"state": "old",
+				"at": 1909123200000
+			}
+		],
+		"nodes": [
+			{
+				"id": "technology:Glacier 0",
+				"kind": "technology",
+				"label": "Glacier 0",
+				"detail": "harbour orchard lantern whistle",
+				"group": "Area 0",
+				"findings": 1,
+				"urgent": false
+			},
+			{
+				"id": "technology:Harbour 1",
+				"kind": "technology",
+				"label": "Harbour 1",
+				"detail": "meadow copper velvet velvet",
+				"group": "Area 1",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Whistle 2",
+				"kind": "technology",
+				"label": "Whistle 2",
+				"detail": "lantern copper harbour saffron",
+				"group": "Area 2",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Copper 3",
+				"kind": "technology",
+				"label": "Copper 3",
+				"detail": "tunnel velvet lantern meadow",
+				"group": "Area 3",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Copper 4",
+				"kind": "technology",
+				"label": "Copper 4",
+				"detail": "harbour velvet harbour whistle",
+				"group": "Area 4",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Whistle 5",
+				"kind": "technology",
+				"label": "Whistle 5",
+				"detail": "orchard whistle velvet harbour",
+				"group": "Area 5",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Harbour 6",
+				"kind": "technology",
+				"label": "Harbour 6",
+				"detail": "meadow whistle glacier whistle",
+				"group": "Area 6",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Signal 7",
+				"kind": "technology",
+				"label": "Signal 7",
+				"detail": "velvet lantern lantern orchard",
+				"group": "Area 7",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "technology:Harbour 8",
+				"kind": "technology",
+				"label": "Harbour 8",
+				"detail": "whistle saffron harbour orchard",
+				"group": "Area 8",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "project:own/granite-5",
+				"kind": "project",
+				"label": "granite-5",
+				"detail": "own/granite-5",
+				"group": "My projects",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "project:forks/granite-2",
+				"kind": "project",
+				"label": "granite-2",
+				"detail": "forks/granite-2",
+				"group": "Forks",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "project:labs/whistle-3",
+				"kind": "project",
+				"label": "whistle-3",
+				"detail": "labs/whistle-3",
+				"group": "Labs",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "mac:This Mac",
+				"kind": "mac",
+				"label": "This Mac",
+				"detail": "Installed here",
+				"group": "Devices",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "project:clients/meadow-1",
+				"kind": "project",
+				"label": "meadow-1",
+				"detail": "clients/meadow-1",
+				"group": "Client work",
+				"findings": 1,
+				"urgent": false
+			},
+			{
+				"id": "project:clients/glacier-6",
+				"kind": "project",
+				"label": "glacier-6",
+				"detail": "clients/glacier-6",
+				"group": "Client work",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "project:own/velvet-0",
+				"kind": "project",
+				"label": "velvet-0",
+				"detail": "own/velvet-0",
+				"group": "My projects",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "project:tunnel-4",
+				"kind": "project",
+				"label": "tunnel-4",
+				"detail": "tunnel-4",
+				"group": "Other projects",
+				"findings": 2,
+				"urgent": false
+			},
+			{
+				"id": "package:npm:harbour-0",
+				"kind": "package",
+				"label": "tunnel-0",
+				"detail": "granite saffron tunnel glacier tunnel copper",
+				"group": "npm",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:pypi:tunnel-1",
+				"kind": "package",
+				"label": "harbour-1",
+				"detail": "copper velvet granite tunnel meadow orchard",
+				"group": "PyPI",
+				"findings": 1,
+				"urgent": false
+			},
+			{
+				"id": "package:cargo:copper-2",
+				"kind": "package",
+				"label": "glacier-2",
+				"detail": "signal lantern harbour saffron copper whistle",
+				"group": "Cargo",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:brew:saffron-3",
+				"kind": "package",
+				"label": "lantern-3",
+				"detail": "signal saffron glacier harbour whistle lantern",
+				"group": "Homebrew",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:moon:tunnel-4",
+				"kind": "package",
+				"label": "tunnel-4",
+				"detail": "copper tunnel velvet tunnel signal meadow",
+				"group": "moon",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:npm:glacier-5",
+				"kind": "package",
+				"label": "tunnel-5",
+				"detail": "whistle glacier saffron orchard orchard copper",
+				"group": "npm",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:pypi:signal-6",
+				"kind": "package",
+				"label": "lantern-6",
+				"detail": "orchard orchard tunnel whistle meadow saffron",
+				"group": "PyPI",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:cargo:meadow-7",
+				"kind": "package",
+				"label": "saffron-7",
+				"detail": "whistle copper meadow glacier tunnel copper",
+				"group": "Cargo",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:brew:glacier-8",
+				"kind": "package",
+				"label": "granite-8",
+				"detail": "signal signal meadow meadow glacier orchard",
+				"group": "Homebrew",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:moon:orchard-9",
+				"kind": "package",
+				"label": "granite-9",
+				"detail": "saffron glacier lantern velvet lantern signal",
+				"group": "moon",
+				"findings": 3,
+				"urgent": true
+			},
+			{
+				"id": "package:npm:glacier-10",
+				"kind": "package",
+				"label": "velvet-10",
+				"detail": "meadow meadow signal tunnel velvet tunnel",
+				"group": "npm",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:pypi:velvet-11",
+				"kind": "package",
+				"label": "signal-11",
+				"detail": "granite harbour harbour harbour lantern glacier",
+				"group": "PyPI",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:cargo:lantern-12",
+				"kind": "package",
+				"label": "velvet-12",
+				"detail": "copper tunnel whistle granite lantern tunnel",
+				"group": "Cargo",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:brew:meadow-13",
+				"kind": "package",
+				"label": "orchard-13",
+				"detail": "lantern velvet saffron saffron saffron saffron",
+				"group": "Homebrew",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:moon:saffron-14",
+				"kind": "package",
+				"label": "copper-14",
+				"detail": "lantern orchard lantern granite whistle tunnel",
+				"group": "moon",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:npm:glacier-15",
+				"kind": "package",
+				"label": "velvet-15",
+				"detail": "velvet meadow saffron signal tunnel orchard",
+				"group": "npm",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:pypi:copper-16",
+				"kind": "package",
+				"label": "orchard-16",
+				"detail": "copper harbour orchard whistle signal saffron",
+				"group": "PyPI",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:cargo:tunnel-17",
+				"kind": "package",
+				"label": "copper-17",
+				"detail": "granite harbour orchard granite copper orchard",
+				"group": "Cargo",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:brew:velvet-18",
+				"kind": "package",
+				"label": "harbour-18",
+				"detail": "harbour orchard whistle granite meadow harbour",
+				"group": "Homebrew",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:moon:saffron-19",
+				"kind": "package",
+				"label": "saffron-19",
+				"detail": "signal lantern tunnel harbour granite granite",
+				"group": "moon",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:npm:granite-20",
+				"kind": "package",
+				"label": "meadow-20",
+				"detail": "granite copper whistle meadow glacier lantern",
+				"group": "npm",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:pypi:glacier-21",
+				"kind": "package",
+				"label": "meadow-21",
+				"detail": "harbour copper orchard velvet meadow orchard",
+				"group": "PyPI",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:cargo:glacier-22",
+				"kind": "package",
+				"label": "tunnel-22",
+				"detail": "orchard meadow saffron whistle signal signal",
+				"group": "Cargo",
+				"findings": 0,
+				"urgent": false
+			},
+			{
+				"id": "package:brew:saffron-23",
+				"kind": "package",
+				"label": "meadow-23",
+				"detail": "saffron copper saffron meadow harbour tunnel",
+				"group": "Homebrew",
+				"findings": 0,
+				"urgent": false
+			}
+		],
+		"links": [
+			{
+				"from": 0,
+				"to": 3,
+				"relation": "connects"
+			},
+			{
+				"from": 0,
+				"to": 5,
+				"relation": "instead"
+			},
+			{
+				"from": 9,
+				"to": 0,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 10,
+				"to": 0,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 1,
+				"to": 6,
+				"relation": "connects"
+			},
+			{
+				"from": 1,
+				"to": 4,
+				"relation": "instead"
+			},
+			{
+				"from": 1,
+				"to": 0,
+				"relation": "instead"
+			},
+			{
+				"from": 11,
+				"to": 1,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 12,
+				"to": 1,
+				"relation": "uses",
+				"version": "1.0"
+			},
+			{
+				"from": 2,
+				"to": 6,
+				"relation": "connects",
+				"inferred": true
+			},
+			{
+				"from": 2,
+				"to": 1,
+				"relation": "instead",
+				"inferred": true
+			},
+			{
+				"from": 2,
+				"to": 0,
+				"relation": "instead"
+			},
+			{
+				"from": 9,
+				"to": 2,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 13,
+				"to": 2,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 14,
+				"to": 2,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 10,
+				"to": 2,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 12,
+				"to": 2,
+				"relation": "uses",
+				"version": "2.0"
+			},
+			{
+				"from": 3,
+				"to": 4,
+				"relation": "connects"
+			},
+			{
+				"from": 3,
+				"to": 8,
+				"relation": "connects"
+			},
+			{
+				"from": 3,
+				"to": 1,
+				"relation": "instead"
+			},
+			{
+				"from": 11,
+				"to": 3,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 14,
+				"to": 3,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 4,
+				"to": 2,
+				"relation": "connects",
+				"inferred": true
+			},
+			{
+				"from": 14,
+				"to": 4,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 11,
+				"to": 4,
+				"relation": "uses",
+				"version": "1.4.0"
+			},
+			{
+				"from": 15,
+				"to": 4,
+				"relation": "uses",
+				"version": "1.4.0"
+			},
+			{
+				"from": 16,
+				"to": 4,
+				"relation": "uses",
+				"version": "1.4.0"
+			},
+			{
+				"from": 12,
+				"to": 4,
+				"relation": "uses",
+				"version": "4.0"
+			},
+			{
+				"from": 5,
+				"to": 1,
+				"relation": "connects",
+				"inferred": true
+			},
+			{
+				"from": 5,
+				"to": 0,
+				"relation": "connects"
+			},
+			{
+				"from": 5,
+				"to": 2,
+				"relation": "connects"
+			},
+			{
+				"from": 5,
+				"to": 0,
+				"relation": "instead"
+			},
+			{
+				"from": 5,
+				"to": 3,
+				"relation": "instead"
+			},
+			{
+				"from": 9,
+				"to": 5,
+				"relation": "uses",
+				"version": "1.5.0"
+			},
+			{
+				"from": 15,
+				"to": 5,
+				"relation": "uses",
+				"version": "1.5.0"
+			},
+			{
+				"from": 13,
+				"to": 5,
+				"relation": "uses",
+				"version": "1.5.0"
+			},
+			{
+				"from": 6,
+				"to": 5,
+				"relation": "connects"
+			},
+			{
+				"from": 6,
+				"to": 1,
+				"relation": "connects"
+			},
+			{
+				"from": 16,
+				"to": 6,
+				"relation": "uses",
+				"version": "1.6.0"
+			},
+			{
+				"from": 11,
+				"to": 6,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 9,
+				"to": 6,
+				"relation": "uses",
+				"version": "1.6.0"
+			},
+			{
+				"from": 15,
+				"to": 6,
+				"relation": "uses",
+				"version": "1.6.0"
+			},
+			{
+				"from": 13,
+				"to": 7,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 14,
+				"to": 7,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 11,
+				"to": 7,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 10,
+				"to": 7,
+				"relation": "uses",
+				"version": "^1.0.0"
+			},
+			{
+				"from": 12,
+				"to": 7,
+				"relation": "uses",
+				"version": "7.0"
+			},
+			{
+				"from": 8,
+				"to": 3,
+				"relation": "connects"
+			},
+			{
+				"from": 8,
+				"to": 2,
+				"relation": "instead"
+			},
+			{
+				"from": 7,
+				"to": 17,
+				"relation": "includes"
+			},
+			{
+				"from": 14,
+				"to": 17,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 10,
+				"to": 17,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 15,
+				"to": 7,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 15,
+				"to": 17,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 4,
+				"to": 18,
+				"relation": "includes"
+			},
+			{
+				"from": 9,
+				"to": 4,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 9,
+				"to": 18,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 11,
+				"to": 19,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 9,
+				"to": 19,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 11,
+				"to": 20,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 16,
+				"to": 20,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 9,
+				"to": 20,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 12,
+				"to": 20,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 7,
+				"to": 21,
+				"relation": "includes"
+			},
+			{
+				"from": 10,
+				"to": 21,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 15,
+				"to": 21,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 9,
+				"to": 7,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 9,
+				"to": 21,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 13,
+				"to": 22,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 14,
+				"to": 22,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 3,
+				"to": 23,
+				"relation": "includes"
+			},
+			{
+				"from": 9,
+				"to": 3,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 9,
+				"to": 23,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 11,
+				"to": 23,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 10,
+				"to": 3,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 10,
+				"to": 23,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 12,
+				"to": 3,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 12,
+				"to": 23,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 14,
+				"to": 24,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 15,
+				"to": 24,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 14,
+				"to": 25,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 16,
+				"to": 25,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 11,
+				"to": 25,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 12,
+				"to": 25,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 2,
+				"to": 26,
+				"relation": "includes"
+			},
+			{
+				"from": 16,
+				"to": 2,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 16,
+				"to": 26,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 9,
+				"to": 26,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 12,
+				"to": 26,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 6,
+				"to": 27,
+				"relation": "includes"
+			},
+			{
+				"from": 13,
+				"to": 6,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 13,
+				"to": 27,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 12,
+				"to": 6,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 12,
+				"to": 27,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 2,
+				"to": 28,
+				"relation": "includes"
+			},
+			{
+				"from": 10,
+				"to": 28,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 12,
+				"to": 28,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 4,
+				"to": 29,
+				"relation": "includes"
+			},
+			{
+				"from": 11,
+				"to": 29,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 16,
+				"to": 29,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 16,
+				"to": 30,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 14,
+				"to": 30,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 10,
+				"to": 31,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 9,
+				"to": 31,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 8,
+				"to": 32,
+				"relation": "includes"
+			},
+			{
+				"from": 13,
+				"to": 8,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 13,
+				"to": 32,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 14,
+				"to": 8,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 14,
+				"to": 32,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 11,
+				"to": 8,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 11,
+				"to": 32,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 12,
+				"to": 8,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 12,
+				"to": 32,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 5,
+				"to": 33,
+				"relation": "includes"
+			},
+			{
+				"from": 13,
+				"to": 33,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 15,
+				"to": 33,
+				"relation": "uses",
+				"version": "2.1.0"
+			},
+			{
+				"from": 14,
+				"to": 34,
+				"relation": "uses",
+				"version": "3.1.0"
+			},
+			{
+				"from": 12,
+				"to": 34,
+				"relation": "uses",
+				"version": "9.0.0"
+			},
+			{
+				"from": 14,
+				"to": 35,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 15,
+				"to": 35,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 16,
+				"to": 35,
+				"relation": "uses",
+				"version": "4.1.0"
+			},
+			{
+				"from": 3,
+				"to": 36,
+				"relation": "includes"
+			},
+			{
+				"from": 10,
+				"to": 36,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 14,
+				"to": 36,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 9,
+				"to": 36,
+				"relation": "uses",
+				"version": "5.1.0"
+			},
+			{
+				"from": 11,
+				"to": 37,
+				"relation": "uses",
+				"version": "6.1.0"
+			},
+			{
+				"from": 0,
+				"to": 38,
+				"relation": "includes"
+			},
+			{
+				"from": 13,
+				"to": 0,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 13,
+				"to": 38,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 15,
+				"to": 0,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 15,
+				"to": 38,
+				"relation": "uses",
+				"version": "0.1.0"
+			},
+			{
+				"from": 1,
+				"to": 39,
+				"relation": "includes"
+			},
+			{
+				"from": 13,
+				"to": 1,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 13,
+				"to": 39,
+				"relation": "uses",
+				"version": "1.1.0"
+			},
+			{
+				"from": 16,
+				"to": 40,
+				"relation": "uses",
+				"version": "2.1.0"
+			}
+		]
+	},
+	"neighbours": {
+		"technology:Glacier 0": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2",
+					"technology:Harbour 1",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/meadow-1",
+					"project:own/velvet-0",
+					"project:forks/granite-2"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:pypi:glacier-21"
+				]
+			}
+		],
+		"technology:Harbour 1": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 6",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Copper 4"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2",
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/meadow-1",
+					"project:labs/whistle-3",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:cargo:glacier-22"
+				]
+			}
+		],
+		"technology:Whistle 2": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Copper 4",
+					"technology:Harbour 6",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Harbour 1"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 8"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/glacier-6",
+					"project:clients/meadow-1",
+					"project:forks/granite-2",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:moon:orchard-9",
+					"package:pypi:velvet-11"
+				]
+			}
+		],
+		"technology:Copper 3": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Copper 4",
+					"technology:Harbour 8"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 1"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/glacier-6",
+					"project:labs/whistle-3",
+					"project:forks/granite-2",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:pypi:signal-6",
+					"package:moon:saffron-19"
+				]
+			}
+		],
+		"technology:Copper 4": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2",
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 1"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/glacier-6",
+					"project:labs/whistle-3",
+					"project:own/velvet-0",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:pypi:tunnel-1",
+					"package:cargo:lantern-12"
+				]
+			}
+		],
+		"technology:Whistle 5": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Whistle 2",
+					"technology:Harbour 1",
+					"technology:Harbour 6"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Replaced by",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/meadow-1",
+					"project:own/velvet-0"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:pypi:copper-16"
+				]
+			}
+		],
+		"technology:Harbour 6": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2",
+					"technology:Harbour 1",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/meadow-1",
+					"project:labs/whistle-3",
+					"project:own/velvet-0",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:npm:glacier-10"
+				]
+			}
+		],
+		"technology:Signal 7": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/glacier-6",
+					"project:clients/meadow-1",
+					"project:labs/whistle-3",
+					"project:own/velvet-0",
+					"project:forks/granite-2",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:npm:harbour-0",
+					"package:moon:tunnel-4"
+				]
+			}
+		],
+		"technology:Harbour 8": [
+			{
+				"title": "Works with",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Instead of",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:clients/meadow-1",
+					"project:labs/whistle-3",
+					"mac:This Mac"
+				]
+			},
+			{
+				"title": "Packages",
+				"side": "right",
+				"ids": [
+					"package:npm:glacier-15"
+				]
+			}
+		],
+		"project:own/granite-5": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Copper 4",
+					"technology:Glacier 0",
+					"technology:Harbour 6",
+					"technology:Signal 7",
+					"technology:Whistle 2",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:saffron-3",
+					"package:moon:saffron-14",
+					"package:cargo:copper-2"
+				]
+			}
+		],
+		"project:forks/granite-2": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Glacier 0",
+					"technology:Signal 7",
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:moon:saffron-14"
+				]
+			}
+		],
+		"project:labs/whistle-3": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Copper 4",
+					"technology:Harbour 1",
+					"technology:Harbour 6",
+					"technology:Harbour 8",
+					"technology:Signal 7"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:glacier-8",
+					"package:brew:saffron-3",
+					"package:cargo:copper-2",
+					"package:npm:granite-20"
+				]
+			}
+		],
+		"mac:This Mac": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Copper 4",
+					"technology:Harbour 1",
+					"technology:Harbour 6",
+					"technology:Harbour 8",
+					"technology:Signal 7",
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:glacier-8",
+					"package:brew:saffron-3",
+					"package:cargo:tunnel-17"
+				]
+			}
+		],
+		"project:clients/meadow-1": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0",
+					"technology:Harbour 1",
+					"technology:Harbour 6",
+					"technology:Harbour 8",
+					"technology:Signal 7",
+					"technology:Whistle 2",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:npm:glacier-5"
+				]
+			}
+		],
+		"project:clients/glacier-6": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3",
+					"technology:Copper 4",
+					"technology:Harbour 8",
+					"technology:Signal 7",
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:glacier-8",
+					"package:brew:velvet-18",
+					"package:cargo:tunnel-17",
+					"package:brew:meadow-13",
+					"package:cargo:meadow-7",
+					"package:npm:glacier-5"
+				]
+			}
+		],
+		"project:own/velvet-0": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 4",
+					"technology:Glacier 0",
+					"technology:Harbour 6",
+					"technology:Signal 7",
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:velvet-18",
+					"package:cargo:meadow-7"
+				]
+			}
+		],
+		"project:tunnel-4": [
+			{
+				"title": "Technologies",
+				"side": "left",
+				"ids": [
+					"technology:Copper 4",
+					"technology:Harbour 6",
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Other packages",
+				"side": "right",
+				"ids": [
+					"package:brew:glacier-8",
+					"package:brew:saffron-3",
+					"package:brew:velvet-18",
+					"package:brew:meadow-13",
+					"package:brew:saffron-23"
+				]
+			}
+		],
+		"package:npm:harbour-0": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Signal 7"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:own/velvet-0",
+					"project:forks/granite-2"
+				]
+			}
+		],
+		"package:pypi:tunnel-1": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Copper 4"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5"
+				]
+			}
+		],
+		"package:cargo:copper-2": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:labs/whistle-3"
+				]
+			}
+		],
+		"package:brew:saffron-3": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:labs/whistle-3",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:moon:tunnel-4": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Signal 7"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:own/velvet-0",
+					"project:forks/granite-2"
+				]
+			}
+		],
+		"package:npm:glacier-5": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:clients/meadow-1"
+				]
+			}
+		],
+		"package:pypi:signal-6": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:labs/whistle-3",
+					"project:forks/granite-2",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:cargo:meadow-7": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:own/velvet-0"
+				]
+			}
+		],
+		"package:brew:glacier-8": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:labs/whistle-3",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:moon:orchard-9": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:tunnel-4",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:npm:glacier-10": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 6"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/meadow-1",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:pypi:velvet-11": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 2"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:forks/granite-2",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:cargo:lantern-12": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Copper 4"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:labs/whistle-3",
+					"project:tunnel-4"
+				]
+			}
+		],
+		"package:brew:meadow-13": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:tunnel-4"
+				]
+			}
+		],
+		"package:moon:saffron-14": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:forks/granite-2"
+				]
+			}
+		],
+		"package:npm:glacier-15": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 8"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:clients/meadow-1",
+					"project:labs/whistle-3",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:pypi:copper-16": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Whistle 5"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/meadow-1",
+					"project:own/velvet-0"
+				]
+			}
+		],
+		"package:cargo:tunnel-17": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"mac:This Mac"
+				]
+			}
+		],
+		"package:brew:velvet-18": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/glacier-6",
+					"project:own/velvet-0",
+					"project:tunnel-4"
+				]
+			}
+		],
+		"package:moon:saffron-19": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Copper 3"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:own/granite-5",
+					"project:clients/glacier-6",
+					"project:forks/granite-2"
+				]
+			}
+		],
+		"package:npm:granite-20": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:labs/whistle-3"
+				]
+			}
+		],
+		"package:pypi:glacier-21": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Glacier 0"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/meadow-1",
+					"project:own/velvet-0"
+				]
+			}
+		],
+		"package:cargo:glacier-22": [
+			{
+				"title": "Part of",
+				"side": "left",
+				"ids": [
+					"technology:Harbour 1"
+				]
+			},
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:clients/meadow-1"
+				]
+			}
+		],
+		"package:brew:saffron-23": [
+			{
+				"title": "Used in",
+				"side": "right",
+				"ids": [
+					"project:tunnel-4"
+				]
+			}
+		]
+	},
+	"searches": [
+		{
+			"text": "",
+			"count": 0,
+			"ids": []
+		},
+		{
+			"text": "lantern",
+			"count": 14,
+			"ids": [
+				"package:brew:saffron-3",
+				"technology:Glacier 0",
+				"technology:Whistle 2",
+				"technology:Copper 3",
+				"technology:Signal 7",
+				"package:pypi:signal-6",
+				"package:moon:saffron-14",
+				"package:cargo:copper-2"
+			]
+		},
+		{
+			"text": "LANTERN",
+			"count": 14,
+			"ids": [
+				"package:brew:saffron-3",
+				"technology:Glacier 0",
+				"technology:Whistle 2",
+				"technology:Copper 3",
+				"technology:Signal 7",
+				"package:pypi:signal-6",
+				"package:moon:saffron-14",
+				"package:cargo:copper-2"
+			]
+		},
+		{
+			"text": "npm",
+			"count": 5,
+			"ids": [
+				"package:npm:glacier-5",
+				"package:npm:granite-20",
+				"package:npm:glacier-15",
+				"package:npm:harbour-0",
+				"package:npm:glacier-10"
+			]
+		},
+		{
+			"text": "own/",
+			"count": 2,
+			"ids": [
+				"project:own/granite-5",
+				"project:own/velvet-0"
+			]
+		},
+		{
+			"text": "a",
+			"count": 39,
+			"ids": [
+				"project:own/granite-5",
+				"project:clients/glacier-6",
+				"project:clients/meadow-1",
+				"technology:Glacier 0",
+				"project:forks/granite-2",
+				"mac:This Mac",
+				"technology:Harbour 1",
+				"technology:Harbour 6"
+			]
+		},
+		{
+			"text": "copper meadow",
+			"count": 8,
+			"ids": [
+				"technology:Copper 3",
+				"technology:Harbour 1",
+				"package:cargo:meadow-7",
+				"package:npm:granite-20",
+				"package:brew:saffron-23",
+				"package:pypi:tunnel-1",
+				"package:moon:tunnel-4",
+				"package:pypi:glacier-21"
+			]
+		},
+		{
+			"text": "nothing",
+			"count": 0,
+			"ids": []
+		}
+	]
+}

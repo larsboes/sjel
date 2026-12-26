@@ -1,0 +1,7 @@
+[project]
+name = "sjel-finance"
+version = "0.1.0"
+description = "Check bank, card and broker exports against the yearly cash ledger; run ./finance/finance"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []

@@ -1,0 +1,7 @@
+[project]
+name = "sjel-item-records"
+version = "0.1.0"
+description = "Preview, create and compare the JSON records of the gear"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = ["pyyaml"]

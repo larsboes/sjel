@@ -1,0 +1,58 @@
+{
+  "places": {
+    "home": "Frankfurt(Main)Hbf",
+    "work": "Heidelberg Hbf"
+  },
+  "commute": {
+    "road": {
+      "highway": "A5",
+      "section": "Example bridge",
+      "closure_keywords": [
+        "example bridge",
+        "examplebrücke"
+      ]
+    },
+    "corridors": [
+      {
+        "id": "corridor_a",
+        "name": "Regional train + bus via Mannheim",
+        "origin_id": "8000105",
+        "origin_name": "Frankfurt(Main)Hbf",
+        "destination_id": "8000156",
+        "destination_name": "Heidelberg Hbf",
+        "via_id": "8000244",
+        "via_name": "Mannheim Hbf",
+        "upstream_station_id": "8000240",
+        "upstream_station_name": "Mainz Hbf",
+        "upstream_lines": [
+          "RE 1",
+          "RE1"
+        ],
+        "reverse_upstream_station_id": "8000191",
+        "reverse_upstream_station_name": "Karlsruhe Hbf",
+        "headway_min": 20
+      },
+      {
+        "id": "corridor_b",
+        "name": "Direct regional train",
+        "origin_id": "8000105",
+        "origin_name": "Frankfurt(Main)Hbf",
+        "destination_id": "8000156",
+        "destination_name": "Heidelberg Hbf",
+        "direct": true,
+        "headway_min": 30
+      },
+      {
+        "id": "corridor_c",
+        "name": "S-Bahn via Darmstadt",
+        "origin_id": "8000105",
+        "origin_name": "Frankfurt(Main)Hbf",
+        "destination_id": "8000156",
+        "destination_name": "Heidelberg Hbf",
+        "via_id": "8000068",
+        "via_name": "Darmstadt Hbf",
+        "headway_min": 10
+      }
+    ]
+  }
+}

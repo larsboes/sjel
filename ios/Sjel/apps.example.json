@@ -1,0 +1,22 @@
+{
+  "homelab": {
+    "node": {
+      "name": "example-node",
+      "status_url": "https://example-node.example.ts.net/status.json"
+    },
+    "mac_url": "https://example-mac.example.ts.net/mac.json",
+    "repository": "example/homelab"
+  },
+  "transit": {
+    "places": [
+      { "label": "Home", "station": "Frankfurt(Main)Hbf" },
+      { "label": "Work", "station": "Heidelberg Hbf" },
+      { "label": "FRA", "station": "Frankfurt(M) Flughafen Fernbf" }
+    ],
+    "road": {
+      "highway": "A5",
+      "section": "Example bridge",
+      "closure_keywords": ["example bridge", "examplebrücke"]
+    }
+  }
+}

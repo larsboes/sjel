@@ -1,0 +1,17 @@
+[project]
+name = "vault-mail-triage"
+version = "0.1.0"
+description = "Local rule and text-model previews for Vault mail sorting"
+license = "AGPL-3.0-only"
+requires-python = ">=3.13,<3.15"
+dependencies = ["scikit-learn>=1.7,<2", "numpy>=2,<3", "scipy>=1.15,<2"]
+
+[project.scripts]
+mail-triage = "mail_triage.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mail_triage"

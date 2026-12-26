@@ -1,0 +1,8 @@
+{
+  "categories": [{ "id": "demo", "label": "Demo" }],
+  "decks": [
+    { "slug": "sample-listed", "file": "sample.fodp", "title": "A Sample Presentation", "subtitle": "Synthetic fixture", "category": "demo", "visibility": "listed", "year": 2026 },
+    { "slug": "sample-unlisted", "file": "sample.fodp", "title": "Unlisted Sample", "subtitle": "Synthetic fixture", "category": "demo", "visibility": "unlisted", "year": 2026 },
+    { "slug": "sample-private", "file": "sample.fodp", "title": "Private Sample", "subtitle": "Synthetic fixture", "category": "demo", "visibility": "private", "year": 2026 }
+  ]
+}

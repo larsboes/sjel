@@ -1,0 +1,16 @@
+import { getApp } from '#lib/server/app.js';
+import { readItems } from '#lib/server/gear/items.js';
+import { pictures } from '#lib/server/gear/pictures.js';
+import { canEdit } from '#lib/server/records/edit.js';
+
+/** Every item, because a wish can name a shelf that is one. The page filters them, so this never reads the address. */
+export function load() {
+	const { db, dataDir } = getApp();
+	const items = readItems(db);
+	const picture = pictures(dataDir);
+	return {
+		items,
+		pictures: Object.fromEntries(items.map(({ id }) => [id, picture(id)]).filter(([, address]) => address)) as Record<string, string>,
+		editable: canEdit(db, 'items')
+	};
+}

@@ -1,7 +1,0 @@
-# Daily Geizhals lowest-offer price refresh for inventory wish-group candidates.
-kind     = "process"
-name     = "wish-prices"
-command  = ["target/release/inventory", "prices", "refresh"]
-build    = ["cargo", "build", "--locked", "--release", "--bin", "inventory"]
-schedule = "24h"
-requires = ["inventory"]

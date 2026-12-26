@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sjel.rail-sparpreis</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/uv</string>
+    <string>run</string>
+    <string>--locked</string>
+    <string>--no-python-downloads</string>
+    <string>--directory</string>
+    <string>{{REPO}}/rail</string>
+    <string>rail.py</string>
+    <string>sparpreis-watch</string>
+    <string>--vault</string>
+    <string>{{VAULT}}</string>
+    <string>--notify</string>
+  </array>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-rail-sparpreis.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-rail-sparpreis.log</string>
+</dict>
+</plist>

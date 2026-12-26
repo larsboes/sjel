@@ -1,0 +1,90 @@
+# Command-line tools that agents and Sjel use on this Mac. The "Shell tools" table in
+# agents/overlay/prompt/core.md tells agents which tool to use for which job.
+#   brew bundle check --file ~/Developer/sjel/shell/Brewfile     # exit 0 when all are installed
+#   brew bundle install --file ~/Developer/sjel/shell/Brewfile   # install what is missing
+# Add an agent-facing tool here and to the table in the same change. The last three sections
+# list dependencies of single Sjel tools and other tools on this Mac; they need no table row.
+
+# Search, read and edit
+brew "ripgrep"
+brew "fd"
+brew "ast-grep"
+brew "jq"
+brew "yq"
+brew "sd"
+brew "duckdb"
+brew "difftastic"
+brew "git-delta"
+brew "defuddle"            # official Obsidian skill of the same name
+npm "knap"                 # same
+npm "obsidian-headless"    # same; command `ob`
+
+# Checks
+brew "shellcheck"
+brew "shfmt"
+brew "actionlint"
+brew "zizmor"
+brew "typos-cli"
+brew "aspell"
+brew "lychee"
+brew "hyperfine"
+brew "watchexec"
+
+# Security scanners (security/README.md)
+brew "gitleaks"
+brew "grype"
+brew "osv-scanner"
+
+# Build and platform tools
+brew "uv"
+brew "gh"
+cask "gwscli"              # official Google Workspace CLI
+brew "xcodegen"
+brew "cocoapods"
+brew "xcbeautify"
+brew "mas"
+
+# Interactive terminal (shell/machine.zsh)
+brew "bat"
+brew "eza"
+brew "zoxide"
+brew "fzf"
+brew "dust"
+brew "procs"
+brew "tokei"
+brew "tealdeer"
+brew "atuin"
+
+# Dependencies of single Sjel tools (see each tool's README)
+tap "oven-sh/bun"
+brew "oven-sh/bun/bun"     # gatherings, obsidian plugins
+brew "node"                # agent-config tests, global npm tools
+brew "typst"               # cv
+brew "yt-dlp"              # reels, music
+brew "ffmpeg"              # music
+brew "restic"              # vault-backup: encrypted homelab snapshots
+brew "rsync"               # vault-backup: local snapshots
+tap "scalablecapital/tap"
+brew "scalablecapital/tap/scalable-cli"   # finance scalable-fetch
+brew "gogcli"              # drive-publish, agents/pi/gmail-mcp
+brew "imagemagick"         # vault-intake/notability-recovery
+brew "tesseract-lang"      # vault-intake/notability-recovery
+brew "poppler"
+cask "libreoffice"         # gatherings Karaoke deck build
+
+# Other tools on this Mac
+tap "steipete/tap"
+tap "yakitrak/yakitrak"
+brew "apfel"
+brew "exiftool"
+brew "git-lfs"             # shell/home/gitconfig sets the lfs filter
+brew "rclone"
+brew "steipete/tap/remindctl"
+brew "yakitrak/yakitrak/obsidian-cli"   # notesmd-cli upstream; not the Obsidian app CLI
+brew "cmake"
+cask "filmcraft"           # video editor on trial
+cask "lightcraft"          # photo editor on trial
+cask "t3-code"             # desktop agent workspace on trial
+cask "gcloud-cli"
+cask "vorssaint"
+cask "font-hack-nerd-font" # shell/home/config/ghostty/config

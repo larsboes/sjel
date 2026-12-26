@@ -1,0 +1,57 @@
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { building, dev } from '$app/env';
+import { checkAccess } from '#lib/server/access.js';
+import { getApp, startApp } from '#lib/server/app.js';
+import { compress } from '#lib/server/compress.js';
+import { trains } from '#lib/server/journeys/rail.js';
+import { mapSettings } from '#lib/server/settings/map.js';
+import { MAP_ROUTE, mapPolicy } from '#lib/server/trips/google.js';
+import { injectThemeBootstrap } from '#lib/ui/theme.js';
+
+export const init: ServerInit = () => {
+	if (building) return;
+	startApp();
+	trains.known();
+};
+
+// The build replaces `dev` with false and drops the variable. test/server.test.ts checks that it is gone.
+const devLogin = dev ? process.env.SJEL_DEV_LOGIN : undefined;
+
+const HEADERS = {
+	'Cache-Control': 'private, no-store',
+	'Cross-Origin-Opener-Policy': 'same-origin',
+	'Cross-Origin-Resource-Policy': 'same-origin',
+	'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+	'Referrer-Policy': 'same-origin',
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY'
+	// No Strict-Transport-Security: it would also force HTTPS on the other ports of the node.
+};
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const { pathname } = event.url;
+	let response: Response;
+	if (pathname === '/healthz') {
+		response = await resolve(event);
+	} else {
+		const access = checkAccess(event.request, getApp().allowed, devLogin);
+		if ('refused' in access) {
+			response = pathname.startsWith('/api/')
+				? Response.json({ error: access.refused }, { status: 403 })
+				: new Response(`${access.refused}\n`, { status: 403 });
+		} else {
+			event.locals.login = access.login;
+			response = await resolve(event, { transformPageChunk: injectThemeBootstrap });
+		}
+	}
+	if (event.request.method !== 'GET')
+		console.log(`${event.request.method} ${pathname} ${response.status}`);
+	for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value);
+	if (event.route.id === MAP_ROUTE && response.ok && mapSettings(getApp().db)) {
+		const policy = response.headers.get('Content-Security-Policy');
+		if (policy) response.headers.set('Content-Security-Policy', mapPolicy(policy));
+		// Google checks the address of the site, and gets only that, never the path with the ID of the trip.
+		response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	}
+	return compress(event.request, response);
+};

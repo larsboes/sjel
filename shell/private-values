@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Copy Sjel's settings to iCloud Drive, and back on a new Mac. This is on by default.
+
+save     copies each changed file to iCloud Drive → Sjel → Private values
+restore  copies each missing file back. It never replaces a file that is different here.
+status   lists each file and exits 1 when a file differs, or when no copy exists
+off      stops the copy. The files in iCloud Drive stay.
+on       starts it again
+
+It copies every file directly in ~/.config/sjel, and the settings of the Mac app as mac-app.plist.
+It leaves out folders, hidden files, links, and files that look like a password or a key.
+
+To change the folder or to leave files out, write ~/.config/sjel/settings-copy.json:
+  {"enabled": true, "folder": "~/Backup/Sjel settings", "exclude": ["scratchpad.json"]}
+
+The files in ~/.config/sjel stay the ones that the tools read. macOS can remove the local content of
+an iCloud file and blocks background jobs from iCloud Drive, so the tools do not read the copy.
+`save` never deletes a copy and rejects an empty or invalid file, so a damaged file does not replace a good copy.
+Do not put a password or a key in these files.
+"""
+
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+
+LOCAL = Path.home() / ".config/sjel"
+DRIVE = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
+COPY = DRIVE / "Sjel/Private values"
+OPTIONS = LOCAL / "settings-copy.json"
+DEFAULTS = {"enabled": True, "folder": None, "exclude": []}
+APP = "mac-app.plist"
+# A path, not a domain name, so that a test with another HOME does not read the real settings.
+APP_DOMAIN = Path.home() / "Library/Preferences/io.github.larsboes.sjel.mac"
+# Window positions of macOS, and values that belong to one Mac.
+NOT_SETTINGS = re.compile(
+    r"NS|com\.apple\.|sjel\.sync\.deviceID$|sjel\.(openScenes|windowFrames)AtQuit$"
+)
+SECRET_NAME = re.compile(
+    r"token|secret|password|credential|\.(pem|key|p8|p12)$", re.IGNORECASE
+)
+SECRET_TEXT = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+LARGEST = 1_000_000
+
+
+def options():
+    """The defaults, with the values of settings-copy.json. A wrong value stops the command."""
+    try:
+        data = json.loads(OPTIONS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return dict(DEFAULTS)
+    if not isinstance(data, dict) or data.keys() - DEFAULTS.keys():
+        raise ValueError(f"use only {', '.join(DEFAULTS)}")
+    data = DEFAULTS | data
+    folder, exclude = data["folder"], data["exclude"]
+    if not isinstance(data["enabled"], bool):
+        raise ValueError("enabled must be true or false")
+    if folder is not None and not (
+        isinstance(folder, str) and Path(folder).expanduser().is_absolute()
+    ):
+        raise ValueError("folder must be a full path, or start with ~")
+    if not isinstance(exclude, list) or not all(isinstance(n, str) for n in exclude):
+        raise ValueError("exclude must be a list of file names")
+    return data
+
+
+def app_settings():
+    """The settings of the Mac app without the values that belong to this Mac, or {}."""
+    result = subprocess.run(
+        ["/usr/bin/defaults", "export", str(APP_DOMAIN), "-"], capture_output=True
+    )
+    if result.returncode or not result.stdout.strip():
+        return {}
+    data = plistlib.loads(result.stdout)
+    return {k: v for k, v in data.items() if not NOT_SETTINGS.match(k)}
+
+
+def read(path):
+    if path == LOCAL / APP:
+        data = app_settings()
+        return plistlib.dumps(data, sort_keys=True) if data else None
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def names(folder):
+    """The files directly in the folder. A folder, a hidden file or a link is not a setting."""
+    if not folder.is_dir():
+        return set()
+    return {
+        p.name
+        for p in folder.iterdir()
+        if p.is_file() and not p.is_symlink() and not p.name.startswith(".")
+    }
+
+
+def refused(name, data):
+    """Why this content must not go to the copy, or None."""
+    if SECRET_NAME.search(name) or SECRET_TEXT.search(data):
+        return "looks like a key"
+    if len(data) > LARGEST:
+        return "too large"
+    if not data.strip():
+        return "empty"
+    if name.endswith(".json"):
+        try:
+            json.loads(data)
+        except ValueError:
+            return "invalid"
+    return None
+
+
+def write(path, data):
+    """Replace path in one step, readable only by the owner."""
+    if path == LOCAL / APP:
+        subprocess.run(
+            ["/usr/bin/defaults", "import", str(APP_DOMAIN), "-"],
+            input=data,
+            check=True,
+        )
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.new")
+    temporary.unlink(missing_ok=True)
+    with os.fdopen(
+        os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb"
+    ) as handle:
+        handle.write(data)
+    os.replace(temporary, path)
+
+
+def switch(enabled):
+    data = options() | {"enabled": enabled}
+    changed = {k: v for k, v in data.items() if v != DEFAULTS[k]}
+    write(OPTIONS, (json.dumps(changed, indent=2) + "\n").encode())
+    print(f"The settings copy is {'on' if enabled else 'off'}.")
+    return 0
+
+
+def run(action):
+    chosen = options()
+    if not chosen["enabled"]:
+        print("The settings copy is off. To start it again: private-values on")
+        if action == "save":
+            return 0
+    folder = Path(chosen["folder"]).expanduser() if chosen["folder"] else COPY
+    if folder == COPY and not DRIVE.is_dir():
+        print("error: iCloud Drive is off on this Mac", file=sys.stderr)
+        return 1
+    if folder != COPY and not folder.is_dir():
+        print(f"error: the folder {folder} does not exist", file=sys.stderr)
+        return 1
+    problems = 0
+    found = names(LOCAL) | names(folder) | {APP}
+    for name in sorted(found - set(chosen["exclude"])):
+        local, copy = read(LOCAL / name), read(folder / name)
+        if local is None and copy is None:
+            continue
+        reason = refused(name, local) if local is not None else None
+        if local == copy:
+            state = "same"
+        elif reason == "empty" and copy is None:
+            state = "empty, left out"
+        elif reason:
+            state = f"{reason}, not saved"
+            problems += 1
+        elif action == "save" and local is not None:
+            write(folder / name, local)
+            state = "saved"
+        elif action == "restore" and local is None:
+            write(LOCAL / name, copy)
+            state = "restored"
+        else:
+            state = (
+                "only in the copy"
+                if local is None
+                else "not saved"
+                if copy is None
+                else "different"
+            )
+            # A file that is missing here is no failure for `save`: the copy is what restores it.
+            problems += action != "save"
+        print(f"{state:<28}{name}")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    actions = ("save", "restore", "status", "on", "off")
+    if len(sys.argv) != 2 or sys.argv[1] not in actions:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+    try:
+        if sys.argv[1] in ("on", "off"):
+            sys.exit(switch(sys.argv[1] == "on"))
+        sys.exit(run(sys.argv[1]))
+    except ValueError as error:
+        print(f"error: check {OPTIONS}: {error}", file=sys.stderr)
+        sys.exit(1)

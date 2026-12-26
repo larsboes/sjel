@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Print the Swift suites that a change can reach, one per line, for `shell/verify-all --changed`. --all and --release print every suite.
+
+The change is every file that differs from the merge base with origin/main: commits, edits and new files.
+A suite is reached when one of its own files changed, or a file in a folder it builds from. Those folders come
+from `path:` in its Package.swift or project.yml, followed through the packages, and from READS.
+Without a merge base, or when the gate itself changed, every suite is printed.
+
+The light checks have a list of what they read, CHECKS. A check without an entry there runs every time.
+
+--record NAME COMMAND... runs the command with a time limit and remembers the content of the files of this suite or check when it passes.
+A check with a list runs in a sandbox that refuses every other file of the repository. So a list with a gap makes the
+check fail, and no result can depend on the content of an unlisted file. UNCONFINED names the exceptions.
+--same FILE prints the light checks that passed in the last day with the content in this snapshot and the same tools.
+--pending MODE prints the suites of --changed, --release or --all that must run. Except with --all, that leaves out each
+suite whose same content passed in the last day, in any worktree, with the same tools.
+--files SUITE prints the changed files that this suite is built from or reads. It fails without a merge base.
+--mark SUITE prints the file that remembers a pass of this suite with the present content.
+--snapshot FILE saves the content of every file in the checkout. --since FILE prints the files that differ from it now.
+With suites after FILE, --since prints only the files that these suites are built from or read.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SUITES = {
+    "soundscape": "soundscape",
+    "photo-review": "photo-review",
+    "learning": "learning",
+    "rooms": "rooms",
+    "vault-intake": "vault-intake",
+    "sjel-kit": "sjel-kit",
+    "homelab": "homelab",
+    "mac/Sjel": "mac/Sjel",
+    "ios/Sjel": "ios/Sjel",
+    # The UI flows. deploy.py selects them, and remembers each one that passed.
+    "ios/flows": "ios/Sjel",
+    # The Swift record store against the real web app (shell/record-contract).
+    "record-contract": "web",
+}
+# Folders whose files a suite reads or runs without building them (`TestPaths.repo` in the Mac tests).
+READS = {
+    "record-contract": ["sjel-kit", "shell/record-contract"],
+    # The furniture that the web planner and the Mac both test.
+    "mac/Sjel": ["music", "security", "web/test/phone"],
+    # The sample record that Swift and Python both read, and the searches that the web tests too.
+    "rooms": ["item-records", "web/test/phone"],
+    # The example answers that the web app and SjelKit both test.
+    "sjel-kit": ["web/test/offline-trip-v1.json", "web/test/phone"],
+}
+# What each light check of verify-all reads: folders and files, prose included. `.git` allows the commit, which does not
+# count as content. Leave out a check that reads the whole repository, the setup of this Mac or a file that Git ignores:
+# it runs every time.
+CHECKS = {
+    **{
+        name: [name]
+        for name in (
+            "finance",
+            "feed-triage",
+            "mail-triage",
+            "reels",
+            "music",
+            "room-capture",
+            "travel",
+            "drive-publish",
+            "vault-backup",
+            "discord",
+            "item-records",
+            "records-export",
+            "people-contacts",
+            "apple-home-probe",
+            "security",
+        )
+    },
+    "rail": ["rail", "shell/schedules"],
+    "rail/model": ["rail"],
+    "agents/skills": ["agents"],
+    "agents/project": ["agents"],
+    "vault-intake/inventory": ["vault-intake"],
+    "vault-intake/reading": ["vault-intake"],
+    "vault-intake/notability": ["vault-intake"],
+    "cv (cargo)": ["cv"],
+    **{
+        name: [
+            "web",
+            "rail",
+            "records-export/sample.json",
+            "security/fixtures",
+            ".git",
+            ".gitignore",
+        ]
+        for name in ("web", "web + smoke")
+    },
+    "web/scripts": ["web", "rail", "security"],
+    "shell/link": [
+        "shell/test_link.py",
+        "shell/link",
+        "shell/home",
+        "shell/ssh-hosts.example",
+    ],
+    "shell/release": ["shell/test_release.py", "shell/release"],
+    "shell/gate-log": [
+        "shell/test_gate_log.py",
+        "shell/gate-log",
+        "shell/build-slot",
+        "shell/time-limit",
+    ],
+    "shell/record-contract": ["shell/test_record_contract.py", "shell/record-contract"],
+    "shell/build-slot": [
+        "shell/test_build_slot.py",
+        "shell/build-slot",
+        "shell/time-limit",
+    ],
+    "shell/time-limit": ["shell/test_time_limit.py", "shell/time-limit"],
+    "shell/queue": ["shell/test_queue.py", "shell/queue"],
+    "shell/lane": ["shell/test_lane.py", "shell/lane", ".git"],
+    "shell/clear-builds": ["shell/test_clear_builds.py", "shell/clear-builds"],
+    "shell/background": ["shell/test_background.py", "shell/background"],
+    "shell/agent-env": ["shell/test_agent_env.py", "shell/agent-env"],
+    "shell/private-values": ["shell/test_private_values.py", "shell/private-values"],
+    "shell/public-copy": [
+        "shell/test_public_copy.py",
+        "shell/public-copy",
+        "shell/check-personal",
+    ],
+}
+# These start a sandbox themselves, which macOS does not allow inside another one. Only a complete run shows a gap in
+# their list.
+UNCONFINED = {"web + smoke"}
+# Folders and files that a tool makes from the listed files. Git ignores them, and a check may read them.
+GENERATED = {".venv", "node_modules", "__pycache__", ".svelte-kit", "build", ".build"}
+GENERATED |= {"target", ".pytest_cache"}
+# A new version of one of them runs every light check again.
+PROGRAMS = ("uv", "python3", "bun", "node", "cargo", "git", "ffmpeg", "playwright-cli")
+GATE = {"shell/affected", "shell/verify-all"}
+# Seconds after which shell/time-limit ends a check. In the log up to 2026-12-25 the longest light check took 238 s, the
+# Mac suite 348 s and the iPhone suite 101 s. An empty checkout and a busy Mac need more.
+LIMIT = 900
+LIMITS = {"mac/Sjel": 1800, "ios/Sjel": 1800, "ios/flows": 3000}
+PASSED = (
+    Path(os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build")
+    / "passed"
+)
+# Tests can depend on the date or on this Mac, so a result does not count for long.
+PASSED_SECONDS = 24 * 3600
+LOCAL_PATH = re.compile(r"""\bpath:\s*"?(\.\.?/[^"\s,)]+)""")
+
+
+def sources(root: Path, folder: str) -> set[str]:
+    """The folders and files that `folder` is built from, itself included, relative to `root`."""
+    found: set[str] = set()
+    todo = [folder]
+    while todo:
+        name = todo.pop()
+        if name in found:
+            continue
+        found.add(name)
+        for manifest in ("Package.swift", "project.yml"):
+            file = root / name / manifest
+            if file.is_file():
+                for path in LOCAL_PATH.findall(file.read_text()):
+                    target = (root / name / path).resolve()
+                    if target.is_relative_to(root):
+                        todo.append(str(target.relative_to(root)))
+    return found
+
+
+def read_by(root: Path, suite: str) -> set[str]:
+    """The folders and files that a suite is built from, or that a check reads."""
+    if suite in CHECKS:
+        return set(CHECKS[suite])
+    return sources(root, SUITES[suite]) | set(READS.get(suite, []))
+
+
+def affected(root: Path, changed: list[str] | None) -> list[str]:
+    if changed is None or GATE & set(changed):
+        return list(SUITES)
+    # Prose cannot change a build or a test.
+    files = [name for name in changed if not name.endswith(".md")]
+    result = []
+    for suite in SUITES:
+        watched = read_by(root, suite)
+        if any(within(name, watched) for name in files):
+            result.append(suite)
+    return result
+
+
+def changed_files(root: Path) -> list[str] | None:
+    def git(*args: str) -> list[str] | None:
+        run = subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True
+        )
+        return (
+            [part for part in run.stdout.split("\0") if part]
+            if run.returncode == 0
+            else None
+        )
+
+    base = git("merge-base", "HEAD", "origin/main")
+    if not base:
+        return None
+    # Without rename detection, a moved file counts in its old and its new folder.
+    edited = git("diff", "--name-only", "--no-renames", "-z", base[0].strip())
+    new = git("ls-files", "--others", "--exclude-standard", "-z")
+    return None if edited is None or new is None else edited + new
+
+
+def tool_versions() -> str:
+    commands = (["xcodebuild", "-version"], ["swift", "--version"], ["sw_vers"])
+    return "".join(
+        subprocess.run(c, capture_output=True, text=True, check=True).stdout
+        for c in commands
+    )
+
+
+def program_versions() -> str:
+    """The programs of the light checks. The path of a Homebrew program has its version."""
+    found = [platform.mac_ver()[0]]
+    for name in PROGRAMS:
+        if path := shutil.which(name):
+            file = Path(path).resolve()
+            found.append(f"{file} {file.stat().st_size} {file.stat().st_mtime_ns}")
+    return "\n".join(found)
+
+
+def tools_of(name: str) -> str:
+    return program_versions() if name in CHECKS else tool_versions()
+
+
+def contents(root: Path, watched: set[str]) -> dict[str, str]:
+    """A hash for each file in these folders. Without folders, for every file of the checkout."""
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others"]
+        + ["--exclude-standard", "--", *sorted(watched)],
+        capture_output=True,
+        check=True,
+    ).stdout
+    found = {}
+    for name in sorted(set(listing.split(b"\0")) - {b""}):
+        path = root / os.fsdecode(name)
+        content = path.read_bytes() if path.is_file() else b"missing"
+        found[os.fsdecode(name)] = hashlib.sha256(content).hexdigest()
+    return found
+
+
+def within(name: str, watched: set[str]) -> bool:
+    return any(name == w or name.startswith(w + "/") for w in watched)
+
+
+def suite_contents(
+    root: Path, suite: str, files: dict[str, str] | None = None
+) -> dict[str, str]:
+    """A hash for each file that the suite is built from or reads, and for the gate. `files` is a snapshot to use."""
+    watched = read_by(root, suite) | GATE
+    # As in `affected`, prose cannot change a Swift build or its tests. Some light checks read prose.
+    return {
+        name: value
+        for name, value in (files or contents(root, watched)).items()
+        if within(name, watched) and (suite in CHECKS or not name.endswith(".md"))
+    }
+
+
+def fingerprint(
+    root: Path, suite: str, tools: str, files: dict[str, str] | None = None
+) -> str:
+    text = json.dumps([tools, suite_contents(root, suite, files)], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def differences(root: Path, before: dict[str, str], suites: list[str]) -> list[str]:
+    """The files that changed, appeared or went since the snapshot `before`."""
+    now = contents(root, set())
+    changed = {n for n in before.keys() | now.keys() if before.get(n) != now.get(n)}
+    if suites:
+        watched = GATE.union(*(read_by(root, suite) for suite in suites))
+        changed = {
+            name
+            for name in changed
+            if not name.endswith(".md") and within(name, watched)
+        }
+    return sorted(changed)
+
+
+def mark(
+    root: Path, suite: str, tools: str, files: dict[str, str] | None = None
+) -> Path:
+    return (
+        PASSED / f"{suite.replace('/', '-')}-{fingerprint(root, suite, tools, files)}"
+    )
+
+
+def is_recent(file: Path) -> bool:
+    return file.is_file() and time.time() - file.stat().st_mtime < PASSED_SECONDS
+
+
+def selection(file: Path) -> Path:
+    return file.with_name(f"{file.name}-changed")
+
+
+def has_passed(root: Path, suite: str, mode: str = "") -> bool:
+    file = mark(root, suite, tools_of(suite))
+    return is_recent(file) or (
+        mode in ("--changed", "--release") and is_recent(selection(file))
+    )
+
+
+def same_checks(root: Path, files: dict[str, str]) -> list[str]:
+    """The light checks that passed in the last day with this content."""
+    tools = program_versions()
+    return [name for name in CHECKS if is_recent(mark(root, name, tools, files))]
+
+
+def confinement(root: Path, name: str) -> list[str]:
+    """The start of a command that can read only the listed files of the repository."""
+
+    def git(*args: str) -> list[str]:
+        run = ["git", "-C", str(root), *args]
+        out = subprocess.run(run, capture_output=True, text=True, check=True).stdout
+        return [part for part in out.strip("\n").split("\0") if part]
+
+    def rule(kind: str, path: Path) -> str:
+        return f"({kind} {json.dumps(str(path), ensure_ascii=False)})"
+
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")[0])
+    # A linked worktree must not read the files of the main checkout either.
+    main = common.parent if common.name == ".git" else root
+    listed = [root / path for path in (*CHECKS[name], *GATE)]
+    if ".git" in CHECKS[name]:
+        listed.append(common)
+    # Python and the shell list the folders above a file. Git reads its settings through a link into shell/home.
+    above = {folder for path in listed for folder in path.parents}
+    allowed = [rule("literal", folder) for folder in sorted(above)]
+    allowed += [rule("subpath", path) for path in (*listed, main / "shell/home")]
+    # The fingerprint does not have the files that Git ignores.
+    ignored = git(
+        *("ls-files", "-z", "--others", "--ignored"),
+        *("--exclude-standard", "--directory", "--", *CHECKS[name]),
+    )
+    hidden = [
+        rule("subpath", root / path.rstrip("/"))
+        for path in ignored
+        if not GENERATED & set(Path(path).parts)
+    ]
+    profile = [
+        "(version 1)(allow default)",
+        f"(deny file-read-data {rule('subpath', main)} {rule('subpath', root)})",
+        f"(allow file-read-data {' '.join(allowed)})",
+        f"(deny file-read-data {' '.join(hidden)})" if hidden else "",
+    ]
+    return ["sandbox-exec", "-p", "".join(profile)]
+
+
+def can_confine() -> bool:
+    """False inside another sandbox, and on a system without sandbox-exec."""
+    try:
+        test = ["sandbox-exec", "-p", "(version 1)(allow default)", "true"]
+        return not subprocess.run(test, capture_output=True).returncode
+    except FileNotFoundError:
+        return False
+
+
+def record(root: Path, names: str, command: list[str]) -> int:
+    suites = [n for n in names.split(",") if n in SUITES or n in CHECKS]
+    confined = names in CHECKS and names not in UNCONFINED
+    if confined and can_confine():
+        command = [*confinement(root, names), *command]
+    elif confined:
+        print("Without a sandbox, this result is not remembered.", flush=True)
+        suites = []
+    limit = str(LIMITS.get(names, LIMIT))
+    command = [str(ROOT / "shell/time-limit"), limit, names, *command]
+    tools = {s: tools_of(s) for s in suites}
+    before = {s: mark(root, s, tools[s]) for s in suites}
+    status = subprocess.run(command, cwd=root).returncode
+    if status == 0 and suites:
+        PASSED.mkdir(parents=True, exist_ok=True)
+        for old in PASSED.iterdir():
+            try:
+                if time.time() - old.stat().st_mtime > PASSED_SECONDS:
+                    old.unlink()
+            except FileNotFoundError:
+                continue  # Another check has removed it.
+        for s, file in before.items():
+            # A file that changed during the run was perhaps not tested.
+            if mark(root, s, tools[s]) == file:
+                # With --changed, deploy.py runs only some of the flows, which counts for --changed alone.
+                (selection(file) if "--changed" in command else file).touch()
+    if status and confined:
+        print(
+            f"'Operation not permitted' for a file of this repository: add it to {names!r} in CHECKS, shell/affected."
+        )
+    return status
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["--record"]:
+        return record(ROOT, argv[1], argv[2:])
+    if argv[:1] == ["--mark"]:
+        print(mark(ROOT, argv[1], tools_of(argv[1])))
+        return 0
+    if argv[:1] == ["--snapshot"]:
+        Path(argv[1]).write_text(json.dumps(contents(ROOT, set())))
+        return 0
+    if argv[:1] == ["--files"]:
+        changed = changed_files(ROOT)
+        if changed is None:
+            print("No merge base with origin/main.", file=sys.stderr)
+            return 1
+        lines = [name for name in changed if within(name, read_by(ROOT, argv[1]))]
+    elif argv[:1] == ["--same"]:
+        lines = same_checks(ROOT, json.loads(Path(argv[1]).read_text()))
+    elif argv[:1] == ["--since"]:
+        before = json.loads(Path(argv[1]).read_text())
+        lines = differences(ROOT, before, argv[2:])
+    else:
+        everything = {"--all", "--release"} & set(argv)
+        lines = affected(ROOT, None if everything else changed_files(ROOT))
+        if argv[:1] == ["--pending"] and "--all" not in argv:
+            lines = [suite for suite in lines if not has_passed(ROOT, suite, argv[1])]
+    sys.stdout.writelines(f"{line}\n" for line in lines)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

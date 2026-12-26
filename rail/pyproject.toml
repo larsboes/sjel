@@ -1,0 +1,20 @@
+[project]
+name = "sjel-rail"
+version = "0.1.0"
+description = "Standalone German Rail search, empirical punctuality, and Sparpreis watch CLI"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+parquet = ["duckdb>=1.0"]
+
+[project.scripts]
+rail = "rail:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+# rail/model is its own uv project with its own gate line.
+norecursedirs = ["model", ".venv"]

@@ -1,0 +1,9 @@
+# What drive-publish sends to Google Drive. Vault-relative folders, trailing slash.
+# Only Markdown notes go. The vault history exclude list removes gated and private paths.
+
+# The exclude list that already keeps gated paths out of the vault history.
+exclude_git_dir = "~/Developer/.vault-history.git"
+
+include = [
+  "Knowledge/",
+]

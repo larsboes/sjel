@@ -1,0 +1,16 @@
+{
+	"items": [
+		{"name": "Tall shelf", "fields": {"category": "furniture", "location": "Study"}},
+		{"name": "Blue box", "fields": {"category": "storage", "container": "[[Tall shelf]]"}},
+		{"name": "Head torch", "fields": {"category": "outdoor", "container": "[[Blue box]]", "brand": "Lumo"}},
+		{"name": "Rain jacket", "fields": {"category": "clothing", "location": "Hall", "color": "Blue"}}
+	],
+	"searches": [
+		{"why": "An item is in the room of its shelf", "text": "study", "found": ["Tall shelf", "Blue box", "Head torch"]},
+		{"why": "Words in any order and any field", "text": "  lumo STUDY ", "found": ["Head torch"]},
+		{"why": "A shelf is in its own group", "text": "blue", "found": ["Blue box", "Head torch", "Rain jacket"]},
+		{"why": "Every word counts", "text": "blue study", "found": ["Blue box", "Head torch"]},
+		{"why": "A word does not reach over two fields", "text": "torchlumo", "found": []},
+		{"why": "No words", "text": "  ", "found": ["Tall shelf", "Blue box", "Head torch", "Rain jacket"]}
+	]
+}

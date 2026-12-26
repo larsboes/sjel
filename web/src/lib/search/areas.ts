@@ -1,0 +1,45 @@
+/** The areas of the app. The sidebar, the bar of the phone and the search show the same ones. */
+export type Area = {
+	href: string;
+	label: string;
+	icon: string;
+	/** In the bar at the bottom of the phone, which has room for four and More. */
+	phone?: boolean;
+};
+export type Group = { title: string; areas: Area[] };
+
+const GROUPS: Group[] = [
+	{
+		title: 'Day',
+		areas: [
+			{ href: '/', label: 'Home', phone: true, icon: 'M4 11 12 4l8 7M6 9.5V20h12V9.5' },
+			{ href: '/calendar', label: 'Calendar', icon: 'M4 5h16v15H4ZM4 10h16M8 3v4m8-4v4' },
+			{ href: '/trips', label: 'Trips', phone: true, icon: 'M9 7V4.5h6V7M4 7h16v12.5H4ZM8.500 7v12.5M15.500 7v12.5' },
+			{ href: '/journeys', label: 'Trains', icon: 'M6 4h12v12H6ZM6 10.5h12M9 13.5h.01M15 13.5h.01M8.5 16 6 20M15.5 16l2.5 4' }
+		]
+	},
+	{
+		title: 'Records',
+		areas: [
+			{ href: '/gear', label: 'Gear', phone: true, icon: 'M6.5 20V10a5.5 5.5 0 0 1 11 0v10ZM9.5 5V3.500h5V5M9.500 14h5v6h-5Z' },
+			{ href: '/places', label: 'Places', icon: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z' },
+			{ href: '/people', label: 'People', icon: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500a6.500 6.500 0 0 1 13 0M16 4.900a3.500 3.500 0 0 1 0 6.200M18 14.200a6.500 6.500 0 0 1 3.500 5.300' },
+			{ href: '/rooms', label: 'Rooms', icon: 'M4 4h16v16H4ZM12 4v6M12 14v6M4 13h4' }
+		]
+	},
+	{
+		title: 'Workshop',
+		areas: [
+			{ href: '/projects', label: 'Projects', phone: true, icon: 'M3.5 6.5h6l2 2.5h9V19h-17Z' },
+			{ href: '/queue', label: 'Queue', icon: 'M4 6.500h16M4 12h10M4 17.500h6' },
+			{ href: '/security', label: 'Security', icon: 'M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z' },
+			{ href: '/tools', label: 'Tools', icon: 'm12 3.5 8.5 4.5-8.5 4.5L3.5 8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5' },
+			{ href: '/map', label: 'Map', icon: 'M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.250 7.250l7.500 3.500M6.250 8.500l1.250 7M10 16.500l6-3' }
+		]
+	}
+];
+export const SETTINGS: Area = { href: '/settings', label: 'Settings', icon: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4' };
+
+/** Without a train service, nothing leads to the search for trains. The page still takes a train by hand. */
+export const groupsWith = (trains: boolean): Group[] =>
+	GROUPS.map(({ title, areas }) => ({ title, areas: areas.filter(({ href }) => trains || href !== '/journeys') }));

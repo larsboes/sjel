@@ -1,0 +1,2091 @@
+{
+	"answer": {
+		"schema": 1,
+		"saved_at": 1909130400000,
+		"sources": [
+			{
+				"name": "stack",
+				"label": "Technologies and projects",
+				"state": "old",
+				"at": 1909123200000
+			},
+			{
+				"name": "stars",
+				"label": "Repositories and packages",
+				"state": "old",
+				"at": 1909123200000
+			}
+		],
+		"technologies": [
+			{
+				"name": "Glacier 0",
+				"note": "Knowledge/Technologies/Glacier 0",
+				"area": "Area 0",
+				"use": "harbour orchard lantern whistle",
+				"because": "meadow granite velvet glacier tunnel whistle meadow copper orchard signal saffron granite",
+				"where": "whistle saffron granite",
+				"verdict": "adopt",
+				"proposed": false,
+				"installed": "",
+				"packages": [
+					"pypi:glacier-21"
+				],
+				"links": [
+					"https://example.com/0"
+				],
+				"projects": [
+					{
+						"name": "own/granite-5",
+						"uses": [
+							"glacier-21 ^1.0.0"
+						]
+					},
+					{
+						"name": "forks/granite-2",
+						"uses": [
+							"glacier-21 ^1.0.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Whistle 5",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Copper 3",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": [
+					{
+						"place": "own/granite-5",
+						"package": "part-0",
+						"version": "1.0.0",
+						"severity": "medium",
+						"vuln": "EXAMPLE-0-0",
+						"fixed_in": [
+							"1.0.1"
+						],
+						"url": "https://example.com/EXAMPLE-0-0",
+						"urgent": false
+					}
+				]
+			},
+			{
+				"name": "Harbour 1",
+				"note": "Knowledge/Technologies/Harbour 1",
+				"area": "Area 1",
+				"use": "meadow copper velvet velvet",
+				"because": "whistle glacier copper tunnel lantern saffron signal meadow tunnel lantern glacier signal",
+				"where": "meadow velvet orchard",
+				"verdict": "trial",
+				"proposed": false,
+				"installed": "1.0",
+				"packages": [
+					"cargo:glacier-22"
+				],
+				"links": [
+					"https://example.com/1"
+				],
+				"projects": [
+					{
+						"name": "labs/whistle-3",
+						"uses": [
+							"glacier-22 ^1.0.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Copper 4",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Glacier 0",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Harbour 1",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Harbour 6",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Whistle 2",
+				"note": "Knowledge/Technologies/Whistle 2",
+				"area": "Area 2",
+				"use": "lantern copper harbour saffron",
+				"because": "saffron granite harbour signal saffron orchard copper copper lantern velvet granite meadow",
+				"where": "velvet lantern glacier",
+				"verdict": "assess",
+				"proposed": true,
+				"installed": "2.0",
+				"packages": [
+					"moon:orchard-9",
+					"pypi:velvet-11"
+				],
+				"links": [
+					"https://example.com/2"
+				],
+				"projects": [
+					{
+						"name": "own/granite-5",
+						"uses": [
+							"orchard-9 ^1.0.0"
+						]
+					},
+					{
+						"name": "clients/meadow-1",
+						"uses": [
+							"orchard-9 ^1.0.0"
+						]
+					},
+					{
+						"name": "clients/glacier-6",
+						"uses": [
+							"orchard-9 ^1.0.0"
+						]
+					},
+					{
+						"name": "forks/granite-2",
+						"uses": [
+							"orchard-9 ^1.0.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Harbour 1",
+						"inferred": true,
+						"known": true
+					},
+					{
+						"name": "Glacier 0",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Harbour 6",
+						"inferred": true,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Copper 3",
+				"note": "Knowledge/Technologies/Copper 3",
+				"area": "Area 3",
+				"use": "tunnel velvet lantern meadow",
+				"because": "saffron saffron orchard lantern tunnel tunnel harbour lantern meadow copper meadow velvet",
+				"where": "granite glacier granite",
+				"verdict": "hold",
+				"proposed": false,
+				"installed": "",
+				"packages": [
+					"pypi:signal-6",
+					"moon:saffron-19"
+				],
+				"links": [
+					"https://example.com/3"
+				],
+				"projects": [
+					{
+						"name": "labs/whistle-3",
+						"uses": [
+							"signal-6 ^1.0.0"
+						]
+					},
+					{
+						"name": "clients/glacier-6",
+						"uses": [
+							"signal-6 ^1.0.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Harbour 1",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Copper 4",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Harbour 8",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Copper 4",
+				"note": "Knowledge/Technologies/Copper 4",
+				"area": "Area 4",
+				"use": "harbour velvet harbour whistle",
+				"because": "harbour glacier glacier harbour orchard lantern granite harbour signal copper orchard saffron",
+				"where": "saffron whistle signal",
+				"verdict": "",
+				"proposed": false,
+				"installed": "4.0",
+				"packages": [
+					"pypi:tunnel-1",
+					"cargo:lantern-12"
+				],
+				"links": [
+					"https://example.com/4"
+				],
+				"projects": [
+					{
+						"name": "clients/glacier-6",
+						"uses": [
+							"tunnel-1 ^1.0.0"
+						]
+					},
+					{
+						"name": "labs/whistle-3",
+						"uses": [
+							"tunnel-1 1.4.0"
+						]
+					},
+					{
+						"name": "own/velvet-0",
+						"uses": [
+							"tunnel-1 1.4.0"
+						]
+					},
+					{
+						"name": "tunnel-4",
+						"uses": [
+							"tunnel-1 1.4.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Copper 4",
+						"inferred": true,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Copper 4",
+						"inferred": true,
+						"known": true
+					},
+					{
+						"name": "Whistle 2",
+						"inferred": true,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Whistle 5",
+				"note": "Knowledge/Technologies/Whistle 5",
+				"area": "Area 5",
+				"use": "orchard whistle velvet harbour",
+				"because": "copper saffron saffron tunnel saffron signal harbour copper tunnel tunnel orchard velvet",
+				"where": "copper meadow harbour",
+				"verdict": "adopt",
+				"proposed": false,
+				"installed": "",
+				"packages": [
+					"pypi:copper-16"
+				],
+				"links": [
+					"https://example.com/5"
+				],
+				"projects": [
+					{
+						"name": "own/granite-5",
+						"uses": [
+							"copper-16 1.5.0"
+						]
+					},
+					{
+						"name": "own/velvet-0",
+						"uses": [
+							"copper-16 1.5.0"
+						]
+					},
+					{
+						"name": "clients/meadow-1",
+						"uses": [
+							"copper-16 1.5.0"
+						]
+					}
+				],
+				"instead_of": [
+					{
+						"name": "Glacier 0",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Copper 3",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Harbour 1",
+						"inferred": true,
+						"known": true
+					},
+					{
+						"name": "Glacier 0",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Whistle 2",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Harbour 6",
+				"note": "Knowledge/Technologies/Harbour 6",
+				"area": "Area 6",
+				"use": "meadow whistle glacier whistle",
+				"because": "velvet lantern velvet meadow whistle velvet copper whistle granite copper saffron harbour",
+				"where": "harbour signal tunnel",
+				"verdict": "trial",
+				"proposed": false,
+				"installed": "",
+				"packages": [
+					"npm:glacier-10"
+				],
+				"links": [
+					"https://example.com/6"
+				],
+				"projects": [
+					{
+						"name": "tunnel-4",
+						"uses": [
+							"glacier-10 1.6.0"
+						]
+					},
+					{
+						"name": "labs/whistle-3",
+						"uses": [
+							"glacier-10 ^1.0.0"
+						]
+					},
+					{
+						"name": "own/granite-5",
+						"uses": [
+							"glacier-10 1.6.0"
+						]
+					},
+					{
+						"name": "own/velvet-0",
+						"uses": [
+							"glacier-10 1.6.0"
+						]
+					}
+				],
+				"instead_of": [],
+				"connects_to": [
+					{
+						"name": "Whistle 5",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Harbour 1",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": []
+			},
+			{
+				"name": "Signal 7",
+				"note": "Knowledge/Technologies/Signal 7",
+				"area": "Area 7",
+				"use": "velvet lantern lantern orchard",
+				"because": "copper whistle velvet tunnel harbour velvet orchard copper lantern velvet harbour velvet",
+				"where": "glacier velvet granite",
+				"verdict": "assess",
+				"proposed": true,
+				"installed": "7.0",
+				"packages": [
+					"npm:harbour-0",
+					"moon:tunnel-4"
+				],
+				"links": [
+					"https://example.com/7"
+				],
+				"projects": [
+					{
+						"name": "clients/meadow-1",
+						"uses": [
+							"harbour-0 ^1.0.0"
+						]
+					},
+					{
+						"name": "clients/glacier-6",
+						"uses": [
+							"harbour-0 ^1.0.0"
+						]
+					},
+					{
+						"name": "labs/whistle-3",
+						"uses": [
+							"harbour-0 ^1.0.0"
+						]
+					},
+					{
+						"name": "forks/granite-2",
+						"uses": [
+							"harbour-0 ^1.0.0"
+						]
+					}
+				],
+				"instead_of": [],
+				"connects_to": [],
+				"findings": []
+			},
+			{
+				"name": "Harbour 8",
+				"note": "Knowledge/Technologies/Harbour 8",
+				"area": "Area 8",
+				"use": "whistle saffron harbour orchard",
+				"because": "glacier copper copper whistle whistle orchard saffron velvet saffron tunnel tunnel signal",
+				"where": "saffron lantern signal",
+				"verdict": "hold",
+				"proposed": false,
+				"installed": "",
+				"packages": [
+					"npm:glacier-15"
+				],
+				"links": [
+					"https://example.com/8"
+				],
+				"projects": [],
+				"instead_of": [
+					{
+						"name": "Whistle 2",
+						"inferred": true,
+						"known": true
+					},
+					{
+						"name": "Whistle 2",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"connects_to": [
+					{
+						"name": "Copper 3",
+						"inferred": false,
+						"known": true
+					},
+					{
+						"name": "Harbour 8",
+						"inferred": false,
+						"known": true
+					}
+				],
+				"findings": []
+			}
+		],
+		"packages": [
+			{
+				"id": "brew:glacier-8",
+				"name": "granite-8",
+				"kind": "Homebrew",
+				"description": "signal signal meadow meadow glacier orchard",
+				"repository": "example/harbour",
+				"technology": "",
+				"verdict": "assess",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/glacier-6",
+						"version": "1.1.0"
+					},
+					{
+						"by": "tunnel-4",
+						"version": "1.1.0"
+					},
+					{
+						"by": "labs/whistle-3",
+						"version": "1.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "brew:saffron-3",
+				"name": "lantern-3",
+				"kind": "Homebrew",
+				"description": "signal saffron glacier harbour whistle lantern",
+				"repository": "example/velvet",
+				"technology": "",
+				"verdict": "hold",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "labs/whistle-3",
+						"version": "3.1.0"
+					},
+					{
+						"by": "tunnel-4",
+						"version": "3.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "3.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "pypi:signal-6",
+				"name": "lantern-6",
+				"kind": "PyPI",
+				"description": "orchard orchard tunnel whistle meadow saffron",
+				"repository": "",
+				"technology": "Copper 3",
+				"verdict": "hold",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "own/granite-5",
+						"version": "6.1.0"
+					},
+					{
+						"by": "labs/whistle-3",
+						"version": "6.1.0"
+					},
+					{
+						"by": "forks/granite-2",
+						"version": "6.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "npm:glacier-15",
+				"name": "velvet-15",
+				"kind": "npm",
+				"description": "velvet meadow saffron signal tunnel orchard",
+				"repository": "example/granite",
+				"technology": "Harbour 8",
+				"verdict": "adopt",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "1.1.0"
+					},
+					{
+						"by": "clients/glacier-6",
+						"version": "1.1.0"
+					},
+					{
+						"by": "labs/whistle-3",
+						"version": "1.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "moon:orchard-9",
+				"name": "granite-9",
+				"kind": "moon",
+				"description": "saffron glacier lantern velvet lantern signal",
+				"repository": "",
+				"technology": "Whistle 2",
+				"verdict": "",
+				"findings": 3,
+				"urgent": 1,
+				"uses": [
+					{
+						"by": "tunnel-4",
+						"version": "2.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "2.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "brew:velvet-18",
+				"name": "harbour-18",
+				"kind": "Homebrew",
+				"description": "harbour orchard whistle granite meadow harbour",
+				"repository": "",
+				"technology": "",
+				"verdict": "",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/glacier-6",
+						"version": "4.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "4.1.0"
+					},
+					{
+						"by": "tunnel-4",
+						"version": "4.1.0"
+					}
+				]
+			},
+			{
+				"id": "moon:saffron-19",
+				"name": "saffron-19",
+				"kind": "moon",
+				"description": "signal lantern tunnel harbour granite granite",
+				"repository": "",
+				"technology": "Copper 3",
+				"verdict": "hold",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "forks/granite-2",
+						"version": "5.1.0"
+					},
+					{
+						"by": "clients/glacier-6",
+						"version": "5.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "5.1.0"
+					}
+				]
+			},
+			{
+				"id": "npm:harbour-0",
+				"name": "tunnel-0",
+				"kind": "npm",
+				"description": "granite saffron tunnel glacier tunnel copper",
+				"repository": "",
+				"technology": "Signal 7",
+				"verdict": "adopt",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/glacier-6",
+						"version": "0.1.0"
+					},
+					{
+						"by": "forks/granite-2",
+						"version": "0.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "0.1.0"
+					}
+				]
+			},
+			{
+				"id": "moon:tunnel-4",
+				"name": "tunnel-4",
+				"kind": "moon",
+				"description": "copper tunnel velvet tunnel signal meadow",
+				"repository": "",
+				"technology": "Signal 7",
+				"verdict": "assess",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "forks/granite-2",
+						"version": "4.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "4.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "4.1.0"
+					}
+				]
+			},
+			{
+				"id": "moon:saffron-14",
+				"name": "copper-14",
+				"kind": "moon",
+				"description": "lantern orchard lantern granite whistle tunnel",
+				"repository": "example/tunnel",
+				"technology": "",
+				"verdict": "trial",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "forks/granite-2",
+						"version": "0.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "0.1.0"
+					}
+				]
+			},
+			{
+				"id": "cargo:tunnel-17",
+				"name": "copper-17",
+				"kind": "Cargo",
+				"description": "granite harbour orchard granite copper orchard",
+				"repository": "example/lantern",
+				"technology": "",
+				"verdict": "adopt",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/glacier-6",
+						"version": "3.1.0"
+					},
+					{
+						"by": "clients/glacier-6",
+						"version": "3.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "cargo:copper-2",
+				"name": "glacier-2",
+				"kind": "Cargo",
+				"description": "signal lantern harbour saffron copper whistle",
+				"repository": "",
+				"technology": "",
+				"verdict": "hold",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "labs/whistle-3",
+						"version": "2.1.0"
+					},
+					{
+						"by": "own/granite-5",
+						"version": "2.1.0"
+					}
+				]
+			},
+			{
+				"id": "pypi:glacier-21",
+				"name": "meadow-21",
+				"kind": "PyPI",
+				"description": "harbour copper orchard velvet meadow orchard",
+				"repository": "",
+				"technology": "Glacier 0",
+				"verdict": "",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "0.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "0.1.0"
+					}
+				]
+			},
+			{
+				"id": "brew:meadow-13",
+				"name": "orchard-13",
+				"kind": "Homebrew",
+				"description": "lantern velvet saffron saffron saffron saffron",
+				"repository": "",
+				"technology": "",
+				"verdict": "",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "tunnel-4",
+						"version": "6.1.0"
+					},
+					{
+						"by": "clients/glacier-6",
+						"version": "6.1.0"
+					}
+				]
+			},
+			{
+				"id": "pypi:copper-16",
+				"name": "orchard-16",
+				"kind": "PyPI",
+				"description": "copper harbour orchard whistle signal saffron",
+				"repository": "example/copper",
+				"technology": "Whistle 5",
+				"verdict": "trial",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "2.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "2.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "2.1.0"
+					}
+				]
+			},
+			{
+				"id": "cargo:meadow-7",
+				"name": "saffron-7",
+				"kind": "Cargo",
+				"description": "whistle copper meadow glacier tunnel copper",
+				"repository": "",
+				"technology": "",
+				"verdict": "assess",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/glacier-6",
+						"version": "0.1.0"
+					},
+					{
+						"by": "own/velvet-0",
+						"version": "0.1.0"
+					}
+				]
+			},
+			{
+				"id": "pypi:velvet-11",
+				"name": "signal-11",
+				"kind": "PyPI",
+				"description": "granite harbour harbour harbour lantern glacier",
+				"repository": "",
+				"technology": "Whistle 2",
+				"verdict": "",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "forks/granite-2",
+						"version": "4.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "npm:glacier-5",
+				"name": "tunnel-5",
+				"kind": "npm",
+				"description": "whistle glacier saffron orchard orchard copper",
+				"repository": "example/signal",
+				"technology": "",
+				"verdict": "hold",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "5.1.0"
+					},
+					{
+						"by": "clients/glacier-6",
+						"version": "5.1.0"
+					}
+				]
+			},
+			{
+				"id": "npm:glacier-10",
+				"name": "velvet-10",
+				"kind": "npm",
+				"description": "meadow meadow signal tunnel velvet tunnel",
+				"repository": "",
+				"technology": "Harbour 6",
+				"verdict": "adopt",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "3.1.0"
+					},
+					{
+						"by": "This Mac",
+						"version": "9.0.0"
+					}
+				]
+			},
+			{
+				"id": "cargo:lantern-12",
+				"name": "velvet-12",
+				"kind": "Cargo",
+				"description": "copper tunnel whistle granite lantern tunnel",
+				"repository": "example/saffron",
+				"technology": "Copper 4",
+				"verdict": "",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "labs/whistle-3",
+						"version": "5.1.0"
+					},
+					{
+						"by": "tunnel-4",
+						"version": "5.1.0"
+					}
+				]
+			},
+			{
+				"id": "pypi:tunnel-1",
+				"name": "harbour-1",
+				"kind": "PyPI",
+				"description": "copper velvet granite tunnel meadow orchard",
+				"repository": "",
+				"technology": "Copper 4",
+				"verdict": "adopt",
+				"findings": 1,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "own/granite-5",
+						"version": "1.1.0"
+					}
+				]
+			},
+			{
+				"id": "npm:granite-20",
+				"name": "meadow-20",
+				"kind": "npm",
+				"description": "granite copper whistle meadow glacier lantern",
+				"repository": "",
+				"technology": "",
+				"verdict": "assess",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "labs/whistle-3",
+						"version": "6.1.0"
+					}
+				]
+			},
+			{
+				"id": "brew:saffron-23",
+				"name": "meadow-23",
+				"kind": "Homebrew",
+				"description": "saffron copper saffron meadow harbour tunnel",
+				"repository": "example/tunnel",
+				"technology": "",
+				"verdict": "trial",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "tunnel-4",
+						"version": "2.1.0"
+					}
+				]
+			},
+			{
+				"id": "cargo:glacier-22",
+				"name": "tunnel-22",
+				"kind": "Cargo",
+				"description": "orchard meadow saffron whistle signal signal",
+				"repository": "example/saffron",
+				"technology": "Harbour 1",
+				"verdict": "assess",
+				"findings": 0,
+				"urgent": 0,
+				"uses": [
+					{
+						"by": "clients/meadow-1",
+						"version": "1.1.0"
+					}
+				]
+			}
+		],
+		"repositories": [
+			{
+				"name": "example/glacier-13",
+				"description": "copper meadow signal saffron glacier velvet lantern signal",
+				"language": "Swift",
+				"stars": 4687,
+				"archived": false,
+				"private": false,
+				"verdict": "hold",
+				"radar": "",
+				"technology": "",
+				"topics": [
+					"granite",
+					"copper",
+					"copper"
+				],
+				"used_by": [
+					"forks/granite-2",
+					"own/velvet-0"
+				],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/signal-4",
+				"description": "granite harbour orchard granite signal harbour tunnel signal",
+				"language": "Swift",
+				"stars": 1904,
+				"archived": false,
+				"private": false,
+				"verdict": "adopt",
+				"radar": "trial",
+				"technology": "Harbour 8",
+				"topics": [],
+				"used_by": [
+					"tunnel-4",
+					"labs/whistle-3"
+				],
+				"starred": false,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/saffron-12",
+				"description": "tunnel lantern signal meadow glacier meadow meadow lantern",
+				"language": "Rust",
+				"stars": 790,
+				"archived": false,
+				"private": false,
+				"verdict": "adopt",
+				"radar": "",
+				"technology": "Whistle 2",
+				"topics": [],
+				"used_by": [
+					"clients/meadow-1",
+					"own/velvet-0"
+				],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/whistle-11",
+				"description": "velvet whistle copper whistle lantern saffron saffron granite",
+				"language": "",
+				"stars": 4130,
+				"archived": false,
+				"private": false,
+				"verdict": "trial",
+				"radar": "trial",
+				"technology": "Signal 7",
+				"topics": [
+					"tunnel",
+					"copper",
+					"signal"
+				],
+				"used_by": [
+					"labs/whistle-3"
+				],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/lantern-7",
+				"description": "orchard lantern meadow signal signal signal tunnel signal",
+				"language": "Swift",
+				"stars": 3617,
+				"archived": false,
+				"private": false,
+				"verdict": "adopt",
+				"radar": "trial",
+				"technology": "Harbour 1",
+				"topics": [],
+				"used_by": [
+					"own/granite-5"
+				],
+				"starred": false,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/signal-1",
+				"description": "harbour meadow harbour lantern tunnel lantern lantern velvet",
+				"language": "Swift",
+				"stars": 3139,
+				"archived": false,
+				"private": false,
+				"verdict": "adopt",
+				"radar": "trial",
+				"technology": "",
+				"topics": [],
+				"used_by": [
+					"tunnel-4"
+				],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/copper-9",
+				"description": "orchard signal velvet signal signal harbour harbour orchard",
+				"language": "Rust",
+				"stars": 2726,
+				"archived": false,
+				"private": false,
+				"verdict": "trial",
+				"radar": "",
+				"technology": "",
+				"topics": [],
+				"used_by": [
+					"clients/meadow-1"
+				],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/glacier-10",
+				"description": "granite signal velvet velvet signal granite velvet lantern",
+				"language": "Swift",
+				"stars": 1969,
+				"archived": false,
+				"private": false,
+				"verdict": "",
+				"radar": "",
+				"technology": "",
+				"topics": [
+					"harbour",
+					"glacier",
+					"glacier"
+				],
+				"used_by": [
+					"own/granite-5"
+				],
+				"starred": true,
+				"own": false,
+				"forked": true,
+				"contributed": true
+			},
+			{
+				"name": "example/tunnel-0",
+				"description": "orchard lantern glacier signal meadow lantern meadow saffron",
+				"language": "Rust",
+				"stars": 1309,
+				"archived": false,
+				"private": false,
+				"verdict": "trial",
+				"radar": "trial",
+				"technology": "",
+				"topics": [
+					"velvet",
+					"velvet",
+					"saffron"
+				],
+				"used_by": [
+					"tunnel-4"
+				],
+				"starred": true,
+				"own": true,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/saffron-5",
+				"description": "granite tunnel harbour copper tunnel meadow saffron velvet",
+				"language": "",
+				"stars": 4601,
+				"archived": false,
+				"private": false,
+				"verdict": "assess",
+				"radar": "",
+				"technology": "Glacier 0",
+				"topics": [
+					"copper",
+					"granite",
+					"signal"
+				],
+				"used_by": [],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/velvet-6",
+				"description": "meadow whistle saffron saffron meadow signal velvet velvet",
+				"language": "Rust",
+				"stars": 3792,
+				"archived": false,
+				"private": false,
+				"verdict": "trial",
+				"radar": "trial",
+				"technology": "",
+				"topics": [],
+				"used_by": [],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": true
+			},
+			{
+				"name": "example/signal-3",
+				"description": "saffron harbour whistle tunnel tunnel signal harbour velvet",
+				"language": "Rust",
+				"stars": 2423,
+				"archived": false,
+				"private": false,
+				"verdict": "assess",
+				"radar": "",
+				"technology": "Harbour 6",
+				"topics": [
+					"lantern"
+				],
+				"used_by": [],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/harbour-2",
+				"description": "signal meadow whistle meadow glacier glacier signal velvet",
+				"language": "",
+				"stars": 1619,
+				"archived": false,
+				"private": false,
+				"verdict": "",
+				"radar": "trial",
+				"technology": "",
+				"topics": [],
+				"used_by": [],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			},
+			{
+				"name": "example/orchard-8",
+				"description": "velvet saffron saffron signal granite orchard velvet harbour",
+				"language": "",
+				"stars": 273,
+				"archived": false,
+				"private": false,
+				"verdict": "trial",
+				"radar": "",
+				"technology": "Harbour 6",
+				"topics": [],
+				"used_by": [],
+				"starred": true,
+				"own": false,
+				"forked": false,
+				"contributed": false
+			}
+		]
+	},
+	"technologies": [
+		{
+			"search": "",
+			"filter": "",
+			"names": [
+				"Glacier 0",
+				"Harbour 1",
+				"Whistle 2",
+				"Copper 3",
+				"Copper 4",
+				"Whistle 5",
+				"Harbour 6",
+				"Signal 7",
+				"Harbour 8"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "",
+			"names": [
+				"Glacier 0",
+				"Whistle 2",
+				"Copper 3",
+				"Signal 7"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "",
+			"names": [
+				"Harbour 1",
+				"Whistle 2",
+				"Copper 3",
+				"Copper 4",
+				"Whistle 5"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "",
+			"names": [
+				"Copper 4",
+				"Whistle 5",
+				"Signal 7"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "adopt",
+			"names": [
+				"Glacier 0",
+				"Whistle 5"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "adopt",
+			"names": [
+				"Glacier 0"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "adopt",
+			"names": [
+				"Whistle 5"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "adopt",
+			"names": [
+				"Whistle 5"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "adopt",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "adopt",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "hold",
+			"names": [
+				"Copper 3",
+				"Harbour 8"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "hold",
+			"names": [
+				"Copper 3"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "hold",
+			"names": [
+				"Copper 3"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "hold",
+			"names": []
+		},
+		{
+			"search": "rust",
+			"filter": "hold",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "hold",
+			"names": []
+		}
+	],
+	"packages": [
+		{
+			"search": "",
+			"filter": "",
+			"names": [
+				"brew:glacier-8",
+				"brew:saffron-3",
+				"pypi:signal-6",
+				"npm:glacier-15",
+				"moon:orchard-9",
+				"brew:velvet-18",
+				"moon:saffron-19",
+				"npm:harbour-0",
+				"moon:tunnel-4",
+				"moon:saffron-14",
+				"cargo:tunnel-17",
+				"cargo:copper-2",
+				"pypi:glacier-21",
+				"brew:meadow-13",
+				"pypi:copper-16",
+				"cargo:meadow-7",
+				"pypi:velvet-11",
+				"npm:glacier-5",
+				"npm:glacier-10",
+				"cargo:lantern-12",
+				"pypi:tunnel-1",
+				"npm:granite-20",
+				"brew:saffron-23",
+				"cargo:glacier-22"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "",
+			"names": [
+				"brew:saffron-3",
+				"pypi:signal-6",
+				"moon:orchard-9",
+				"moon:saffron-19",
+				"moon:saffron-14",
+				"cargo:tunnel-17",
+				"cargo:copper-2",
+				"brew:meadow-13",
+				"pypi:velvet-11",
+				"cargo:lantern-12",
+				"npm:granite-20"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "",
+			"names": [
+				"moon:saffron-14",
+				"cargo:tunnel-17",
+				"pypi:signal-6",
+				"moon:saffron-19",
+				"npm:harbour-0",
+				"moon:tunnel-4",
+				"cargo:copper-2",
+				"pypi:glacier-21",
+				"pypi:copper-16",
+				"cargo:meadow-7",
+				"npm:glacier-5",
+				"cargo:lantern-12",
+				"pypi:tunnel-1",
+				"npm:granite-20",
+				"brew:saffron-23"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "",
+			"names": [
+				"brew:saffron-3",
+				"npm:glacier-15",
+				"moon:orchard-9",
+				"brew:velvet-18",
+				"moon:tunnel-4",
+				"brew:meadow-13",
+				"pypi:velvet-11",
+				"npm:glacier-10",
+				"cargo:lantern-12"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "findings",
+			"names": [
+				"moon:orchard-9",
+				"pypi:tunnel-1"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "findings",
+			"names": [
+				"moon:orchard-9"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "findings",
+			"names": [
+				"pypi:tunnel-1"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "findings",
+			"names": [
+				"moon:orchard-9"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "findings",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "findings",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "undecided",
+			"names": [
+				"moon:orchard-9",
+				"brew:velvet-18",
+				"pypi:glacier-21",
+				"brew:meadow-13",
+				"pypi:velvet-11",
+				"cargo:lantern-12"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "undecided",
+			"names": [
+				"moon:orchard-9",
+				"brew:meadow-13",
+				"pypi:velvet-11",
+				"cargo:lantern-12"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "undecided",
+			"names": [
+				"pypi:glacier-21",
+				"cargo:lantern-12"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "undecided",
+			"names": [
+				"moon:orchard-9",
+				"brew:velvet-18",
+				"brew:meadow-13",
+				"pypi:velvet-11",
+				"cargo:lantern-12"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "undecided",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "undecided",
+			"names": []
+		}
+	],
+	"repositories": [
+		{
+			"search": "",
+			"filter": "",
+			"names": [
+				"example/glacier-13",
+				"example/signal-4",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/lantern-7",
+				"example/signal-1",
+				"example/copper-9",
+				"example/glacier-10",
+				"example/tunnel-0",
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "",
+			"names": [
+				"example/lantern-7",
+				"example/glacier-13",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/glacier-10",
+				"example/tunnel-0",
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "",
+			"names": [
+				"example/copper-9",
+				"example/glacier-13",
+				"example/whistle-11",
+				"example/saffron-5"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "",
+			"names": [
+				"example/glacier-13",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/copper-9",
+				"example/glacier-10",
+				"example/tunnel-0",
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "",
+			"names": [
+				"example/saffron-12",
+				"example/copper-9",
+				"example/tunnel-0",
+				"example/velvet-6",
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "used",
+			"names": [
+				"example/glacier-13",
+				"example/signal-4",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/lantern-7",
+				"example/signal-1",
+				"example/copper-9",
+				"example/glacier-10",
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "used",
+			"names": [
+				"example/lantern-7",
+				"example/glacier-13",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/glacier-10",
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "used",
+			"names": [
+				"example/copper-9",
+				"example/glacier-13",
+				"example/whistle-11"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "used",
+			"names": [
+				"example/glacier-13",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/copper-9",
+				"example/glacier-10",
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "used",
+			"names": [
+				"example/saffron-12",
+				"example/copper-9",
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "used",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "undecided",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "undecided",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "undecided",
+			"names": []
+		},
+		{
+			"search": "velvet s",
+			"filter": "undecided",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "undecided",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "undecided",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "unused",
+			"names": [
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "unused",
+			"names": [
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "unused",
+			"names": [
+				"example/saffron-5"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "unused",
+			"names": [
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "unused",
+			"names": [
+				"example/velvet-6",
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "unused",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "own",
+			"names": [
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "own",
+			"names": [
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "own",
+			"names": []
+		},
+		{
+			"search": "velvet s",
+			"filter": "own",
+			"names": [
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "own",
+			"names": [
+				"example/tunnel-0"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "own",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "forked",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "forked",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "forked",
+			"names": []
+		},
+		{
+			"search": "velvet s",
+			"filter": "forked",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "forked",
+			"names": []
+		},
+		{
+			"search": "nothing",
+			"filter": "forked",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "contributed",
+			"names": [
+				"example/glacier-10",
+				"example/velvet-6"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "contributed",
+			"names": [
+				"example/glacier-10"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "contributed",
+			"names": []
+		},
+		{
+			"search": "velvet s",
+			"filter": "contributed",
+			"names": [
+				"example/glacier-10",
+				"example/velvet-6"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "contributed",
+			"names": [
+				"example/velvet-6"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "contributed",
+			"names": []
+		},
+		{
+			"search": "",
+			"filter": "judged",
+			"names": [
+				"example/glacier-13",
+				"example/signal-4",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/lantern-7",
+				"example/signal-1",
+				"example/copper-9",
+				"example/tunnel-0",
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "lantern",
+			"filter": "judged",
+			"names": [
+				"example/lantern-7",
+				"example/glacier-13",
+				"example/saffron-12",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/tunnel-0",
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "Copper",
+			"filter": "judged",
+			"names": [
+				"example/copper-9",
+				"example/glacier-13",
+				"example/whistle-11",
+				"example/saffron-5"
+			]
+		},
+		{
+			"search": "velvet s",
+			"filter": "judged",
+			"names": [
+				"example/glacier-13",
+				"example/whistle-11",
+				"example/signal-1",
+				"example/copper-9",
+				"example/tunnel-0",
+				"example/saffron-5",
+				"example/velvet-6",
+				"example/signal-3",
+				"example/harbour-2",
+				"example/orchard-8"
+			]
+		},
+		{
+			"search": "rust",
+			"filter": "judged",
+			"names": [
+				"example/saffron-12",
+				"example/copper-9",
+				"example/tunnel-0",
+				"example/velvet-6",
+				"example/signal-3"
+			]
+		},
+		{
+			"search": "nothing",
+			"filter": "judged",
+			"names": []
+		}
+	]
+}

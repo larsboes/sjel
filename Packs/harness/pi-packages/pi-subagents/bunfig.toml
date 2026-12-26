@@ -1,7 +1,0 @@
-# This package needs local install policy because Bun reads configuration only from the directory
-# where it runs. CI installs the package here, and the scanner is a devDependency (package.json).
-[install]
-minimumReleaseAge = 86400
-
-[install.security]
-scanner = "@socketsecurity/bun-security-scanner"

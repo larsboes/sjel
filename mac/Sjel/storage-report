@@ -1,0 +1,25 @@
+#!/bin/bash
+# CLI for Sjel's Storage Review scan; uses the app's StorageScanner source, independent of the installed app.
+set -euo pipefail
+invocation_dir="$PWD"
+cd "$(dirname "$0")"
+sources=(Sources/AppInventory/StorageScanner.swift Sources/AppInventory/StorageHistory.swift Sources/App/Subprocess.swift Tools/StorageReport/Main.swift)
+cache="$PWD/.build"
+binary="$cache/sjel-storage-report"
+mkdir -p "$cache"
+if [[ -L "$binary" ]]; then printf '%s\n' 'Refusing a symlink at the CLI build path.' >&2; exit 1; fi
+rebuild=0
+if [[ ! -x "$binary" || storage-report -nt "$binary" ]]; then rebuild=1; fi
+for source in "${sources[@]}"; do
+    if [[ "$source" -nt "$binary" ]]; then rebuild=1; fi
+done
+if (( rebuild )); then
+    staging="$(mktemp -d "$cache/.storage-report-build.XXXXXX")"
+    trap 'rm -f -- "$staging/storage-report"; rmdir -- "$staging"' EXIT
+    xcrun swiftc -swift-version 6 -parse-as-library -O "${sources[@]}" -o "$staging/storage-report"
+    mv -f -- "$staging/storage-report" "$binary"
+    rmdir -- "$staging"
+    trap - EXIT
+fi
+cd "$invocation_dir"
+exec "$binary" --config "$cache/../storage.json" "$@"

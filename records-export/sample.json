@@ -1,0 +1,231 @@
+{
+  "generated": "2030-01-01T00:00:00+00:00",
+  "items": [
+    {
+      "fields": {
+        "brand": null,
+        "categories": [
+          "[[Items]]"
+        ],
+        "cover": "[[lamp.jpg]]",
+        "price_eur": 19.99,
+        "purchased_at": "2030-01-02",
+        "quantity": 2,
+        "quick_dry": true,
+        "sjel_id": "00000000-0000-4000-8000-000000000001",
+        "sku": "0042",
+        "status": "owned",
+        "tags": [],
+        "trips": [
+          "[[Lumen Bay]]"
+        ],
+        "type": "item"
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "links": [
+        {
+          "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+          "in": "trips",
+          "text": "[[Lumen Bay]]"
+        },
+        {
+          "id": "b955f0b8-c5c3-503b-8479-39f247a07fd1",
+          "in": "text",
+          "text": "[[Mira Example|Mira]]"
+        }
+      ],
+      "name": "Prüflampe",
+      "source": "Atlas/Items/Prüflampe.md",
+      "text": "# Prüflampe\n\nA gift from [[Mira Example|Mira]].\n\n![[lamp.jpg]]\n"
+    }
+  ],
+  "people": [
+    {
+      "fields": {
+        "last_contact": "2030-02",
+        "relation": "friend",
+        "summary": "",
+        "type": "person"
+      },
+      "id": "b955f0b8-c5c3-503b-8479-39f247a07fd1",
+      "links": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "in": "text",
+          "text": "[[Prüflampe]]"
+        }
+      ],
+      "name": "Mira Example",
+      "source": "Atlas/People/Mira Example.md",
+      "text": "# Mira Example\n\n## Gift ideas\n\n- A better [[Prüflampe]]\n"
+    }
+  ],
+  "places": [
+    {
+      "fields": {
+        "coordinates": [
+          "10.5",
+          "-20.25"
+        ],
+        "kind": "museum",
+        "trips": [
+          "[[Lumen Bay]]"
+        ],
+        "type": "place"
+      },
+      "id": "bdedfdd8-2357-5768-a499-291b7d081e47",
+      "links": [
+        {
+          "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+          "in": "trips",
+          "text": "[[Lumen Bay]]"
+        }
+      ],
+      "name": "Harbour Museum",
+      "source": "Atlas/Places/Harbour Museum.md",
+      "text": "Closed on Monday.\n"
+    },
+    {
+      "fields": {
+        "kind": "sight",
+        "trips": [
+          "[[Atlas/Events/Trips/Lumen Bay/Lumen Bay|Lumen Bay]]"
+        ],
+        "type": "place"
+      },
+      "id": "fbff7a4a-aaed-52e7-9410-88ce5b09daa5",
+      "links": [
+        {
+          "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+          "in": "trips",
+          "text": "[[Atlas/Events/Trips/Lumen Bay/Lumen Bay|Lumen Bay]]"
+        }
+      ],
+      "name": "Old Lighthouse",
+      "source": "Atlas/Places/Old Lighthouse.md",
+      "text": ""
+    },
+    {
+      "fields": {
+        "kind": "hotel",
+        "trips": [
+          "[[Lumen Bay]]"
+        ],
+        "type": "place"
+      },
+      "id": "afc7e405-366b-527c-92b7-cd4111cd9cfe",
+      "links": [
+        {
+          "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+          "in": "trips",
+          "text": "[[Lumen Bay]]"
+        }
+      ],
+      "name": "Pier Hotel",
+      "source": "Atlas/Places/Pier Hotel.md",
+      "text": ""
+    }
+  ],
+  "schema_version": 1,
+  "trips": [
+    {
+      "days": [
+        {
+          "date": "2030-05-01",
+          "day": 1,
+          "fields": {
+            "date": "2030-05-01",
+            "day": 1,
+            "summary": "Arrival",
+            "type": "note"
+          },
+          "links": [
+            {
+              "id": "bdedfdd8-2357-5768-a499-291b7d081e47",
+              "in": "text",
+              "text": "[[Harbour Museum]]"
+            },
+            {
+              "id": "fbff7a4a-aaed-52e7-9410-88ce5b09daa5",
+              "in": "text",
+              "text": "[[Old Lighthouse|Lighthouse]]"
+            },
+            {
+              "id": "bdedfdd8-2357-5768-a499-291b7d081e47",
+              "in": "text",
+              "text": "[[harbour museum]]"
+            },
+            {
+              "id": "afc7e405-366b-527c-92b7-cd4111cd9cfe",
+              "in": "text",
+              "text": "[[Pier Hotel]]"
+            },
+            {
+              "id": "fbff7a4a-aaed-52e7-9410-88ce5b09daa5",
+              "in": "text",
+              "text": "![[Old Lighthouse]]"
+            },
+            {
+              "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+              "in": "text",
+              "text": "[[Lumen Bay|Trip]]"
+            }
+          ],
+          "source": "Atlas/Events/Trips/Lumen Bay/Days/2030-05-01 Lumen Bay - Harbour.md",
+          "stops": [
+            "bdedfdd8-2357-5768-a499-291b7d081e47",
+            "fbff7a4a-aaed-52e7-9410-88ce5b09daa5"
+          ],
+          "text": "- **10:30** · [[Harbour Museum]]\n- **13:00** · [[Old Lighthouse|Lighthouse]], then [[harbour museum]] again\n- **20:00** · [[Pier Hotel]]\n\n![[Old Lighthouse]] · [[Lumen Bay|Trip]]\n",
+          "title": "Harbour"
+        },
+        {
+          "date": "2030-05-02",
+          "day": 2,
+          "fields": {
+            "day": 2,
+            "type": "note"
+          },
+          "links": [
+            {
+              "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+              "in": "text",
+              "text": "[[Lumen Bay]]"
+            }
+          ],
+          "source": "Atlas/Events/Trips/Lumen Bay/Days/2030-05-02 Lumen Bay.md",
+          "stops": [],
+          "text": "Free day. [[Lumen Bay]]\n",
+          "title": null
+        }
+      ],
+      "fields": {
+        "date_end": "2030-05-03",
+        "date_start": "2030-05-01",
+        "kind": "trip",
+        "people": [
+          "[[Mira Example]]"
+        ],
+        "status": "planned",
+        "title": "Lumen Bay in May",
+        "type": "event"
+      },
+      "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+      "links": [
+        {
+          "id": "b955f0b8-c5c3-503b-8479-39f247a07fd1",
+          "in": "people",
+          "text": "[[Mira Example]]"
+        },
+        {
+          "id": "afc7e405-366b-527c-92b7-cd4111cd9cfe",
+          "in": "text",
+          "text": "[[Pier Hotel\\|Hotel]]"
+        }
+      ],
+      "name": "Lumen Bay in May",
+      "source": "Atlas/Events/Trips/Lumen Bay/Lumen Bay.md",
+      "text": "| Stay |\n|---|\n| [[Pier Hotel\\|Hotel]] |\n"
+    }
+  ]
+}

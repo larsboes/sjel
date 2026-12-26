@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Run a long command apart from the terminal or agent session that starts it, and show it on Today in Sjel.
+
+shell/background start ID --title TITLE -- COMMAND...
+shell/background status [ID]    # JSON
+shell/background stop ID        # ends the command and its children
+shell/background resume ID      # runs the same command again, so the command must continue where it stopped
+shell/background forget ID      # removes the state and the log of a task that does not run
+
+The command reports progress with a line on standard output: `@progress DONE TOTAL UNIT [MESSAGE]`.
+Other lines go to the log. The last line becomes the message when the command fails.
+A task survives the end of the session, not a restart of the Mac. The Mac stays awake while it runs, with the lid open.
+"""
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+STATE = Path(
+    os.environ.get("SJEL_BACKGROUND_STATE")
+    or Path.home() / "Library/Application Support/Sjel/Background"
+)
+PROGRESS = re.compile(r"@progress (\d+(?:\.\d+)?) (\d+(?:\.\d+)?) (\S+)(?: (.*))?")
+STOP_SECONDS = 10
+
+
+def state_file(task):
+    return STATE / f"{task}.json"
+
+
+def read(task):
+    try:
+        return json.loads(state_file(task).read_text())
+    except FileNotFoundError:
+        raise SystemExit(f"No task named {task}.") from None
+
+
+def write(state):
+    with tempfile.NamedTemporaryFile(
+        "w", dir=STATE, delete=False, suffix=".tmp"
+    ) as handle:
+        json.dump(state, handle, ensure_ascii=False, indent=2)
+    os.replace(handle.name, state_file(state["id"]))
+
+
+@contextlib.contextmanager
+def lock(task):
+    """Held while the task runs. Yields False when another process holds it."""
+    with (STATE / f"{task}.lock").open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+def running(task):
+    with lock(task) as free:
+        return not free
+
+
+def launch(state):
+    task = state["id"]
+    if running(task):
+        raise SystemExit(f"{task} already runs.")
+    state |= {"status": "running", "pid": None, "message": ""}
+    state |= {"started_at": time.time(), "finished_at": None}
+    write(state)
+    subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "_run", task],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(100):
+        state = read(task)
+        if state["pid"]:
+            return state
+        time.sleep(0.05)
+    raise SystemExit(f"{task} did not start.")
+
+
+def run(task):
+    """The worker. It leads its own process group, so one signal reaches the command and its children."""
+    with lock(task) as free:
+        if not free:
+            raise SystemExit(f"{task} already runs.")
+        state = read(task)
+        stopped = False
+
+        def stop(*_):
+            nonlocal stopped
+            if not stopped:
+                stopped = True
+                os.killpg(0, signal.SIGTERM)
+
+        signal.signal(signal.SIGTERM, stop)
+        last = ""
+        with open(state["log"], "a") as log:
+            try:
+                child = subprocess.Popen(
+                    ["/usr/bin/caffeinate", "-i", *state["command"]],
+                    cwd=state["folder"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    errors="replace",
+                )
+            except OSError as error:
+                write(
+                    state
+                    | {"status": "failed", "pid": os.getpid(), "message": str(error)}
+                    | {"finished_at": time.time()}
+                )
+                return
+            state["pid"] = os.getpid()
+            write(state)
+            for line in child.stdout:
+                line = line.strip()
+                if match := PROGRESS.fullmatch(line):
+                    done, total, unit, message = match.groups()
+                    state |= {"done": float(done), "total": float(total)}
+                    state |= {"unit": unit, "message": message or ""}
+                    write(state)
+                elif line:
+                    last = line
+                    print(line, file=log, flush=True)
+            code = child.wait()
+        if stopped:
+            state |= {"status": "stopped", "message": "Stopped."}
+        elif code:
+            state |= {"status": "failed", "message": last or f"Exit code {code}."}
+        else:
+            state |= {"status": "done"}
+        write(state | {"finished_at": time.time()})
+
+
+def describe(state):
+    if state["status"] == "running" and not running(state["id"]):
+        state |= {"status": "stopped", "message": "The worker ended early."}
+    return state
+
+
+def stop(task):
+    state = read(task)
+    if not running(task):
+        raise SystemExit(f"{task} does not run.")
+    os.kill(state["pid"], signal.SIGTERM)
+    for _ in range(STOP_SECONDS * 10):
+        if not running(task):
+            return read(task)
+        time.sleep(0.1)
+    raise SystemExit(f"{task} still runs after {STOP_SECONDS} seconds.")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="action", required=True)
+    start = commands.add_parser("start")
+    start.add_argument("id")
+    start.add_argument("--title", required=True)
+    start.add_argument("command", nargs="+")
+    commands.add_parser("status").add_argument("id", nargs="?")
+    for name in ("stop", "resume", "forget", "_run"):
+        commands.add_parser(name).add_argument("id")
+    args = parser.parse_args()
+    if args.id and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.id):
+        parser.error("ID may hold a-z, 0-9 and -")
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    if args.action == "_run":
+        return run(args.id)
+    if args.action == "start":
+        if state_file(args.id).exists():
+            parser.error(f"{args.id} exists: use resume, or forget it first")
+        result = launch(
+            {"id": args.id, "title": args.title, "command": args.command}
+            | {"folder": os.getcwd(), "log": str(STATE / f"{args.id}.log")}
+            | {"done": 0, "total": 0, "unit": ""}
+        )
+    elif args.action == "resume":
+        result = launch(read(args.id))
+    elif args.action == "stop":
+        result = stop(args.id)
+    elif args.action == "forget":
+        read(args.id)
+        if running(args.id):
+            parser.error(f"{args.id} still runs: stop it first")
+        for suffix in ("json", "log", "lock"):
+            (STATE / f"{args.id}.{suffix}").unlink(missing_ok=True)
+        return None
+    elif args.id:
+        result = describe(read(args.id))
+    else:
+        result = [describe(read(p.stem)) for p in sorted(STATE.glob("*.json"))]
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+main()

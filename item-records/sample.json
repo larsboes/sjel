@@ -1,0 +1,23 @@
+{
+  "fields" : {
+    "brand" : "Acme",
+    "color" : "teal",
+    "container" : null,
+    "price_eur" : 19.99,
+    "purchased_at" : "2026-01-02",
+    "quick_dry" : true,
+    "sku" : null,
+    "status" : "owned",
+    "tags" : [
+
+    ],
+    "trip_types" : [
+      "city",
+      "all"
+    ],
+    "width_cm" : 24
+  },
+  "id" : "00000000-0000-4000-8000-000000000001",
+  "note" : "Atlas/Items/Prüflampe.md",
+  "schema" : 1
+}

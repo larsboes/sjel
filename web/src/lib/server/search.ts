@@ -1,0 +1,48 @@
+import type { Database } from 'bun:sqlite';
+import { describe, Places, title } from '#lib/gear/lists.js';
+import type { Entry } from '#lib/search/match.js';
+import { formatRange } from '#lib/trips/time.js';
+import { readItems } from './gear/items.js';
+import { projectRows } from './overview/views.js';
+import { canEdit } from './records/edit.js';
+import { recordRows } from './records/pages.js';
+import { currentTrip, listTrips } from './trips/service.js';
+
+/** What the owner can start from the search. Records that the vault still owns get no action to make one. */
+function actions(db: Database): Entry[] {
+	const current = currentTrip(db, Date.now());
+	const trip = current && { title: current.trip.title, href: `/trips/${encodeURIComponent(current.trip.id)}` };
+	const make = (title: string, href: string): Entry => ({ kind: 'action', title, detail: '', href, more: 'create add' });
+	return [
+		...(trip && current.today ? [{ kind: 'action' as const, title: 'Open today’s plan', detail: trip.title, href: `${trip.href}?view=plan`, more: 'trip day now' }] : []),
+		...(trip ? [{ kind: 'action' as const, title: 'Pack for the trip', detail: trip.title, href: `${trip.href}?view=packing`, more: 'packing list bags' }] : []),
+		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
+		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
+	];
+}
+
+/**
+ * Everything that the search finds by its name. People are not in it: the owner has not decided that yet. A trip that
+ * cannot be read here is left out, like on Home.
+ */
+export function searchIndex(db: Database, snapshots: Parameters<typeof projectRows>[0]): Entry[] {
+	const items = readItems(db);
+	const places = new Places(items);
+	return [
+		...actions(db),
+		...listTrips(db)
+			.filter((trip) => !trip.newer)
+			.map((trip): Entry => ({ kind: 'trip', title: trip.title, detail: formatRange(trip.start, trip.end), href: `/trips/${encodeURIComponent(trip.id)}` })),
+		...recordRows(db, 'places').map(({ id, name, detail }): Entry => ({ kind: 'place', title: name, detail, href: `/places/${encodeURIComponent(id)}` })),
+		...items.map(
+			(item): Entry => ({
+				kind: 'item',
+				title: item.name,
+				detail: [item.status === 'owned' ? '' : title(item.status), describe(item) || title(item.kind), places.room(item)].filter(Boolean).join(' · '),
+				more: [item.kind, item.brand, item.color, places.shelf(item)].join(' '),
+				href: `/gear/${encodeURIComponent(item.id)}`
+			})
+		),
+		...projectRows(snapshots).map(({ name }): Entry => ({ kind: 'project', title: name, detail: '', href: `/projects/${name}` }))
+	];
+}

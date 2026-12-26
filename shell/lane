@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Hand out the few worktrees for code changes. A used one is already compiled, a new one compiles everything.
+
+    shell/lane start NAME    a free lane on the new branch agent/NAME from main. Prints its folder.
+    shell/lane done [PATH]   frees a lane whose branch is merged, and deletes the branch. Low disk space also deletes its builds
+    shell/lane               lists the lanes
+
+A lane is free when no branch is checked out in it.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+LIMIT = 3
+
+
+class LaneError(Exception):
+    """A failure with a message for the user. `main` prints it and exits 1."""
+
+
+def git(root: Path, *args: str) -> str:
+    run = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True
+    )
+    if run.returncode != 0:
+        raise LaneError(f"git {args[0]}: {run.stderr.strip()}")
+    return run.stdout.strip()
+
+
+def main_checkout(folder: Path) -> Path:
+    common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(common).parent
+
+
+def lanes(root: Path) -> dict[Path, str]:
+    """Each lane with its branch, or an empty text when it is free."""
+    found = {}
+    for block in git(root, "worktree", "list", "--porcelain").split("\n\n"):
+        lines = block.splitlines()
+        path = Path(lines[0].removeprefix("worktree "))
+        if path.parent == root / ".claude/worktrees":
+            branch = [x for x in lines if x.startswith("branch refs/heads/")]
+            found[path] = branch[0].removeprefix("branch refs/heads/") if branch else ""
+    return found
+
+
+def start(root: Path, name: str) -> Path:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        raise LaneError("The name has small letters, digits and hyphens only.")
+    known = lanes(root)
+    for path, branch in known.items():
+        if not branch and not git(path, "status", "--porcelain"):
+            git(path, "switch", "--quiet", "-c", f"agent/{name}", "main")
+            return path
+    if len(known) >= LIMIT:
+        listing = "\n".join(
+            f"  {p.name}: {b or 'free, but with changes'}" for p, b in known.items()
+        )
+        raise LaneError(f"All {LIMIT} lanes are in use. Finish one first:\n{listing}")
+    number = next(
+        n
+        for n in range(1, LIMIT + 1)
+        if root / f".claude/worktrees/lane-{n}" not in known
+    )
+    path = root / f".claude/worktrees/lane-{number}"
+    git(root, "worktree", "add", "--quiet", "-b", f"agent/{name}", str(path), "main")
+    return path
+
+
+def done(root: Path, path: Path) -> str:
+    branch = lanes(root).get(path)
+    if branch is None:
+        raise LaneError(f"{path} is not a lane.")
+    if not branch:
+        return f"{path.name} is already free."
+    if dirty := git(path, "status", "--porcelain"):
+        raise LaneError(f"{path.name} has changes that are not committed:\n{dirty}")
+    if open_commits := git(root, "log", "--oneline", f"main..{branch}"):
+        raise LaneError(f"{branch} is not merged into main:\n{open_commits}")
+    git(path, "switch", "--quiet", "--detach", "main")
+    git(root, "branch", "--delete", branch)
+    subprocess.run([Path(__file__).resolve().parent / "clear-builds", path])
+    return f"{path.name} is free. Deleted {branch}."
+
+
+def main(argv: list[str]) -> int:
+    try:
+        root = main_checkout(Path.cwd())
+        with (root / ".git/lanes.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not argv:
+                for path, branch in lanes(root).items():
+                    print(f"{path}  {branch or 'free'}")
+            elif argv[0] == "start" and len(argv) == 2:
+                print(start(root, argv[1]))
+            elif argv[0] == "done" and len(argv) <= 2:
+                folder = (
+                    Path(argv[1]).resolve()
+                    if len(argv) == 2
+                    else Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
+                )
+                print(done(root, folder))
+            else:
+                print(__doc__, file=sys.stderr)
+                return 2
+        return 0
+    except LaneError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

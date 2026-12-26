@@ -1,0 +1,438 @@
+<script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { goto, refreshAll } from '$app/navigation';
+	import { changesOf, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
+	import { when } from '../../when.js';
+	import PlanView from './PlanView.svelte';
+	import type { PageData } from './$types.js';
+
+	let { data }: { data: PageData } = $props();
+	const base = $derived(`/rooms/${encodeURIComponent(data.flat)}/${data.stamp}`);
+	const start = untrack(() => data.layout?.pieces ?? data.plan.pieces);
+
+	let pieces = $state.raw<Piece[]>(start);
+	/** The states before and after this one. */
+	let past = $state.raw<Piece[][]>([]);
+	let future = $state.raw<Piece[][]>([]);
+	/** The state when the drag began, so that a whole drag is one step. */
+	let held: Piece[] | null = null;
+	let selected = $state('');
+	let name = $state(untrack(() => data.layout?.name ?? ''));
+	let revision = $state(untrack(() => data.layout?.revision ?? 0));
+	let saved = $state(JSON.stringify(changesOf(start, untrack(() => data.plan.pieces))));
+	let view = $state<ReturnType<typeof PlanView>>();
+	let message = $state('');
+	let problem = $state('');
+	let busy = $state(false);
+	let deleting = $state(false);
+
+	const content = $derived(changesOf(pieces, data.plan.pieces));
+	const dirty = $derived(JSON.stringify(content) !== saved);
+	const current = $derived(pieces.find((p) => p.id === selected && !p.away));
+	const troubles = $derived(
+		pieces.map((p) => ({ id: p.id, label: p.label, found: problems(p, data.plan, pieces) })).filter((t) => t.found.length)
+	);
+	/** The scan can already have furniture that touches. Only what this layout changed is worth a warning. */
+	const changed = $derived(new Set([...content.moved, ...content.added].map((p) => p.id)));
+	const warnings = $derived(troubles.filter((t) => changed.has(t.id)));
+	const otherWarnings = $derived(warnings.filter((t) => t.id !== selected));
+	const free = $derived(current ? gapWords(current, data.plan, pieces) : []);
+	const away = $derived(pieces.filter((p) => p.away));
+
+	// An unsaved plan survives a reload or a closed app. It stays in this browser.
+	const store = untrack(() => `sjel-room:${data.flat}/${data.stamp}/${data.layout?.id ?? ''}`);
+	let restored = $state(false);
+	let ready = $state(false);
+	onMount(() => {
+		try {
+			const draft = JSON.parse(localStorage.getItem(store) ?? 'null') as { revision: number; pieces: Piece[] } | null;
+			if (draft && JSON.stringify(changesOf(draft.pieces, data.plan.pieces)) !== saved) {
+				pieces = draft.pieces;
+				revision = draft.revision;
+				restored = true;
+			}
+		} catch {
+			localStorage.removeItem(store);
+		}
+		ready = true;
+	});
+	$effect(() => {
+		if (!ready) return;
+		if (dirty) localStorage.setItem(store, JSON.stringify({ revision, pieces }));
+		else localStorage.removeItem(store);
+	});
+
+	function step(next: Piece[]) {
+		past = [...past.slice(-99), pieces];
+		future = [];
+		pieces = next;
+		message = '';
+	}
+	const edit = (id: string, change: (p: Piece) => Piece) => pieces.map((p) => (p.id === id ? change(p) : p));
+	function undo() {
+		const last = past.at(-1);
+		if (!last) return;
+		future = [pieces, ...future];
+		past = past.slice(0, -1);
+		pieces = last;
+	}
+	function redo() {
+		const [next, ...rest] = future;
+		if (!next) return;
+		past = [...past, pieces];
+		future = rest;
+		pieces = next;
+	}
+	const toMillimetres = (n: number) => Math.round(n * 1000) / 1000;
+	const tidy = (p: Piece): Piece => ({ ...p, x: toMillimetres(p.x), y: toMillimetres(p.y) });
+
+	function drag(id: string, to: Point) {
+		held ??= pieces;
+		pieces = edit(id, (p) => tidy(snap({ ...p, ...to }, data.plan.walls, pieces)));
+	}
+	function drop() {
+		if (!held) return;
+		past = [...past.slice(-99), held];
+		future = [];
+		held = null;
+		message = '';
+	}
+	const nudge = (id: string, by: Point) => step(edit(id, (p) => tidy({ ...p, x: p.x + by.x, y: p.y + by.y })));
+	const turn = (id: string, by: number) => step(edit(id, (p) => ({ ...p, turn: normal(p.turn + by) })));
+	function takeOut(piece: Piece) {
+		step(piece.added ? pieces.filter((p) => p.id !== piece.id) : edit(piece.id, (p) => ({ ...p, away: true })));
+		selected = '';
+	}
+	function putBack(id: string) {
+		step(edit(id, (p) => ({ ...p, away: false })));
+		selected = id;
+	}
+
+	// Trying something out.
+	let thing = $state('');
+	let own = $state({ label: '', w: '', d: '' });
+	const metres = (text: string | number) => Number(String(text).replace(',', '.')) / 100;
+	const ownReady = $derived(metres(own.w) >= 0.01 && metres(own.w) <= 20 && metres(own.d) >= 0.01 && metres(own.d) <= 20);
+	function add(piece: Pick<Piece, 'label' | 'item' | 'w' | 'd' | 'h'>) {
+		const id = `added-${crypto.randomUUID()}`;
+		const fresh = { ...piece, id, x: 0, y: 0, turn: 0, away: false, added: true };
+		step([...pieces, tidy(freePlace(fresh, data.plan, pieces))]);
+		selected = id;
+	}
+	function addThing() {
+		const [kind, id] = [thing.slice(0, 1), thing.slice(1)];
+		const found = kind === 'i' ? data.things.find((t) => t.id === id) : data.plan.unplaced.find((t) => t.id === id);
+		if (!found) return;
+		add({ label: 'name' in found ? found.name : found.label, item: kind === 'i' ? id : '', w: found.w, d: found.d, h: found.h });
+		thing = '';
+	}
+	function addOwn(event: SubmitEvent) {
+		event.preventDefault();
+		if (!ownReady) return;
+		add({ label: own.label.trim().slice(0, 200) || 'New piece', item: '', w: metres(own.w), d: metres(own.d), h: 0 });
+		own = { label: '', w: '', d: '' };
+	}
+
+	async function send(method: string, path: string, body: unknown): Promise<{ id: string; revision: number } | null> {
+		busy = true;
+		problem = '';
+		message = '';
+		try {
+			const response = await fetch(path, {
+				method,
+				headers: { 'Content-Type': 'application/json', 'X-Sjel': '1' },
+				body: JSON.stringify(body)
+			});
+			const answer = (await response.json().catch(() => ({}))) as { id: string; revision: number; error?: string };
+			if (response.ok) return answer;
+			problem = answer.error ?? 'This was not saved.';
+		} catch {
+			problem = 'No connection. Your changes stay in this browser.';
+		} finally {
+			busy = false;
+		}
+		return null;
+	}
+	async function save(asNew: boolean) {
+		const sent = JSON.stringify(content);
+		const body = { name, content };
+		if (data.layout && !asNew) {
+			const answer = await send('PUT', `/api/rooms/layouts/${data.layout.id}`, { ...body, revision });
+			if (!answer) return;
+			({ revision } = answer);
+			saved = sent;
+			message = 'Saved.';
+			await refreshAll();
+			return;
+		}
+		const answer = await send('POST', '/api/rooms/layouts', { ...body, flat: data.flat, stamp: data.stamp });
+		if (!answer) return;
+		localStorage.removeItem(store);
+		ready = false;
+		await goto(`${base}?layout=${answer.id}`, { reset: false });
+	}
+	async function remove() {
+		if (!data.layout || !(await send('DELETE', `/api/rooms/layouts/${data.layout.id}`, { revision }))) return;
+		localStorage.removeItem(store);
+		ready = false;
+		await goto(base);
+	}
+	function discard() {
+		step(start);
+		restored = false;
+		revision = data.layout?.revision ?? 0;
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if (!(event.metaKey || event.ctrlKey) || (event.target as Element).closest('input, select')) return;
+		const { key: pressed, shiftKey } = event;
+		if (pressed.toLowerCase() !== 'z') return;
+		event.preventDefault();
+		if (shiftKey) redo();
+		else undo();
+	}
+	const ARROWS: [string, Point, string][] = [
+		['left', { x: -0.05, y: 0 }, 'M19 12H5m6-6-6 6 6 6'],
+		['up', { x: 0, y: -0.05 }, 'M12 19V5m-6 6 6-6 6 6'],
+		['down', { x: 0, y: 0.05 }, 'M12 5v14m-6-6 6 6 6-6'],
+		['right', { x: 0.05, y: 0 }, 'M5 12h14m-6-6 6 6-6 6']
+	];
+	const size = (p: { w: number; d: number }) => `${Math.round(p.w * 100)} × ${Math.round(p.d * 100)} cm`;
+	const found = $derived(troubles.find((t) => t.id === selected)?.found ?? []);
+</script>
+
+<svelte:head><title>{data.layout?.name ?? data.flat} · Rooms · Sjel</title></svelte:head>
+<svelte:window onkeydown={keydown} />
+
+<div class="head" data-wide>
+	<div>
+		<p><a class="back" href="/rooms">Rooms</a></p>
+		<h1>{data.layout?.name ?? data.flat}</h1>
+		<p class="muted small">{data.layout ? `${data.flat}, scan` : 'Scan'} of {when(data.stamp)}</p>
+	</div>
+	<div class="steps">
+		<button class="button" onclick={undo} disabled={!past.length}>Undo</button>
+		<button class="button" onclick={redo} disabled={!future.length}>Redo</button>
+	</div>
+</div>
+
+<div class="planner">
+	<PlanView
+		bind:this={view}
+		plan={data.plan}
+		{pieces}
+		{selected}
+		wrong={new Set(warnings.map((t) => t.id))}
+		onselect={(id) => (selected = id)}
+		ondrag={drag}
+		ondrop={drop}
+		onnudge={nudge}
+		onturn={turn}
+	/>
+
+	<div class="side">
+		{#if restored}
+			<p class="small" role="status">
+				Your unsaved changes are back. <button class="button quiet" onclick={discard}>Discard them</button>
+			</p>
+		{/if}
+
+		{#if current}
+			<section class="block">
+				<h2>{current.label}</h2>
+				<p class="muted small">
+					{size(current)}{#if current.item}. <a href="/gear/{encodeURIComponent(current.item)}">Open the item</a>{/if}
+				</p>
+				{#if free.length}<p class="small number">Free: {free.join(', ')}</p>{/if}
+				{#each found as text (text)}<p class="warning small">{text}</p>{/each}
+				<div class="moves">
+					<div class="arrows" role="group" aria-label="Move by 5 centimetres">
+						{#each ARROWS as [way, by, icon] (way)}
+							<button class="button icon" aria-label="Move {way}" onclick={() => view && nudge(current.id, view.nudgeOf(by))}>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+							</button>
+						{/each}
+					</div>
+					<button class="button" aria-label="Turn left by 15 degrees" onclick={() => turn(current.id, -15)}>−15°</button>
+					<button class="button" aria-label="Turn right by 15 degrees" onclick={() => turn(current.id, 15)}>+15°</button>
+					<button class="button" aria-label="Turn by 90 degrees" onclick={() => turn(current.id, 90)}>90°</button>
+				</div>
+				<p><button class="button danger" onclick={() => takeOut(current)}>{current.added ? 'Remove' : 'Put away'}</button></p>
+			</section>
+		{:else}
+			<p class="muted">Select a piece in the plan to move or turn it. The scan stays as it is.</p>
+		{/if}
+
+		{#if otherWarnings.length}
+			<section class="block" aria-label="Problems">
+				<h2>Does not fit yet</h2>
+				<ul role="list">
+					{#each otherWarnings as { id, label, found } (id)}
+						<li><button class="link" onclick={() => (selected = id)}>{label}</button> <span class="warning small">{found.join(', ')}</span></li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<section class="block">
+			<h2>Try something</h2>
+			{#if data.things.length || data.plan.unplaced.length}
+				<div class="field">
+					<label for="thing">A wish or an item with a size</label>
+					<select id="thing" class="input" bind:value={thing} onchange={addThing}>
+						<option value="">Choose…</option>
+						{#each [['Wishlist', data.things.filter((t) => t.wish)], ['Owned', data.things.filter((t) => !t.wish)]] as const as [label, things] (label)}
+							{#if things.length}
+								<optgroup {label}>
+									{#each things as t (t.id)}<option value="i{t.id}">{t.name}, {size(t)}</option>{/each}
+								</optgroup>
+							{/if}
+						{/each}
+						{#if data.plan.unplaced.length}
+							<optgroup label="Measured, but without a place in the scan">
+								{#each data.plan.unplaced.filter((u) => u.w && u.d) as u (u.id)}<option value="s{u.id}">{u.label}, {size(u)}</option>{/each}
+							</optgroup>
+						{/if}
+					</select>
+				</div>
+			{/if}
+			<details>
+				<summary>Another size</summary>
+				<form class="own" onsubmit={addOwn}>
+					<div class="field wide"><label for="own-name">Name</label><input id="own-name" class="input" maxlength="200" autocomplete="off" bind:value={own.label} /></div>
+					<div class="field"><label for="own-w">Width in cm</label><input id="own-w" class="input" inputmode="decimal" autocomplete="off" bind:value={own.w} /></div>
+					<div class="field"><label for="own-d">Depth in cm</label><input id="own-d" class="input" inputmode="decimal" autocomplete="off" bind:value={own.d} /></div>
+					<button class="button" disabled={!ownReady}>Add</button>
+				</form>
+			</details>
+		</section>
+
+		{#if away.length}
+			<section class="block">
+				<h2>Put away</h2>
+				<ul role="list">
+					{#each away as p (p.id)}
+						<li class="gone"><span>{p.label}</span><button class="button quiet" aria-label="Put {p.label} back" onclick={() => putBack(p.id)}>Put back</button></li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<section class="block">
+			<h2>Layout</h2>
+			<div class="field">
+				<label for="layout-name">Name</label>
+				<input id="layout-name" class="input" maxlength="200" autocomplete="off" bind:value={name} />
+			</div>
+			<p class="buttons">
+				<button class="button primary" disabled={busy || !name.trim() || (Boolean(data.layout) && !dirty && name.trim() === data.layout?.name)} onclick={() => save(false)}>Save</button>
+				{#if data.layout && name.trim() !== data.layout.name}
+					<button class="button" disabled={busy || !name.trim()} onclick={() => save(true)}>Save as new</button>
+				{/if}
+				{#if data.layout && !deleting}
+					<button class="button danger" onclick={() => (deleting = true)}>Delete…</button>
+				{/if}
+			</p>
+			{#if deleting}
+				<p class="buttons">
+					<span>Delete this layout?</span>
+					<button class="button danger" disabled={busy} onclick={remove}>Delete</button>
+					<button class="button" onclick={() => (deleting = false)}>Keep</button>
+				</p>
+			{/if}
+			<p class="small" role="status">{message || (dirty ? 'Not saved yet.' : '')}</p>
+			{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
+			{#if data.layouts.length}
+				<ul class="layouts" role="list" aria-label="All layouts">
+					{#if data.layout}<li><a href={base}>As scanned</a></li>{/if}
+					{#each data.layouts.filter((l) => l.id !== data.layout?.id) as l (l.id)}<li><a href="{base}?layout={l.id}">{l.name}</a></li>{/each}
+				</ul>
+			{/if}
+		</section>
+	</div>
+</div>
+
+<style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+	.back {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--target);
+		text-decoration: none;
+	}
+	.steps,
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.planner {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+		gap: 1.5rem 2.25rem;
+		margin-top: -1rem;
+	}
+	@media (width >= 68rem) {
+		.planner {
+			grid-template-columns: minmax(0, 1fr) 19rem;
+		}
+	}
+	.side {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2rem;
+	}
+	.moves {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.arrows {
+		display: flex;
+		border-radius: var(--radius-small);
+		background: var(--fill);
+	}
+	.warning {
+		color: var(--danger);
+	}
+	.link {
+		min-height: var(--target);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	summary {
+		width: fit-content;
+		color: var(--accent);
+		line-height: var(--target);
+		cursor: pointer;
+	}
+	.own {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+	.own .wide {
+		grid-column: 1 / -1;
+	}
+	.gone {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.layouts a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--target);
+	}
+</style>

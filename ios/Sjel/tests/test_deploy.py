@@ -1,0 +1,435 @@
+"""deploy.py decisions with xcodebuild, discovery and devicectl replaced."""
+
+import base64
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import deploy
+
+PHONE, WATCH = "PHONE-UDID", "WATCH-UDID"
+LOCKED = "ERROR: The device is still locked."
+DROPPED = "ERROR: The tunnel was interrupted. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))"
+
+
+class DeployTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.app = self.root / "Build/Sjel.app"
+        (self.app / "Watch/Sjel Watch.app").mkdir(parents=True)
+        self.builds, self.installs = [], []
+        self.install_results = []  # (status, output) per install call; success when empty
+        self.devices = {"phone": {"udid": PHONE}, "watch": {"udid": WATCH}}
+        self.night = None  # The iPhone's night marker JSON; None when no night runs.
+        self.night_reads = []
+        self.release = "v2026.01.02"
+
+        def install(udid, app):
+            self.installs.append((udid, app.name))
+            return (
+                self.install_results.pop(0)
+                if self.install_results
+                else (0, "App installed.\n")
+            )
+
+        for name, value in {
+            "HERE": self.root,
+            "APPS_CONFIG": self.root / "apps.json",
+            "WEB_URL": self.root / "web-url",
+            "WATCH_RETRY_SECONDS": 0,
+            "RECEIPT": self.root / ".build/last-iphone-app",
+            "xcodegen": lambda: None,
+            "release_tag": lambda: self.release,
+            "xcodebuild": lambda args: self.builds.append(args) or 0,
+            "built_app": lambda options: self.app,
+            "discover": lambda: self.devices,
+            "install": install,
+            "read_night_marker": lambda udid: (
+                self.night_reads.append(udid) or self.night
+            ),
+        }.items():
+            patcher = patch.object(deploy, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # cli() extends PATH and changes the working directory; restore both.
+        environment = patch.dict("os.environ", {})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.addCleanup(os.chdir, os.getcwd())
+
+    def run_deploy(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                status = deploy.cli(list(argv))
+            except SystemExit as exit:
+                status = exit.code
+        return status, out.getvalue(), err.getvalue()
+
+    def test_usage(self):
+        self.assertEqual(self.run_deploy("--bogus")[0], 2)
+        self.assertEqual(self.run_deploy("--test", PHONE)[0], 2)
+        self.assertEqual(self.run_deploy("--ui-test", "--link")[0], 2)
+
+    def test_one_ui_test_by_name(self):
+        name = "testAppHandlesLinksWhileASheetIsOpen"
+        request = deploy.parse(["--ui-test", name])
+        self.assertEqual(request.ui_tests, [f"SjelUITests/SjelIOSUITests/{name}"])
+        self.assertEqual(request.phone, os.environ.get("IOS_UDID", ""))
+        # A wrong name would run no test and pass.
+        self.assertIn("No UI test", self.run_deploy("--ui-test", "testMissing")[0])
+
+    def test_a_change_selects_the_flows_of_its_page(self):
+        def flows(*names):
+            return set(deploy.flows_for(list(names)))
+
+        sources, kit = "ios/Sjel/Sources", "sjel-kit/Sources/SjelKit"
+        self.assertEqual(flows(f"{sources}/Bike/New.swift", "a.md"), set(deploy.BIKE))
+        self.assertEqual(
+            flows(f"{sources}/Bike/New.swift", f"{sources}/Reflect/New.swift"),
+            {*deploy.BIKE, *deploy.REFLECT},
+        )
+        self.assertEqual(flows("ios/Sjel/tests/TripLegTests.swift"), set())
+        # A page also has code in the shared package, and the longest match counts.
+        self.assertEqual(flows(f"{kit}/HomelabMapView.swift"), set(deploy.HOMELAB))
+        self.assertEqual(flows(f"{kit}/HomelabTrip.swift"), set(deploy.TRAVEL))
+        for shared in (
+            f"{sources}/App/AppShell.swift",
+            f"{sources}/Vault/Vault.swift",
+            f"{sources}/New/Page.swift",
+            f"{kit}/SjelComponents.swift",
+            "ios/Sjel/project.yml",
+        ):
+            self.assertEqual(flows(shared), set(deploy.SHORT), shared)
+            both = flows(shared, f"{sources}/Bike/New.swift")
+            self.assertEqual(both, {*deploy.SHORT, *deploy.BIKE})
+        self.assertIsNone(deploy.flows_for(None))
+
+    def test_a_changed_flow_runs_and_a_changed_helper_runs_what_can_use_it(self):
+        old = "class A {\n    func testA() {\n        a()\n    }\n\n    private func open() {\n    }\n\n    func testB() {\n    }\n}\n"
+        file = "ios/Sjel/UITests/SomeUITests.swift"
+        (self.root / file).parent.mkdir(parents=True)
+
+        def git(command, **_):
+            text = old if "show" in command else "base\n"
+            return subprocess.CompletedProcess(command, 0, stdout=text)
+
+        for new, expected in (
+            (old, []),
+            (old.replace("a()", "b()"), ["testA"]),
+            (old.replace("open() {", "open() { b()"), ["testA", "testB"]),
+            (old.replace("private func open() {", "func open() { b()"), None),
+            (
+                old.replace("a()", "func b() {}\n        func c() {}"),
+                ["testA", "testB"],
+            ),
+            (old.replace("class A {", "class A {\n    let a = 1"), None),
+        ):
+            (self.root / file).write_text(new)
+            with (
+                patch.object(deploy, "HERE", self.root / "ios/Sjel"),
+                patch.object(deploy.subprocess, "run", git),
+            ):
+                self.assertEqual(deploy.flows_for([file]), expected)
+
+    def test_every_flow_has_its_places(self):
+        written = {name.split("/")[-1] for name in deploy.all_ui_tests()}
+        self.assertEqual(
+            {name for names in deploy.FLOWS.values() for name in names}, written
+        )
+        self.assertLess(set(deploy.SHORT), written)
+        top = deploy.UI_TESTS.parents[2]
+        for place in deploy.FLOWS:
+            folder, _, start = place.rpartition("/")
+            self.assertTrue(list((top / folder).glob(f"{start}*")), place)
+
+    def test_changed_runs_only_these_flows(self):
+        runs = []
+        tests = patch.object(
+            deploy, "ui_flows", lambda *given, stop: runs.append((*given, stop)) or 0
+        )
+        short = [deploy.ui_test_id(name) for name in sorted(deploy.SHORT)]
+        for changed, expected in (
+            (["ios/Sjel/tests/TripLegTests.swift"], []),
+            (["ios/Sjel/project.yml"], [(short, False, True)]),
+            (None, [([], False, True)]),
+        ):
+            runs.clear()
+            files = patch.object(deploy, "changed_app_files", lambda c=changed: c)
+            with tests, files:
+                self.assertEqual(self.run_deploy("--ui-test", "--changed")[0], 0)
+            self.assertEqual(runs, expected)
+        runs.clear()
+        with tests:
+            self.run_deploy("--ui-test")
+            self.run_deploy("--ui-test", "--again")
+            self.run_deploy("--ui-test", "testAFullDayOpensEachList")
+        self.assertEqual(
+            [run[1:] for run in runs], [(False, False), (True, False), (True, False)]
+        )
+        self.assertEqual(self.run_deploy("--changed")[0], 2)
+        self.assertEqual(self.run_deploy("--test", "--changed")[0], 2)
+        self.assertEqual(self.run_deploy("--again")[0], 2)
+
+    def flows(self, *given, statuses=(), passed=(), mark="app-1-"):
+        """Runs `ui_flows` without Xcode. Returns its status and each command with its flows."""
+        runs, results = [], iter(statuses)
+
+        def xcodebuild(args, before=None):
+            names = [a.split("/")[-1] for a in args if "-only-testing" in a]
+            runs.append((args[-1], Path(before[0]).name, names))
+            return next(results, 0)
+
+        with (
+            patch.object(deploy, "xcodebuild", xcodebuild),
+            patch.object(deploy, "xcodegen"),
+            patch.object(deploy, "boot_simulator"),
+            patch.object(deploy, "calm_simulator"),
+            patch.object(deploy, "passed_flows", lambda _: set(passed)),
+            patch.object(
+                deploy, "flow_mark", lambda f: self.root / f"passed/{mark}{f}"
+            ),
+            patch.object(deploy, "HERE", self.root),
+            patch.dict(os.environ, SJEL_BUILD_STATE=str(self.root / "state")),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return deploy.ui_flows(*given), runs
+
+    def test_the_flows_build_once_and_run_in_groups_in_the_build_slot(self):
+        # A failure in the first group does not stop the others, and the run still fails.
+        status, runs = self.flows([], statuses=(0, 65))
+        self.assertEqual(status, 65)
+        self.assertEqual(runs[0][0], "build-for-testing")
+        self.assertEqual({run[0] for run in runs[1:]}, {"test-without-building"})
+        self.assertEqual({run[1] for run in runs}, {"build-slot"})
+        names = [name.split("/")[-1] for name in deploy.all_ui_tests()]
+        self.assertLessEqual(max(len(run[2]) for run in runs), deploy.FLOW_GROUP)
+        self.assertEqual([name for run in runs for name in run[2]], names)
+        for name in deploy.all_ui_tests():
+            self.assertEqual(deploy.ui_test_id(name.split("/")[-1]), name)
+
+    def test_a_failed_flow_goes_first_and_ends_a_run_for_a_change(self):
+        names = [name.split("/")[-1] for name in deploy.all_ui_tests()]
+        size, last = deploy.FLOW_GROUP, names[-1]
+        # A complete run shows every failure. Only the last flow failed.
+        groups = -(-len(names) // size)
+        status, runs = self.flows([], statuses=[0] * groups + [65], passed=names[:-1])
+        self.assertEqual((status, len(runs)), (65, groups + 1))
+        # The next run for a change starts with it, and does not go on when it fails again.
+        status, runs = self.flows([], True, True, statuses=(0, 65), passed=names[:-1])
+        self.assertEqual((status, len(runs), runs[1][2][0]), (65, 2, last))
+        # Once it has passed, the usual order is back.
+        self.flows([], True, passed=names)
+        self.assertEqual(self.flows([], True, passed=names)[1][1][2], names[:size])
+
+    def test_a_flow_that_passed_runs_again_only_after_a_change(self):
+        both = [
+            deploy.ui_test_id(name)
+            for name in ("testAFullDayOpensEachList", "testOneCardIsOpenAtATime")
+        ]
+        # The second flow failed, so only the first one is remembered.
+        self.assertEqual(
+            self.flows(both, statuses=(0, 65), passed=["testAFullDayOpensEachList"])[0],
+            65,
+        )
+        self.assertEqual(self.flows(both)[1][1][2], ["testOneCardIsOpenAtATime"])
+        done = ["testAFullDayOpensEachList", "testOneCardIsOpenAtATime"]
+        self.assertEqual(self.flows(both, passed=done)[0], 0)
+        self.assertEqual(self.flows(both), (0, []))
+        self.assertEqual(self.flows(both, True)[1][1][2], done)
+        self.assertEqual(self.flows(both, mark="app-2-")[1][1][2], done)
+        old = time.time() - deploy.PASSED_SECONDS - 60
+        for file in (self.root / "passed").iterdir():
+            os.utime(file, (old, old))
+        self.assertEqual(self.flows(both)[1][1][2], done)
+
+    def test_only_a_release_reaches_a_device(self):
+        self.release = None
+        for arguments in ([], [PHONE], ["--link"]):
+            status, _, err = self.run_deploy(*arguments)
+            self.assertEqual(status, 1)
+            self.assertIn("not a clean tagged release", err)
+        self.assertEqual((self.builds, self.installs), ([], []))
+        self.assertEqual(self.run_deploy("--build-only")[0], 0)
+        self.assertEqual(self.run_deploy("--unreleased")[0], 0)
+        self.assertEqual(len(self.installs), 2)
+
+    def test_private_config_reaches_the_build_only(self):
+        setting = "SJEL_CONFIG="
+        status, _, err = self.run_deploy("--build-only")
+        self.assertEqual(status, 0)
+        self.assertIn(f"No {deploy.APPS_CONFIG}", err)
+        self.assertFalse(any(option.startswith(setting) for option in self.builds[0]))
+
+        example = Path(deploy.__file__).with_name("apps.example.json").read_bytes()
+        deploy.APPS_CONFIG.write_bytes(example)
+        self.assertEqual(self.run_deploy("--build-only")[0], 0)
+        (value,) = [o for o in self.builds[1] if o.startswith(setting)]
+        self.assertEqual(base64.b64decode(value.removeprefix(setting)), example)
+
+        deploy.APPS_CONFIG.write_text("[")
+        status, _, err = self.run_deploy("--build-only")
+        self.assertEqual(status, 1)
+        self.assertIn(f"Cannot read {deploy.APPS_CONFIG}", err)
+        self.assertEqual(len(self.builds), 2)
+
+    def test_the_address_of_the_web_app_reaches_the_build_only(self):
+        status, _, err = self.run_deploy("--build-only")
+        self.assertEqual(status, 0)
+        self.assertIn(f"No {deploy.WEB_URL}", err)
+        deploy.WEB_URL.write_text("https://sjel.example\n")
+        self.assertEqual(self.run_deploy("--build-only")[0], 0)
+        self.assertIn("SJEL_WEB_URL=https://sjel.example", self.builds[1])
+        deploy.WEB_URL.write_text("nonsense")
+        self.assertEqual(self.run_deploy("--build-only")[0], 1)
+        self.assertEqual(len(self.builds), 2)
+
+    def test_no_reachable_iphone(self):
+        self.devices = {}
+        status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertIn("error: No reachable iPhone.", err)
+        self.assertEqual(self.builds, [])
+
+    def test_iphone_only_when_watch_unreachable(self):
+        self.devices = {"phone": {"udid": PHONE}}
+        status, out, _ = self.run_deploy()
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            out.splitlines()[-1],
+            "Installed on iPhone. Apple Watch not reachable, skipped.",
+        )
+        self.assertIn(f"id={PHONE}", self.builds[0])
+        # Debug would run the audio engine unoptimized all night.
+        configuration = self.builds[0].index("-configuration") + 1
+        self.assertEqual(self.builds[0][configuration], "Release")
+        self.assertEqual(self.installs, [(PHONE, "Sjel.app")])
+        self.assertEqual(deploy.RECEIPT.read_text(), f"{self.app}\n")
+
+    def test_explicit_udid_skips_discovery_for_the_phone(self):
+        self.devices = {"watch": {"udid": WATCH}}
+        status, out, _ = self.run_deploy("CABLE-UDID")
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            self.installs, [("CABLE-UDID", "Sjel.app"), (WATCH, "Sjel Watch.app")]
+        )
+        self.assertEqual(out.splitlines()[-1], "Installed on iPhone and Apple Watch.")
+
+    def test_locked_watch_names_the_retry(self):
+        self.install_results = [(0, ""), (1, LOCKED)]
+        status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            err.splitlines()[-1],
+            "error: Apple Watch is locked or asleep. Unlock it, then use Retry Watch (deploy.sh --watch-only).",
+        )
+
+    def test_dropped_watch_connection_is_retried(self):
+        self.install_results = [(0, ""), (1, DROPPED), (0, "")]
+        status, out, _ = self.run_deploy()
+        self.assertEqual(status, 0)
+        self.assertEqual(out.splitlines()[-1], "Installed on iPhone and Apple Watch.")
+
+        self.installs.clear()
+        self.install_results = [(0, "")] + [(1, DROPPED)] * deploy.WATCH_ATTEMPTS
+        status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertEqual(len(self.installs), 1 + deploy.WATCH_ATTEMPTS)
+        self.assertIn("error: Apple Watch is locked or asleep.", err)
+
+    def test_unclear_iphone_stops_before_the_build(self):
+        self.devices = {"phoneProblem": "No iPhone reported Sjel.", "watch": {}}
+        status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertIn("error: No iPhone reported Sjel.", err)
+        self.assertEqual((self.builds, self.installs), ([], []))
+
+    def test_unregistered_watch_registers_then_retries(self):
+        self.install_results = [
+            (0, ""),
+            (1, f"failed {deploy.UNREGISTERED_DEVICE}"),
+            (0, ""),
+        ]
+        status, out, _ = self.run_deploy()
+        self.assertEqual(status, 0)
+        self.assertIn("SjelWatch", self.builds[1])
+        self.assertEqual(self.builds[2], self.builds[0])
+        self.assertEqual(out.splitlines()[-1], "Installed on iPhone and Apple Watch.")
+
+    def test_watch_only_uses_last_build_and_does_not_register(self):
+        deploy.RECEIPT.parent.mkdir(parents=True)
+        deploy.RECEIPT.write_text(f"{self.app}\n")
+        self.install_results = [(1, deploy.UNREGISTERED_DEVICE)]
+        status, _, err = self.run_deploy("--watch-only")
+        self.assertEqual(status, 1)
+        self.assertIn("This Watch is not registered for signing yet.", err)
+        self.assertEqual(self.builds, [])
+
+    def test_watch_only_needs_an_earlier_iphone_build(self):
+        status, _, err = self.run_deploy("--watch-only")
+        self.assertEqual(status, 1)
+        self.assertIn("error: No iPhone build to take the Watch app from.", err)
+
+    def night_json(self, seconds_from_now: float) -> str:
+        ends = datetime.fromtimestamp(
+            time.time() + seconds_from_now, timezone.utc
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return f'{{"kind": "overnight", "phase": "asleep", "device": "iPhone", "endsBy": "{ends}"}}'
+
+    def test_refuses_to_install_during_a_night(self):
+        self.night = self.night_json(3600)
+        status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertIn("Install refused", err)
+        self.assertEqual((self.builds, self.installs), ([], []))
+        self.assertEqual(self.night_reads, [PHONE])
+
+        deploy.RECEIPT.parent.mkdir(parents=True)
+        deploy.RECEIPT.write_text(f"{self.app}\n")
+        status, _, err = self.run_deploy("--watch-only")
+        self.assertEqual(status, 1)
+        self.assertIn("Install refused", err)
+        self.assertEqual(self.installs, [])
+
+        status, out, err = self.run_deploy("--allow-during-night")
+        self.assertEqual(status, 0)
+        self.assertIn("installing anyway", err)
+        self.assertEqual(out.splitlines()[-1], "Installed on iPhone and Apple Watch.")
+
+    def test_stale_night_marker_does_not_block(self):
+        self.night = self.night_json(-deploy.NIGHT_STALE_SECONDS - 60)
+        self.assertEqual(self.run_deploy()[0], 0)
+        self.assertIn("unreadable", deploy.night_marker_blocks("{", time.time()))
+
+    def test_link_needs_no_device_and_signs_the_build(self):
+        self.devices = {}
+        for sent in (True, False):
+            with patch.object(deploy.install_link, "offer", return_value=sent) as offer:
+                status, _, err = self.run_deploy("--link")
+            offer.assert_called_once_with(self.app)
+            self.assertEqual(status, 0 if sent else 1)
+        self.assertIn("error: The iPhone did not download the app.", err)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", self.builds[0])
+        self.assertEqual(self.installs, [])
+
+    def test_build_only_prints_the_app_and_installs_nothing(self):
+        status, out, _ = self.run_deploy("--build-only")
+        self.assertEqual((status, out.strip()), (0, str(self.app)))
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", self.builds[0])
+        self.assertEqual(self.installs, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

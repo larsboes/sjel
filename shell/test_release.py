@@ -1,0 +1,151 @@
+"""shell/release against temporary repositories. The gate, the builds and the installs are recorded, not run."""
+
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader(
+    "release", str(Path(__file__).resolve().parent / "release")
+)
+release = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("release", loader)
+)
+loader.exec_module(release)
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        work = Path(folder.name).resolve()
+        self.origin, self.repo = work / "origin.git", work / "repo"
+        self.checkout = work / "state/sjel"
+        subprocess.run(
+            ["git", "init", "-q", "--bare", "-b", "main", self.origin], check=True
+        )
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("remote", "add", "origin", str(self.origin))
+        self.commit("mac/Sjel/App.swift", "one")
+        self.git("push", "-q", "-u", "origin", "main")
+        self.steps, self.failing = [], ""
+
+        def step(root, *command):
+            self.steps.append(" ".join(command[1:]))
+            return not self.failing or self.failing not in self.steps[-1]
+
+        for name, value in {
+            "CHECKOUT": self.checkout,
+            "main_checkout": lambda: self.repo,
+            "step": step,
+            "clear_builds": lambda: self.steps.append("clear"),
+        }.items():
+            patcher = patch.object(release, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def git(self, *args, root=None):
+        return release.git(root or self.repo, *args)
+
+    def commit(self, name, text):
+        file = self.repo / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", f"Change {name} to {text}")
+
+    def run_release(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = release.main(list(argv))
+        return status, out.getvalue(), err.getvalue()
+
+    def tags(self, root=None):
+        return self.git("tag", root=root).splitlines()
+
+    def test_release_uses_the_pushed_commit_and_not_the_working_copy(self):
+        (self.repo / "mac/Sjel/App.swift").write_text("unfinished")
+        self.assertEqual(self.run_release()[0], 0)
+        self.assertEqual((self.checkout / "mac/Sjel/App.swift").read_text(), "one")
+        self.assertEqual(
+            self.steps,
+            [
+                "shell/verify-all --release",
+                "ios/Sjel/deploy.sh",
+                "mac/Sjel/build.sh --install",
+                "clear",
+            ],
+        )
+        self.assertEqual(len(self.tags()), 1)
+        self.assertEqual(self.tags(self.origin), self.tags())
+
+        # The same commit again: install only.
+        self.steps.clear()
+        self.assertEqual(self.run_release("--mac")[0], 0)
+        self.assertEqual(self.steps, ["mac/Sjel/build.sh --install", "clear"])
+        self.assertEqual(len(self.tags()), 1)
+
+    def test_a_failed_gate_leaves_no_tag(self):
+        self.failing = "verify-all"
+        status, _, err = self.run_release()
+        self.assertEqual(status, 1)
+        self.assertIn("Nothing was tagged", err)
+        self.assertEqual((len(self.steps), self.tags()), (1, []))
+
+    def test_a_build_for_the_app_stays_in_the_checkout(self):
+        self.assertEqual(self.run_release("--build")[0], 0)
+        self.assertNotIn("clear", self.steps)
+
+    def test_an_unreachable_iphone_does_not_stop_the_mac(self):
+        self.failing = "deploy.sh"
+        status, _, err = self.run_release()
+        self.assertEqual(status, 1)
+        self.assertIn("not installed on: iPhone and Watch.", err)
+        self.assertIn("mac/Sjel/build.sh --install", self.steps)
+
+    def test_unpushed_commits_are_refused(self):
+        self.commit("mac/Sjel/App.swift", "two")
+        status, _, err = self.run_release()
+        self.assertEqual((status, self.steps), (1, []))
+        self.assertIn("not pushed", err)
+
+    def test_check_neither_tags_nor_installs(self):
+        self.assertEqual(self.run_release("--check")[0], 0)
+        self.assertEqual(self.tags(), [])
+        self.assertFalse([s for s in self.steps if "--install" in s])
+        self.assertIn("shell/verify-all --all", self.steps)
+        self.assertIn("ios/Sjel/deploy.sh --build-only", self.steps)
+
+    def test_pending_lists_only_app_changes(self):
+        self.assertEqual(self.run_release("--pending"), (0, "", ""))
+        self.git("tag", "-a", "v2026.01.02", "-m", "release")
+        self.commit("finance/plan.py", "x")
+        self.commit("mac/Sjel/README.md", "x")
+        self.assertEqual(self.run_release("--pending")[1], "")
+        self.commit("mac/Sjel/App.swift", "two")
+        self.assertEqual(len(self.run_release("--pending")[1].splitlines()), 1)
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.run_release("--pending", head)[1], "")
+
+    def test_tag_names(self):
+        day = date(2026, 1, 2)
+        self.assertEqual(release.tag_name([], day), "v2026.01.02")
+        self.assertEqual(release.tag_name(["v2026.01.02"], day), "v2026.01.02.2")
+        self.assertEqual(
+            release.tag_name(["v2026.01.02", "v2026.01.02.9", "v2026.01.02.10"], day),
+            "v2026.01.02.11",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

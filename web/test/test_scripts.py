@@ -1,0 +1,588 @@
+"""web/release against a temporary folder with stand-ins for the node's commands, web/push-snapshots and
+web/load-trips against a local server, and web/smoke without its browser. Nothing here contacts a node."""
+
+import http.server
+import importlib.machinery
+import importlib.util
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+WEB = Path(__file__).resolve().parent.parent
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(
+        name.replace("-", "_"), str(WEB / name)
+    )
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader(loader.name, loader)
+    )
+    loader.exec_module(module)
+    return module
+
+
+STAND_INS = {
+    # ssh -o BatchMode=yes <node> <command>
+    "ssh": 'echo "$3" >> "$LOG"\nexec sh -c "$4"',
+    "sudo": 'exec "$@"',
+    "mountpoint": 'test ! -e "$LOCKED"',
+    "systemctl": 'if [ "$1" = cat ]; then exec test -e "$RAIL_UNIT"; fi\necho "systemctl $*" >> "$LOG"\n'
+    'test "$2" != sjel-rail.service || test ! -e "$APP/current/rail/broken"',
+    "sleep": "exit 0",
+    # A release answers with its own name, unless it holds the file `broken`.
+    "curl": 'case "$*" in *sjel-rail*) exec test ! -e "$APP/current/rail/broken" ;; esac\n'
+    'cd "$APP/current" && test ! -e broken && echo "{\\"commit\\":\\"$(basename "$(pwd -P)")\\"}"',
+    # macOS has no `mv -T`.
+    "mv": 'exec python3 -c "import os, sys; os.rename(*sys.argv[2:])" "$@"',
+}
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.app, self.log, self.locked = root / "app", root / "log", root / "locked"
+        self.rail_unit = root / "rail-unit"
+        (self.app / "releases").mkdir(parents=True)
+        self.log.touch()
+        self.build = root / "build"
+        (self.build / "client").mkdir(parents=True)
+        (self.build / "index.js").write_text("app")
+        (self.build / "index.js").chmod(0o600)
+        tools = root / "bin"
+        tools.mkdir()
+        for name, body in STAND_INS.items():
+            (tools / name).write_text(f"#!/bin/sh\n{body}\n")
+            (tools / name).chmod(0o755)
+        self.release = load("release")
+        for name in ("UPLOAD", "START", "CLEAN"):
+            script = getattr(self.release, name).replace(
+                "/var/lib/sjel-web", str(self.app)
+            )
+            self.patch(self.release, name, script)
+        self.patch(self.release, "BUILD", self.build)
+        self.patch(self.release, "STEPS", ())
+        # A stand-in, so that no test reads the running app.
+        self.live, self.fault = root / "check-live", root / "fault"
+        self.live.write_text(
+            f'#!/bin/sh\necho "check-live $*" >> "$LOG"\n[ ! -e "{self.fault}" ]\n'
+        )
+        self.live.chmod(0o755)
+        self.patch(self.release, "LIVE", self.live)
+        self.commit, self.changes = "", ""
+        self.asked = []
+        self.patch(
+            self.release,
+            "git",
+            lambda *args: (
+                self.asked.append(args)
+                or (self.changes if args[0] == "status" else self.commit)
+            ),
+        )
+        environment = {
+            "PATH": f"{tools}:{os.environ['PATH']}",
+            "LOG": str(self.log),
+            "LOCKED": str(self.locked),
+            "RAIL_UNIT": str(self.rail_unit),
+            "APP": str(self.app),
+        }
+        change = mock.patch.dict(os.environ, environment)
+        change.start()
+        self.addCleanup(change.stop)
+
+    def patch(self, target, name, value):
+        change = mock.patch.object(target, name, value)
+        change.start()
+        self.addCleanup(change.stop)
+
+    def run_release(self, *args, commit=""):
+        self.commit = commit
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.release.main(["node", *args])
+        return code, out.getvalue() + err.getvalue()
+
+    def link(self, name):
+        path = self.app / name
+        return os.readlink(path) if path.is_symlink() else None
+
+    def test_release_and_rollback_move_the_links(self):
+        self.assertEqual(self.run_release(commit="one")[0], 0)
+        self.assertEqual(
+            (self.link("current"), self.link("previous")), ("releases/one", None)
+        )
+        self.assertEqual(self.run_release(commit="two")[0], 0)
+        self.assertEqual(
+            (self.link("current"), self.link("previous")),
+            ("releases/two", "releases/one"),
+        )
+        self.assertEqual(self.run_release("--rollback")[0], 0)
+        self.assertEqual(
+            (self.link("current"), self.link("previous")),
+            ("releases/one", "releases/two"),
+        )
+        self.assertEqual(
+            self.log.read_text().count("systemctl restart sjel-web.service"), 3
+        )
+        self.assertEqual(
+            sorted(p.name for p in (self.app / "releases").iterdir()), ["one", "two"]
+        )
+
+    def test_a_problem_of_the_running_app_is_reported_and_keeps_every_release(self):
+        self.patch(self.release, "OTHERS_KEPT", 0)
+        for commit in ("a" * 40, "b" * 40):
+            self.assertEqual(self.run_release(commit=commit)[0], 0)
+        self.assertIn(f"check-live --commit {'b' * 40}", self.log.read_text())
+        self.fault.touch()
+        code, text = self.run_release(commit="c" * 40)
+        self.assertEqual((code, "web/release node --rollback" in text), (1, True))
+        self.assertEqual(self.link("current"), f"releases/{'c' * 40}")
+        self.assertEqual(len(list((self.app / "releases").iterdir())), 3)
+
+    def test_the_service_account_can_read_a_release(self):
+        self.run_release(commit="one")
+        file = self.app / "releases/one/index.js"
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode) & 0o444, 0o444)
+        self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode) & 0o555, 0o555)
+
+    def test_a_release_that_does_not_answer_is_taken_back(self):
+        self.run_release(commit="one")
+        (self.build / "broken").touch()
+        self.assertEqual(self.run_release(commit="two")[0], 1)
+        self.assertEqual(
+            (self.link("current"), self.link("previous")), ("releases/one", None)
+        )
+
+    def test_a_locked_storage_changes_no_link(self):
+        self.locked.touch()
+        self.assertEqual(self.run_release(commit="one")[0], 1)
+        self.assertIsNone(self.link("current"))
+        self.assertNotIn("systemctl", self.log.read_text())
+
+    def test_rollback_without_an_older_release_fails(self):
+        self.run_release(commit="one")
+        self.assertEqual(self.run_release("--rollback")[0], 1)
+        self.assertEqual(self.link("current"), "releases/one")
+
+    def test_uncommitted_changes_stop_a_release(self):
+        self.changes = "?? web/x"
+        self.assertEqual(self.run_release(commit="one")[0], 1)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertEqual(self.asked[0][-2:], (".", "../rail"))
+
+    def restarts(self):
+        """The units that were restarted since the last call, in their order."""
+        lines = self.log.read_text().splitlines()
+        self.log.write_text("")
+        return [line.split()[-1] for line in lines if line.startswith("systemctl")]
+
+    def test_the_train_search_restarts_with_the_app_where_its_unit_exists(self):
+        self.assertEqual(self.run_release(commit="one")[0], 0)
+        self.assertEqual(self.restarts(), ["sjel-web.service"])
+        self.rail_unit.touch()
+        both = ["sjel-rail.service", "sjel-web.service"]
+        self.assertEqual(self.run_release(commit="two")[0], 0)
+        self.assertEqual(self.restarts(), both)
+        self.assertEqual(self.run_release("--rollback")[0], 0)
+        self.assertEqual(self.restarts(), both)
+        (self.build / "broken").touch()
+        self.assertEqual(self.run_release(commit="three")[0], 1)
+        self.assertEqual(self.restarts(), both * 2)
+        self.assertEqual(self.link("current"), "releases/one")
+
+    def test_a_broken_train_search_does_not_stop_a_release(self):
+        self.rail_unit.touch()
+        script = self.release.UPLOAD.replace(
+            "test -f", 'touch ".new-$1/rail/broken"\ntest -f', 1
+        )
+        self.patch(self.release, "UPLOAD", script)
+        self.assertEqual(self.run_release(commit="one")[0], 0)
+        self.assertEqual(self.link("current"), "releases/one")
+
+    def test_the_train_search_starts_from_the_files_of_a_release(self):
+        self.run_release(commit="one")
+        folder = self.app / "releases/one/rail"
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode) & 0o555, 0o555)
+        # Without an argument the service prints its usage, after all its imports.
+        started = subprocess.run(
+            [sys.executable, "-E", "-s", "-B", str(folder / "service.py")],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(started.returncode, 2, started.stderr)
+        self.assertIn("Usage", started.stderr)
+
+    def old_release(self, digit, age, prefix=""):
+        """A release on the node with a commit of one digit, made `age` hours ago."""
+        folder = self.app / "releases" / (prefix + digit * 40)
+        folder.mkdir()
+        (folder / "index.js").write_text("old")
+        then = time.time() - age * 3600
+        os.utime(folder, (then, then))
+        return folder
+
+    def on_node(self):
+        return sorted(p.name for p in (self.app / "releases").iterdir())
+
+    def test_a_release_deletes_the_oldest_others(self):
+        for age, digit in enumerate("123456", start=1):
+            self.old_release(digit, age)
+        # The oldest one is the release before this one.
+        (self.app / "current").symlink_to("releases/" + "6" * 40)
+        self.assertEqual(self.run_release(commit="a" * 40)[0], 0)
+        self.assertEqual(self.on_node(), [d * 40 for d in "1236a"])
+        self.assertEqual(self.run_release("--rollback")[0], 0)
+        self.assertEqual(self.link("current"), "releases/" + "6" * 40)
+        self.assertEqual(self.link("previous"), "releases/" + "a" * 40)
+
+    def test_the_cleanup_keeps_absolute_links_other_names_and_what_a_link_names(self):
+        self.patch(self.release, "OTHERS_KEPT", 0)
+        outside = self.app / "outside"
+        outside.mkdir()
+        (outside / "file").touch()
+        releases = self.app / "releases"
+        (releases / ("b" * 40)).symlink_to(outside)
+        (releases / (".new-" + "b" * 40)).symlink_to(outside)
+        for name in ("c" * 39, "c" * 41, "C" * 40, "notes", ".new-notes", "d" * 40):
+            (releases / name).mkdir(exist_ok=True)
+        (releases / ("d" * 40) / "out").symlink_to(outside)
+        before = self.old_release("e", 9)
+        (self.app / "current").symlink_to(before)
+        kept = set(self.on_node()) - {"d" * 40}
+        self.assertEqual(self.run_release(commit="a" * 40)[0], 0)
+        self.assertEqual(set(self.on_node()), kept | {"a" * 40})
+        self.assertTrue((outside / "file").exists())
+
+    def test_the_cleanup_leaves_a_folder_that_is_a_link(self):
+        self.patch(self.release, "OTHERS_KEPT", 0)
+        self.old_release("b", 5)
+        (self.app / "releases").rename(self.app / "elsewhere")
+        (self.app / "releases").symlink_to("elsewhere")
+        self.assertEqual(self.run_release(commit="a" * 40)[0], 0)
+        self.assertEqual(self.on_node(), ["a" * 40, "b" * 40])
+
+    def test_the_cleanup_deletes_only_quiet_uploads(self):
+        self.old_release("b", 0, prefix=".new-")
+        self.run_release(commit="a" * 40)
+        self.assertIn(".new-" + "b" * 40, self.on_node())
+        # Nothing can set the change time of a file back, so `find` sees each file as old.
+        find = Path(os.environ["PATH"].split(":")[0]) / "find"
+        find.write_text("#!/bin/sh\nexit 0\n")
+        find.chmod(0o755)
+        self.run_release(commit="a" * 40)
+        self.assertEqual(self.on_node(), ["a" * 40])
+
+    def test_a_failed_start_deletes_nothing(self):
+        self.patch(self.release, "OTHERS_KEPT", 0)
+        self.run_release(commit="a" * 40)
+        self.old_release("b", 5)
+        (self.build / "broken").touch()
+        self.assertEqual(self.run_release(commit="c" * 40)[0], 1)
+        self.assertEqual(self.on_node(), [d * 40 for d in "abc"])
+
+    def test_a_failed_cleanup_does_not_fail_the_release(self):
+        self.patch(self.release, "CLEAN", "exit 7")
+        code, out = self.run_release(commit="a" * 40)
+        self.assertEqual((code, self.link("current")), (0, "releases/" + "a" * 40))
+        self.assertIn("Old releases were not deleted", out)
+
+    def test_dry_run_runs_nothing(self):
+        for args in (["--dry-run"], ["--rollback", "--dry-run"]):
+            code, out = self.run_release(*args, commit="one")
+            self.assertEqual(code, 0)
+            self.assertIn("ssh -o BatchMode=yes node", out)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertEqual(list((self.app / "releases").iterdir()), [])
+
+
+class SmokeTests(unittest.TestCase):
+    def setUp(self):
+        self.smoke = load("smoke")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.web = Path(folder.name)
+
+    def page(self, route):
+        file = self.web / "src/routes" / route / "+page.svelte"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+
+    def test_every_route_with_a_page_is_opened(self):
+        for route in ("", "gear", "(plain)/about", "gear/[id]"):
+            self.page(route)
+        (self.web / "src/routes/api").mkdir()
+        routes = self.web / "src/routes"
+        examples = {"/gear/[id]": ["/gear/one"], "/gear": ["/gear?view=grid"]}
+        self.assertEqual(
+            self.smoke.find_pages(routes, examples),
+            ["/", "/about", "/gear", "/gear?view=grid", "/gear/one"],
+        )
+        with self.assertRaisesRegex(self.smoke.Failed, r"address for /gear/\[id\]"):
+            self.smoke.find_pages(routes, {})
+        with self.assertRaisesRegex(self.smoke.Failed, "no page for: /gone"):
+            self.smoke.find_pages(routes, examples | {"/gone": ["/gone"]})
+
+    def test_an_old_or_missing_build_is_not_checked(self):
+        self.page("")
+        (self.web / "vite.config.ts").touch()
+        with mock.patch.object(self.smoke, "WEB", self.web):
+            with self.assertRaisesRegex(self.smoke.Failed, "no build"):
+                self.smoke.check_build()
+            (self.web / "build").mkdir()
+            (self.web / "build/index.js").touch()
+            self.smoke.check_build()
+            later = time.time() + 60
+            os.utime(self.web / "src/routes/+page.svelte", (later, later))
+            with self.assertRaisesRegex(self.smoke.Failed, "newer than the build"):
+                self.smoke.check_build()
+
+    def test_without_the_browser_it_fails(self):
+        with (
+            mock.patch.object(self.smoke.shutil, "which", lambda _: None),
+            mock.patch.object(sys, "argv", ["smoke"]),
+            redirect_stderr(StringIO()) as err,
+        ):
+            self.assertEqual(self.smoke.main(), 2)
+        self.assertIn("playwright-cli is not installed", err.getvalue())
+
+    def test_a_problem_is_one_line_with_its_views(self):
+        found = [{"path": "/", "view": v, "problem": "wide"} for v in ("b", "a", "b")]
+        self.assertEqual(self.smoke.describe(found), "/: wide (a, b)")
+
+
+class PushTests(unittest.TestCase):
+    def setUp(self):
+        self.push = load("push-snapshots")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "stack.json"
+        self.file.write_text('{"schema_version": 1}')
+        self.requests = requests = []
+        self.answer = answer = {"code": 200, "headers": {}, "body": b"{}"}
+        self.waiting = waiting = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_PUT(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                requests.append((self.path, self.headers["X-Sjel"], body))
+                self.send_response(answer["code"])
+                for name, value in answer["headers"].items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(answer["body"])))
+                self.end_headers()
+                self.wfile.write(answer["body"])
+
+            do_POST = do_PUT
+
+            def do_GET(self):
+                body = json.dumps({"schema": 1, "answers": waiting}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def test_the_file_is_sent_unchanged_with_the_write_header(self):
+        self.assertEqual(self.push.push(self.url, "stack", self.file), "")
+        self.assertEqual(
+            self.requests, [("/api/snapshots/stack", "1", self.file.read_bytes())]
+        )
+
+    def test_a_refusal_and_a_missing_file_are_errors(self):
+        self.answer.update(code=422, body=json.dumps({"error": "wrong shape"}).encode())
+        self.assertIn("422: wrong shape", self.push.push(self.url, "stack", self.file))
+        missing = self.file.with_name("none.json")
+        self.assertIn("cannot read", self.push.push(self.url, "stack", missing))
+
+    def test_a_redirect_is_not_followed(self):
+        self.answer.update(code=307, headers={"Location": f"{self.url}/other"})
+        self.assertIn("307", self.push.push(self.url, "stack", self.file))
+        self.assertEqual(len(self.requests), 1)
+
+    def test_only_https_or_localhost(self):
+        self.assertEqual(
+            self.push.base_url("https://node.example:8443/"),
+            "https://node.example:8443",
+        )
+        for url in ("http://node.example", "node.example", "ftp://127.0.0.1"):
+            with self.assertRaises(self.push.argparse.ArgumentTypeError):
+                self.push.base_url(url)
+
+    def run_main(self, *args, runs=None):
+        """Runs the command with one folder for all three files. `runs` stands in for the tools."""
+        for name in ("decisions", "stack", "stars"):
+            (self.file.parent / f"{name}.json").write_text("{}")
+        with (
+            mock.patch.object(self.push, "DEFAULT_SECURITY_DIR", self.file.parent),
+            mock.patch.object(self.push, "STATE", self.file.parent),
+            mock.patch.object(self.push, "URL_FILE", self.file.parent / "web-url"),
+            mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
+            redirect_stdout(StringIO()),
+            redirect_stderr(StringIO()) as err,
+        ):
+            return self.push.main(list(args)), err.getvalue()
+
+    def test_refresh_makes_the_stack_each_time_and_old_stars_only(self):
+        (self.file.parent / "web-url").write_text(f"{self.url}\n")
+        runs = mock.Mock()
+        self.assertEqual(self.run_main("--refresh", runs=runs), (0, ""))
+        made = [call.args[0][-1] for call in runs.call_args_list]
+        self.assertEqual(made, ["stack.py"])
+        self.assertEqual(len(self.requests), 3)
+        stars = self.file.with_name("stars.json")
+        os.utime(stars, (0, 0))
+        with mock.patch.object(self.push.subprocess, "run", runs):
+            self.assertEqual(self.push.refresh("stars", stars), "")
+        self.assertEqual(runs.call_args.args[0][-1], "stars.py")
+
+    def test_task_headers_are_opt_in_and_sent_only_after_a_successful_read(self):
+        runs = mock.Mock(
+            return_value=mock.Mock(stdout=b'{"schema_version":1,"tasks":[]}')
+        )
+        self.assertEqual(
+            self.run_main(self.url, "--tasks-from", str(self.file.parent), runs=runs),
+            (0, ""),
+        )
+        self.assertEqual(
+            self.requests[-1], ("/api/snapshots/tasks", "1", runs.return_value.stdout)
+        )
+        self.requests.clear()
+        runs.side_effect = OSError()
+        self.assertEqual(
+            self.run_main(self.url, "--tasks-from", str(self.file.parent), runs=runs)[
+                0
+            ],
+            1,
+        )
+        self.assertEqual(len(self.requests), 3)
+
+    def test_answers_are_applied_first_and_settled_after_the_new_list(self):
+        given = {"id": "a", "evidence": "e", "answer": "confirm"}
+        self.waiting += [given, given | {"id": "b"}, given | {"id": "c"}]
+        runs = mock.Mock(
+            side_effect=[
+                mock.Mock(stdout=b'{"outcome": "applied"}'),
+                mock.Mock(stdout=b'{"outcome": "refused", "problem": "It changed."}'),
+                self.push.subprocess.TimeoutExpired("uv", 1),
+            ]
+        )
+        code, err = self.run_main(self.url, runs=runs)
+        self.assertEqual(code, 1)
+        self.assertIn("1 not applied", err)
+        self.assertIn("--answer=confirm", runs.call_args_list[0].args[0])
+        self.assertEqual(
+            [path for path, _, _ in self.requests[:2]],
+            ["/api/snapshots/decisions", "/api/decisions/answers/settle"],
+        )
+        self.assertEqual(
+            json.loads(self.requests[1][2])["settled"],
+            [
+                {"id": "a", "evidence": "e"},
+                {"id": "b", "evidence": "e", "problem": "It changed."},
+            ],
+        )
+
+    def test_nothing_is_settled_when_the_new_list_did_not_arrive(self):
+        self.waiting.append({"id": "a", "evidence": "e", "answer": "confirm"})
+        self.answer.update(code=422)
+        runs = mock.Mock(return_value=mock.Mock(stdout=b'{"outcome": "applied"}'))
+        self.assertEqual(self.run_main(self.url, runs=runs)[0], 1)
+        self.assertFalse([p for p, _, _ in self.requests if "settle" in p])
+
+    def test_a_failed_refresh_still_sends_the_last_file(self):
+        runs = mock.Mock(side_effect=self.push.subprocess.TimeoutExpired("uv", 1))
+        code, err = self.run_main(self.url, "--refresh", runs=runs)
+        self.assertEqual((code, len(self.requests)), (1, 3))
+        self.assertIn("stack: not refreshed (TimeoutExpired)", err)
+
+    def test_without_an_address_it_stops(self):
+        with self.assertRaises(SystemExit):
+            self.run_main()
+        self.assertEqual(self.requests, [])
+
+
+class LoadTripsTests(unittest.TestCase):
+    def setUp(self):
+        self.load = load("load-trips")
+        self.trips = trips = {}
+        self.broken = broken = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                trip = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                known = trip["id"] in trips
+                code = 422 if broken else 409 if known else 200
+                if code == 200 and (self.path, self.headers["X-Sjel"]) == (
+                    "/api/trips",
+                    "1",
+                ):
+                    trips[trip["id"]] = trip
+                body = b'{"error": "no"}'
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def run_main(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            return self.load.main([self.url, *args]), out.getvalue(), err.getvalue()
+
+    def test_the_samples_load_once(self):
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(
+            [trip["title"] for trip in self.trips.values()],
+            ["China", "Kyrgyzstan", "Copenhagen"],
+        )
+        for trip in self.trips.values():
+            self.assertIsNone(trip["start"])
+            self.assertTrue(trip["operations"][0]["changes"]["sample"])
+        before = dict(self.trips)
+        code, out, _ = self.run_main()
+        self.assertEqual((code, out.count("not created")), (0, 3))
+        self.assertEqual(self.trips, before)
+
+    def test_a_refusal_is_an_error(self):
+        self.broken.append(True)
+        code, _, err = self.run_main()
+        self.assertEqual((code, err.count("422: no")), (1, 3))
+
+    def test_a_trip_without_an_id_is_not_sent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "trips.json"
+            file.write_text('[{"title": "A"}]')
+            with self.assertRaises(SystemExit):
+                self.run_main("--file", str(file))
+        self.assertEqual(self.trips, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

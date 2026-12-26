@@ -1,0 +1,100 @@
+--- a/Sources/NotabilityConverter/NotabilityConverter.swift
++++ b/Sources/NotabilityConverter/NotabilityConverter.swift
+@@ -33,7 +33,7 @@
+                 exit(3)
+             }
+
+-            let ok = convertFile(inputURL: inputURL, outputURL: outputURL)
++            let ok = convertFile(inputURL: inputURL, outputURL: outputURL, inkOnly: args.dropFirst(3).contains("--ink-only"))
+             exit(ok ? 0 : 1)
+         }
+
+@@ -56,7 +56,7 @@
+     }
+
+     @discardableResult
+-    static func convertFile(inputURL: URL, outputURL: URL) -> Bool {
++    static func convertFile(inputURL: URL, outputURL: URL, inkOnly: Bool) -> Bool {
+         print("\n" + ("=" * 70))
+         print("Converting: \(inputURL.lastPathComponent)")
+         print("=" * 70)
+@@ -96,7 +96,29 @@
+
+             // Render to PDF
+             print("\nRendering to PDF...")
+-            try PDFRenderer.render(note, outputPath: outputURL)
++            try PDFRenderer.render(note, outputPath: outputURL, inkOnly: inkOnly)
++            if inkOnly {
++                let pages: [[String: Any]] = note.pages.map { page in
++                    let boxes: [[String: Any]] = page.textObjects.map { obj in
++                        var box: [String: Any] = ["text": obj.fullText]
++                        if let point = obj.position { box["x"] = point.x; box["y"] = point.y }
++                        return box
++                    }
++                    let images = note.images.filter { page.geometry.contains(documentY: $0.bounds.minY) }
++                    return [
++                        "page": page.documentPageNumber,
++                        "strokes": page.strokes.filter { $0.points.count >= 2 }.count,
++                        "text_boxes": boxes,
++                        "flow_lines": note.flowLines.filter { page.geometry.contains(documentY: $0.documentY) }.map { $0.text.string },
++                        "images": images.map { $0.path.lastPathComponent },
++                        "captions": images.compactMap { $0.caption },
++                        "imported_pdf": page.pdfPath?.lastPathComponent as Any? ?? NSNull(),
++                        "imported_page": page.pdfPageNumber as Any? ?? NSNull()
++                    ]
++                }
++                let data = try JSONSerialization.data(withJSONObject: ["pages": pages, "unwrapped_flow_text": note.flowText.map { $0.runs.map { $0.text }.joined() }], options: [.prettyPrinted, .sortedKeys])
++                try data.write(to: outputURL.deletingPathExtension().appendingPathExtension("json"), options: .withoutOverwriting)
++            }
+             print("✓ PDF saved to: \(outputURL.path)")
+             return true
+
+--- a/Sources/NotabilityConverter/Renderers/PDFRenderer.swift
++++ b/Sources/NotabilityConverter/Renderers/PDFRenderer.swift
+@@ -23,7 +23,7 @@
+     }
+
+     /// Render a parsed note to a single output PDF.
+-    static func render(_ note: ParsedNote, outputPath: URL) throws {
++    static func render(_ note: ParsedNote, outputPath: URL, inkOnly: Bool = false) throws {
+         guard !note.pages.isEmpty else { throw RenderError.noPages }
+
+         guard let consumer = CGDataConsumer(url: outputPath as CFURL) else {
+@@ -36,7 +36,7 @@
+         }
+
+         for page in note.pages {
+-            renderPage(page, images: note.images, flowLines: note.flowLines, in: context)
++            renderPage(page, images: note.images, flowLines: note.flowLines, in: context, inkOnly: inkOnly)
+         }
+
+         context.closePDF()
+@@ -46,7 +46,7 @@
+     private static func renderPage(_ page: NotePage,
+                                    images: [ImageObject],
+                                    flowLines: [FlowTextLayout.Line],
+-                                   in context: CGContext) {
++                                   in context: CGContext, inkOnly: Bool) {
+         let geometry = page.geometry
+         let pageRect = CGRect(origin: .zero, size: geometry.exportSize)
+
+@@ -57,12 +57,14 @@
+         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+         context.fill(pageRect)
+
+-        drawSourcePage(page, in: context, geometry: geometry)
++        if !inkOnly { drawSourcePage(page, in: context, geometry: geometry) }
+         drawStrokes(page.strokes, in: context, geometry: geometry)
+-        drawImages(images.filter { geometry.contains(documentY: $0.bounds.minY) },
+-                   in: context, geometry: geometry)
+-        drawTextBoxes(page.textObjects, in: context, geometry: geometry)
+-        drawFlowText(flowLines, in: context, geometry: geometry)
++        if !inkOnly {
++            drawImages(images.filter { geometry.contains(documentY: $0.bounds.minY) },
++                       in: context, geometry: geometry)
++            drawTextBoxes(page.textObjects, in: context, geometry: geometry)
++            drawFlowText(flowLines, in: context, geometry: geometry)
++        }
+
+         context.endPDFPage()
+     }

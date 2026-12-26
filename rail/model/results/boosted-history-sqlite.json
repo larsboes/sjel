@@ -1,0 +1,9 @@
+{
+  "distribution_keys_exported": 7793087,
+  "bytes": 2096918528,
+  "schema_version": 1,
+  "sha256": "0455847701686715c9d1fa0fc080afc4872691cbeba22376dbc25d9e5f7ae337",
+  "path": "~/.cache/sjel-rail/boosted-history.sqlite",
+  "verified_pair_score_sha256": "29c61b52308593f6094798baf48ec35b969a21b2a62768da97b25e62b48d440b",
+  "pair_score_matches_evaluation_export": true
+}

@@ -1,0 +1,7 @@
+[project]
+name = "sjel-records-export"
+version = "0.1.0"
+description = "Export the gear, place, person and trip notes as the import bundle of the web app"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = ["pyyaml"]

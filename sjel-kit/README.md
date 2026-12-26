@@ -1,0 +1,181 @@
+# SjelKit
+
+The Swift package that the Mac and iPhone apps share: the look, the link format, the moment rules and the client
+of the [web app's records](../web/README.md#records). Mac security and project state stays on the Mac.
+
+| Part | File | Job |
+|---|---|---|
+| Routes | [SjelRoute.swift](Sources/SjelKit/SjelRoute.swift) | Reads and writes every `sjel://` link. Gives each place a parent and a breadcrumb trail. |
+| History | [NavigationHistory.swift](Sources/SjelKit/NavigationHistory.swift) | Back and Forward over routes. |
+| Moments | [MomentComposer.swift](Sources/SjelKit/MomentComposer.swift) | Picks and orders Today's cards from a `MomentContext`. |
+| Today | [TodayFeed.swift](Sources/SjelKit/TodayFeed.swift), [TodayBoard.swift](Sources/SjelKit/TodayBoard.swift) | The homelab's day with a copy on the device, and what each place on the iPhone's Today says. |
+| Records | [RecordStore.swift](Sources/SjelKit/RecordStore.swift) | Reads and changes the web app's records, with a copy on the device. |
+| Trip | [HomelabTrip.swift](Sources/SjelKit/HomelabTrip.swift) | Reads the running or next trip of the web app, with a [copy on the device](#trip). |
+| Homelab | [SavedAnswer.swift](Sources/SjelKit/SavedAnswer.swift) | Reads projects, security, tools, the map, the job queue and the search index of the web app, with a [copy on the device](#homelab). |
+| Tokens | [SjelTokens.swift](Sources/SjelKit/SjelTokens.swift) | Surface and text colours, spacing steps and corner radii. |
+| Accent | [Accent.xcassets](Accent.xcassets/AccentColor.colorset/Contents.json) | The accent colour that both apps compile. |
+| Components | [SjelComponents.swift](Sources/SjelKit/SjelComponents.swift) | `SjelCard`, `SjelRow`, `SjelChevron`, `SjelChip`, status pill, range pill, the prominent button style and `sjelCount` plurals. |
+
+## Look
+
+Design says how a screen should look and feel. These rules are about the parts.
+
+- **Content stays readable.** Put it in a `SjelCard`. The card is opaque unless a window sets `sjelCardOpacity`,
+  as the Mac app does over its translucent window. Content with its own size uses `sjelCardSurface()`.
+  Keep glass for navigation and controls.
+- **The iPhone's pages have a backdrop.** `sjelBackdrop(hour:)` puts it behind a page, and each `SjelCard` there becomes a tile.
+  `SjelBackdrop` follows the time of day and is content-free colour. Its tiles use `sjelTileSurface()`, which is translucent and not glass. Text and accent contrast is tested on every backdrop colour, with and without a tile.
+  Reduce Transparency and Increase Contrast replace both with the plain canvas and card.
+- **A form or a plain list is a `SjelForm`.** It has the backdrop and the rows of a tile.
+- **Related rows share one tile.** `SjelGroupPage` puts `SjelGroup`s of `SjelGroupRow`s on the backdrop, as in the iPhone's Library and Search.
+- **The card stays neutral.** Show a status on an icon or a `SjelStatusPill` inside the card.
+- **One accent.** `Color.accentColor` and every system control read it from `Accent.xcassets`. On the Mac, each
+  window root sets it with `sjelAccent()`, and an accent chosen in System Settings → Appearance replaces it. Do not set a root `.tint`: it fills the Mac's
+  plain bordered buttons.
+- **One prominent button per screen.** On the iPhone, use `.buttonStyle(.sjelProminent)`, so its label stays readable in dark mode.
+- **Supporting text uses `SjelText.secondary`.** Its contrast is tested against every surface.
+- **Surfaces resolve themselves.** Each `SjelSurface` has light, dark and increased-contrast values.
+- **A choice in a row of choices is a `SjelChip`**: filters and sounds.
+- **Mac buttons are glass** (`.glass`, `.glassProminent`), except on glass, as in the command palette.
+- **Soundscape's views use SjelKit.** Its audio engine does not, because it has no views.
+
+## Today
+
+- **`TodayFeed`** is the answer of the web app's [`/api/today`](../web/README.md#today-on-the-iphone). `SavedAnswer` loads and keeps it, as it does for every
+  answer. A failed request or another format keeps the copy. A refusal (403) deletes it.
+- **`SavedAnswerModel`** holds one answer for the screens, for Today as `TodayFeedModel`. It asks again when the answer is older than `maxAge`. After a failure it waits `retryAge`.
+- **An old source** keeps its items and their time. Machines and services are not kept, because an old state misleads.
+- **`TodayBoard`** joins the feed with the phone's own facts, without I/O. A booked journey replaces the same calendar event.
+  A node's own answer replaces the web app's report about it. `notice` says once why homelab data is missing or old.
+
+## Records
+
+`RecordStore` keeps a copy of each kind that a screen loads, so the screen also opens without a connection.
+
+- **A change without a connection waits** in `outbox.json` and shows in the copy already. `refresh` sends it.
+- **Another device changed the same record:** changes to other fields are kept together. A change to the same field is not saved.
+  A change that had to wait then goes to `problems`, for the owner to decide.
+- **A lost answer** is safe. The same change or new record is never saved twice.
+
+The contract test needs the web app with sample data. In `web/`, run `bun run build`, `bun test/demo.ts <new folder>` and
+`bun test/serve.ts <folder> 4190`. Then, in the repo root:
+
+```sh
+SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerTests
+```
+
+## Trip
+
+`TripCopy` is the web app's [offline trip](../web/README.md#offline-copy). It never writes to the web app.
+
+- **The file is the whole answer**, with the time when the homelab made it. An unknown version, a failed request or a page
+  that is not from the web app leaves it as it was. `trip: null` replaces it. The answer 403 deletes it.
+- **Times:** [`HomelabTrip`](Sources/SjelKit/HomelabTrip.swift) reads each time on the clock of its place. A time that the plan does not
+  have, or whose zone the device does not know, stays unknown. Only a leg with both times and both ends becomes a `BookedLeg`, which Sjel can track.
+- **Order of a day:** [`DayOutline`](Sources/SjelKit/TripDay.swift) sorts stops and legs with a known time. An entry without a time stays
+  behind the entry before it in the plan. The check-out is first and the coming night's stay is last. No way on foot crosses a leg.
+  Legs from tables head the day when no entry of the plan has a time.
+- **Imported trips** keep their Train and Flight tables in the text of the plan. Those rows count as legs, unless an item is the same journey.
+- **Tickets:** [`TripLeg.merged`](Sources/SjelKit/TripLeg.swift) adds the tickets of the vault and shows no journey twice.
+- **One model:** each app has one [`TripModel`](Sources/SjelKit/TripModel.swift) for all its screens, so none shows another plan. It joins the
+  homelab trip with the tickets, past trips and cover photo of the vault. Without an address of the homelab, the plan comes from the vault.
+- **Changes:** Sjel makes none yet. `HomelabTrip` keeps `revision` and `locked`, which a change needs ([rules](../web/README.md#trips)).
+- **Widget of the iPhone:** `NextLegSnapshot` holds all next legs, so the widget goes on without the app. It drops a platform or delay that is too old.
+
+[The tests](Tests/SjelKitTests/HomelabTripTests.swift) read the web app's example answer. `SampleTripServer` stands in for the web app.
+
+## Homelab
+
+`SavedAnswer` loads one answer of the web app and keeps it in a file as it came. Only a complete answer in a known format replaces the
+copy, and the answer 403 deletes it. A failed request leaves the copy, whose `savedAt` gives its age.
+
+| Answer | Content |
+|---|---|
+| [`HomelabProjects`](Sources/SjelKit/HomelabProjects.swift) | The [projects](../web/README.md#projects) with updates, findings, tasks, the decisions of the security scan and the age of each source |
+| [`HomelabMap`](Sources/SjelKit/HomelabMap.swift) | The nodes and links of the [map](../web/README.md#map), with `neighbours`, `part` and `search`. Each app draws it itself. |
+| [`HomelabTools`](Sources/SjelKit/HomelabTools.swift) | The [tools](../web/README.md#tools): technologies, packages and repositories with their details and filters |
+| [`HomelabQueue`](Sources/SjelKit/HomelabQueue.swift) | The [job queue](../web/README.md#live-dispatch). [`HomelabQueueList`](Sources/SjelKit/HomelabQueueList.swift) shows it in both apps. |
+| [`HomelabSearch`](Sources/SjelKit/HomelabSearch.swift) | The names of the [search](../web/README.md#search-and-commands), and the search in them on the device. It has no people. |
+
+- **Three levels:** `glance` is one line, and nil when nothing needs attention. `short` has the few entries that matter, and `groups` has all.
+- **The queue is live** only until its answer expires. The copy lists the last jobs, and its glance counts only failed ones.
+  Without live data there is no action.
+- **`DecisionControl`** sends the answer to a decision, or takes it back. The [web app](../web/README.md#answers-to-decisions) keeps it for the Mac.
+- **`QueueControl`** sends Retry and Cancel. One call is one request. When `Problem.isUncertain`, load the queue again before another try.
+- **Same rules as the web app:** the search ranking, the queue groups and texts, the neighbours on the map and the lists of tools are tested with the cases in `web/test/phone`.
+
+`HomelabServerTests` needs the [server of the records test](#records) and a stand-in for the queue. Start both servers with invented data in `web/`:
+
+```sh
+bun test/queue.ts /tmp/sjel-queue busy
+SJEL_QUEUE_DIR=/tmp/sjel-queue bun test/serve.ts <folder> 4190
+```
+
+## Section use
+
+[`SectionUse`](Sources/SjelKit/SectionUse.swift) counts each switch to a section, per day. The counts stay in the app's
+user defaults and are not synced. A launch does not count, so the section that opens first is undercounted.
+
+```sh
+defaults read io.github.larsboes.sjel.mac sjel.sectionUse        # Mac
+d=$(mktemp -d); xcrun devicectl device copy from --device "$IOS_UDID" --domain-type appDataContainer \
+  --domain-identifier io.github.larsboes.sjel --source Library/Preferences/io.github.larsboes.sjel.plist --destination "$d/p.plist"
+plutil -extract 'sjel\.sectionUse' json -o - "$d/p.plist"          # iPhone
+```
+
+## Routes
+
+Each app maps a route to its own screen. A route that an app does not show opens Today on the
+Mac and keeps the current tab on the iPhone.
+
+| Link | Place |
+|---|---|
+| `sjel://today` | Today |
+| `sjel://soundscape`, `sjel://headphones` | Soundscape. Headphones: the Sony controls on the Mac, the Headphone Alarm on the iPhone. |
+| `sjel://soundscape/sleep` | Tonight's sleep sound and wake time: the Sleep page of Soundscape |
+| `sjel://reflect`, `sjel://reflect/checkin` | Reflect, and its check-in form (iPhone) |
+| `sjel://vault`, `sjel://transit` | The iPhone tabs Vault and Travel |
+| `sjel://bike` | The Bike page inside Travel (iPhone) |
+| `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
+| `sjel://homelab` | Homelab: a sidebar tool on the Mac, a sheet on the iPhone ([HomelabKit](../homelab/README.md)) |
+| `sjel://media?url=<link>` | Media, with the link in the Video tab |
+| `sjel://mac/<section>` | `needs-you`, `projects`, `stack`, `security`, `inventory`, `services`, `agents` |
+| `sjel://mac/packages/<name>` | One package. A scoped name keeps its slash: `sjel://mac/packages/@types/node`. |
+| `sjel://mac/projects/<name>`, `sjel://mac/security/<name>` | One project, one scanned target. The name keeps its slash: `sjel://mac/projects/own/alpha`. |
+| `sjel://mac/stack/<name>` | One technology, by its name in the list: `sjel://mac/stack/TypeScript%207`. |
+| `sjel://decision/<id>` | One decision, by the stable ID from `decisions.json` |
+
+`sjel://security`, `sjel://services` and `sjel://agents` are older links and stay valid.
+
+## Moments
+
+The composer follows fixed rules, so the same context always gives the same cards. No model ranks
+or hides a card. Open decisions always show. An urgent decision, a departure within
+`departureLeadMinutes` or an event within `eventLeadMinutes` can lead. Only one card leads.
+The constants at the top of `MomentComposer` set the thresholds. A `homelab` moment shows only
+when `MomentContext.homelab` is set, that is when a node needs you. A critical one can lead.
+
+A `trip` moment shows when `MomentContext.tripUnderWay` is set, from the planned departure to the planned
+arrival. It leads, unless a connection leaves within 30 minutes. Only the iPhone sets it. It does not know delays.
+
+### Adaptive moments
+
+With `MomentContext.rest` set, Today adapts to sleep. Each app fills it from
+[RestSummary](../soundscape/Sources/SoundscapeKit/Sleep/RestSummary.swift): Apple Health first,
+then the night log. The moments suggest times and open the sleep plan. They never arm an alarm.
+
+| Moment | When | What it says |
+|---|---|---|
+| `recovery` | After a night shorter than `sleepNeedHours − shortNightMarginHours`, until 18:00 | A power nap slot, then the earlier wind-down time |
+| `windDown` | From `windDownHour`; 60 min earlier after a short night, 30 min with sleep debt, earlier before an early start | The reason it is early |
+| `focus` | At the Mac; with an event later today, in `gapFocusHours` | Blocks that fit before the event minus `focusBufferMinutes`: 50 min, or 25 after a short night or without sleep data |
+| `earlyStart` | From `eveningHour`, for a departure tomorrow before `earlyDepartureHour` | Wake time (departure minus ready time) and bedtime for `sleepNeedHours`. Replaces the departure card. |
+| `week` | Sunday from `eveningHour`, Monday before noon | The week's average, the change from the week before, rated wakes, one suggestion |
+
+## Test
+
+```sh
+swift test --package-path sjel-kit
+```
+
+`bash shell/verify-all --all` runs the same tests.

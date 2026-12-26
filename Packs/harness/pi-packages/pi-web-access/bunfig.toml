@@ -1,5 +1,0 @@
-[install]
-minimumReleaseAge = 86400
-
-[install.security]
-scanner = "@socketsecurity/bun-security-scanner"

@@ -1,0 +1,11 @@
+{
+  "Finance": "rechnung invoice kontoauszug steuer finanzamt lohnsteuer einkommensteuer steuererklärung versicherung insurance police beitrag depot broker trade republic sparkasse volksbank ing paypal kreditkarte ebon kassenbon quittung receipt zahlung überweisung mahnung spende rente elster gutschrift bank iban betrag mwst ust",
+  "Contracts": "vertrag contract kündigung agb vereinbarung mobilfunk telekom vodafone o2 laufzeit abonnement auftragsbestätigung vertragsbestätigung kundennummer tarif",
+  "Housing": "miete mietvertrag wohnung vermieter nebenkosten strom gas zählerstand umzug übergabe hausrat rundfunk wohnungsgeberbestätigung kaution heizkosten möbel",
+  "Health": "arzt praxis befund rezept impf krankenhaus attest arbeitsunfähigkeit zahnarzt physiotherapie labor diagnose aok techniker barmer krankenkasse patient gesundheit",
+  "Work": "arbeitsvertrag gehalt lohnabrechnung entgeltabrechnung bewerbung lebenslauf curriculum zeugnis arbeitgeber praktikum werkstudent linkedin employment offer resume",
+  "Education": "hochschule universität university semester immatrikulation modul klausur vorlesung übung skript lecture exam studium bafög transcript notenspiegel praxisphase dhbw bachelor studiengang prüfung professor kapitel aufgabe lösung",
+  "Identity": "personalausweis reisepass passport ausweis geburtsurkunde meldebescheinigung führerschein aufenthaltstitel visum sozialversicherungsausweis steuer-id identifikationsnummer",
+  "Travel": "flug flight boarding bahn fernverkehr ticket fahrkarte buchung booking hotel airbnb reise itinerary check-in lufthansa ryanair eurowings miles bahncard konzert eventim reservierung",
+  "Library": "handbuch manual whitepaper arxiv documentation guide datasheet abstract introduction references conference proceedings chapter tutorial et al doi arxiv ieee acm keywords preprint journal model card state of"
+}

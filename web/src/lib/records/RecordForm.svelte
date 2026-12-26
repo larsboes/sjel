@@ -1,0 +1,156 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import type { FormField } from '#lib/server/records/pages.js';
+	import { send } from './send.js';
+
+	type Existing = { id: string; name: string; revision: string; text: string };
+	type Props = {
+		kind: string;
+		/** One record, such as `person`. */
+		one: string;
+		form: FormField[];
+		/** Without it the form makes a new record. */
+		record?: Existing;
+		saved: (result: { id: string; name: string; batch: string; deleted: boolean }) => void;
+	};
+	let { kind, one, form, record, saved }: Props = $props();
+
+	let dialog: HTMLDialogElement;
+	let start = $state<Record<string, string>>({});
+	let values = $state<Record<string, string>>({});
+	let name = $state('');
+	let text = $state('');
+	let from = $state<Existing | undefined>(untrack(() => record));
+	let id = '';
+	let problem = $state('');
+	let busy = $state(false);
+	let deleting = $state(false);
+
+	/** The form keeps the revision it was opened with, so a refresh behind it cannot hide a newer value. */
+	export function open() {
+		start = Object.fromEntries(form.map((f) => [f.name, f.value]));
+		values = { ...start };
+		from = record;
+		name = record?.name ?? '';
+		text = record?.text ?? '';
+		// A second try after a lost answer sends the same ID, so it cannot make the record twice.
+		id = record?.id ?? crypto.randomUUID();
+		problem = '';
+		deleting = false;
+		dialog.showModal();
+	}
+
+	const isList = (type: FormField['type']) => type === 'words' || type === 'list';
+	function changes(): Record<string, unknown> {
+		const changed = form.filter((f) => (values[f.name] ?? '').trim() !== f.value.trim() || start[f.name] !== f.value);
+		return Object.fromEntries(changed.map((f) => [f.name, isList(f.type) ? (values[f.name] ?? '').split('\n') : (values[f.name] ?? '')]));
+	}
+
+	async function run(method: 'POST' | 'PATCH' | 'DELETE', path: string, body: object) {
+		if (busy) return;
+		busy = true;
+		const answer = await send<{ batch: string }>(method, path, body);
+		busy = false;
+		if ('problem' in answer) {
+			problem = answer.problem;
+			return;
+		}
+		dialog.close();
+		saved({ id, name: name.trim(), batch: answer.done.batch, deleted: method === 'DELETE' });
+	}
+	const path = $derived(`/api/records/${kind}`);
+	function save(event: SubmitEvent) {
+		event.preventDefault();
+		if (!from) return run('POST', path, { id, name, values: changes(), text });
+		return run('PATCH', `${path}/${encodeURIComponent(id)}`, {
+			revision: from.revision,
+			values: changes(),
+			...(name.trim() === from.name ? {} : { name }),
+			...(text === from.text ? {} : { text })
+		});
+	}
+	const remove = () => run('DELETE', `${path}/${encodeURIComponent(id)}`, { revision: from!.revision });
+
+	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+	const TYPES: Partial<Record<FormField['type'], string>> = { date: 'date', address: 'url' };
+</script>
+
+<dialog bind:this={dialog} class="sheet" aria-labelledby="record-title">
+	<form onsubmit={save}>
+		<h2 id="record-title">{from ? `Edit ${from.name}` : `New ${one}`}</h2>
+		<div class="field">
+			<label for="record-name">Name</label>
+			<input id="record-name" class="input" maxlength="200" autocomplete="off" required bind:value={name} />
+		</div>
+		{#each form as field (field.name)}
+			{const id = $derived(`record-${field.name}`)}
+			<div class="field">
+				<label for={id}>{field.label}{#if isList(field.type)}, one in each line{/if}</label>
+				{#if field.type === 'choice'}
+					<select {id} class="input" bind:value={values[field.name]}>
+						{#each [...new Set([...(field.choices ?? []), field.value])] as option (option)}
+							<option value={option}>{option ? upper(option) : 'Not set'}</option>
+						{/each}
+					</select>
+				{:else if field.type === 'long' || isList(field.type)}
+					<textarea {id} class="input" rows="2" bind:value={values[field.name]}></textarea>
+				{:else}
+					<input
+						{id}
+						class="input"
+						type={field.type === 'date' && field.value && !/^\d{4}-\d\d-\d\d$/.test(field.value) ? 'text' : (TYPES[field.type] ?? 'text')}
+						inputmode={field.type === 'whole' ? 'numeric' : field.type === 'number' ? 'decimal' : undefined}
+						autocomplete="off"
+						bind:value={values[field.name]}
+					/>
+				{/if}
+			</div>
+		{/each}
+		<div class="field">
+			<label for="record-text">Note</label>
+			<textarea id="record-text" class="input" rows="6" bind:value={text}></textarea>
+		</div>
+		<footer>
+			{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
+			{#if deleting}
+				<p>Delete this {one}? You can undo it right after.</p>
+				<button type="button" class="button danger" disabled={busy} onclick={remove}>Delete</button>
+				<button type="button" class="button" onclick={() => (deleting = false)}>Keep</button>
+			{:else}
+				<button class="button primary" disabled={busy}>Save</button>
+				<button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
+				{#if from}<button type="button" class="button danger end" onclick={() => (deleting = true)}>Delete…</button>{/if}
+			{/if}
+		</footer>
+	</form>
+</dialog>
+
+<style>
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.875rem;
+		padding: 1.25rem 1.25rem 0;
+	}
+	textarea {
+		field-sizing: content;
+		max-height: 24rem;
+		resize: vertical;
+	}
+	footer {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-inline: -1.25rem;
+		padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+		background: var(--surface);
+	}
+	footer p {
+		flex: 1 0 100%;
+	}
+	.end {
+		margin-left: auto;
+	}
+</style>

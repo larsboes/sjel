@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#f1f4f4" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#0b1011" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" href="/icon-192.png" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- Apply a remembered theme before the first paint, so the page never flashes the other one. -->
+		<script nonce="%sveltekit.nonce%">
+			/* theme-bootstrap */
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div class="app">%sveltekit.body%</div>
+	</body>
+</html>

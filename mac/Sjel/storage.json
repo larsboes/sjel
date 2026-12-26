@@ -1,0 +1,19 @@
+[
+  {"path":".cargo-target","name":"Shared Rust builds","owner":"Cargo","kind":"Rebuildable","guidance":"Preview cargo clean --dry-run --target-dir ~/.cargo-target from a Cargo project. Wait for all builds to finish."},
+  {"path":".cargo/registry","name":"Cargo registry and sources","owner":"Cargo","kind":"App data","guidance":"Let Cargo manage its registry. Downloads have their own row."},
+  {"path":".cargo/git","name":"Git dependencies","owner":"Cargo","kind":"App data","guidance":"Cargo may need these repositories for offline builds."},
+  {"path":".rustup/toolchains","name":"Rust toolchains","owner":"rustup","kind":"Installed app","guidance":"Check rustup toolchain list and project overrides before removing a toolchain."},
+  {"path":"Music","name":"Music and imports","owner":"Music","kind":"Personal data","guidance":"Check import queues and library copies before removing files."},
+  {"path":"Library/Application Support/horizon","name":"Horizon worlds and instances","owner":"Horizon","kind":"Personal data","guidance":"Check horizon-launcher instance list and worlds list. Keep the active world, its hidden data, mods and pinned build."},
+  {"path":"Library/Application Support/horizon/.horizon-cache","name":"Horizon cache","owner":"Horizon","kind":"App data","guidance":"Use horizon-launcher storage. Do not remove active game resources manually."},
+  {"path":"Library/Application Support/horizon-launcher","name":"Horizon launcher and versions","owner":"Horizon","kind":"App data","guidance":"Remove unneeded builds through the launcher after checking every instance pin."},
+  {"path":"Library/Application Support/horizon-local/backup","name":"Local world backups","owner":"Horizon","kind":"Retained copies & state","guidance":"Check which world each backup belongs to before deciding."},
+  {"path":"Library/Application Support/Steam","name":"Steam library","owner":"Steam","kind":"App data","guidance":"Manage games in Steam. Check local saves first."},
+  {"path":"Library/Application Support/discord","name":"Discord data","owner":"Discord","kind":"App data","guidance":"Contains local settings as well as downloaded updates."},
+  {"path":"Library/Application Support/Zed","name":"Zed and external agents","owner":"Zed","kind":"App data","guidance":"Review installed extensions and external agents in Zed."},
+  {"path":"Library/Caches/Sjel","name":"Sjel working caches","owner":"Sjel","kind":"App data","guidance":"Check pending music imports and reading jobs before cleanup."},
+  {"path":"Library/Caches/ms-playwright","name":"Test browsers","owner":"Playwright","kind":"App data","guidance":"Check which browser versions the projects pin."},
+  {"path":".claude/projects","name":"Claude project history","owner":"Claude","kind":"Retained copies & state","guidance":"Contains conversations. Not a build cache."},
+  {"path":".pi/agent/sessions","name":"Pi session history","owner":"Pi","kind":"Retained copies & state","guidance":"Contains conversations. Not a build cache."},
+  {"path":".gemini/antigravity-cli","name":"Antigravity state","owner":"Antigravity","kind":"Retained copies & state","guidance":"Contains conversations and working files."}
+]

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>io.github.larsboes.sjel.photo-review</string>
+    <key>CFBundleExecutable</key><string>PhotoReview</string>
+    <key>CFBundleName</key><string>Photo Review</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Photo Review shows recent photos and compares them on this Mac. It does not change your library.</string>
+</dict>
+</plist>

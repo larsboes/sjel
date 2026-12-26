@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-@HASH@'; base-uri 'none'; form-action 'none'">
+<title>Review table cells · Page @PAGE@</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--paper:#fff;--bg:#f4f4ef;--ink:#172a2c;--soft:#516465;--rule:#ccd5d3;--accent:#006759;--tint:#e1f3eb}
+@media(prefers-color-scheme:dark){:root{--paper:#1e292b;--bg:#10191b;--ink:#eff8f5;--soft:#b1c7c3;--rule:#465859;--accent:#8debd0;--tint:#16443a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main,header>div{max-width:76rem;margin:auto;padding-inline:clamp(.85rem,3vw,2rem)}
+header{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--rule);z-index:1}
+header>div,.actions,fieldset{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+header>div{padding-block:.75rem;justify-content:space-between}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:1.15rem;letter-spacing:-.02em}
+h2 span{color:var(--accent);margin-right:.5rem;font-variant-numeric:tabular-nums}
+h3{font-size:.87rem;font-weight:650;color:var(--soft);margin-bottom:.4rem}
+button,label,summary{cursor:pointer}
+button,label,input{font:inherit}
+button,label{border:1px solid var(--rule);border-radius:.55rem;padding:.6rem .87rem;min-height:44px;background:var(--paper);color:inherit}
+button{color:var(--paper);background:var(--accent);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+label{display:flex;gap:.5rem;align-items:center}
+label:has(:checked){background:var(--tint);box-shadow:inset 0 0 0 2px var(--accent)}
+input{accent-color:var(--accent);margin:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.intro{margin-block:1.5rem .75rem;max-width:76ch}
+details{margin-bottom:1rem}
+summary{color:var(--accent);font-weight:600;padding-block:.4rem}
+article,footer{margin-bottom:1rem;padding:clamp(1rem,2.4vw,1.8rem);background:var(--paper);border-radius:1rem;border:1px solid var(--rule)}
+h2,footer{scroll-margin-top:8.5rem}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem;margin-block:1rem}
+img{display:block;width:100%;height:auto;background:white;border:1px solid var(--rule)}
+details img{max-width:64rem;margin:auto}
+.readings p{line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
+p+h3{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--rule)}
+mark{background:#ffe5a0;color:#422600;border-bottom:2px solid #aa5700;padding-inline:.08em}
+fieldset{padding:0;border:0;margin:0;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:.6rem}
+#reply{min-width:0;flex:1 1 25rem;border:1px solid var(--rule);border-radius:.4rem;padding:.65rem;background:var(--bg);color:inherit}
+small{display:block;color:var(--soft);margin-top:.6rem}
+footer .actions{margin-top:1rem}
+@media(max-width:46rem){.pair{grid-template-columns:1fr}header>div{gap:.4rem}label{flex:1 1 42%;padding:.55rem}h1{font-size:1rem}}
+@media(max-height:31rem){header{position:static}}
+</style>
+</head>
+<body>
+<header><div><h1>Review table cells · Page @PAGE@</h1><div class="actions"><strong id="progress" role="status"></strong><button id="next" type="button">Next open cell</button></div></div></header>
+<main>
+<p class="intro">Compare the print with the two readings. Only <mark>differences</mark> are highlighted. <b>∅</b> means missing text and <b>␣</b> means a space. Choose the closer reading only if it matches exactly.</p>
+<details><summary>Show the full original page</summary><img src="data:image/png;base64,@IMAGE@" alt="Full original page @PAGE@"></details>
+@CARDS@
+<footer id="summary"><h2>Send back your choices</h2>
+<div class="actions"><input id="reply" aria-label="Choices only" readonly><button id="copy" type="button" disabled>Copy choices</button></div>
+<small id="hint" role="status">Only cell IDs and choices are copied. Nothing is submitted or saved. Keep this tab open until you copy.</small>
+</footer>
+</main>
+<script>
+const cards = Array.from(document.querySelectorAll('article'));
+const next = document.querySelector('#next');
+const reply = document.querySelector('#reply');
+const copy = document.querySelector('#copy');
+const hint = document.querySelector('#hint');
+const choice = card => card.querySelector('input:checked')?.value;
+const pending = () => cards.filter(card => !choice(card));
+const originalHint = hint.textContent;
+function refresh() {
+  const count = pending().length;
+  document.querySelector('#progress').textContent = (cards.length-count)+' of '+cards.length+' reviewed';
+  next.textContent = count ? 'Next open cell' : 'View choices';
+  reply.value = cards.filter(choice).map(card => card.dataset.label+': '+choice(card)).join(' · ');
+  copy.disabled = count > 0;
+  hint.textContent = originalHint;
+}
+document.addEventListener('change', refresh);
+window.addEventListener('pageshow', refresh);
+next.addEventListener('click', () => {
+  const target = pending()[0]?.querySelector('h2') ?? reply;
+  target.focus({preventScroll:true});
+  (target===reply ? document.querySelector('footer') : target).scrollIntoView();
+});
+copy.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(reply.value);
+    hint.textContent = 'Copied. Paste the choices into the conversation.';
+  } catch {
+    reply.focus();
+    reply.select();
+    hint.textContent = 'Press ⌘C or Ctrl+C to copy the selected choices.';
+  }
+});
+refresh();
+</script>
+</body>
+</html>

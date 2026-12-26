@@ -1,8 +1,0 @@
-# Coding agent loop on loopback, reached locally or over a paired tailnet session.
-kind        = "process"
-name        = "agent"
-command     = ["target/release/agent-server"]
-build       = ["cargo", "build", "--locked", "--release", "--bin", "agent-server"]
-port        = "8108"
-health_path = "/health"
-ready_path  = "/ready"

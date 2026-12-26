@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Check, tag, build and install one Sjel release on the Mac, the iPhone and the Watch.
+
+Run it only when the owner asks for a release. A release is the pushed `main`, never a working copy: a separate
+checkout in CHECKOUT holds the tagged commit, so unfinished files of other sessions cannot get in.
+A commit that already has a release tag is installed again without a new check or tag.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CHECKOUT = Path.home() / ".local/state/sjel/release/sjel"
+TAGS = "v20[0-9][0-9].*"
+
+
+class ReleaseError(Exception):
+    """A failure with a message for the user. `main` prints it and exits 1."""
+
+
+def git(root: Path, *args: str) -> str:
+    run = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True
+    )
+    if run.returncode != 0:
+        raise ReleaseError(f"git {args[0]}: {run.stderr.strip()}")
+    return run.stdout.strip()
+
+
+def step(root: Path, *command: str) -> bool:
+    """Runs one step with its output on stderr, so stdout holds only the result."""
+    print(f"\n> {' '.join(command)}", file=sys.stderr, flush=True)
+    return subprocess.run(command, cwd=root, stdout=sys.stderr).returncode == 0
+
+
+def main_checkout() -> Path:
+    common = git(HERE, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(common).parent
+
+
+def app_paths(root: Path) -> list[str]:
+    """The folders that the Mac and iPhone apps are built from, as `shell/affected` reads them."""
+    loader = importlib.machinery.SourceFileLoader("affected", str(HERE / "affected"))
+    affected = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("affected", loader)
+    )
+    sys.dont_write_bytecode = True
+    loader.exec_module(affected)
+    return sorted(
+        affected.sources(root, "mac/Sjel") | affected.sources(root, "ios/Sjel")
+    )
+
+
+def last_release(root: Path) -> str | None:
+    tags = git(root, "tag", "--list", TAGS, "--sort=-creatordate", "--merged", "main")
+    return tags.splitlines()[0] if tags else None
+
+
+def pending(root: Path, since: str | None) -> str:
+    """The commits on `main` that change an app and are not in `since`, one per line."""
+    since = since or last_release(root)
+    if not since:
+        return ""
+    paths = [path for path in app_paths(root) if (root / path).exists()]
+    return git(root, "log", "--oneline", f"{since}..main", "--", *paths, ":!*.md")
+
+
+def release_commit(root: Path) -> str:
+    git(root, "fetch", "--quiet", "--tags", "origin")
+    if ahead := git(root, "log", "--oneline", "origin/main..main"):
+        raise ReleaseError(f"main has commits that are not pushed:\n{ahead}")
+    return git(root, "rev-parse", "origin/main")
+
+
+def prepare_checkout(root: Path, commit: str) -> None:
+    if not CHECKOUT.is_dir():
+        CHECKOUT.parent.mkdir(parents=True, exist_ok=True)
+        git(root, "worktree", "prune")
+        git(root, "worktree", "add", "--detach", str(CHECKOUT), commit)
+    if dirty := git(CHECKOUT, "status", "--porcelain"):
+        raise ReleaseError(f"The release checkout {CHECKOUT} has changes:\n{dirty}")
+    # Git rewrites only the files that differ, so the next build stays incremental.
+    git(CHECKOUT, "checkout", "--quiet", "--detach", commit)
+
+
+def tag_name(existing: list[str], today: date) -> str:
+    """v2026.12.23, then v2026.12.23.2 for the second release of the day."""
+    base = f"v{today:%Y.%m.%d}"
+    if base not in existing:
+        return base
+    numbers = [
+        int(match[1])
+        for tag in existing
+        if (match := re.fullmatch(re.escape(base) + r"\.(\d+)", tag))
+    ]
+    return f"{base}.{max(numbers, default=1) + 1}"
+
+
+def tag_release(root: Path, commit: str) -> str:
+    name = tag_name(git(root, "tag", "--list", TAGS).splitlines(), date.today())
+    previous = last_release(root)
+    changes = (
+        git(root, "log", "--format=- %s", f"{previous}..{commit}")
+        if previous
+        else "First tagged release."
+    )
+    git(
+        root,
+        "tag",
+        "--annotate",
+        name,
+        commit,
+        "--message",
+        f"Sjel {name}\n\n{changes}",
+    )
+    return name
+
+
+def clear_builds() -> None:
+    """Low disk space costs the next release its warm build. A failed release keeps the builds for the retry."""
+    subprocess.run([HERE / "clear-builds", CHECKOUT])
+
+
+def release(root: Path, options: argparse.Namespace) -> int:
+    commit = release_commit(root)
+    prepare_checkout(root, commit)
+    tags = git(root, "tag", "--list", TAGS, "--points-at", commit).splitlines()
+    if options.check or not tags:
+        # The gate usually passed for the same files just before the merge. `--check` repeats everything.
+        mode = "--all" if options.check else "--release"
+        if not step(CHECKOUT, "bash", "shell/verify-all", mode):
+            raise ReleaseError("The gate failed. Nothing was tagged or installed.")
+    if options.check:
+        if not step(CHECKOUT, "bash", "mac/Sjel/build.sh") or not step(
+            CHECKOUT, "bash", "ios/Sjel/deploy.sh", "--build-only"
+        ):
+            raise ReleaseError("A build failed. Nothing was tagged or installed.")
+        print(
+            f"{commit[:9]} passes the gate and builds. Nothing was tagged or installed."
+        )
+        return 0
+    name = tags[-1] if tags else tag_release(root, commit)
+    git(root, "push", "--quiet", "origin", f"refs/tags/{name}")
+
+    if options.build:
+        if not step(CHECKOUT, "bash", "mac/Sjel/build.sh"):
+            raise ReleaseError(f"{name} is tagged, but the Mac build failed.")
+        print(f"{name} is built in {CHECKOUT}.")
+        return 0
+    night = ["--allow-during-night"] if options.allow_during_night else []
+    # The iPhone comes first: the Mac install relaunches Sjel, which may have started this command.
+    installs = []
+    if not options.mac:
+        installs.append(("iPhone and Watch", ["ios/Sjel/deploy.sh", *night]))
+    if not options.phone:
+        installs.append(("Mac", ["mac/Sjel/build.sh", "--install", *night]))
+    failed = [
+        device for device, command in installs if not step(CHECKOUT, "bash", *command)
+    ]
+    if failed:
+        raise ReleaseError(
+            f"{name} is tagged, but not installed on: {', '.join(failed)}. Run shell/release again to retry."
+        )
+    print(f"Installed {name} on: {', '.join(device for device, _ in installs)}.")
+    return 0
+
+
+def parse(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="release", description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mac", action="store_true", help="install only on this Mac")
+    mode.add_argument(
+        "--phone", action="store_true", help="install only on the iPhone and Watch"
+    )
+    mode.add_argument(
+        "--build",
+        action="store_true",
+        help="tag and build the Mac app without installing it (for the app)",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="run the gate and both builds, without a tag or an install",
+    )
+    mode.add_argument(
+        "--pending",
+        nargs="?",
+        const="",
+        metavar="COMMIT",
+        help="list the app changes on main since COMMIT or the last release",
+    )
+    parser.add_argument(
+        "--allow-during-night",
+        action="store_true",
+        help="only with the owner's approval",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    options = parse(argv)
+    # Sjel for Mac starts this without Homebrew's PATH.
+    os.environ["PATH"] += ":/opt/homebrew/bin:/usr/local/bin"
+    try:
+        root = main_checkout()
+        if options.pending is not None:
+            if changes := pending(root, options.pending or None):
+                print(changes)
+            return 0
+        CHECKOUT.parent.mkdir(parents=True, exist_ok=True)
+        with (CHECKOUT.parent / "lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ReleaseError("Another release is running.") from None
+            status = release(root, options)
+            # The app installs the result of `--build` from the checkout.
+            if not options.build:
+                clear_builds()
+            return status
+    except ReleaseError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

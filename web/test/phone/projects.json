@@ -1,0 +1,177 @@
+{
+	"schema": 1,
+	"saved_at": 1909130400000,
+	"sources": [
+		{
+			"name": "stack",
+			"label": "Technologies and projects",
+			"state": "old",
+			"at": 1767351600000
+		},
+		{
+			"name": "stars",
+			"label": "Repositories and packages",
+			"state": "ok",
+			"at": 1767351600000
+		},
+		{
+			"name": "decisions",
+			"label": "Security scan",
+			"state": "old",
+			"at": null
+		},
+		{
+			"name": "tasks",
+			"label": "Project tasks",
+			"state": "ok",
+			"at": 1909126800000
+		}
+	],
+	"security": {
+		"headline": "",
+		"gap": "",
+		"urgent": false,
+		"decisions": [
+			{
+				"id": "8e94f16161a5fbec284b7b70",
+				"target": "example",
+				"title": "Review example",
+				"why": "Review required",
+				"command": "",
+				"urgent": false,
+				"answers": [
+					{
+						"id": "confirm",
+						"label": "Confirm",
+						"effect": "Records that you installed it."
+					}
+				],
+				"evidence": "0123456789abcdef01234567"
+			}
+		],
+		"fixes": [
+			{
+				"package": "alpha",
+				"current": "1.0.0",
+				"latest": "2.0.0",
+				"severity": "high",
+				"reason": "",
+				"projects": [
+					"own/auto"
+				]
+			}
+		],
+		"waiting": [],
+		"automatic": 1,
+		"reported": 0
+	},
+	"other_findings": [
+		{
+			"place": "brew/delta",
+			"package": "delta",
+			"version": "1.0.0",
+			"severity": "high",
+			"vuln": "GHSA-delta",
+			"fixed_in": [
+				"1.0.1"
+			],
+			"url": "https://example.com/GHSA-alpha",
+			"urgent": false
+		}
+	],
+	"projects": [
+		{
+			"name": "clients/site",
+			"group": "clients",
+			"technologies": 0,
+			"packages": 0,
+			"policy": "manual",
+			"updates": [],
+			"findings": null,
+			"tasks": []
+		},
+		{
+			"name": "Garden",
+			"group": "Vault",
+			"technologies": 0,
+			"packages": 0,
+			"policy": "",
+			"updates": null,
+			"findings": null,
+			"tasks": [
+				{
+					"title": "Water the herbs",
+					"url": "obsidian://open?vault=Vault&file=Projects%2FGarden%2FTasks%2FWater%20the%20herbs.md",
+					"due": null,
+					"doing": false
+				}
+			]
+		},
+		{
+			"name": "own/auto",
+			"group": "own",
+			"technologies": 1,
+			"packages": 1,
+			"policy": "manual",
+			"updates": [
+				{
+					"package": "alpha",
+					"current": "1.0.0",
+					"latest": "2.0.0",
+					"severity": "high",
+					"vuln": "",
+					"route": "Needs you",
+					"reason": "",
+					"needs_you": true
+				},
+				{
+					"package": "beta",
+					"current": "1.0.0",
+					"latest": "2.0.0",
+					"severity": "high",
+					"vuln": "",
+					"route": "Updates itself",
+					"reason": "",
+					"needs_you": false
+				}
+			],
+			"findings": {
+				"count": 2,
+				"items": [
+					{
+						"place": "own/auto",
+						"package": "alpha",
+						"version": "1.0.0",
+						"severity": "high",
+						"vuln": "GHSA-alpha",
+						"fixed_in": [
+							"1.0.1"
+						],
+						"url": "https://example.com/GHSA-alpha",
+						"urgent": true
+					},
+					{
+						"place": "own/auto",
+						"package": "alpha",
+						"version": "1.0.0",
+						"severity": "high",
+						"vuln": "GHSA-scheme",
+						"fixed_in": [
+							"1.0.1"
+						],
+						"url": "",
+						"urgent": true
+					}
+				]
+			},
+			"tasks": [
+				{
+					"title": "Check the brakes",
+					"url": "obsidian://open?vault=Vault&file=Projects%2FAuto%2FTasks%2FCheck%20the%20brakes.md",
+					"due": "2030-06-30",
+					"doing": true
+				}
+			]
+		}
+	]
+}

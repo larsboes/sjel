@@ -1,0 +1,25 @@
+# Read by login shells before ~/.zshrc. Linked to ~/.zprofile by shell/link.
+export LC_ALL=en_US.UTF-8
+export LANG=en_US.UTF-8
+
+export HISTFILE=$HOME/.zsh_history
+export HISTSIZE=10000
+export SAVEHIST=10000
+
+typeset -U path
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$PATH"
+path+=(/Applications/Obsidian.app/Contents/MacOS)
+
+# OrbStack: docker CLI and integration.
+source ~/.orbstack/shell/init.zsh 2>/dev/null || :
+
+# Agent secrets come from the keychain (shell/agent-env, service "sjel-agent-env").
+# A leftover plaintext file still loads until it is imported and moved to the Trash.
+eval "$("$HOME/Developer/sjel/shell/agent-env" load)"
+AGENT_SECRETS_FILE="$HOME/.claude/.env"
+if [[ -f "$AGENT_SECRETS_FILE" ]]; then
+  print -u2 "zprofile: plaintext agent secrets in $AGENT_SECRETS_FILE. Run: ~/Developer/sjel/shell/agent-env import $AGENT_SECRETS_FILE"
+  set -a
+  source "$AGENT_SECRETS_FILE"
+  set +a
+fi

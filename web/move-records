@@ -1,0 +1,127 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Move the gear, the places or the people of the vault to the Sjel web app, or give them back.
+
+Usage: web/move-records <kind> [<url>]                   compare the vault with the app. Exit 1 on a difference
+       web/move-records <kind> [<url>] --import          send the records of the vault
+       web/move-records <kind> [<url>] --owner app       the app owns the kind from now on
+       web/move-records <kind> [<url>] --owner vault     the vault owns the kind again
+
+<kind> is items, places or people. Trips have their own command, web/move-trips.
+The app makes a backup before each write. It takes over a kind only when it holds exactly what the vault holds.
+It prints totals only. The bundle is in a private folder for the time of the command. It never writes to the vault.
+Without <url> it reads the address from ~/.config/sjel/web-url and prints it first.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+EXPORTER = Path(__file__).resolve().parent.parent / "records-export"
+KINDS = ("items", "places", "people")
+SHARED = ("name", "fields", "text")
+
+
+def read_vault(kind: str) -> dict:
+    with tempfile.TemporaryDirectory(prefix="sjel-records-") as folder:
+        file = Path(folder) / "bundle.json"
+        command = ["uv", "run", "--quiet", "--locked", "--directory", str(EXPORTER)]
+        command += ["python", "records_export.py", "export"]
+        if subprocess.run([*command, "--only", kind, "--out", str(file)]).returncode:
+            raise Failed("The vault has errors, so there is no bundle.")
+        return json.loads(file.read_text(encoding="utf-8"))
+
+
+def totals(counts: dict[str, int]) -> str:
+    return ", ".join(f"{count} {name}" for name, count in counts.items())
+
+
+def compare(url: str, kind: str, notes: list[dict]) -> dict[str, int]:
+    """Compares the content itself. It reads from the app and sends nothing."""
+    vault = {n["id"]: [n[part] for part in SHARED] for n in notes}
+    app = {
+        r["id"]: [r[part] for part in SHARED]
+        for r in call(url, f"/api/records/{kind}")["records"]
+    }
+    both = vault.keys() & app.keys()
+    same = sum(vault[id] == app[id] for id in both)
+    return {
+        "same": same,
+        "different": len(both) - same,
+        "only in the vault": len(vault) - len(both),
+        "only in the app": len(app) - len(both),
+    }
+
+
+def move(url: str, kind: str, owner: str, body: dict) -> None:
+    path = f"/api/records/{kind}/owner"
+    done = call(url, path, body | {"owner": owner})
+    if done["problem"]:
+        raise Failed(f"{done['problem']} Nothing was changed.")
+    done = call(url, path, body | {"owner": owner, "write": True})
+    print(f"owner of the {kind}: {done['owner']}. Backup: backups/{done['backup']}")
+
+
+def run(url: str, args: argparse.Namespace) -> int:
+    kind = args.kind
+    report = call(url, f"/api/records/{kind}/owner")
+    print(
+        f"{kind}: owner {report['owner']}, {report['records']} in the app, {report['edited']} changed there",
+        flush=True,
+    )
+    if args.owner == "vault":
+        move(url, kind, "vault", {"accept_edited": args.accept})
+        return 0
+    bundle = read_vault(kind)
+    if args.sends:
+        if report["owner"] == "app":
+            raise Failed(f"The app owns the {kind}, so it takes no import.")
+        print(f"import: {totals(call(url, '/api/import', bundle)['counts'][kind])}")
+    counts = compare(url, kind, bundle[kind])
+    print(f"compared: {totals(counts)}")
+    if args.owner == "app":
+        move(url, kind, "app", {"bundle": bundle, "accept_missing": args.accept})
+        return 0
+    return int(counts["same"] != len(bundle[kind]) or bool(counts["only in the app"]))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("kind", choices=KINDS)
+    parser.add_argument("url", type=base_url, nargs="?")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--import", dest="sends", action="store_true")
+    action.add_argument("--owner", choices=("app", "vault"))
+    parser.add_argument(
+        "--accept",
+        type=int,
+        default=0,
+        metavar="N",
+        help="move although exactly N records exist only in the app, or changed there",
+    )
+    args = parser.parse_args(argv)
+    try:
+        return run(choose_url(args.url), args)
+    except Failed as error:
+        print(error, file=sys.stderr)
+    except Exception as error:
+        # A traceback can hold the content of a note.
+        print(f"The command failed ({type(error).__name__}).", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

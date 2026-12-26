@@ -1,0 +1,10 @@
+[project]
+name = "sjel-feed-triage"
+version = "0.1.0"
+description = "Fetch and rank RSS/Atom feeds locally against a vault interest profile"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+feed-triage = "feed_triage:main"

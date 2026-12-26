@@ -1,0 +1,452 @@
+import type { Decisions, Snapshot, SnapshotName, Stack, Stars } from './schemas.js';
+import type { Loaded, SnapshotStore } from './snapshots.js';
+import { formatAge, formatTime, parseTime } from '#lib/overview-time.js';
+import { projectList, type Project } from '#lib/projects.js';
+import { technologyList, type Technology } from '#lib/technologies.js';
+import { count, matcher, options } from '#lib/ui/filter.js';
+
+export { matcher, type Option } from '#lib/ui/filter.js';
+
+// --- Age of the data -------------------------------------------------------------------------------
+
+const HOUR = 3600_000;
+/** The scan runs each night, and one can fall out while the laptop sleeps (`maximumScopeAge` on the Mac). */
+const MAX_AGE: Record<SnapshotName, number> = {
+	tasks: 24 * HOUR,
+	decisions: 48 * HOUR,
+	stack: 7 * 24 * HOUR,
+	stars: 7 * 24 * HOUR
+};
+const LABELS: Record<SnapshotName, string> = {
+	tasks: 'Project tasks',
+	decisions: 'Security scan',
+	stack: 'Technologies and projects',
+	stars: 'Repositories and packages'
+};
+/** The scopes that a full scan covers. A scan of one repository does not renew their times. */
+const SCOPES = ['repos', 'apps', 'installed', 'posture'];
+
+export type Freshness = {
+	name: SnapshotName;
+	label: string;
+	state: 'ok' | 'old' | 'missing' | 'unreadable';
+	/** `5 hours ago`, or an empty text without data. */
+	age: string;
+	time: string;
+	/** When the source was measured, in Unix milliseconds. Null when nobody knows. */
+	at: number | null;
+};
+
+function measuredAt(data: Snapshot<SnapshotName>): number | null {
+	if (!('scope_times' in data)) return parseTime(data.generated);
+	const times = SCOPES.map((scope) => data.scope_times[scope]);
+	return times.includes(undefined) ? null : Math.min(...(times as number[])) * 1000;
+}
+
+export function freshness(
+	name: SnapshotName,
+	loaded: Loaded<Snapshot<SnapshotName>>,
+	now: number
+): Freshness {
+	const base = { name, label: LABELS[name], age: '', time: '', at: null };
+	if (loaded.state !== 'ok') return { ...base, state: loaded.state };
+	const time = measuredAt(loaded.data);
+	if (time === null) return { ...base, state: 'old', age: 'at an unknown time' };
+	const age = now - time;
+	// A time in the future means that a clock is wrong, so the age is not known either.
+	const state = age > MAX_AGE[name] || age < -HOUR ? 'old' : 'ok';
+	return { ...base, state, age: formatAge(time, now), time: formatTime(time), at: time };
+}
+
+export function loadAll(snapshots: SnapshotStore) {
+	const [decisions, stack, stars, tasks] = [
+		snapshots.get('decisions'),
+		snapshots.get('stack'),
+		snapshots.get('stars'),
+		snapshots.get('tasks')
+	];
+	return {
+		decisions: decisions.state === 'ok' ? decisions.data : null,
+		stack: stack.state === 'ok' ? stack.data : null,
+		tasks: tasks.state === 'ok' ? tasks.data : null,
+		stars: stars.state === 'ok' ? stars.data : null,
+		freshness: (name: SnapshotName) =>
+			freshness(name, { decisions, stack, stars, tasks }[name], Date.now())
+	};
+}
+
+// --- Security --------------------------------------------------------------------------------------
+
+export type Fix = {
+	package: string;
+	current: string;
+	latest: string;
+	severity: string;
+	reason: string;
+	projects: string[];
+};
+
+/** Who acts on an update, as `route_update` in security/projects_overview.py sets it. */
+const ROUTES: Record<string, string> = {
+	you: 'Needs you',
+	automatic: 'Updates itself',
+	upstream: 'Waits for upstream',
+	report: 'Reported only'
+};
+export const routeLabel = (route: string) => ROUTES[route] ?? 'Needs you';
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+export function severityRank(severity: string): number {
+	const rank = SEVERITIES.indexOf(severity);
+	return rank < 0 ? SEVERITIES.length : rank;
+}
+
+/** The ranked queue: the decisions of the scan, then the updates that no rule can apply. */
+export function security(decisions: Decisions) {
+	const manual = new Map<string, Fix>();
+	const waiting = new Map<string, Fix>();
+	let automatic = 0;
+	let reported = 0;
+	for (const project of decisions.projects ?? []) {
+		for (const update of project.updates) {
+			if (update.route === 'automatic') automatic++;
+			else if (update.route === 'report') reported++;
+			else {
+				// An update with an unknown route is shown as a manual one and never hidden.
+				const group = update.route === 'upstream' ? waiting : manual;
+				const key = `${update.package}@${update.latest}`;
+				const fix = group.get(key) ?? {
+					package: update.package,
+					current: update.current,
+					latest: update.latest,
+					severity: update.severity,
+					reason: update.reason,
+					projects: []
+				};
+				if (severityRank(update.severity) < severityRank(fix.severity))
+					fix.severity = update.severity;
+				if (!fix.projects.includes(project.name)) fix.projects.push(project.name);
+				group.set(key, fix);
+			}
+		}
+	}
+	const ranked = (fixes: Map<string, Fix>) =>
+		[...fixes.values()].sort(
+			(a, b) =>
+				severityRank(a.severity) - severityRank(b.severity) || a.package.localeCompare(b.package)
+		);
+	const items = decisions.action_items.map((item) => ({
+		id: item.id,
+		target: item.target,
+		title: item.title,
+		why: item.why,
+		command: item.action_command,
+		urgent: item.hard_gate,
+		answers: item.answers,
+		evidence: item.evidence
+	}));
+	const fixes = ranked(manual);
+	return {
+		items,
+		fixes,
+		waiting: ranked(waiting),
+		automatic,
+		reported,
+		count: items.length + fixes.length,
+		urgent:
+			decisions.status === 'urgent' ||
+			items.some((i) => i.urgent) ||
+			fixes.some((f) => f.severity === 'critical'),
+		/** What the scan did not cover, or an empty text. */
+		gap:
+			decisions.scan_errors > 0
+				? 'The scanner reported gaps, so this list can be incomplete.'
+				: decisions.projects === null
+					? 'The project updates were not measured with this scan.'
+					: '',
+		projects: (decisions.projects ?? []).map((project) => ({
+			name: project.name,
+			policy: project.policy,
+			updates: project.updates.map((u) => ({
+				package: u.package,
+				current: u.current,
+				latest: u.latest,
+				severity: u.severity,
+				vuln: u.vuln,
+				route: routeLabel(u.route),
+				reason: u.reason
+			}))
+		}))
+	};
+}
+
+// --- Projects --------------------------------------------------------------------------------------
+
+/** What the package list calls a global install (`THIS_MAC` in security/packages.py). */
+export const THIS_MAC = 'This Mac';
+
+type All = { decisions: Decisions | null; stack: Stack | null; stars: Stars | null };
+
+/** Every project that a snapshot names. A project without a package or an update is in none of them. */
+export function projectRows({ decisions, stack, stars }: All): Project[] {
+	const found = new Map<string, Project>();
+	const get = (name: string) => {
+		const project = found.get(name) ?? {
+			name,
+			technologies: 0,
+			packages: 0,
+			findings: 0,
+			updates: 0
+		};
+		found.set(name, project);
+		return project;
+	};
+	for (const technology of stack?.technologies ?? []) {
+		for (const use of technology.projects) {
+			const project = get(use.name);
+			project.technologies++;
+			project.findings = use.findings;
+		}
+	}
+	for (const pkg of stars?.packages ?? [])
+		for (const by of new Set(pkg.uses.map((u) => u.by))) if (by !== THIS_MAC) get(by).packages++;
+	for (const project of decisions?.projects ?? []) get(project.name).updates += project.updates.length;
+
+	return [...found.values()];
+}
+export const projects = (all: All, search: string, filter: string) => projectList(projectRows(all), search, filter);
+
+type Use = Stack['technologies'][number]['projects'][number]['uses'][number];
+const versionOf = (use: Use) => use.versions.join(', ') || use.spec;
+
+export function project(all: All, name: string) {
+	const technologies = (all.stack?.technologies ?? []).flatMap((t) => {
+		const use = t.projects.find((p) => p.name === name);
+		if (!use) return [];
+		const main = use.uses.find((u) => versionOf(u));
+		return [
+			{
+				name: t.name,
+				use: t.use,
+				verdict: t.verdict,
+				version: main ? versionOf(main) : '',
+				findings: use.findings
+			}
+		];
+	});
+	const packages = (all.stars?.packages ?? []).flatMap((p) => {
+		const versions = p.uses.filter((u) => u.by === name).map((u) => u.version);
+		return versions.length
+			? [{ id: p.id, name: p.name, kind: kindLabel(p.kind), version: versions.join(', ') }]
+			: [];
+	});
+	const updates = all.decisions
+		? (security(all.decisions).projects.find((p) => p.name === name) ?? null)
+		: null;
+	if (!technologies.length && !packages.length && !updates) return null;
+	return {
+		name,
+		findings: technologies[0]?.findings ?? null,
+		technologies: technologies.map(({ findings: _, ...rest }) => rest),
+		packages,
+		updates
+	};
+}
+
+// --- Tools -----------------------------------------------------------------------------------------
+
+export const technologyRows = (stack: Stack): Technology[] =>
+	stack.technologies.map((t) => ({
+		name: t.name,
+		area: t.area,
+		use: t.use,
+		insteadOf: t.instead_of.map((i) => i.name),
+		verdict: t.verdict,
+		proposed: t.proposed,
+		projects: t.projects.length,
+		findings: t.findings.length,
+		urgent: t.findings.some((f) => f.urgent)
+	}));
+export const technologies = (stack: Stack, search: string, verdict: string) => technologyList(technologyRows(stack), search, verdict);
+
+export function technology(stack: Stack, name: string) {
+	const t = stack.technologies.find((x) => x.name === name);
+	if (!t) return null;
+	const known = new Set(stack.technologies.map((x) => x.name));
+	const link = (r: { name: string; inferred: boolean }) => ({ ...r, known: known.has(r.name) });
+	return {
+		name: t.name,
+		note: t.note,
+		area: t.area,
+		use: t.use,
+		because: t.because,
+		where: t.where,
+		verdict: t.verdict,
+		proposed: t.proposed,
+		installed: t.installed,
+		insteadOf: t.instead_of.map(link),
+		connectsTo: t.connects_to.map(link),
+		packages: t.packages,
+		links: t.links.filter(isWebAddress),
+		projects: t.projects.map((p) => ({
+			name: p.name,
+			// One line per package and version, without its folders.
+			uses: [
+				...new Set(
+					p.uses.map((u) => `${u.id.slice(u.id.indexOf(':') + 1)} ${versionOf(u)}`.trim())
+				)
+			]
+		})),
+		findings: t.findings.map((f) => ({
+			target: f.target,
+			package: f.package,
+			version: f.version,
+			severity: f.severity,
+			vuln: f.vuln,
+			fixedIn: fixedVersions(f.fixed_in),
+			url: isWebAddress(f.url) ? f.url : '',
+			urgent: f.urgent
+		}))
+	};
+}
+
+/** The versions in a scanner text such as `vers:generic/>=3.11.18;vers:generic/>=3.12.16` or `1.0.1`. */
+export function fixedVersions(text: string): string[] {
+	return text
+		.split(/[;,|]/)
+		.map((part) => part.replace(/^\s*(?:vers:[^/]*\/)?>?=?\s*/, '').trim())
+		.filter(Boolean);
+}
+
+/** Another scheme, such as `javascript:`, never becomes a link. */
+export function isWebAddress(url: string): boolean {
+	return /^https?:\/\//i.test(url);
+}
+
+type Repository = Stars['repositories'][number];
+type Package = Stars['packages'][number];
+
+const judged = (r: Repository) => Boolean(r.verdict || r.radar);
+/** The filters of the Mac app (`StarFilter`). */
+const REPOSITORY_FILTERS: Record<string, [string, (r: Repository) => boolean]> = {
+	'': ['All', () => true],
+	used: ['In use', (r) => r.uses.length > 0],
+	undecided: ['In use, no verdict', (r) => r.uses.length > 0 && !judged(r)],
+	unused: ['Starred, not in use', (r) => Boolean(r.starred_at) && !r.uses.length],
+	own: ['Mine', (r) => r.own],
+	forked: ['Forked', (r) => Boolean(r.fork)],
+	contributed: ['Contributed', (r) => r.contributed !== null],
+	judged: ['With a verdict', judged]
+};
+
+/** A match in the name comes before a match in the description. */
+function byRelevance<T extends { name: string }>(
+	rows: T[],
+	search: string,
+	then: (a: T, b: T) => number
+): T[] {
+	const inName = matcher(search);
+	const rank = new Map(rows.map((row) => [row, search && !inName(row.name) ? 1 : 0]));
+	return rows.sort((a, b) => rank.get(a)! - rank.get(b)! || then(a, b));
+}
+
+export function repositories(stars: Stars, search: string, filter: string, limit: number) {
+	const matches = matcher(search);
+	const found = stars.repositories.filter((r) =>
+		matches(r.name, r.description, r.language, r.technology, ...r.topics)
+	);
+	const keep = (REPOSITORY_FILTERS[filter] ?? REPOSITORY_FILTERS['']!)[1];
+	const shown = byRelevance(
+		found.filter(keep),
+		search,
+		(a, b) => b.uses.length - a.uses.length || b.stars - a.stars
+	);
+	return {
+		total: stars.repositories.length,
+		count: shown.length,
+		options: options(REPOSITORY_FILTERS, found),
+		rows: shown.slice(0, limit).map((r) => ({
+			name: r.name,
+			description: r.description,
+			language: r.language,
+			stars: r.stars,
+			archived: r.archived,
+			private: r.private,
+			verdict: r.verdict,
+			radar: r.radar,
+			technology: r.technology,
+			usedBy: [...new Set(r.uses.map((u) => u.by))]
+		}))
+	};
+}
+
+const KIND_LABELS: Record<string, string> = {
+	npm: 'npm',
+	pypi: 'PyPI',
+	cargo: 'Cargo',
+	go: 'Go',
+	brew: 'Homebrew',
+	cask: 'Cask',
+	app: 'App',
+	obsidian: 'Obsidian',
+	git: 'Git'
+};
+export const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
+
+const findingCount = (p: Package) =>
+	Object.entries(p.findings).reduce((sum, [key, n]) => sum + (key === 'urgent' ? 0 : n), 0);
+
+const PACKAGE_STATES: Record<string, [string, (p: Package) => boolean]> = {
+	'': ['All', () => true],
+	findings: ['With findings', (p) => findingCount(p) > 0],
+	undecided: ['No verdict', (p) => !p.verdict]
+};
+
+export function packages(
+	stars: Stars,
+	search: string,
+	filters: { state: string; kind: string; project: string },
+	limit: number
+) {
+	const matches = matcher(search);
+	const found = stars.packages.filter(
+		(p) =>
+			matches(p.name, p.id, p.description, p.repository, p.technology) &&
+			(!filters.project || p.uses.some((u) => u.by === filters.project))
+	);
+	const ofKind = found.filter((p) => !filters.kind || p.kind === filters.kind);
+	const keep = (PACKAGE_STATES[filters.state] ?? PACKAGE_STATES['']!)[1];
+	const users = (p: Package) => new Set(p.uses.map((u) => u.by)).size;
+	const shown = byRelevance(
+		ofKind.filter(keep),
+		search,
+		(a, b) => users(b) - users(a) || a.name.localeCompare(b.name)
+	);
+	const names = new Set(stars.packages.flatMap((p) => p.uses.map((u) => u.by)));
+	names.delete(THIS_MAC);
+	return {
+		total: stars.packages.length,
+		count: shown.length,
+		options: options(PACKAGE_STATES, ofKind),
+		kinds: [...new Set(stars.packages.map((p) => p.kind))]
+			.map((kind) => ({
+				value: kind,
+				label: kindLabel(kind),
+				count: count(found, (p) => p.kind === kind)
+			}))
+			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+		projects: [THIS_MAC, ...[...names].sort((a, b) => a.localeCompare(b))],
+		rows: shown.slice(0, limit).map((p) => ({
+			id: p.id,
+			name: p.name,
+			kind: kindLabel(p.kind),
+			description: p.description,
+			repository: p.repository,
+			technology: p.technology,
+			verdict: p.verdict,
+			findings: findingCount(p),
+			urgent: p.findings.urgent ?? 0,
+			uses: p.uses
+		}))
+	};
+}

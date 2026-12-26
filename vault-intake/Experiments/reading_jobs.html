@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@HASH@'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Reading desk · Local review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--bg:#f4f4ef;--sheet:#fff;--ink:#172a2c;--soft:#516465;--rule:#c5cfcd;--accent:#006759;--tint:#dff3ea;--warn:#794500;--flag:#fff0cd}
+@media(prefers-color-scheme:dark){:root{--bg:#10191b;--sheet:#1e292b;--ink:#eff8f5;--soft:#b1c7c3;--rule:#465859;--accent:#8debd0;--tint:#16443a;--warn:#ffe4a0;--flag:#513818}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+header,footer{background:var(--sheet);padding:.8rem 1rem}
+header{border-bottom:1px solid var(--rule)}
+footer{border-top:1px solid var(--rule)}
+h1,h2,p{margin:0}h1{font-size:1.15rem;letter-spacing:-.02em}h2{font-size:1rem}
+button,input,select{font:inherit;color:inherit;background:var(--sheet);min-height:42px;border:1px solid var(--rule);border-radius:.5rem;padding:.45rem .8rem;max-width:100%}
+button,select{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button:not(:disabled):hover{background:var(--tint);color:var(--ink)}
+button[aria-pressed=true],.primary{background:var(--accent);color:var(--sheet);font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bar{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+search{flex:1;justify-content:center;min-width:0}
+input[type=search]{width:min(21rem,100%)}
+@media(max-width:62rem){search{flex:1 1 100%;justify-content:start;order:1}}
+main{display:grid;grid-template-columns:16rem minmax(0,1fr) minmax(0,1fr);gap:.8rem;padding:.8rem;min-height:0}
+nav,section{display:flex;flex-direction:column;min-width:0;min-height:0}
+section{border:1px solid var(--rule);border-radius:.8rem;background:var(--sheet);overflow:hidden}
+.title{padding:.75rem 1rem;border-bottom:1px solid var(--rule);min-height:4.25rem}
+#count,small,.muted{color:var(--soft);font-size:.875rem}
+#count{padding:.35rem}
+.scroll{overflow:auto;min-height:0;overscroll-behavior:contain}
+#list{padding:.25rem}
+#list button{width:100%;display:block;text-align:start;background:transparent;border-color:transparent;margin-bottom:.3rem;overflow-wrap:anywhere}
+#list [aria-current=page]{background:var(--tint);border-color:var(--accent)}
+#list button:hover{border-color:var(--rule)}
+small{display:block}
+#original{background:#dce1df}
+#paper{position:relative;width:100%}
+img{display:block;width:100%;background:#fff}
+#overlay{position:absolute;outline:3px solid #007b68;background:#24b97d22;pointer-events:none}
+#reading{padding:1rem;overflow-wrap:anywhere}
+#reading p{white-space:pre-wrap;margin-block-end:1rem}
+#reading h3{margin-block:0 .6rem;font-size:1.06rem}
+#reading .warning{background:var(--flag);color:var(--warn);padding:.7rem;border-radius:.45rem;font-size:.925rem}
+table{width:100%;border-collapse:collapse;font-size:.94rem}
+caption{text-align:left;font-weight:600;margin:.6rem 0}
+th,td{border:1px solid var(--rule);padding:.5rem;text-align:start;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+td.selected,th.selected{background:var(--tint)}
+th{background:var(--bg)}
+.cell{display:block;text-align:left;background:transparent;border:0;border-radius:0;padding:0;min-height:2rem;width:100%;white-space:inherit;overflow-wrap:anywhere}
+.cell strong{color:var(--warn)}
+mark{background:#ffdf80;color:#382100}
+summary{cursor:pointer;font-weight:600}
+#results{width:100%;margin-top:.6rem}
+#decision{font-size:.9rem}
+#notice{margin-top:.4rem}
+[hidden]{display:none!important}
+@media(min-width:62rem) and (min-height:34rem){body{display:grid;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}}
+@media(max-width:76rem){main{grid-template-columns:13rem minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:62rem),(max-height:34rem){main{display:flex;flex-direction:column}#list{max-height:12rem}#original{max-height:65dvh}#reading{overflow:visible}section{overflow:visible}.scroll{overscroll-behavior:auto}footer{padding-bottom:2rem}}
+</style>
+</head>
+<body>
+<header class="bar between">
+<h1>Reading desk</h1>
+<search class="bar"><input id="query" type="search" aria-label="Search names and page text" placeholder="Find a name, phrase or amount" autocomplete="off" spellcheck="false">
+<select id="filter" aria-label="Show pages"><option value="all">All pages</option><option value="open">Not checked</option><option value="flag">Warnings or empty</option><option value="fix">Needs correction</option></select>
+<button id="clear" type="button">Reset filters</button></search>
+<strong id="progress" role="status"></strong>
+</header>
+<main>
+<nav aria-label="Page list"><div id="count" role="status"></div><div class="scroll" id="list"></div></nav>
+<section id="source" aria-labelledby="origin"><div class="bar between title"><h2 id="origin">Original</h2><button id="zoom" type="button" aria-pressed="false">Zoom in</button></div>
+<div class="scroll" id="original" tabindex="0"><div id="paper"><img id="image" alt=""><div id="overlay" hidden></div></div></div></section>
+<section id="copy" aria-labelledby="heading"><div class="bar between title"><h2 id="heading" tabindex="-1">Reading</h2><span class="muted" id="methods"></span></div>
+<div class="scroll" id="reading" tabindex="0"></div></section>
+<p id="none" hidden>No matching pages. Reset filters to see the full batch.</p>
+</main>
+<footer>
+<div class="bar between">
+<div class="bar"><button id="prev" type="button">Previous</button><button id="next" type="button">Next</button></div>
+<div class="bar" id="decision" role="group" aria-label="Does the reading match the original?">
+<button type="button">Matches</button><button type="button">Needs correction</button><button type="button">Not sure</button></div>
+<button id="export" class="primary" type="button" disabled>Copy review</button>
+</div>
+<small id="notice" role="status">Compare the page, not the amount due. Decisions stay in this tab. Copy only IDs and choices before closing.</small>
+<input id="results" aria-label="Review IDs and choices" readonly hidden>
+</footer>
+<script id="data" type="application/json">@DATA@</script>
+<script>
+const $ = id => document.getElementById(id);
+const pages = JSON.parse($('data').textContent);
+const buttons = [...$('decision').querySelectorAll('button')];
+const decisions = new Map();
+const notice = $('notice').textContent;
+const normalize = s => s.toLowerCase().replace(/\s+/gu,' ').trim();
+const cellText = cell => cell?.native?.map(line => line.text).join(' ') || '';
+const index = pages.map(({title,page}) => normalize([title,...page.blocks.flatMap(b =>
+    [b.text,...b.rows.flat(),...(b.cells?.flat().map(cellText) ?? [])])].join(' ')));
+let current = 0, visible = [], query = '';
+function el(tag, text) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+function highlight(node, value) {
+  const parts = value.split(/\s+/u).join(' ');
+  const start = query ? parts.toLowerCase().indexOf(query) : -1;
+  if (start < 0) { node.append(value); return; }
+  node.append(parts.slice(0,start),el('mark', parts.slice(start,start+query.length)),parts.slice(start+query.length));
+}
+function locate(bounds,td) {
+  const [[x,y],[w,h]] = bounds;
+  const box = $('overlay');
+  box.hidden = false;
+  Object.assign(box.style,{left:x*100+'%',top:(1-y-h)*100+'%',width:w*100+'%',height:h*100+'%'});
+  $('reading').querySelector('.selected')?.classList.remove('selected');
+  td.classList.add('selected');
+  box.scrollIntoView({block:'center',inline:'center'});
+}
+function showTable(block,number) {
+  const table = el('table');
+  table.append(el('caption','Table '+number+(block.cells?' · Select a cell to locate it on the page':'')));
+  block.rows.forEach((row,r) => {
+    const tr = table.insertRow();
+    row.forEach((text,c) => {
+      const td = el(r ? 'td':'th');
+      const cell = block.cells?.[r]?.[c];
+      const body = el(cell?.bounds?'button':'span');
+      if (cell?.bounds) {
+        body.type = 'button'; body.className = 'cell';
+        body.addEventListener('click',()=>locate(cell.bounds,td));
+      }
+      if (cell?.status==='conflict') {
+        body.append(el('strong','PDF: ')); highlight(body,cellText(cell));
+        body.append(el('br'),el('strong','OCR: '));
+      }
+      highlight(body,(cell?.status==='typography'?cellText(cell):text)||'(empty)');
+      td.append(body); tr.append(td);
+    });
+  });
+  return table;
+}
+function draw() {
+  const count = visible.length;
+  const pos = visible.indexOf(current);
+  $('count').textContent = count+' of '+pages.length+' pages';
+  $('progress').textContent = decisions.size+' of '+pages.length+' checked';
+  $('export').disabled = !decisions.size;
+  $('prev').disabled = pos <= 0;
+  $('next').disabled = pos < 0 || pos === count-1;
+  $('list').replaceChildren();
+  for (const i of visible) {
+    const {file,title,page} = pages[i];
+    const b = el('button');
+    b.type = 'button';
+    if (i===current) b.setAttribute('aria-current','page');
+    b.append(el('strong',file+' · Page '+page.number),el('small',title));
+    b.append(el('small',decisions.get(i) ?? (page.warnings.length?'Check warnings':'Not checked')));
+    b.addEventListener('click',()=>go(i));
+    $('list').append(b);
+  }
+  $('source').hidden = $('copy').hidden = $('decision').hidden = !count;
+  $('none').hidden = !!count;
+  if (!count) {
+    $('image').removeAttribute('src'); $('reading').replaceChildren(); return;
+  }
+  const {file,page} = pages[current];
+  $('origin').textContent = 'File '+file+' · Page '+page.number;
+  $('image').alt = 'Original file '+file+', physical page '+page.number;
+  $('image').src = 'data:image/jpeg;base64,'+pages[current].image;
+  $('overlay').hidden = true;
+  $('methods').textContent = [...new Set(page.blocks.map(b=>b.method))].join(' + ');
+  const out = $('reading');
+  out.replaceChildren();
+  for (const warning of page.warnings) {
+    const p = el('p',warning); p.className = 'warning'; out.append(p);
+  }
+  if (!page.blocks.length) out.append(el('p','No text found. Check whether the original is blank.'));
+  let t = 0;
+  for (const block of page.blocks) {
+    if (block.kind==='table') { out.append(showTable(block,++t)); continue; }
+    const p = el(block.kind==='heading'?'h3':'p');
+    if (block.unassignedTableLine) p.append(el('strong','Unassigned PDF line: '));
+    highlight(p,block.text); out.append(p);
+  }
+  buttons.forEach(b => b.setAttribute('aria-pressed',String(decisions.get(current)===b.textContent)));
+}
+function go(i) {
+  current=i; draw();
+  $('original').scrollTo(0,0); $('reading').scrollTo(0,0);
+  $('list').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+  $('heading').focus({preventScroll:true});
+}
+function apply() {
+  query = normalize($('query').value);
+  const filter = $('filter').value;
+  visible = pages.flatMap(({page},i)=>{
+    const matches = filter==='all'||(filter==='open'&&!decisions.has(i))||
+      (filter==='flag'&&(page.warnings.length||!page.blocks.length))||
+      (filter==='fix'&&decisions.get(i)==='Needs correction');
+    return matches && index[i].includes(query) ? [i] : [];
+  });
+  if (!visible.includes(current)) current=visible[0]??-1;
+  draw(); $('original').scrollTo(0,0); $('reading').scrollTo(0,0);
+}
+$('query').addEventListener('input',apply);
+$('filter').addEventListener('change',apply);
+$('clear').onclick=()=>{ $('filter').value='all'; $('query').value=''; apply(); };
+$('prev').onclick=()=>go(visible[visible.indexOf(current)-1]);
+$('next').onclick=()=>go(visible[visible.indexOf(current)+1]);
+$('zoom').onclick=()=>{
+  const zoom = $('zoom').getAttribute('aria-pressed')!=='true';
+  $('zoom').setAttribute('aria-pressed',String(zoom));
+  $('zoom').textContent=zoom?'Fit width':'Zoom in';
+  $('paper').style.width=zoom?'200%':'100%';
+  if (!$('overlay').hidden) $('overlay').scrollIntoView({block:'center',inline:'center'});
+};
+buttons.forEach(b=>b.onclick=()=>{
+  if (decisions.get(current)===b.textContent) decisions.delete(current);
+  else decisions.set(current,b.textContent);
+  $('notice').textContent=notice; $('results').hidden=true;
+  if (['open','fix'].includes($('filter').value)) {
+    $('filter').value='all';
+    $('notice').textContent='Showing all matching pages so you can change this choice. Nothing is saved.';
+  }
+  apply();
+});
+$('export').onclick=async()=>{
+  const result = [...decisions.keys()].sort((a,b)=>a-b).map(i=>{
+    const item = pages[i];
+    return 'File '+item.file+' p'+item.page.number+': '+decisions.get(i);
+  }).join(' · ');
+  try {
+    await navigator.clipboard.writeText(result);
+    $('notice').textContent='Copied choices only. No document text, names or amounts.';
+  } catch {
+    $('results').hidden=false; $('results').value=result; $('results').select();
+    $('notice').textContent='Press ⌘C or Ctrl+C to copy your choices.';
+  }
+};
+apply();
+</script>
+</body>
+</html>

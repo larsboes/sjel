@@ -1,0 +1,10 @@
+[project]
+name = "sjel-travel"
+version = "0.1.0"
+description = "Import Google Saved lists into Sjel and match Timeline visits locally"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+travel = "travel:main"

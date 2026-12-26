@@ -1,0 +1,31 @@
+# Copy to ~/.config/sjel/ssh-hosts and edit it. Git does not track that file.
+# Replace each KEY_FILE with the path of that host's own private key.
+Host example-pi
+    HostName example-pi.example.ts.net
+    User example
+    IdentityFile PI_KEY_FILE
+
+Host example-nas-via-pi
+    ProxyJump example-pi
+
+Host example-nas example-nas-via-pi
+    HostName 192.0.2.10
+    User example
+    IdentityFile NAS_KEY_FILE
+
+# These hosts accept only pinned keys.
+Host example-pi example-nas example-nas-via-pi
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.config/sjel/example_known_hosts
+    GlobalKnownHostsFile /dev/null
+
+Host example-laptop
+    HostName example-laptop.example.ts.net
+    User example
+    IdentityFile LAPTOP_KEY_FILE
+
+Host example-pi example-nas example-nas-via-pi example-laptop
+    IdentitiesOnly yes
+    UseKeychain yes
+    AddKeysToAgent 30m
+    ForwardAgent no

@@ -1,0 +1,93 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Copy all trips of the Sjel web app to a private folder on this Mac, in open formats.
+
+Usage: web/export-trips [<url>] [--out <new folder>]     such as http://127.0.0.1:5181
+Without <url> it reads the address from ~/.config/sjel/web-url.
+Without --out it makes a new folder in ~/Library/Application Support/Sjel/Trips export.
+The folder has `trips.json` with everything, and one readable Markdown file for each trip. It prints totals only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+HOME = Path.home() / "Library/Application Support/Sjel/Trips export"
+CLOUD = Path.home() / "Library/Mobile Documents"
+
+
+def check_private(folder: Path) -> Path:
+    """The real path of a new folder. The export must not reach a synced or a published folder."""
+    folder = folder.expanduser()
+    if os.path.lexists(folder):
+        raise Failed("The folder exists already. Name a new one.")
+    folder = folder.resolve()
+    for parent in folder.parents:
+        if parent == CLOUD.resolve():
+            raise Failed("The folder must not be in iCloud.")
+        if (parent / ".git").exists():
+            raise Failed("The folder must not be in a Git repository.")
+        if (parent / ".obsidian").exists():
+            raise Failed("The folder must not be in a vault.")
+    return folder
+
+
+def write(folder: Path, files: list[dict]) -> None:
+    """Complete or not at all. Only this account can read the folder."""
+    folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    draft = Path(tempfile.mkdtemp(dir=folder.parent, prefix=".trips-"))
+    try:
+        for file in files:
+            name = file["name"]
+            if Path(name).name != name or name.startswith("."):
+                raise Failed("The app sent a file name that is not allowed.")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            handle = os.open(draft / name, flags, mode=0o600)
+            with os.fdopen(handle, "w", encoding="utf-8", newline="") as target:
+                target.write(file["text"])
+                target.flush()
+                os.fsync(target.fileno())
+        os.rename(draft, folder)
+    finally:
+        shutil.rmtree(draft, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        folder = check_private(
+            args.out or HOME / f"{dt.datetime.now():%Y-%m-%d %H%M%S}"
+        )
+        answer = call(choose_url(args.url), "/api/trips/export")
+        write(folder, answer["files"])
+    except Failed as error:
+        print(error, file=sys.stderr)
+        return 1
+    except Exception as error:
+        # A traceback can hold the title of a trip.
+        print(f"The export failed ({type(error).__name__}).", file=sys.stderr)
+        return 1
+    print(", ".join(f"{name} {count}" for name, count in answer["totals"].items()))
+    print(f"{len(answer['files'])} files in {folder}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

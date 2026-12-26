@@ -1,8 +1,0 @@
-# HTTP read surface over the Obsidian vault's Journal and People notes.
-kind        = "process"
-name        = "vault"
-command     = ["target/release/vault-server"]
-build       = ["cargo", "build", "--locked", "--release", "--bin", "vault-server"]
-port        = "8094"
-health_path = "/health"
-ready_path  = "/ready"

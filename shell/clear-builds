@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Clear generated Sjel build directories. Without a mode, apply the low-space rule to one checkout."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+
+MIN_FREE_GB = float(os.environ.get("SJEL_MIN_FREE_GB") or 40)
+SLOT = (
+    Path(os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build")
+    / "slot"
+)
+RELEASE = Path.home() / ".local/state/sjel/release/sjel"
+# Other .build children include review screenshots, live edits and install receipts.
+OUTPUTS = {
+    "out",
+    "optimized",
+    "DerivedData",
+    "SimDD",
+    "SizeDD",
+    "UnitTestDD",
+    "arm64-apple-macosx",
+    "x86_64-apple-macosx",
+    "index-build",
+}
+IDENTITY = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.check_output(["git", "-C", root, *args], text=True)
+
+
+def keep_release_product(folder: Path) -> bool:
+    if folder == RELEASE / "ios/Sjel/.build/DerivedData":
+        return (folder.parent / "last-iphone-app").is_file()
+    if folder != RELEASE / "mac/Sjel/.build/DerivedData":
+        return False
+    receipt = folder.parent / "built-app"
+    if not receipt.is_file():
+        return False
+    installed = Path.home() / "Applications/Sjel.app/Contents/Info.plist"
+    try:
+        with installed.open("rb") as stream:
+            build_id = plistlib.load(stream).get("SjelBuildID")
+        return receipt.read_text().splitlines()[:1] != [build_id]
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return True
+
+
+def build_folders(checkout: Path) -> list[Path]:
+    if Path(git(checkout, "rev-parse", "--show-toplevel").strip()) != checkout:
+        raise ValueError(f"Not a checkout root: {checkout}")
+    listing = git(
+        checkout,
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+    )
+    result = []
+    for entry in listing.split("\0"):
+        if not entry.endswith("/") or Path(entry).name != ".build":
+            continue
+        build = checkout / entry
+        if build.resolve() != build or not build.is_dir() or build.is_mount():
+            continue
+        for child in sorted(build.iterdir()):
+            if child.name not in OUTPUTS and child.suffix != ".xcresult":
+                continue
+            if child.is_symlink() or not child.is_dir() or child.is_mount():
+                continue
+            if keep_release_product(child):
+                print(
+                    f"Kept release product for install or retry: {child}",
+                    file=sys.stderr,
+                )
+                continue
+            result.append(child)
+    return result
+
+
+def checkouts(root: Path) -> list[Path]:
+    """Only main and registered, idle Sjel lanes and release checkout. Never guest worktrees."""
+    result = [root]
+    for record in git(root, "worktree", "list", "--porcelain", "-z").split("\0\0"):
+        fields = record.split("\0")
+        path = Path(fields[0].removeprefix("worktree "))
+        if path != RELEASE and path.parent != root / ".claude/worktrees":
+            continue
+        if (
+            "detached" not in fields
+            or any(f.startswith(("locked", "prunable")) for f in fields)
+            or path.resolve() != path
+            or not path.is_dir()
+            or Path(git(path, *IDENTITY).strip()) != root / ".git"
+            or git(path, "status", "--porcelain")
+        ):
+            print(f"Skipped busy or unavailable worktree: {path}", file=sys.stderr)
+            continue
+        result.append(path)
+    return result
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--preview",
+        action="store_true",
+        help="Print candidates and allocated size. Do not delete anything.",
+    )
+    mode.add_argument(
+        "--clean",
+        action="store_true",
+        help="Delete known outputs now, even with ample free space.",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Include main, detached clean lanes and the release checkout.",
+    )
+    parser.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
+    args = parser.parse_args(argv)
+    manual = args.preview or args.clean
+    if args.all and not manual:
+        parser.error("--all requires --preview or --clean")
+    root = args.folder.resolve()
+    common = Path(git(root, *IDENTITY).strip())
+    if common != Path(git(Path(__file__).resolve().parent, *IDENTITY).strip()):
+        parser.error("Choose a checkout of this repository.")
+    if args.all:
+        root = common.parent
+    before = shutil.disk_usage(root).free
+    if not manual and before >= MIN_FREE_GB * 1e9:
+        return 0
+    SLOT.parent.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        # Automatic callers already hold their lane or release lock.
+        locks = [common / "lanes.lock", SLOT] if args.all else [SLOT]
+        if manual and (args.all or root == RELEASE) and RELEASE.parent.is_dir():
+            locks.append(RELEASE.parent / "lock")
+        for path in locks:
+            lock = stack.enter_context(path.open("a"))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print(
+                    "Kept the builds: a build runs or a lane or release is busy.",
+                    file=sys.stderr,
+                )
+                return 1 if manual else 0
+        roots = checkouts(root) if args.all else [root]
+        folders = [folder for repo in roots for folder in build_folders(repo)]
+        if args.preview:
+            if folders:
+                subprocess.run(["du", "-x", "-k", "-s", "-c", *folders], check=True)
+            print(f"{len(folders)} generated folders. Sizes in KiB. No changes.")
+            return 0
+        failed = 0
+        for folder in folders:
+            try:
+                shutil.rmtree(folder)
+            except OSError as error:
+                failed += 1
+                print(f"Could not finish clearing {folder}: {error}", file=sys.stderr)
+        if folders or manual:
+            freed = shutil.disk_usage(root).free - before
+            print(
+                f"Deleted the builds in {len(folders) - failed} folders. Free space changed by {freed / 1e9:+.2f} GB.",
+                file=sys.stderr,
+            )
+    return int(failed > 0)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Build cleanup stopped: {error}")

@@ -1,0 +1,23 @@
+import { error } from '@sveltejs/kit';
+import { getApp } from '#lib/server/app.js';
+import { readItems, readRecord } from '#lib/server/gear/items.js';
+import { itemPage } from '#lib/gear/lists.js';
+import { pictures } from '#lib/server/gear/pictures.js';
+import { canEdit } from '#lib/server/records/edit.js';
+import { FIELDS } from '#lib/server/records/fields.js';
+import { formOf } from '#lib/server/records/pages.js';
+import type { PageServerLoad } from './$types.js';
+
+export const load: PageServerLoad = ({ params }) => {
+	const { db, dataDir } = getApp();
+	const record = readRecord(db, params.id);
+	if (!record) error(404, 'This item does not exist.');
+	const { status, packable, pack_location } = FIELDS.items;
+	return {
+		...itemPage(readItems(db), record, pictures(dataDir)),
+		options: { status: status!.choices!, packable: packable!.choices!, pack_location: pack_location!.choices! },
+		/** What the form for the packing and the place does not have. */
+		more: formOf('items', record.fields, ['summary', 'model', 'material', 'quantity', 'barcode', 'purchased_at', 'price_eur']),
+		editable: canEdit(db, 'items')
+	};
+};

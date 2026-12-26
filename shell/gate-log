@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Show which checks of verify-all are unstable or slow, and what the build slot costs.
+
+    shell/gate-log [--days N]    the last 7 days without a number
+
+An unstable check failed and passed with the same files. Its failure is a real finding until its cause is known.
+verify-all adds each run with `--add RESULTS MODE` and shows what this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE = Path(
+    os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build"
+)
+KEPT_DAYS = 90
+SLOWEST = 5
+# The lines with which unittest, pytest, Swift Testing, XCTest and bun name a failed test.
+FAILED_TEST = re.compile(
+    r"""^(?:(?:FAIL|ERROR):\ (?P<unittest>\S+\ \([\w.]+\))
+    |(?:FAILED|ERROR)\ (?P<pytest>\S+::\S+)(?:\ -\ .*)?
+    |.{0,3}Test\ (?P<swift>"[^"]+"|\S+\(.*?\))\ failed
+    |Test\ Case\ '(?P<xctest>[^']+)'\ failed
+    |\s*\(fail\)\ (?P<bun>.+?)(?:\ \[[\d.]+\ ?m?s\])?$)""",
+    re.MULTILINE | re.VERBOSE,
+)
+
+
+def failed_tests(output: str) -> list[str]:
+    return sorted({m[m.lastgroup] for m in FAILED_TEST.finditer(output)})
+
+
+def read_run(results: Path, mode: str) -> dict:
+    """The run that verify-all left in this folder: `checks`, `failed-LINE`, `snapshot` and `changed`."""
+    checks = {}
+    for number, line in enumerate((results / "checks").read_text().splitlines(), 1):
+        status, seconds, name = line.split(" ", 2)
+        check = {"status": int(status)}
+        if seconds.isdigit():
+            check["seconds"] = int(seconds)
+        output = results / f"failed-{number}"
+        if output.is_file():
+            check["tests"] = failed_tests(output.read_text(errors="replace"))
+        checks[name] = check
+    commit = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    # Without one version of the files, the run says nothing about another run.
+    content = None
+    if not (results / "changed").exists():
+        content = hashlib.sha256((results / "snapshot").read_bytes()).hexdigest()
+    return {
+        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "mode": mode,
+        "folder": str(ROOT),
+        "commit": commit,
+        "content": content,
+        "load": round(os.getloadavg()[0]),
+        "waited": int(os.environ.get("SJEL_BUILD_WAITED") or 0),
+        "checks": checks,
+    }
+
+
+def read_lines(file: Path) -> list[dict]:
+    try:
+        lines = file.read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    found = []
+    for line in lines:
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            continue  # Another process writes it now, or ended in the middle.
+    return found
+
+
+def since(days: int) -> str:
+    return time.strftime(
+        "%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - days * 86400)
+    )
+
+
+def save(run: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "gates.jsonl").open("a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        lines = file.read().splitlines()
+        if lines and json.loads(lines[0])["at"] < since(KEPT_DAYS):
+            file.truncate(0)
+            kept = [x for x in lines if json.loads(x)["at"] >= since(KEPT_DAYS)]
+            file.writelines(f"{x}\n" for x in kept)
+        file.write(json.dumps(run) + "\n")
+
+
+def unstable(runs: list[dict]) -> list[tuple[str, dict, dict]]:
+    """Each check with a run where it failed and one where it passed, both with the same files."""
+    seen: dict[tuple, dict[bool, dict]] = defaultdict(dict)
+    for run in runs:
+        if run["content"]:
+            for name, check in run["checks"].items():
+                seen[name, run["content"]][check["status"] == 0] = run
+    return [(n, r[False], r[True]) for (n, _), r in seen.items() if len(r) == 2]
+
+
+def describe(name: str, failed: dict, passed: dict) -> str:
+    tests = failed["checks"][name].get("tests") or ["no test named in the output"]
+    return (
+        f"  {name}: failed {failed['at']} (load {failed['load']}), "
+        f"passed {passed['at']} (load {passed['load']}): {', '.join(tests)}"
+    )
+
+
+def add(results: Path, mode: str) -> None:
+    run = read_run(results, mode)
+    earlier = read_lines(STATE / "gates.jsonl")
+    save(run)
+    timed = sorted(
+        ((c["seconds"], n) for n, c in run["checks"].items() if "seconds" in c),
+        reverse=True,
+    )
+    print("\nSlowest: " + ", ".join(f"{n} {s} s" for s, n in timed[:SLOWEST]))
+    print(f"Waited {run['waited']} s for other builds. Load now {run['load']}.")
+    same = [r for r in earlier if r["content"] == run["content"]]
+    if found := unstable([*same, run]):
+        print("UNSTABLE: failed and passed with the same files. Find the cause:")
+        print("\n".join(describe(*row) for row in found))
+
+
+def show(days: int) -> None:
+    runs = [r for r in read_lines(STATE / "gates.jsonl") if r["at"] >= since(days)]
+    print(f"{len(runs)} gate runs in {days} days.")
+    print("\nUnstable, failed and passed with the same files:")
+    print("\n".join(describe(*row) for row in unstable(runs)) or "  none")
+    seconds, failures = defaultdict(list), defaultdict(int)
+    for run in runs:
+        for name, check in run["checks"].items():
+            failures[name] += check["status"] != 0
+            if "seconds" in check:
+                seconds[name].append(check["seconds"])
+    print("\nSlowest checks:    median s   longest s   runs   failed")
+    slowest = sorted(seconds, key=lambda n: -statistics.median(seconds[n]))
+    for name in slowest[: 2 * SLOWEST]:
+        s = seconds[name]
+        print(
+            f"  {name:20} {statistics.median(s):5.0f} {max(s):11} {len(s):6} {failures[name]:8}"
+        )
+    builds = [b for b in read_lines(STATE / "log.jsonl") if b["at"] >= since(days)]
+    if builds:
+        waits = [b["waited"] for b in builds]
+        print(
+            f"\nBuild slot: {len(builds)} commands ran {sum(b['ran'] for b in builds) / 3600:.1f} h "
+            f"and waited {sum(waits) / 3600:.1f} h, at most {max(waits) / 60:.0f} min."
+        )
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--add", nargs=2, help=argparse.SUPPRESS)
+    options = parser.parse_args(argv)
+    if options.add:
+        add(Path(options.add[0]), options.add[1])
+    else:
+        show(options.days)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

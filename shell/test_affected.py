@@ -1,0 +1,289 @@
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import os
+import re
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+loader = importlib.machinery.SourceFileLoader("affected", str(HERE / "affected"))
+spec = importlib.util.spec_from_loader("affected", loader)
+affected = importlib.util.module_from_spec(spec)
+loader.exec_module(affected)
+
+ROOT = HERE.parent
+
+
+def reach(*changed: str) -> set[str]:
+    return set(affected.affected(ROOT, list(changed)))
+
+
+class Affected(unittest.TestCase):
+    def test_a_shared_package_reaches_everything_built_from_it(self):
+        self.assertEqual(
+            reach("sjel-kit/Sources/SjelKit/SjelTokens.swift"),
+            {
+                "sjel-kit",
+                "soundscape",
+                "photo-review",
+                "rooms",
+                "homelab",
+                "mac/Sjel",
+                "ios/Sjel",
+                "ios/flows",
+                "record-contract",
+            },
+        )
+
+    def test_an_app_reaches_only_itself(self):
+        self.assertEqual(
+            reach("ios/Sjel/Sources/App/TodayView.swift"), {"ios/Sjel", "ios/flows"}
+        )
+        self.assertEqual(reach("mac/Sjel/build.py"), {"mac/Sjel"})
+
+    def test_a_script_that_the_mac_tests_run_reaches_the_mac(self):
+        self.assertEqual(reach("security/remediate.py"), {"mac/Sjel"})
+
+    def test_the_web_app_reaches_the_contract_with_the_record_store(self):
+        self.assertEqual(reach("web/src/hooks.server.ts"), {"record-contract"})
+
+    def test_prose_and_unrelated_tools_reach_nothing(self):
+        self.assertEqual(
+            reach("docs/README.md", "ios/Sjel/README.md", "rail/rail.py"), set()
+        )
+
+    def test_a_folder_with_the_same_start_is_another_folder(self):
+        self.assertEqual(reach("rooms-old/file.swift"), set())
+
+    def test_the_gate_or_an_unknown_base_reaches_everything(self):
+        self.assertEqual(reach("shell/verify-all"), set(affected.SUITES))
+        self.assertEqual(affected.affected(ROOT, None), list(affected.SUITES))
+
+    def test_every_repo_folder_in_the_mac_tests_is_declared(self):
+        text = "".join(p.read_text() for p in (ROOT / "mac/Sjel/Tests").glob("*.swift"))
+        folders = set(re.findall(r'TestPaths\.repo\.appending\(path: "([^"/]+)/', text))
+        self.assertTrue(folders)
+        self.assertLessEqual(folders, set(affected.READS["mac/Sjel"]))
+
+    def test_changes_include_commits_edits_new_and_moved_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def git(*args):
+                identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+                subprocess.run(
+                    ["git", "-C", folder, *identity, *args],
+                    check=True,
+                    capture_output=True,
+                )
+
+            git("init", "-b", "main")
+            self.assertIsNone(affected.changed_files(root))
+            for name in ("edited", "moved", "same"):
+                (root / name).write_text(name)
+            git("add", ".")
+            git("commit", "-m", "a")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (root / "committed").write_text("x")
+            git("mv", "moved", "target")
+            git("add", ".")
+            git("commit", "-m", "b")
+            (root / "edited").write_text("y")
+            (root / "new ü").write_text("z")
+            self.assertEqual(
+                sorted(affected.changed_files(root)),
+                ["committed", "edited", "moved", "new ü", "target"],
+            )
+
+
+class Remembered(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name) / "repo"
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        for name in ("rooms/Room.swift", "rooms/README.md", "rail/rail.py"):
+            self.write(name, "1")
+        for name, value in {
+            "PASSED": Path(folder.name) / "passed",
+            "tool_versions": lambda: self.tools,
+        }.items():
+            patcher = mock.patch.object(affected, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.tools = "Xcode 1"
+
+    def write(self, name, text):
+        file = self.root / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+
+    def passed(self):
+        return affected.has_passed(self.root, "rooms")
+
+    def test_the_same_files_count_and_any_change_does_not(self):
+        self.assertFalse(self.passed())
+        self.assertEqual(affected.record(self.root, "rooms", ["true"]), 0)
+        self.write("rooms/README.md", "2")
+        self.write("rail/rail.py", "2")
+        self.assertTrue(self.passed())
+        self.write("rooms/New.swift", "1")
+        self.assertFalse(self.passed())
+        (self.root / "rooms/New.swift").unlink()
+        self.assertTrue(self.passed())
+        self.write("rooms/Room.swift", "2")
+        self.assertFalse(self.passed())
+
+    def test_a_part_of_the_flows_counts_only_for_a_change(self):
+        affected.record(self.root, "rooms", ["true", "--changed"])
+        self.assertFalse(self.passed())
+        self.assertTrue(affected.has_passed(self.root, "rooms", "--changed"))
+        self.write("rooms/Room.swift", "2")
+        self.assertFalse(affected.has_passed(self.root, "rooms", "--changed"))
+        affected.record(self.root, "rooms", ["true"])
+        self.assertTrue(affected.has_passed(self.root, "rooms", "--changed"))
+
+    def test_other_tools_or_an_old_result_do_not_count(self):
+        affected.record(self.root, "rooms", ["true"])
+        self.tools = "Xcode 2"
+        self.assertFalse(self.passed())
+        self.tools = "Xcode 1"
+        file = affected.mark(self.root, "rooms", self.tools)
+        old = time.time() - affected.PASSED_SECONDS - 1
+        os.utime(file, (old, old))
+        self.assertFalse(self.passed())
+
+    def test_a_failure_or_a_change_during_the_run_is_not_remembered(self):
+        self.assertEqual(affected.record(self.root, "rooms", ["false"]), 1)
+        self.assertFalse(self.passed())
+        edit = ["sh", "-c", "echo 2 > rooms/Room.swift"]
+        self.assertEqual(affected.record(self.root, "rooms", edit), 0)
+        self.assertFalse(self.passed())
+
+    def test_a_light_check_counts_its_prose_and_the_programs(self):
+        def same():
+            return affected.same_checks(self.root, affected.contents(self.root, set()))
+
+        self.programs = "uv 1"
+        patches = {
+            "CHECKS": {"rail": ["rail"], "all": ["rail", "rooms"]},
+            "UNCONFINED": {"rail", "all"},
+            "program_versions": lambda: self.programs,
+        }
+        for name, value in patches.items():
+            patcher = mock.patch.object(affected, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.assertEqual(same(), [])
+        for name in ("rail", "all"):
+            self.assertEqual(affected.record(self.root, name, ["true"]), 0)
+        self.assertEqual(same(), ["rail", "all"])
+        self.write("rooms/README.md", "2")
+        self.assertEqual(same(), ["rail"])
+        self.programs = "uv 2"
+        self.assertEqual(same(), [])
+
+    def test_a_snapshot_names_each_file_that_changed_since(self):
+        self.write("rail/old.py", "1")
+        before = affected.contents(self.root, set())
+        self.assertEqual(affected.differences(self.root, before, []), [])
+        self.write("rail/rail.py", "2")
+        (self.root / "rail/old.py").unlink()
+        self.write("rooms/README.md", "2")
+        self.write("rooms/New.swift", "1")
+        changed = ["rail/old.py", "rail/rail.py", "rooms/New.swift", "rooms/README.md"]
+        self.assertEqual(affected.differences(self.root, before, []), changed)
+        self.assertEqual(
+            affected.differences(self.root, before, ["rooms"]), ["rooms/New.swift"]
+        )
+
+    def test_only_a_suite_without_a_result_is_pending(self):
+        def pending(mode):
+            output = io.StringIO()
+            with (
+                mock.patch.object(affected, "ROOT", self.root),
+                mock.patch.object(affected, "SUITES", {"rooms": "rooms"}),
+                contextlib.redirect_stdout(output),
+            ):
+                self.assertEqual(affected.main(["--pending", mode]), 0)
+            return output.getvalue()
+
+        self.assertEqual(pending("--changed"), "rooms\n")
+        affected.record(self.root, "rooms", ["true"])
+        self.assertEqual(pending("--changed"), "")
+        self.assertEqual(pending("--release"), "")
+        self.assertEqual(pending("--all"), "rooms\n")
+
+
+class Lists(unittest.TestCase):
+    def test_every_list_belongs_to_a_check_and_names_real_files(self):
+        gate = (HERE / "verify-all").read_text()
+        for name, paths in affected.CHECKS.items():
+            with self.subTest(name):
+                self.assertRegex(gate, rf'(run_check|check_tool) "{re.escape(name)}"')
+                for path in paths:
+                    self.assertTrue((ROOT / path).exists(), path)
+        self.assertLessEqual(affected.UNCONFINED, set(affected.CHECKS))
+
+
+@unittest.skipUnless(affected.can_confine(), "no sandbox-exec, or inside a sandbox")
+class Confined(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve() / "repo"
+        for name in ("rail/a", "rail/secret", "rail/build/b", "other/c", "shell/d"):
+            file = self.root / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("text")
+        (self.root / ".gitignore").write_text("secret\nbuild/\n")
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        for name, value in {
+            "PASSED": Path(folder.name) / "passed",
+            "CHECKS": {"rail": ["rail", "shell/d"]},
+        }.items():
+            patcher = mock.patch.object(affected, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def reads(self, path):
+        """If a check can read this file, and if its result is remembered."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            command = ["sh", "-c", f"cat '{path}' >/dev/null 2>&1"]
+            status = affected.record(self.root, "rail", command)
+        passed = affected.has_passed(self.root, "rail")
+        for mark in affected.PASSED.glob("*"):
+            mark.unlink()
+        return status == 0, passed
+
+    def test_a_check_reads_only_what_its_list_names(self):
+        for path in ("rail/a", "rail/build/b", "shell/d", "/etc/hosts"):
+            self.assertEqual(self.reads(path), (True, True), path)
+        for path in ("other/c", "rail/secret", ".gitignore", ".git/HEAD"):
+            self.assertEqual(self.reads(path), (False, False), path)
+
+    def test_a_linked_worktree_does_not_read_the_main_checkout(self):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for command in (
+            ["add", "."],
+            [*identity, "commit", "-q", "-m", "a"],
+            ["worktree", "add", "-q", ".claude/lane"],
+        ):
+            subprocess.run(["git", "-C", self.root, *command], check=True)
+        main, self.root = self.root, self.root / ".claude/lane"
+        self.assertEqual(self.reads("rail/a"), (True, True))
+        self.assertEqual(self.reads(main / "rail/a"), (False, False))
+
+    def test_without_a_sandbox_the_result_does_not_count(self):
+        with mock.patch.object(affected, "can_confine", lambda: False):
+            self.assertEqual(self.reads("other/c"), (True, False))
+
+
+if __name__ == "__main__":
+    unittest.main()

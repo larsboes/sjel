@@ -1,0 +1,9 @@
+#!/bin/bash
+# Git pre-commit hook: block secrets from entering git history using gitleaks (--redact).
+# Install locally with:
+#   ln -sf ../../security/pre-commit-gitleaks .git/hooks/pre-commit
+set -euo pipefail
+
+if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks protect --staged --redact --no-banner -l error
+fi

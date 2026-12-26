@@ -1,8 +1,0 @@
-# Generative ambient soundscape service, started on demand.
-kind        = "process"
-name        = "soundscape"
-command     = ["target/release/soundscape"]
-build       = ["cargo", "build", "--locked", "--release", "--bin", "soundscape"]
-port        = "8088"
-health_path = "/health"
-autostart   = "false"

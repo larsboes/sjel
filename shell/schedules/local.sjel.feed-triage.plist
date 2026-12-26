@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sjel.feed-triage</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <!-- Through /bin/sh, which has Full Disk Access: python3 alone may not read the iCloud vault. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec /usr/bin/python3 -I "$@"</string>
+    <string>local.sjel.feed-triage</string>
+    <string>{{REPO}}/feed-triage/feed-triage</string>
+    <string>fetch</string>
+    <string>--feeds</string>
+    <string>{{VAULT}}/Areas/Digital/Security/Tooling-Feeds.md</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-feed-triage.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-feed-triage.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+</dict>
+</plist>

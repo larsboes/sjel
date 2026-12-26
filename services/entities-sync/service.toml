@@ -1,6 +1,0 @@
-# Inbound journal last_contact sync for crates/entities.
-kind     = "process"
-name     = "entities-sync"
-command  = ["target/release/entities-server", "sync-journal"]
-schedule = "6h"
-requires = ["projects", "entities"]

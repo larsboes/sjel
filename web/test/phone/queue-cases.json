@@ -1,0 +1,1847 @@
+[
+	{
+		"name": "calm",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 1.4,
+						"temperatureC": 55,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 1.1,
+						"temperatureC": 48,
+						"memoryMb": 15900,
+						"freeMemoryMb": 11800,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [],
+		"waiting": [],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "busy",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 5.1,
+						"temperatureC": 68,
+						"memoryMb": 15900,
+						"freeMemoryMb": 5300,
+						"slots": 1,
+						"blocked": null,
+						"game": true,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 10.9,
+						"temperatureC": 71,
+						"memoryMb": 15900,
+						"freeMemoryMb": 2700,
+						"slots": 2,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/room-capture",
+						"kind": "train-model",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [
+							"gpu"
+						],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799999280,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1799999280,
+							"endAt": 1800001080
+						},
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000002",
+						"project": "own/data-kit",
+						"kind": "batch-embed",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799999520,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1799999520,
+							"endAt": 1800000360
+						},
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000003",
+						"project": "sjel/web",
+						"kind": "preview",
+						"state": "running",
+						"node": "node-a",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799999820,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-a",
+							"startAt": 1799999820,
+							"endAt": 1800000180
+						},
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000004",
+						"project": "sjel/rail",
+						"kind": "check",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 1,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "busy"
+							}
+						],
+						"submittedAt": 1799999460,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1800000360,
+							"endAt": 1800000600
+						},
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000005",
+						"project": "own/audio-lab",
+						"kind": "transcribe",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [
+							"gpu"
+						],
+						"position": 2,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "memory"
+							}
+						],
+						"submittedAt": 1799999520,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1800001080,
+							"endAt": 1800001740
+						},
+						"reason": "",
+						"actions": [
+							"move-up",
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000006",
+						"project": "own/client-site",
+						"kind": "playwright-suite",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 3,
+						"waiting": [
+							{
+								"node": "node-a",
+								"reason": "game"
+							},
+							{
+								"node": "node-b",
+								"reason": "busy"
+							}
+						],
+						"submittedAt": 1799999580,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"move-up",
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000007",
+						"project": "own/swift-tool",
+						"kind": "snapshot-render",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 4,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "busy"
+							}
+						],
+						"submittedAt": 1799999640,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"move-up",
+							"cancel"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [
+			"00000000000000000000000000000001",
+			"00000000000000000000000000000002",
+			"00000000000000000000000000000003"
+		],
+		"waiting": [
+			"00000000000000000000000000000004",
+			"00000000000000000000000000000005",
+			"00000000000000000000000000000006",
+			"00000000000000000000000000000007"
+		],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "about 18 min left",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000002": {
+				"main": "about 6 min left",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000003": {
+				"main": "about 3 min left",
+				"more": "on node-a"
+			},
+			"00000000000000000000000000000004": {
+				"main": "node-b is busy",
+				"more": "starts in about 6 min"
+			},
+			"00000000000000000000000000000005": {
+				"main": "node-b is low on memory",
+				"more": "starts in about 18 min"
+			},
+			"00000000000000000000000000000006": {
+				"main": "node-a runs a game",
+				"more": ""
+			},
+			"00000000000000000000000000000007": {
+				"main": "node-b is busy",
+				"more": ""
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "no-estimates",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 3.9,
+						"temperatureC": 63,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999956,
+						"threads": 12,
+						"load": 8.2,
+						"temperatureC": 69,
+						"memoryMb": 15900,
+						"freeMemoryMb": 4100,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/room-capture",
+						"kind": "train-model",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799995560,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000002",
+						"project": "sjel/web",
+						"kind": "check",
+						"state": "running",
+						"node": "node-a",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799999880,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000003",
+						"project": "sjel/rail",
+						"kind": "check",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 1,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "busy"
+							}
+						],
+						"submittedAt": 1799999460,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000004",
+						"project": "own/audio-lab",
+						"kind": "transcribe",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 2,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "busy"
+							}
+						],
+						"submittedAt": 1799999520,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"move-up",
+							"cancel"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [
+			"00000000000000000000000000000001",
+			"00000000000000000000000000000002"
+		],
+		"waiting": [
+			"00000000000000000000000000000003",
+			"00000000000000000000000000000004"
+		],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "for 1 h 14 min",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000002": {
+				"main": "for 2 min",
+				"more": "on node-a"
+			},
+			"00000000000000000000000000000003": {
+				"main": "node-b is busy",
+				"more": ""
+			},
+			"00000000000000000000000000000004": {
+				"main": "node-b is busy",
+				"more": ""
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "pc-off",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 1.4,
+						"temperatureC": 55,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "off",
+						"sampledAt": 1799996000,
+						"threads": 12,
+						"load": null,
+						"temperatureC": null,
+						"memoryMb": 15900,
+						"freeMemoryMb": null,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/room-capture",
+						"kind": "train-model",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [
+							"gpu"
+						],
+						"position": 1,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "off"
+							}
+						],
+						"submittedAt": 1799999460,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000002",
+						"project": "own/audio-lab",
+						"kind": "transcribe",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [
+							"gpu"
+						],
+						"position": 2,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "off"
+							}
+						],
+						"submittedAt": 1799999520,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"move-up",
+							"cancel"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [],
+		"waiting": [
+			"00000000000000000000000000000001",
+			"00000000000000000000000000000002"
+		],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "node-b does not answer",
+				"more": ""
+			},
+			"00000000000000000000000000000002": {
+				"main": "node-b does not answer",
+				"more": ""
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "too-warm",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 7.8,
+						"temperatureC": 79,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": "thermal",
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 11.6,
+						"temperatureC": 76,
+						"memoryMb": 15900,
+						"freeMemoryMb": 6100,
+						"slots": 1,
+						"blocked": "thermal",
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/room-capture",
+						"kind": "train-model",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799998680,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1799998680,
+							"endAt": 1800000540
+						},
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000002",
+						"project": "sjel/rail",
+						"kind": "check",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 1,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "thermal"
+							},
+							{
+								"node": "node-a",
+								"reason": "thermal"
+							}
+						],
+						"submittedAt": 1799999460,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [
+			"00000000000000000000000000000001"
+		],
+		"waiting": [
+			"00000000000000000000000000000002"
+		],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "about 9 min left",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000002": {
+				"main": "node-b is too warm",
+				"more": ""
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "failed",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 1.4,
+						"temperatureC": 55,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 1.1,
+						"temperatureC": 48,
+						"memoryMb": 15900,
+						"freeMemoryMb": 11800,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000050",
+						"project": "own/data-kit",
+						"kind": "export",
+						"state": "failed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998740,
+						"startedAt": 1799998920,
+						"endedAt": 1799999280,
+						"estimate": null,
+						"reason": "Exit code 1",
+						"actions": [
+							"retry"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000051",
+						"project": "own/room-capture",
+						"kind": "eval",
+						"state": "timeout",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799997420,
+						"startedAt": 1799997600,
+						"endedAt": 1799997960,
+						"estimate": null,
+						"reason": "Longer than 30 minutes",
+						"actions": [
+							"retry"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [
+			"00000000000000000000000000000050",
+			"00000000000000000000000000000051"
+		],
+		"running": [],
+		"waiting": [],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [
+			"00000000000000000000000000000050",
+			"00000000000000000000000000000051"
+		],
+		"texts": {
+			"00000000000000000000000000000050": {
+				"main": "Failed 12 min ago",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000051": {
+				"main": "Timed out 34 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "retried",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 1.4,
+						"temperatureC": 55,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 1.1,
+						"temperatureC": 48,
+						"memoryMb": 15900,
+						"freeMemoryMb": 11800,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/data-kit",
+						"kind": "export",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999880,
+						"startedAt": 1799999940,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": [
+							"cancel"
+						]
+					},
+					{
+						"id": "00000000000000000000000000000050",
+						"project": "own/data-kit",
+						"kind": "export",
+						"state": "failed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998740,
+						"startedAt": 1799998920,
+						"endedAt": 1799999280,
+						"estimate": null,
+						"reason": "Exit code 1",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [
+			"00000000000000000000000000000050"
+		],
+		"running": [
+			"00000000000000000000000000000001"
+		],
+		"waiting": [],
+		"finished": [
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [
+			"00000000000000000000000000000050"
+		],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "for 1 min",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000050": {
+				"main": "Failed 12 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "repaired",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": {
+					"holdC": 75,
+					"stopC": 78
+				},
+				"nodes": [
+					{
+						"name": "node-a",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 8,
+						"load": 1.4,
+						"temperatureC": 55,
+						"memoryMb": 15900,
+						"freeMemoryMb": 9700,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					},
+					{
+						"name": "node-b",
+						"platform": "x86_64-linux",
+						"state": "on",
+						"sampledAt": 1799999995,
+						"threads": 12,
+						"load": 1.1,
+						"temperatureC": 48,
+						"memoryMb": 15900,
+						"freeMemoryMb": 11800,
+						"slots": 1,
+						"blocked": null,
+						"game": false,
+						"ci": false,
+						"freshUntil": 1800000100
+					}
+				],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000050",
+						"project": "own/data-kit",
+						"kind": "export",
+						"state": "failed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998740,
+						"startedAt": 1799998920,
+						"endedAt": 1799999280,
+						"estimate": null,
+						"reason": "Exit code 1",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/data-kit",
+						"kind": "export",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999700,
+						"startedAt": 1799999580,
+						"endedAt": 1799999940,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005a",
+						"project": "sjel/docs",
+						"kind": "check",
+						"state": "passed",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799998440,
+						"startedAt": 1799998620,
+						"endedAt": 1799998980,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000005b",
+						"project": "own/blog",
+						"kind": "build",
+						"state": "cancelled",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799996580,
+						"startedAt": 1799996760,
+						"endedAt": 1799997120,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [],
+		"running": [],
+		"waiting": [],
+		"finished": [
+			"00000000000000000000000000000001",
+			"00000000000000000000000000000050",
+			"0000000000000000000000000000005a",
+			"0000000000000000000000000000005b"
+		],
+		"needs_owner": [],
+		"texts": {
+			"00000000000000000000000000000050": {
+				"main": "Failed 12 min ago",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000001": {
+				"main": "Passed 1 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005a": {
+				"main": "Passed 17 min ago",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000005b": {
+				"main": "Cancelled 48 min ago",
+				"more": "on node-b"
+			}
+		}
+	},
+	{
+		"name": "edges",
+		"answer": {
+			"checkedAt": 1800000000,
+			"updatedAt": 1800000000,
+			"queue": {
+				"expiresAt": 1800000030,
+				"limits": null,
+				"nodes": [],
+				"jobs": [
+					{
+						"id": "00000000000000000000000000000001",
+						"project": "own/app",
+						"kind": "kind-1",
+						"state": "failed",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799913600,
+						"startedAt": null,
+						"endedAt": 1799917200,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000002",
+						"project": "own/app",
+						"kind": "kind-2",
+						"state": "failed",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799906400,
+						"startedAt": null,
+						"endedAt": 1799910000,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000003",
+						"project": "own/app",
+						"kind": "kind-3",
+						"state": "failed",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799906400,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000004",
+						"project": "own/app",
+						"kind": "kind-4",
+						"state": "failed",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": null,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000005",
+						"project": "own/app",
+						"kind": "kind-5",
+						"state": "timeout",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799989200,
+						"startedAt": null,
+						"endedAt": 1799992800,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000006",
+						"project": "own/app",
+						"kind": "check",
+						"state": "paused",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000007",
+						"project": "own/app",
+						"kind": "check",
+						"state": "lost",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": 1799999910,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000008",
+						"project": "own/app",
+						"kind": "check",
+						"state": "cancelling",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "00000000000000000000000000000009",
+						"project": "own/app",
+						"kind": "check",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "Waiting for node-b",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000000a",
+						"project": "own/app",
+						"kind": "check",
+						"state": "queued",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": 1,
+						"waiting": [
+							{
+								"node": "node-b",
+								"reason": "needs update"
+							}
+						],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000000b",
+						"project": "own/app",
+						"kind": "check",
+						"state": "running",
+						"node": "node-b",
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": 1799999995,
+						"endedAt": null,
+						"estimate": {
+							"node": "node-b",
+							"startAt": 1799999995,
+							"endAt": 1800000055
+						},
+						"reason": "",
+						"actions": [
+							"cancel",
+							"move-up"
+						]
+					},
+					{
+						"id": "0000000000000000000000000000000c",
+						"project": "own/app",
+						"kind": "check",
+						"state": "running",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": null,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					},
+					{
+						"id": "0000000000000000000000000000000d",
+						"project": "own/app",
+						"kind": "check",
+						"state": "interrupted",
+						"node": null,
+						"platforms": [
+							"x86_64-linux"
+						],
+						"needs": [],
+						"position": null,
+						"waiting": [],
+						"submittedAt": 1799999280,
+						"startedAt": null,
+						"endedAt": 1799800000,
+						"estimate": null,
+						"reason": "",
+						"actions": []
+					}
+				]
+			}
+		},
+		"failed": [
+			"00000000000000000000000000000005",
+			"00000000000000000000000000000001",
+			"00000000000000000000000000000003",
+			"00000000000000000000000000000004"
+		],
+		"running": [
+			"00000000000000000000000000000006",
+			"00000000000000000000000000000008",
+			"0000000000000000000000000000000b",
+			"0000000000000000000000000000000c"
+		],
+		"waiting": [
+			"0000000000000000000000000000000a",
+			"00000000000000000000000000000009"
+		],
+		"finished": [
+			"00000000000000000000000000000007",
+			"00000000000000000000000000000002",
+			"0000000000000000000000000000000d"
+		],
+		"needs_owner": [
+			"00000000000000000000000000000005",
+			"00000000000000000000000000000001"
+		],
+		"texts": {
+			"00000000000000000000000000000001": {
+				"main": "Failed 23 h ago",
+				"more": ""
+			},
+			"00000000000000000000000000000002": {
+				"main": "Failed 1 day ago",
+				"more": ""
+			},
+			"00000000000000000000000000000003": {
+				"main": "Failed",
+				"more": ""
+			},
+			"00000000000000000000000000000004": {
+				"main": "Failed",
+				"more": ""
+			},
+			"00000000000000000000000000000005": {
+				"main": "Timed out 2 h ago",
+				"more": ""
+			},
+			"00000000000000000000000000000006": {
+				"main": "paused",
+				"more": ""
+			},
+			"00000000000000000000000000000007": {
+				"main": "lost 2 min ago",
+				"more": ""
+			},
+			"00000000000000000000000000000008": {
+				"main": "Cancelling",
+				"more": "on node-b"
+			},
+			"00000000000000000000000000000009": {
+				"main": "Waiting for node-b",
+				"more": ""
+			},
+			"0000000000000000000000000000000a": {
+				"main": "node-b: needs update",
+				"more": ""
+			},
+			"0000000000000000000000000000000b": {
+				"main": "less than 1 min left",
+				"more": "on node-b"
+			},
+			"0000000000000000000000000000000c": {
+				"main": "Running",
+				"more": ""
+			},
+			"0000000000000000000000000000000d": {
+				"main": "Interrupted 2 days ago",
+				"more": ""
+			}
+		}
+	}
+]

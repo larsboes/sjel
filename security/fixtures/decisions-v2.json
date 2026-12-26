@@ -1,0 +1,104 @@
+{
+  "schema_version": 2,
+  "generation": "fixture",
+  "scanned": "2026-01-01T00:00:00",
+  "scope_times": {
+    "repos": 1767225600,
+    "apps": 1767225600,
+    "installed": 1767225600,
+    "posture": 1767225600
+  },
+  "scan_errors": 0,
+  "drift_count": 0,
+  "status": "attention",
+  "actionable_count": 1,
+  "action_items": [
+    {
+      "target": "example",
+      "kind": "review",
+      "title": "Review example",
+      "why": "Review required",
+      "action_command": "",
+      "hard_gate": false,
+      "auto_fixable": false,
+      "score": 70,
+      "answers": [
+        {
+          "id": "confirm",
+          "label": "Confirm",
+          "effect": "Records that you installed it."
+        }
+      ],
+      "evidence": "0123456789abcdef01234567",
+      "id": "8e94f16161a5fbec284b7b70"
+    }
+  ],
+  "groups": [
+    {
+      "name": "Own",
+      "project_count": 2
+    }
+  ],
+  "projects": [
+    {
+      "name": "own/auto",
+      "policy": "auto",
+      "updates": [
+        {
+          "kind": "security",
+          "package": "applied",
+          "current": "1.0.0",
+          "latest": "1.0.1",
+          "severity": "high",
+          "vuln": "GHSA-applied",
+          "auto_updatable": true,
+          "blocked_reason": "",
+          "route": "automatic",
+          "reason": ""
+        },
+        {
+          "kind": "security",
+          "package": "manual",
+          "current": "1.0.0",
+          "latest": "1.0.1",
+          "severity": "high",
+          "vuln": "GHSA-manual",
+          "auto_updatable": false,
+          "blocked_reason": "",
+          "route": "you",
+          "reason": "No automatic update exists. Raise the version in the manifest that pulls it in, then rescan."
+        },
+        {
+          "kind": "security",
+          "package": "waiting",
+          "current": "1.0.0",
+          "latest": "1.0.1",
+          "severity": "high",
+          "vuln": "GHSA-waiting",
+          "auto_updatable": false,
+          "blocked_reason": "waits for upstream: owner 2.0.0 is the latest release, and only a newer one can ship waiting 1.0.1",
+          "route": "upstream",
+          "reason": "waits for upstream: owner 2.0.0 is the latest release, and only a newer one can ship waiting 1.0.1"
+        }
+      ]
+    },
+    {
+      "name": "own/watched",
+      "policy": "watch",
+      "updates": [
+        {
+          "kind": "security",
+          "package": "reported",
+          "current": "1.0.0",
+          "latest": "1.0.1",
+          "severity": "high",
+          "vuln": "GHSA-reported",
+          "auto_updatable": false,
+          "blocked_reason": "",
+          "route": "report",
+          "reason": "The watch policy only reports updates."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+	"overlaps": [
+		{"why": "Far apart", "a": [0, 0, 1, 1, 0], "b": [2, 0, 1, 1, 0], "overlaps": false},
+		{"why": "Touching", "a": [0, 0, 1, 1, 0], "b": [1, 0, 1, 1, 0], "overlaps": false},
+		{"why": "Five centimetres are less than the tolerance of both", "a": [0, 0, 1, 1, 0], "b": [0.95, 0, 1, 1, 0], "overlaps": false},
+		{"why": "Ten centimetres", "a": [0, 0, 1, 1, 0], "b": [0.9, 0, 1, 1, 0], "overlaps": true},
+		{"why": "Only the outer boxes of two turned shelves meet", "a": [0, 0, 2, 0.4, 45], "b": [0.7, -0.7, 2, 0.4, 45], "overlaps": false},
+		{"why": "The same places, turned the other way", "a": [0, 0, 2, 0.4, -45], "b": [0.7, -0.7, 2, 0.4, -45], "overlaps": true},
+		{"why": "A corner in the free corner of the outer box", "a": [0, 0, 2, 0.4, 45], "b": [0.7, -0.5, 0.4, 0.4, 0], "overlaps": false},
+		{"why": "A cross without a corner inside", "a": [0, 0, 2, 0.4, 0], "b": [0, 0, 2, 0.4, 90], "overlaps": true}
+	]
+}

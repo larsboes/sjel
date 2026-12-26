@@ -1,0 +1,282 @@
+name: Sjel
+options:
+  bundleIdPrefix: io.github.larsboes
+  deploymentTarget:
+    iOS: "27.0"
+packages:
+  SoundscapeKit:
+    path: ../../soundscape
+  LearningKit:
+    path: ../../learning
+  RoomsKit:
+    path: ../../rooms
+  SjelKit:
+    path: ../../sjel-kit
+  HomelabKit:
+    path: ../../homelab
+settings:
+  configs:
+    # The installed apps carry no symbol table. Xcode writes a dSYM next to each build for crash reports.
+    Release:
+      DEAD_CODE_STRIPPING: YES
+      DEPLOYMENT_POSTPROCESSING: YES
+  base:
+    DEVELOPMENT_TEAM: 52Q4FQ5XN8
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "2"
+    TARGETED_DEVICE_FAMILY: "1"
+    SJEL_DISPLAY_NAME: Sjel
+targets:
+  Sjel:
+    type: application
+    platform: iOS
+    dependencies:
+      - package: SoundscapeKit
+        product: SoundscapeKit
+      - package: SoundscapeKit
+        product: SoundscapeUI
+      - package: LearningKit
+      - package: RoomsKit
+        product: RoomsKit
+      - package: RoomsKit
+        product: RoomsUI
+      - package: SjelKit
+      - package: HomelabKit
+      - target: SjelWatch
+      - target: SjelWidget
+      - target: SjelNotificationService
+    sources:
+      - path: Sources
+      - path: Shared
+      - path: ../../sjel-kit/Accent.xcassets
+      - path: ../../assets/Sjel.icon
+        type: file
+        buildPhase: resources
+    scheme:
+      testTargets: [SjelTests, SjelUITests]
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME)
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # ~/.config/sjel/apps.json in base64. deploy.py sets it; empty in a test and in a build without the file.
+        SjelConfig: $(SJEL_CONFIG)
+        # The address in ~/.config/sjel/web-url. deploy.py sets it; empty in a test and in a build without the file.
+        SjelWebURL: $(SJEL_WEB_URL)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiredDeviceCapabilities: [arkit]
+        NSBluetoothAlwaysUsageDescription: "Connect to your VanMoof S3 or X3 to read and change bike settings."
+        NSCameraUsageDescription: "Scan rooms and items, and photograph items and documents for your vault."
+        # HealthKit requires both keys before requestAuthorization, or the app crashes.
+        NSHealthShareUsageDescription: "$(SJEL_DISPLAY_NAME) reads your sleep, heart rate, heart rate variability and resting heart rate to tune the soundscape and the wake-up."
+        NSHealthUpdateUsageDescription: "$(SJEL_DISPLAY_NAME) logs completed Meditate sessions as Mindful Minutes and Reflect mood check-ins as State of Mind in Apple Health."
+        NSAlarmKitUsageDescription: "$(SJEL_DISPLAY_NAME) sets a backup alarm at the end of your wake window, in case the sleep sound stops."
+        NSHomeKitUsageDescription: "$(SJEL_DISPLAY_NAME) brightens the bedroom light you choose over the 30 minutes before the sleep alarm."
+        NSCalendarsFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) moves the sleep alarm earlier when your first event of the morning needs it."
+        NSLocationWhenInUseUsageDescription: "Headphone Alarm watches for your destination, and Transit finds the nearest station."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Headphone Alarm wakes you near your destination while the phone is locked."
+        NSMicrophoneUsageDescription: "Dictate quick notes or record a custom VanMoof bell."
+        # Audio keeps the night sound and the smart alarm running with the screen locked.
+        UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
+        # Boarding passes shared from Mail, Files or Wallet open in the ticket import sheet.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Boarding Pass
+            LSItemContentTypes: [com.apple.pkpass]
+            LSHandlerRank: Alternate
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.larsboes.sjel
+            CFBundleURLSchemes: [sjel]
+        LSSupportsOpeningDocumentsInPlace: false
+        NSUserActivityTypes: [io.github.larsboes.sjel.handoff]
+    entitlements:
+      path: Sources/Sjel.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.homekit: true
+        # Homelab alert notifications (HomelabKit Push.swift). Automatic signing sets the
+        # profile's value; a distribution build gets production.
+        aps-environment: development
+        # Shared with the widget (SoundscapeSharedStore). `deploy.sh` registers it on first use.
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+        # Sjel's own iCloud folder for records such as gear. The Mac app opens the same folder as plain files.
+        com.apple.developer.icloud-container-identifiers: [iCloud.io.github.larsboes.sjel]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.io.github.larsboes.sjel]
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: Sjel
+        GENERATE_INFOPLIST_FILE: NO
+  # The wrist half of the sleep alarm, embedded in the iPhone app.
+  SjelWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "27.0"
+    # A scheme lets xcodebuild target a new Watch once, which registers it for signing.
+    scheme: {}
+    dependencies:
+      - package: SoundscapeKit
+        product: SleepCore
+      - target: SjelWatchWidget
+    sources:
+      - path: Watch
+      - path: ../../assets/Sjel.icon
+        type: file
+        buildPhase: resources
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME)
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: io.github.larsboes.sjel
+        # Smart-alarm extended runtime session (WatchKit WKBackgroundModes value "alarm").
+        WKBackgroundModes: [alarm]
+        NSHealthShareUsageDescription: "$(SJEL_DISPLAY_NAME) reads your heart rate in the last 30 minutes before your wake time to wake you at the end of a sleep cycle."
+        NSHealthUpdateUsageDescription: "$(SJEL_DISPLAY_NAME) does not write to Apple Health."
+    entitlements:
+      path: Watch/SjelWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: Sjel
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "4"
+        SDKROOT: watchos
+  SjelWatchWidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "27.0"
+    dependencies:
+      - package: SoundscapeKit
+        product: SleepCore
+    sources: [WatchWidget]
+    entitlements:
+      path: WatchWidget/SjelWatchWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME) Watch Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.watchkitapp.widget
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        SDKROOT: watchos
+  SjelWidget:
+    type: app-extension
+    platform: iOS
+    dependencies:
+      - package: SoundscapeKit
+        product: SoundscapeKit
+      - package: SoundscapeKit
+        product: SoundscapeUI
+      - package: LearningKit
+      - package: SjelKit
+    sources: [Widget, Shared]
+    entitlements:
+      path: Widget/SjelWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME) Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The same address as in the app. The widget Now loads Today from there.
+        SjelWebURL: $(SJEL_WEB_URL)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.widget
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  # Replaces the generic homelab alert with the node's text (HomelabKit PushContent).
+  SjelNotificationService:
+    type: app-extension
+    platform: iOS
+    dependencies:
+      - package: HomelabKit
+    sources: [NotificationService]
+    entitlements:
+      path: NotificationService/SjelNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME) Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.notification-service
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  SjelTests:
+    type: bundle.unit-test
+    platform: iOS
+    dependencies:
+      - target: Sjel
+    sources: [tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.tests
+        GENERATE_INFOPLIST_FILE: YES
+  SjelUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    dependencies:
+      - target: Sjel
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Sjel

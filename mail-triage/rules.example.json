@@ -1,0 +1,45 @@
+{
+  "source_roundups": [
+    "weekly@news.example",
+    "digest@community.example",
+    "letters@conference.example"
+  ],
+  "follow_up": {
+    "admissions@university.example": "^application update$",
+    "shares@equity.example": "^share plan: information about your transfer$",
+    "service@energy.example": "^anmeldung im online service$",
+    "statements@card.example": "^ihre online-monatsrechnung liegt bereit$",
+    "noreply@bank.example": "^neuigkeiten für sie[.!]?$",
+    "refunds@appstore.example": "\\brefund has been approved$",
+    "tickets@rail.example": "\\bbestellung einer digitalen kundenkarte\\b|^fahrgastrechteantrag eingangsbestätigung\\b|^(?:doppelte statuspunkte|deine punkteübersicht)\\b",
+    "welcome@transit.example": "^willkommen beim handyticket$",
+    "security@market.example": "^helfen sie uns, ihr konto zu schützen$",
+    "broker@invest.example": "^re-start your savings plan$",
+    "stays@holiday.example": "^informationen zu ihrer buchung$",
+    "hello@sleep.example": "^anmeldung überprüfen$",
+    "support@sleep.example": "\\bfrom support:\\s*one last thing!$",
+    "groups@meetups.example": "^you['’]ve been removed from\\b",
+    "accounts@careers.example": "\\banmeldungsüberprüfung\\b",
+    "trial@language.example": "\\bdeine probeversion endet\\b",
+    "points@outdoor.example": "\\bpunkte verfallen\\b",
+    "support@software.example": "^ihr kundendienstfall ist geschlossen\\b",
+    "account@sound.example": "^you are a step away from your account[.!]?$",
+    "api@search.example": "^search api verify your email$",
+    "photos@cloud.example": "^you can no longer back up new photos or videos$",
+    "no-reply@mailbox.example": "^you have \\d+ new message\\(s\\) in your mail account\\b"
+  },
+  "file_first": {
+    "courses@learning.example": "^your registration for ",
+    "releases@models.example": "\\bdecision models?\\b",
+    "updates@drawing.example": "\\bcli\\b"
+  },
+  "current": {
+    "jobs@network.example": "^(?!.*bestätigung).*\\bjobs\\b"
+  },
+  "older_promotions": {
+    "offers@shop.example": "spare bis zu",
+    "books@bookshop.example": "^exklusive ebooks im (?:märz|november)!|^september ist lesezeit$",
+    "learn@courses.example": "^empfohlen: data science$",
+    "team@webdesign.example": "^final countdown! sale ends today\\.$"
+  }
+}

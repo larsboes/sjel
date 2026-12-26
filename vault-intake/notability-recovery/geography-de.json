@@ -1,0 +1,8 @@
+{
+  "Landwirtschaft": ["\\blandwirt\\s*schaft\\w*", "\\bagrar\\w*", "agro\\s*business", "bew[aä]sser\\w*", "ogallala", "subsistenz\\w*", "tropf\\w*bew[aä]sser\\w*", "\\bplantagen\\w*", "\\bmonokultur\\w*", "weltern[aä]hr\\w*", "ackerbau", "viehhaltung", "cash crops"],
+  "Klima und Wetter": ["klima\\s*diagram\\w*", "klima\\s*wandel", "föhnwind", "steigungsregen", "wasserdampf", "luftfeuchtigkeit", "\\bpassat\\w*", "\\btropen\\b", "monsun", "niederschlag", "wetterkarte", "luftdruck", "\\bwind(?:e|system\\w*)?\\b", "strahlungs\\w*", "w[aä]rmehaushalt"],
+  "Desertifikation und Sahel": ["desertifikation", "\\bsahel\\w*", "dürre\\w*", "wüstenbildung", "bodenerosion", "landdegradation"],
+  "Stadt und Migration": ["\\bmigration\\w*", "urbanisierung", "bevölkerungsentwicklung", "stadtentwicklung", "stadtplanung", "megastadt", "fluchtursache"],
+  "Geologie und Naturrisiken": ["plattentektonik", "erdbeben", "vulkanismus", "epizentrum", "subduktion", "erdkruste"],
+  "Entwicklung und Welthandel": ["global\\w* disparit[aä]t\\w*", "entwicklungsland", "entwicklungsländer", "welthandel", "globalisierung", "human development index", "entwicklungspolitik"]
+}

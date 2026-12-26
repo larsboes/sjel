@@ -1,0 +1,255 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Keep a second copy of the web app's encrypted backup on this Mac.
+
+Usage: web/pull-backup [--now]     copy the new files and check them. Without --now only when the last copy is old
+       web/pull-backup --status    show the last copy
+       web/pull-backup --test      restore the newest backup from this copy, check it and delete the result
+
+The node makes the Restic backup each night. This Mac holds only encrypted files and no key.
+The copy never loses a file, so a broken or deleted backup on the node cannot damage it.
+Restic names each file after the SHA-256 of its content, so this tool can check a file without the key.
+--test asks for the recovery passphrase. Restic reads it, not this tool.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+URL_FILE = Path.home() / ".config/sjel/web-url"
+HOME = Path.home() / "Library/Application Support/Sjel/Web backup"
+REPOSITORY = os.environ.get("SJEL_WEB_BACKUP", "/mnt/backup/sjel-web/restic")
+# The node's backup deletes old files while it cleans up. It waits while this lock is shared.
+# One rsync call holds it for the whole copy (docs/operations.md in the homelab repository).
+LOCKED_RSYNC = "sudo -n timeout 3h flock -s -w 3600 /run/sjel-web-backup.lock rsync"
+PULL_HOURS = 20
+FULL_CHECK_DAYS = 30
+SSH = ("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15")
+NAMED_BY_HASH = ("keys", "snapshots", "index", "data")
+
+
+class Failed(Exception):
+    """A problem with a text for the owner."""
+
+
+def node_name() -> str:
+    """The SSH name of the node: the first part of the app's address."""
+    try:
+        host = urlsplit(URL_FILE.read_text().strip()).hostname
+    except OSError as exc:
+        raise Failed(f"Write the app's address to {URL_FILE}.") from exc
+    if not host:
+        raise Failed(f"{URL_FILE} holds no address.")
+    return host.split(".")[0]
+
+
+def ssh(node: str, command: str) -> str:
+    run = subprocess.run([*SSH, node, command], capture_output=True, text=True)
+    if run.returncode:
+        raise Failed(f"{node}: {run.stderr.strip() or 'no connection'}")
+    return run.stdout
+
+
+def rsync(*args: str) -> None:
+    run = subprocess.run(
+        [
+            "rsync",
+            "-rt",
+            "--chmod=D700,F600",
+            f"--rsync-path={LOCKED_RSYNC}",
+            "-e",
+            " ".join(SSH),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode:
+        raise Failed(f"The copy stopped: {run.stderr.strip()}")
+
+
+def fetch(node: str, target: Path) -> None:
+    rsync(
+        "--ignore-existing", "--exclude=/locks", f"{node}:{REPOSITORY}/", f"{target}/"
+    )
+
+
+def same_repository(node: str, repository: Path) -> bool:
+    """A new repository on the node must not mix with this copy. `config` is unique and never changes."""
+    ours = repository / "config"
+    if not ours.exists():
+        return True
+    with tempfile.TemporaryDirectory(dir=HOME, prefix="config-") as folder:
+        rsync(f"{node}:{REPOSITORY}/config", f"{folder}/")
+        return (Path(folder) / "config").read_bytes() == ours.read_bytes()
+
+
+def files(repository: Path) -> set[Path]:
+    return {
+        file
+        for part in NAMED_BY_HASH
+        for file in (repository / part).rglob("*")
+        if file.is_file()
+    }
+
+
+def damaged(paths: set[Path]) -> set[Path]:
+    wrong = set()
+    for path in paths:
+        with path.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != path.name:
+                wrong.add(path)
+    return wrong
+
+
+def read_receipt() -> dict[str, float]:
+    try:
+        return json.loads((HOME / "receipt.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_receipt(**values: float) -> None:
+    staged = HOME / "receipt.json.new"
+    staged.write_text(json.dumps(read_receipt() | values))
+    os.replace(staged, HOME / "receipt.json")
+
+
+def pull(node: str) -> str:
+    repository = HOME / "restic"
+    repository.mkdir(mode=0o700, parents=True, exist_ok=True)
+    now = time.time()
+    receipt = read_receipt()
+    # A copy that stopped before its check leaves files that nobody checked.
+    full = (
+        bool(receipt.get("unchecked"))
+        or now - receipt.get("full_check", 0) > FULL_CHECK_DAYS * 86400
+    )
+    old = files(repository)
+    if not same_repository(node, repository):
+        raise Failed(
+            f"The node has another backup repository now. Move {repository} away to start a new copy."
+        )
+    write_receipt(unchecked=1)
+    fetch(node, repository)
+    every = files(repository)
+    wrong = damaged(every if full else every - old)
+    if wrong:
+        # A second copy replaces them, unless the node has removed the file since then.
+        for path in wrong:
+            path.unlink()
+        fetch(node, repository)
+        for path in damaged({p for p in wrong if p.exists()}):
+            path.unlink()
+        lost = sum(not p.exists() for p in wrong)
+        if lost:
+            raise Failed(f"{lost} damaged files have no good copy on the node.")
+    if not any((repository / "snapshots").iterdir()):
+        raise Failed("The node has no backup yet.")
+    write_receipt(copied=now, unchecked=0, **({"full_check": now} if full else {}))
+    ssh(node, "sudo -n sjel-data backup-copied")
+    return f"Copied {len(files(repository) - old)} new files. {'All' if full else 'New'} files checked."
+
+
+def test_restore() -> str:
+    """Restores into a private folder. Prints totals only, because the content is personal."""
+    with tempfile.TemporaryDirectory(dir=HOME, prefix="test-") as folder:
+        run = subprocess.run(
+            [
+                "restic",
+                "--no-lock",
+                "--no-cache",
+                "-r",
+                str(HOME / "restic"),
+                "restore",
+                "latest",
+                "--target",
+                folder,
+                "--verify",
+            ]
+        )
+        if run.returncode:
+            raise Failed("Restic could not restore the backup.")
+        found = list(Path(folder).rglob("sjel.sqlite"))
+        if len(found) != 1:
+            raise Failed("The backup does not hold one database.")
+        with contextlib.closing(sqlite3.connect(found[0])) as db:
+            result = db.execute("pragma integrity_check").fetchone()[0]
+            if result != "ok":
+                raise Failed("The restored database is damaged.")
+            tables = [
+                r[0]
+                for r in db.execute("select name from sqlite_master where type='table'")
+            ]
+            rows = sum(
+                db.execute(f'select count(*) from "{t}"').fetchone()[0] for t in tables
+            )
+        count = sum(p.is_file() for p in Path(folder).rglob("*"))
+    write_receipt(tested=time.time())
+    return f"The restore works: {count} files, {len(tables)} tables, {rows} rows. The test copy is deleted."
+
+
+def status() -> str:
+    receipt = read_receipt()
+
+    def when(key: str) -> str:
+        return (
+            f"{dt.datetime.fromtimestamp(receipt[key]):%Y-%m-%d %H:%M}"
+            if key in receipt
+            else "never"
+        )
+
+    size = sum(p.stat().st_size for p in files(HOME / "restic"))
+    return f"Copied: {when('copied')}\nRestore tested: {when('tested')}\nSize: {size / 1e6:.1f} MB"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    action = parser.add_mutually_exclusive_group()
+    for name in ("--now", "--status", "--test"):
+        action.add_argument(name, action="store_true")
+    args = parser.parse_args(argv)
+    if args.status:
+        print(status())
+        return 0
+    if not (args.now or args.test):
+        if time.time() - read_receipt().get("copied", 0) < PULL_HOURS * 3600:
+            return 0
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (HOME / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Another copy runs.", file=sys.stderr)
+            return 1
+        # Left behind by a test that was killed. They hold readable personal data.
+        for folder in HOME.glob("test-*"):
+            shutil.rmtree(folder)
+        try:
+            print(test_restore() if args.test else pull(node_name()))
+        except Failed as error:
+            print(error, file=sys.stderr)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

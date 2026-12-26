@@ -1,0 +1,8 @@
+{
+  "com.example.watcher": {
+    "title": "Example watcher",
+    "owner": "third-party",
+    "explanation": "Watches a folder and sends a notification.",
+    "consequence": "Stops the notifications until the next login."
+  }
+}

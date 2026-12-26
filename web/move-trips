@@ -1,0 +1,203 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Move the trips of the vault to the Sjel web app, or give them back.
+
+Usage: web/move-trips [preview] [<url>]          compare the vault with the app, and say whether a switch is possible
+       web/move-trips import [<url>] --write     send the trips and the places that they use
+       web/move-trips compare [<url>]            the same comparison. Exit 1 on a difference
+       web/move-trips switch [<url>] --write     the app owns the trips from now on
+       web/move-trips back [<url>] --write       the vault owns the trips again
+
+Only --write sends a note, and only --write changes something. Without it, the command reads the trips of the app
+and compares them on this Mac. Without <url> it reads the address from ~/.config/sjel/web-url and prints it first.
+It prints totals only. The bundle is in a private folder for the time of the command. It never writes to the vault.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+EXPORTER = Path(__file__).resolve().parent.parent / "records-export"
+DRY = "Nothing was sent or changed. Add --write to do it."
+OWNER = "/api/trips/owner"
+
+
+def read_vault() -> dict:
+    """The bundle with only the trips and their places. The exporter prints its own totals."""
+    with tempfile.TemporaryDirectory(prefix="sjel-trips-") as folder:
+        file = Path(folder) / "bundle.json"
+        command = ["uv", "run", "--locked", "--directory", str(EXPORTER), "python"]
+        command += ["records_export.py", "export", "--only", "trips", "--out"]
+        # The exporter has its own packages.
+        env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+        if subprocess.run([*command, str(file)], env=env).returncode:
+            raise Failed("The vault has errors, so there is no bundle.")
+        return json.loads(file.read_text(encoding="utf-8"))
+
+
+def totals(counts: dict[str, int]) -> str:
+    return ", ".join(f"{count} {name}" for name, count in counts.items())
+
+
+def show_owner(url: str) -> dict:
+    report = call(url, OWNER)
+    print(
+        f"owner: {report['owner']}, {report['imported']} imported trips "
+        f"({report['edited']} with changes from the app), {report['app_only']} trips made in the app",
+        flush=True,
+    )
+    return report
+
+
+def stored_note(record: dict) -> dict:
+    """The record of the app in the shape of the bundle."""
+    parts = {**record, **record["extra"]}
+    for name in ("extra", "hash", "imported_at", "position"):
+        parts.pop(name, None)
+    if "days" in parts:
+        parts["days"] = [stored_note(day) for day in parts["days"]]
+    return parts
+
+
+def compare(url: str, bundle: dict) -> dict[str, dict[str, int]]:
+    """Compares the content itself, not the counts of an import. It reads from the app and sends nothing."""
+    files = call(url, "/api/trips/export")["files"]
+    app = json.loads(next(f["text"] for f in files if f["name"] == "trips.json"))
+
+    def place(record: dict, fields: dict) -> list:
+        return [record["name"], fields.get("kind"), fields.get("coordinates")]
+
+    sides = {
+        "trips": (
+            {trip["id"]: trip for trip in bundle["trips"]},
+            {t["id"]: stored_note(t["record"]) for t in app["trips"] if t["record"]},
+        ),
+        # The export has only the name, the kind and the coordinates of the places that a trip uses.
+        "places": (
+            {p["id"]: place(p, p["fields"]) for p in bundle["places"]},
+            {p["id"]: place(p, p) for p in app["places"]},
+        ),
+    }
+    counts = {}
+    for kind, (vault, stored) in sides.items():
+        both = vault.keys() & stored.keys()
+        same = sum(vault[id] == stored[id] for id in both)
+        counts[kind] = {
+            "same": same,
+            "different": len(both) - same,
+            "only in the vault": len(vault) - len(both),
+            "only in the app": len(stored) - len(both),
+        }
+        print(f"{kind}: {totals(counts[kind])}")
+    return counts
+
+
+def is_same(counts: dict, accept_missing: int = 0) -> bool:
+    # A trip that was made in the app can use a place that no trip of the vault uses.
+    return counts["trips"]["only in the app"] == accept_missing and not any(
+        count["different"] + count["only in the vault"] for count in counts.values()
+    )
+
+
+def back(url: str, report: dict, write: bool) -> int:
+    if report["owner"] == "vault":
+        raise Failed("The trips belong to the vault already.")
+    print(
+        f"{report['edited']} trips have changes from the app. "
+        "The app stops showing these changes and keeps them stored."
+    )
+    return finish(url, {"owner": "vault"}, write)
+
+
+def finish(url: str, body: dict, write: bool) -> int:
+    if not write:
+        print(DRY)
+        return 0
+    done = call(url, OWNER, body | {"write": True})
+    show_owner(url)
+    print(f"Backup in the data folder of the app: backups/{done['backup']}")
+    return 0
+
+
+def run(action: str, url: str, write: bool, accept_missing: int) -> int:
+    report = show_owner(url)
+    if action == "back":
+        return back(url, report, write)
+    app_owns = report["owner"] == "app"
+    bundle = read_vault()
+    same = is_same(compare(url, bundle), accept_missing)
+    if action == "compare":
+        return int(not same)
+    if action in ("preview", "import"):
+        if app_owns:
+            print("The app owns the trips, so an import refuses them.")
+        else:
+            print(f"A switch is possible now: {'yes' if same else 'no, import first'}")
+        if not write:
+            print(DRY if action == "import" else "Nothing was sent or changed.")
+            return 0
+        for kind, count in call(url, "/api/import", bundle)["counts"].items():
+            if kind in ("trips", "places"):
+                print(f"import of {kind}: {totals(count)}")
+        return 0
+    if app_owns:
+        raise Failed("The trips belong to the app already.")
+    if not same:
+        raise Failed(
+            "The app does not hold what the vault holds. Import first. Nothing was changed."
+        )
+    if report["note_newer"]:
+        print(
+            f"{report['note_newer']} trips have changes from the app and a note that changed later. "
+            "The note shows, and the state of the app stays as the revision before it."
+        )
+    body = {"owner": "app", "bundle": bundle, "accept_missing": accept_missing}
+    return finish(url, body, write)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    actions = ("preview", "import", "compare", "switch", "back")
+    # Without an action, the first word can be the address.
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] not in (*actions, "-h", "--help"):
+        argv.insert(0, "preview")
+    parser.add_argument("action", choices=actions)
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--write", action="store_true", help="make the change")
+    parser.add_argument(
+        "--accept-missing",
+        type=int,
+        default=0,
+        metavar="N",
+        help="switch with exactly N stored trips whose note was deleted in the vault",
+    )
+    args = parser.parse_args(argv)
+    if args.write and args.action in ("preview", "compare"):
+        parser.error(f"{args.action} never writes")
+    try:
+        return run(args.action, choose_url(args.url), args.write, args.accept_missing)
+    except Failed as error:
+        print(error, file=sys.stderr)
+    except Exception as error:
+        # A traceback can hold the content of a note.
+        print(f"The command failed ({type(error).__name__}).", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

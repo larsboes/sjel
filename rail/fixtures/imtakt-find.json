@@ -1,0 +1,49 @@
+{
+  "matches": [
+    {
+      "stopId": "fr_agregat-des-reseau-ST:16042",
+      "name": "Munch",
+      "confidence": 1,
+      "matchType": "exact",
+      "modes": [
+        "bus"
+      ],
+      "role": "local"
+    },
+    {
+      "stopId": "de_sh1n78qk8",
+      "name": "München Hbf",
+      "confidence": 1,
+      "matchType": "exact",
+      "modes": [
+        "rail",
+        "bus"
+      ],
+      "role": "central"
+    },
+    {
+      "stopId": "de_sedxm2pxe",
+      "name": "München Ost",
+      "confidence": 0.904,
+      "matchType": "geo",
+      "modes": [
+        "rail",
+        "metro",
+        "tram",
+        "bus"
+      ],
+      "role": "interchange"
+    },
+    {
+      "stopId": "ch_Parentch:1:sloid:4411",
+      "name": "Münchenbuchsee",
+      "confidence": 0.55,
+      "matchType": "fuzzy",
+      "modes": [
+        "rail"
+      ],
+      "role": "rail",
+      "note": "confirm city/hub before plan"
+    }
+  ]
+}

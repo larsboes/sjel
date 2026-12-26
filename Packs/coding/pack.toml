@@ -1,4 +1,0 @@
-name        = "coding"
-description = "Engineering craftsmanship: systems-grade Rust, native GPUI with locked component discovery, and proportionate prior-art investigation and coding-lifecycle reassessment."
-skills      = ["effective-rust", "gpui", "prior-art"]
-license     = "MIT"

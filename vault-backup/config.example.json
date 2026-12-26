@@ -1,0 +1,6 @@
+{
+  "host": "example-laptop",
+  "mount": "/mnt/example-backup",
+  "label": "example-backup",
+  "path": "/mnt/example-backup/restic/vault"
+}

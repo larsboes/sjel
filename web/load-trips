@@ -1,0 +1,96 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Create the trips of a JSON file in the Sjel web app, each one once.
+
+Usage: web/load-trips [<url>] [--file <trips.json>]     such as http://127.0.0.1:5173
+Without <url> it reads the address from ~/.config/sjel/web-url. Without --file it loads the samples for 2027.
+The file is a list of bodies for POST /api/trips, each with its own ID. The app refuses an ID that it has, also
+when the trip was changed or deleted, so a second run changes nothing. Exit 1 when a trip was not created.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+SAMPLES = Path(__file__).resolve().parent / "samples/trips-2027.json"
+URL_FILE = Path.home() / ".config/sjel/web-url"
+TIMEOUT = 30
+
+
+def base_url(text: str) -> str:
+    url = urlsplit(text)
+    local = url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost")
+    if not url.hostname or not (url.scheme == "https" or local):
+        raise argparse.ArgumentTypeError("use an https address, or http on localhost")
+    return f"{url.scheme}://{url.netloc}"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A trip goes only to the address that was given."""
+
+    def redirect_request(self, *args: object) -> None:
+        return None
+
+
+def create(url: str, trip: dict) -> tuple[bool, str]:
+    """Sends one trip. Returns whether the app has it now, and what happened."""
+    request = urllib.request.Request(
+        f"{url}/api/trips",
+        data=json.dumps(trip).encode(),
+        headers={"Content-Type": "application/json", "X-Sjel": "1"},
+    )
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=TIMEOUT):
+            return True, "created"
+    except urllib.error.HTTPError as exc:
+        with exc:
+            try:
+                reason = json.loads(exc.read())["error"]
+            except (ValueError, KeyError, TypeError):
+                reason = exc.reason
+        if exc.code == 409:
+            return True, "not created, because the app has or had it"
+        return False, f"the app answered {exc.code}: {reason}"
+    except OSError as exc:
+        return False, f"cannot reach {url}: {getattr(exc, 'reason', exc)}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--file", type=Path, default=SAMPLES)
+    args = parser.parse_args(argv)
+    if not args.url:
+        try:
+            args.url = base_url(URL_FILE.read_text().strip())
+        except (OSError, argparse.ArgumentTypeError) as exc:
+            parser.error(f"give an address, or write it to {URL_FILE}: {exc}")
+    try:
+        trips = json.loads(args.file.read_text())
+    except (OSError, ValueError) as exc:
+        parser.error(f"cannot read {args.file}: {exc}")
+    # Without an ID, a second run would make a second trip.
+    if not isinstance(trips, list) or not all(
+        isinstance(trip, dict) and trip.get("id") for trip in trips
+    ):
+        parser.error("the file needs a list of trips, each with an id")
+    failed = False
+    for trip in trips:
+        done, text = create(args.url, trip)
+        failed |= not done
+        print(f"{trip.get('title')}: {text}", file=sys.stdout if done else sys.stderr)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

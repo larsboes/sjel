@@ -1,0 +1,13 @@
+# One lint baseline for every Python tool in Sjel. `uvx ruff check` from the repo root exits 0
+# when clean; shell/verify-all runs it. Each tool keeps its own pyproject, lockfile and tests.
+# Format with `uvx ruff format <file>` only for files you change; there is no repo-wide reformat.
+target-version = "py312"
+extend-exclude = ["**/node_modules", "**/.build", "**/build"]
+
+[lint]
+# Ruff's defaults (pyflakes, syntax errors) plus bugbear for likely bugs.
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = [
+    "B905",  # zip() without strict=: adding strict changes behavior; decide per call
+    "E741",  # `l` as a name: style, not a bug
+]

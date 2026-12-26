@@ -1,0 +1,314 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Open every page of the built web app in a browser, work in it, and report what is broken.
+
+Usage: web/smoke     after `bun run build`, which it does not run itself
+
+It starts web/build on 127.0.0.1 with invented records in a temporary folder, and opens each page in each of the VIEWS.
+A page fails with sideways overflow, an uncaught error, a console error, a request to another origin, more or
+less than one main heading, or a wrong status code. Then it works in the app as a person on a phone does, in each
+of the ENGINES: test/flows-browser.js. Exit 1 when something failed, 2 when the check could not run.
+
+The pages come from src/routes. A page with a parameter needs an address in EXAMPLES.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from collections import defaultdict
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parent
+ROUTES = WEB / "src/routes"
+BROWSER = "playwright-cli"
+# Pages that are open at the same time.
+WORKERS = 6
+START_SECONDS = 15
+# The names of playwright-cli. WebKit is the engine of Safari, also on the iPhone.
+ENGINES = ("chromium", "webkit")
+BROWSER_SECONDS = 180
+
+PHONE = {"isMobile": True, "hasTouch": True, "colorScheme": "light"}
+VIEWS = [
+    {"name": "320 px", "viewport": {"width": 320, "height": 640}, **PHONE},
+    {"name": "390 px", "viewport": {"width": 390, "height": 844}, **PHONE},
+    {
+        "name": "390 px dark",
+        "viewport": {"width": 390, "height": 844},
+        **PHONE,
+        "colorScheme": "dark",
+    },
+    {
+        "name": "1280 px",
+        "viewport": {"width": 1280, "height": 800},
+        "colorScheme": "light",
+    },
+]
+
+# Addresses for the routes with a parameter, and more states of other routes. {trip} is the trip that
+# test/demo.ts makes. The other names are in test/demo.ts, test/fixtures.ts and samples/trips-2027.json.
+EXAMPLES = {
+    "/gear": ["/gear?view=grid&state=all"],
+    "/gear/[id]": ["/gear/g-jacket"],
+    "/people": ["/people?sort=recent"],
+    "/people/[id]": ["/people/h-ada"],
+    "/places/[id]": ["/places/p-market"],
+    "/map": ["/map?at=technology:Alpha/UI"],
+    "/projects/[...name]": ["/projects/own/auto"],
+    "/rooms/[flat]/[stamp]": ["/rooms/Demo%20flat/2026-01-31_1830"],
+    "/tools/technology/[name]": ["/tools/technology/Alpha%2FUI"],
+    "/trips/[id]": [
+        "{trip}",
+        "{trip}?view=packing",
+        "{trip}?view=costs",
+        "{trip}?view=notes",
+        "/trips/1c4d1195-8d87-59b1-a0ad-ab1449c14697?view=ideas",
+    ],
+    "/trips/[id]/map": ["{trip}/map"],
+}
+MISSING = "/no-such-page"
+
+
+class Failed(Exception):
+    """A reason why the check could not run."""
+
+
+def find_pages(routes: Path, examples: dict[str, list[str]]) -> list[str]:
+    """The addresses of every route with a page. A route with a parameter and no example is an error."""
+    found = set()
+    for file in routes.rglob("+page.svelte"):
+        parts = file.relative_to(routes).parent.parts
+        # A folder in round brackets groups routes and is not in the address.
+        found.add("/" + "/".join(p for p in parts if not p.startswith("(")))
+    if gone := sorted(examples.keys() - found):
+        raise Failed(f"EXAMPLES in web/smoke has no page for: {', '.join(gone)}")
+    pages = []
+    for route in sorted(found):
+        addresses = examples.get(route, [])
+        if "[" not in route:
+            addresses = [route, *addresses]
+        elif not addresses:
+            raise Failed(f"Add an address for {route} to EXAMPLES in web/smoke.")
+        pages += addresses
+    return pages
+
+
+def check_build() -> None:
+    """The build must exist and be newer than its sources, so that the check never passes for an older app."""
+    index = WEB / "build/index.js"
+    if not index.exists():
+        raise Failed("There is no build. Run `bun run build` in web/ first.")
+    built = index.stat().st_mtime
+    for source in (
+        WEB / "vite.config.ts",
+        *WEB.glob("src/**/*"),
+        *WEB.glob("static/**/*"),
+    ):
+        if (
+            source.is_file()
+            and ".test." not in source.name
+            and source.stat().st_mtime > built
+        ):
+            raise Failed(
+                f"{source.relative_to(WEB)} is newer than the build. Run `bun run build` in web/ first."
+            )
+
+
+def wait_for(ready, process: subprocess.Popen, what: str) -> None:
+    end = time.monotonic() + START_SECONDS
+    while time.monotonic() < end and process.poll() is None:
+        if ready():
+            return
+        time.sleep(0.05)
+    raise Failed(f"{what} did not start.")
+
+
+def answers(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=2) as response:
+            return response.status == 200
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def running(folder: Path) -> Iterator[tuple[str, str]]:
+    """The app with invented data. Gives its origin and the address of the trip."""
+    processes: list[subprocess.Popen] = []
+    log = (folder / "log").open("w")
+
+    # No settings of this shell reach the app.
+    base = {"PATH": os.environ["PATH"], "HOME": str(folder), "TMPDIR": str(folder)}
+
+    def start(*command: str, **settings: str) -> subprocess.Popen:
+        process = subprocess.Popen(
+            command,
+            cwd=WEB,
+            env=base | settings,
+            stdin=subprocess.PIPE,
+            stdout=log,
+            stderr=log,
+        )
+        processes.append(process)
+        return process
+
+    try:
+        data, queue, rail = folder / "data", folder / "queue", folder / "rail.sock"
+        demo = subprocess.run(
+            ["bun", "test/demo.ts", str(data)],
+            cwd=WEB,
+            env=base,
+            capture_output=True,
+            text=True,
+        )
+        if demo.returncode:
+            raise Failed(f"test/demo.ts failed:\n{demo.stderr}")
+        broker = start("bun", "test/queue.ts", str(queue), "busy")
+        wait_for((queue / "control.sock").exists, broker, "test/queue.ts")
+        # Opening a page asks this service only whether it is there. So it contacts no provider.
+        trains = start(sys.executable, "../rail/service.py", str(rail))
+        wait_for(rail.exists, trains, "rail/service.py")
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        origin = f"http://127.0.0.1:{port}"
+        app = start(
+            *("bun", "test/serve.ts", str(data), str(port)),
+            SJEL_DEMO_CALENDAR="1",
+            SJEL_QUEUE_DIR=str(queue),
+            SJEL_QUEUE_CONTROL=str(queue / "control.sock"),
+            SJEL_RAIL_SOCKET=str(rail),
+        )
+        wait_for(lambda: answers(f"{origin}/healthz"), app, "The app")
+        subprocess.run([WEB / "load-trips", origin], check=True, stdout=log, stderr=log)
+        # The map page exists only with a key. It asks Google for nothing before its button is pressed.
+        save = urllib.request.Request(
+            f"{origin}/api/settings/map",
+            data=json.dumps({"value": "invented-" + "x" * 30}).encode(),
+            headers={"Content-Type": "application/json", "X-Sjel": "1"},
+            method="PUT",
+        )
+        urllib.request.urlopen(save, timeout=5).close()
+        yield origin, demo.stdout.strip()
+    except (Failed, subprocess.CalledProcessError) as error:
+        log.flush()
+        raise Failed(f"{error}\n{(folder / 'log').read_text()}".strip()) from error
+    finally:
+        for process in reversed(processes):
+            process.terminate()
+        for process in processes:
+            try:
+                process.wait(5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        log.close()
+
+
+def browse(folder: Path, name: str, options: dict, engine: str = ENGINES[0]) -> dict:
+    """Runs a script of test/ in a browser of its own, without a profile."""
+    session = f"-s=sjel-{name}-{engine}-{os.getpid()}"
+    source = (WEB / f"test/{name}-browser.js").read_text().strip().rstrip(";")
+    script = folder / f"{name}-{engine}.js"
+    script.write_text(f"(page) => (\n{source}\n)(page, {json.dumps(options)})\n")
+
+    def cli(*args: str) -> str:
+        run = subprocess.run(
+            [BROWSER, session, "--raw", *args],
+            # It writes its own files into the current folder.
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            timeout=BROWSER_SECONDS,
+        )
+        if run.returncode:
+            raise Failed(f"{BROWSER} {args[0]}: {(run.stdout + run.stderr).strip()}")
+        return run.stdout
+
+    try:
+        cli("open", f"--browser={engine}")
+        return json.loads(cli("run-code", f"--filename={script}"))
+    except subprocess.TimeoutExpired as error:
+        raise Failed(f"The browser took longer than {BROWSER_SECONDS} s.") from error
+    finally:
+        subprocess.run([BROWSER, session, "close"], cwd=folder, capture_output=True)
+
+
+def describe(problems: list[dict[str, str]]) -> str:
+    """One line for each problem of a page, with all views that have it."""
+    views = defaultdict(list)
+    for one in problems:
+        seen = views[one["path"], one["problem"]]
+        if one["view"] not in seen:
+            seen.append(one["view"])
+    return "\n".join(
+        f"{path}: {problem} ({', '.join(sorted(seen))})"
+        for (path, problem), seen in sorted(views.items())
+    )
+
+
+@contextlib.contextmanager
+def fresh() -> Iterator[tuple[Path, str, str]]:
+    # A socket path has at most 104 characters on macOS, which the usual temporary folder can exceed.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="sjel-smoke-") as name:
+        folder = Path(name)
+        with running(folder) as (origin, trip):
+            yield folder, origin, trip
+
+
+def open_pages(pages: list[dict]) -> dict:
+    with fresh() as (folder, origin, trip):
+        pages = [one | {"path": one["path"].replace("{trip}", trip)} for one in pages]
+        options = {"origin": origin, "pages": pages, "views": VIEWS, "workers": WORKERS}
+        return browse(folder, "smoke", options)
+
+
+def use(engine: str) -> dict:
+    with fresh() as (folder, origin, trip):
+        options = {"origin": origin, "trip": trip, "engine": engine}
+        return browse(folder, "flows", options, engine)
+
+
+def main() -> int:
+    if len(sys.argv) > 1:
+        print(__doc__)
+        return 0 if sys.argv[1] in ("-h", "--help") else 2
+    started = time.monotonic()
+    try:
+        if not shutil.which(BROWSER):
+            raise Failed(f"{BROWSER} is not installed.")
+        check_build()
+        pages = [{"path": path, "status": 200} for path in find_pages(ROUTES, EXAMPLES)]
+        pages.append({"path": MISSING, "status": 404})
+        # Each run has an app of its own, because the flows change the records.
+        with ThreadPoolExecutor() as pool:
+            runs = [pool.submit(open_pages, pages)]
+            runs += [pool.submit(use, engine) for engine in ENGINES]
+            results = [run.result() for run in runs]
+    except Failed as error:
+        print(f"The smoke check could not run. {error}", file=sys.stderr)
+        return 2
+    if problems := [one for result in results for one in result["problems"]]:
+        print(describe(problems), file=sys.stderr)
+        return 1
+    flows = sum(result["count"] for result in results[1:])
+    print(
+        f"{len(pages)} addresses in {len(VIEWS)} views and {flows} flows: no problem ({time.monotonic() - started:.0f} s)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

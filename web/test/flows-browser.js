@@ -1,0 +1,378 @@
+// @ts-nocheck The browser tool is no dependency of the app, so its types are not here.
+/**
+ * The work of a person in the app, for web/smoke. `playwright-cli run-code` runs it, so it is one function without imports.
+ * Each flow has a fresh phone context, changes something, loads the page again and looks for the change.
+ * It returns the problems as { path, view, problem }, where `path` is the name of the flow.
+ */
+async (page, { origin, trip, engine }) => {
+	const TIMEOUT = 10_000;
+	const browser = page.context().browser();
+	const problems = [];
+	/** Google answers with this stand-in: a map that keeps its markers in the page, and a route of 1 km for each leg. */
+	const google = `(() => {
+		class LatLngBounds { extend() {} }
+		class Map { constructor(box) { this.box = box; } fitBounds() {} setCenter() {} setZoom() {} panTo() {} }
+		class AdvancedMarkerElement extends HTMLElement {
+			#map = null;
+			constructor({ map, title, content }) { super(); this.title = title; this.append(content); this.map = map; }
+			get map() { return this.#map; }
+			set map(map) { this.#map = map; map ? map.box.append(this) : this.remove(); }
+		}
+		customElements.define('gmp-advanced-marker', AdvancedMarkerElement);
+		const Route = { computeRoutes: async ({ intermediates }) => ({ routes: [{ legs: Array.from({ length: intermediates.length + 1 }, () => ({ durationMillis: 600000, distanceMeters: 1000 })), createPolylines: () => [] }] }) };
+		const parts = { core: { LatLngBounds }, maps: { Map }, marker: { AdvancedMarkerElement }, places: {}, routes: { Route } };
+		window.google = { maps: { importLibrary: async (name) => parts[name] } };
+		window.sjelMapReady();
+	})()`;
+
+	const is = (what, found, expected) => {
+		if (found !== expected) throw new Error(`${what}: ${JSON.stringify(found)} instead of ${JSON.stringify(expected)}`);
+	};
+	const flows = {
+		async 'open Calendar from Home and change weeks'(tab) {
+			await tab.goto(origin);
+			await tab.getByText('Market day', { exact: true }).waitFor();
+			await tab.getByText('Check the station map', { exact: true }).waitFor();
+			await tab.getByRole('link', { name: 'Today’s calendar' }).click();
+			await tab.getByRole('link', { name: 'Week', exact: true }).click();
+			const next = tab.getByRole('link', { name: 'Next week' });
+			const url = await next.getAttribute('href');
+			await next.click();
+			await tab.waitForURL(origin + url);
+			await tab.locator('main h3').nth(6).waitFor();
+			await tab.getByRole('link', { name: 'Museum tour' }).waitFor();
+			is('seven days', await tab.locator('main h3').count(), 7);
+			await tab.getByText('Calendars · 2 of 2').click();
+			const shared = tab.getByRole('checkbox', { name: 'Salt Coast' });
+			await shared.uncheck();
+			await tab.getByText('Calendars · 1 of 2').waitFor();
+			is('calendar width', await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+			await tab.goto(origin);
+			await tab.getByText('Calendars · 1 of 2').waitFor();
+			is('hidden on Home', await tab.getByText('Market day', { exact: true }).count(), 0);
+			await tab.getByText('Calendars · 1 of 2').click();
+			await tab.getByRole('checkbox', { name: /Personal/ }).uncheck();
+			await tab.getByText('No calendars selected.').waitFor();
+			await tab.getByRole('button', { name: 'Show all', exact: true }).click();
+			await tab.getByText('Market day', { exact: true }).waitFor();
+		},
+		async 'choose a date in the calendar'(tab) {
+			await tab.goto(`${origin}/calendar?date=2031-05-07&view=week`);
+			const dates = tab.getByRole('button', { name: /choose another date/ });
+			await dates.filter({ hasText: '5–11 May 2031' }).waitFor();
+			// No browser lets a script choose in its own picker, so this stands for the choice.
+			await tab.evaluate(() => {
+				HTMLInputElement.prototype.showPicker = function () {
+					this.value = '2031-06-18';
+					this.dispatchEvent(new Event('change', { bubbles: true }));
+				};
+			});
+			await dates.click();
+			await tab.waitForURL(`${origin}/calendar?date=2031-06-18&view=week`);
+			// With the keyboard, a date counts only after Return.
+			const field = tab.getByLabel('Go to date');
+			await field.focus();
+			await field.press('ArrowUp');
+			await field.fill('2031-07-02');
+			is('no jump while typing', new URL(tab.url()).searchParams.get('date'), '2031-06-18');
+			await field.press('Enter');
+			await tab.waitForURL((url) => url.searchParams.get('date') === '2031-07-02' && url.searchParams.get('view') === 'week');
+		},
+		async 'plan a trip'(tab) {
+			await tab.goto(`${origin}/trips`);
+			await tab.getByRole('button', { name: 'New trip' }).click();
+			await tab.getByLabel('Name').fill('Invented weekend');
+			await tab.getByLabel('I know the dates').check();
+			await tab.getByLabel('First day').fill('2031-05-02');
+			await tab.getByLabel('Last day').fill('2031-05-04');
+			await tab.getByRole('button', { name: 'Create the trip' }).click();
+			await tab.getByRole('heading', { level: 1, name: 'Invented weekend' }).waitFor();
+			await tab.getByLabel('Add an item').fill('10:30 Invented museum');
+			await saved(tab, () => tab.getByLabel('Add an item').press('Enter'));
+			await tab.reload();
+			const item = tab.locator('[data-item]').first();
+			is('the time read from the text', (await item.locator('.time').innerText()).trim(), '10:30');
+			is('the name without the time', await item.locator('.what').innerText(), 'Invented museum');
+			is('days', await tab.locator('[data-day]').count(), 3);
+		},
+		async 'follow the next stop without losing a planning day'(tab) {
+			const { plan } = await (await tab.request.get(`${origin}/api${trip}`)).json();
+			const [arrival, today, cliffs] = plan.days;
+			await tab.clock.setFixedTime(new Date(`${arrival.date}T08:00:00Z`));
+			await tab.goto(`${origin}${trip}?day=deleted`);
+			const active = tab.locator('[data-day][aria-current]');
+			const next = tab.locator('.next');
+			await next.getByText('Flight ZZ 101', { exact: true }).waitFor();
+			is('missing day falls back to today', await active.getAttribute('data-day'), arrival.id);
+			is('local departure', (await next.innerText()).includes('10:35 Berlin'), true);
+			is('local arrival', (await next.innerText()).includes('12:50 Lisbon'), true);
+			const link = next.getByRole('link', { name: /Directions to Example City/ });
+			is('route to departure', new URL(await link.getAttribute('href')).searchParams.get('destination'), 'Example City');
+			await tab.locator('[data-day]').nth(2).click();
+			await next.getByRole('button').click();
+			await tab.getByRole('dialog').waitFor();
+			await tab.keyboard.press('Escape');
+			await tab.getByRole('dialog').waitFor({ state: 'hidden' });
+			is('preview keeps the day', await active.getAttribute('data-day'), cliffs.id);
+			await tab.reload();
+			is('reload keeps the day', await active.getAttribute('data-day'), cliffs.id);
+			await tab.goto(`${origin}${trip}?day=${cliffs.id}&item=tower`);
+			await tab.getByRole('dialog').waitFor();
+			is('item links open their own day', await active.getAttribute('data-day'), today.id);
+			await tab.keyboard.press('Escape');
+			await tab.waitForURL((url) => !url.searchParams.has('item'));
+			await tab.getByText('45 min between stops').waitFor();
+		},
+		async 'compare a trip without a length'(tab) {
+			const { trips } = await (await tab.request.get(`${origin}/api/trips`)).json();
+			const blank = trips.find((t) => t.title === 'Night trains, someday');
+			await tab.goto(`${origin}/trips/compare?trip=${blank.id}&trip=${trip.split('/').at(-1)}`);
+			const length = tab.getByRole('row').filter({ has: tab.getByRole('rowheader', { name: 'Length' }) });
+			const idea = length.getByRole('cell').filter({ hasText: 'Night trains, someday' });
+			is('no duration for an empty idea', (await idea.innerText()).includes('Not known'), true);
+			is('dated trip still has a duration', (await length.innerText()).includes('6 days'), true);
+		},
+		async 'keep a person'(tab) {
+			await tab.goto(`${origin}/people`);
+			await tab.getByRole('button', { name: 'New person' }).click();
+			await tab.getByLabel('Name', { exact: true }).fill('Invented Person');
+			await tab.getByLabel('Last contact').fill('2031-05-02');
+			await tab.getByLabel('Interests').fill('Maps\nBoats');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).click());
+			await tab.getByRole('heading', { level: 1, name: 'Invented Person' }).waitFor();
+			await tab.reload();
+			await tab.getByText('Maps, Boats').first().waitFor();
+			await tab.getByRole('button', { name: 'Edit' }).click();
+			await tab.getByLabel('Note', { exact: true }).fill('An invented note');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).click());
+			await tab.getByText('An invented note').first().waitFor();
+			await tab.getByRole('button', { name: 'Edit' }).click();
+			await tab.getByRole('button', { name: 'Delete…' }).click();
+			await saved(tab, () => tab.getByRole('button', { name: 'Delete', exact: true }).click());
+			await tab.getByText('Deleted “Invented Person”.').waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).click());
+			await tab.getByRole('link', { name: 'Invented Person' }).click();
+			await tab.getByText('An invented note').first().waitFor();
+		},
+		async 'add gear'(tab) {
+			await tab.goto(`${origin}/gear`);
+			await tab.getByRole('button', { name: 'New item' }).click();
+			await tab.getByLabel('Name', { exact: true }).fill('Invented lamp');
+			await tab.getByLabel('Room', { exact: true }).last().fill('Hall');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).click());
+			await tab.getByRole('heading', { level: 1, name: 'Invented lamp' }).waitFor();
+			await tab.getByRole('button', { name: 'Name and note' }).click();
+			await tab.getByLabel('Number owned').fill('2');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).click());
+			await tab.reload();
+			await tab.getByText('Hall').first().waitFor();
+		},
+		async 'save a train without timetable search'(tab) {
+			await tab.goto(`${origin}/journeys`);
+			await tab.getByText('Add a train by hand', { exact: true }).click();
+			await tab.getByRole('link', { name: 'Six days on the Salt Coast' }).click();
+			const entry = tab.getByLabel('Add to Trains');
+			await entry.fill('08:15-12:55 Invented Express €45');
+			await saved(tab, () => entry.press('Enter'));
+			await tab.reload();
+			await tab.getByText('Invented Express', { exact: true }).waitFor();
+			const { plan } = await (await tab.request.get(`${origin}/api${trip}`)).json();
+			const train = plan.shortlist.find((o) => o.title === 'Invented Express');
+			is('manual train', train.kind, 'train');
+			is('departure', train.time, '08:15');
+			is('not a booking', train.state, 'unverified');
+		},
+		async 'search, start something and go there'(tab) {
+			await tab.goto(`${origin}/projects`);
+			const box = tab.getByRole('combobox');
+			const active = () => box.evaluate((input) => document.getElementById(input.getAttribute('aria-activedescendant'))?.innerText.split('\n')[0]);
+			// The page takes the key once its script runs.
+			await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+			await box.waitFor();
+			await box.fill('rain jack');
+			await tab.getByRole('option', { name: /Rain Jacket/ }).waitFor();
+			is('the first result is active', await active(), 'Rain Jacket');
+			await box.press('Enter');
+			await tab.getByRole('heading', { level: 1, name: 'Rain Jacket' }).waitFor();
+			await tab.keyboard.press(await tab.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+k' : 'Control+k')));
+			await box.waitFor();
+			const first = await active();
+			await box.press('ArrowDown');
+			is('the arrow moves on', (await active()) !== first, true);
+			await box.press('ArrowUp');
+			is('and back', await active(), first);
+			await box.fill('ada');
+			await tab.getByText('Nothing matches “ada”.').waitFor();
+			is('no people', await tab.getByRole('option').count(), 0);
+			await box.press('Escape');
+			await box.waitFor({ state: 'hidden' });
+			await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+			await box.fill('new place');
+			await box.press('Enter');
+			await tab.getByRole('dialog').getByLabel('Name', { exact: true }).waitFor();
+			is('the page of the form', new URL(tab.url()).pathname, '/places');
+		},
+		async 'filter without a request and go back at once'(tab) {
+			await tab.goto(`${origin}/gear`);
+			const asked = [];
+			tab.on('request', (request) => asked.push(new URL(request.url()).pathname));
+			await tab.getByRole('searchbox', { name: 'Search gear' }).pressSequentially('jacket');
+			await tab.getByText('1 of 10 items').or(tab.getByText('1 of 11 items')).waitFor();
+			is('the address holds the filter', new URL(tab.url()).searchParams.get('q'), 'jacket');
+			is('requests for the letters', asked.filter((path) => path.includes('__data')).length, 0);
+			// The first visit has no copy until the page is left, so its copy has to arrive first.
+			const copy = tab.waitForResponse((response) => new URL(response.url()).pathname === '/gear/__data.json');
+			await tab.getByRole('link', { name: 'Rain Jacket' }).click();
+			await tab.getByRole('heading', { level: 1, name: 'Rain Jacket' }).waitFor();
+			await (await copy).finished();
+			let release;
+			const held = new Promise((resolve) => (release = resolve));
+			await tab.route('**/__data.json*', async (route) => {
+				await held;
+				await route.continue();
+			});
+			await tab.goBack();
+			await tab.getByRole('heading', { level: 1, name: 'Gear' }).waitFor();
+			is('the list keeps its filter', await tab.getByRole('searchbox', { name: 'Search gear' }).inputValue(), 'jacket');
+			release();
+			// A write drops the copies, so the list never shows the old name again.
+			await tab.getByRole('link', { name: 'Rain Jacket' }).click();
+			await tab.getByRole('button', { name: 'Name and note' }).click();
+			await tab.getByLabel('Name', { exact: true }).last().fill('Rain Jacket, mended');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).last().click());
+			await tab.getByRole('heading', { level: 1, name: 'Rain Jacket, mended' }).waitFor();
+			await tab.goBack();
+			await tab.getByRole('link', { name: 'Rain Jacket, mended' }).waitFor();
+			await tab.getByRole('link', { name: 'Rain Jacket, mended' }).click();
+			await tab.getByRole('button', { name: 'Name and note' }).click();
+			await tab.getByLabel('Name', { exact: true }).last().fill('Rain Jacket');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save' }).last().click());
+		},
+		async 'open a row beside its list on a wide screen'(tab) {
+			await tab.setViewportSize({ width: 1440, height: 900 });
+			await tab.goto(`${origin}/gear`);
+			const row = tab.getByRole('link', { name: 'Rain Jacket' });
+			await row.click();
+			const panel = tab.getByRole('complementary', { name: 'Rain Jacket' });
+			await panel.getByRole('link', { name: 'Open the page' }).waitFor();
+			is('the address holds it', new URL(tab.url()).searchParams.has('open'), true);
+			is('the list stays', await tab.getByRole('heading', { level: 1, name: 'Gear' }).count(), 1);
+			is('the row says so', await row.getAttribute('aria-current'), 'true');
+			await tab.goBack();
+			await panel.waitFor({ state: 'detached' });
+			await row.click();
+			await panel.getByRole('link', { name: 'Open the page' }).click();
+			await tab.getByRole('heading', { level: 1, name: 'Rain Jacket' }).waitFor();
+		},
+		async 'pack gear'(tab) {
+			await tab.goto(`${origin}/gear/packing`);
+			await tab.getByRole('link', { name: 'Pack for Six days on the Salt Coast' }).click();
+			await tab.waitForURL(`${origin}${trip}?view=packing`);
+			const sum = tab.getByText(/^\d+ of \d+ packed$/);
+			const [done, all] = (await sum.innerText()).match(/\d+/g).map(Number);
+			await saved(tab, () => tab.getByRole('checkbox', { name: 'USB-C Charger' }).check());
+			await tab.getByRole('button', { name: 'Choose gear' }).click();
+			await saved(tab, () => tab.getByRole('button', { name: 'Add Headphones' }).first().click());
+			await tab.reload();
+			is('packed', await sum.innerText(), `${done + 1} of ${all + 1} packed`);
+		},
+		async 'use the map'(tab) {
+			await tab.goto(`${origin}${trip}/map`);
+			await tab.getByRole('button', { name: 'Show the map' }).click();
+			const pins = tab.locator('gmp-advanced-marker');
+			await pins.first().waitFor();
+			const all = await pins.count();
+			const picker = tab.getByLabel('Show', { exact: true });
+			const day = await picker.locator('option', { hasText: 'Old town' }).getAttribute('value');
+			await picker.selectOption(day);
+			const route = tab.getByRole('button', { name: 'Show the route' });
+			await route.click();
+			await tab.getByText(/km in total/).waitFor();
+			is('the picker keeps the day', await picker.inputValue(), day);
+			const some = await pins.count();
+			is('a day has fewer pins than the trip', some > 1 && some < all, true);
+			is('one leg between two pins', await tab.locator('.leg').count(), some - 1);
+			const cliffs = await picker.locator('option', { hasText: 'Cliffs' }).getAttribute('value');
+			await picker.selectOption(cliffs);
+			await tab.getByRole('link', { name: 'Back to the trip' }).click();
+			is('back from map keeps the chosen day', await tab.locator('[data-day][aria-current]').getAttribute('data-day'), cliffs);
+		},
+		async 'plan a room'(tab) {
+			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
+			await tab.getByLabel('A wish or an item with a size').selectOption({ index: 1 });
+			await tab.getByLabel('Name', { exact: true }).last().fill('Invented layout');
+			await saved(tab, () => tab.getByRole('button', { name: 'Save', exact: true }).click());
+			// The app opens the saved layout by itself.
+			await tab.waitForURL(/layout=/);
+			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
+			await tab.getByRole('list', { name: 'All layouts' }).getByText('Invented layout').waitFor();
+		}
+	};
+	/** Does something and waits for the answer of the app to its write. */
+	async function saved(tab, act) {
+		const answer = tab.waitForResponse((r) => r.request().method() !== 'GET' && r.url().startsWith(`${origin}/api/`));
+		await act();
+		is('the status of the write', (await answer).status(), 200);
+	}
+
+	await Promise.all(
+		Object.entries(flows).map(async ([name, flow]) => {
+			const report = (problem) => problems.push({ path: name, view: engine, problem });
+			const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+			try {
+				await context.route('**/*', (route) => {
+					const url = new URL(route.request().url());
+					if (url.origin === origin) return route.continue();
+					if (url.href.startsWith('https://maps.googleapis.com/maps/api/js?')) return route.fulfill({ contentType: 'text/javascript', body: google });
+					report(`asks another origin: ${url.origin}`);
+					return route.abort();
+				});
+				const tab = await context.newPage();
+				tab.setDefaultTimeout(TIMEOUT);
+				tab.on('pageerror', (error) => report(`uncaught error: ${error.message}`));
+				await flow(tab);
+			} catch (error) {
+				report(error.message.split('\n').slice(0, 3).join(' '));
+			} finally {
+				await context.close();
+			}
+		})
+	);
+	// Run after the other flows: a tick changes the same trip without changing its revision.
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	try {
+		const tab = await context.newPage();
+		tab.setDefaultTimeout(TIMEOUT);
+		await tab.goto(`${origin}${trip}?view=packing`);
+		await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
+		const tick = tab.getByRole('checkbox', { name: 'Wash Bag' });
+		await saved(tab, () => tick.check());
+		const cached = () => tab.evaluate(async () => {
+			const response = await caches.match('/api/trips/offline');
+			return response && (await response.json()).trip.packing.some((item) => item.item_id === 'g-wash' && item.packed);
+		});
+		const end = Date.now() + TIMEOUT;
+		while (!(await cached())) {
+			if (Date.now() >= end) throw new Error('The saved tick never reached the cache');
+			await tab.waitForTimeout(100);
+		}
+		await context.setOffline(true);
+		await tab.reload();
+		await tab.getByRole('link', { name: /Try live/ }).waitFor();
+		await tab.getByText('Packing', { exact: true }).first().click();
+		await tick.waitFor();
+		is('offline tick', await tick.isChecked(), true);
+		is('read-only', await tick.isDisabled(), true);
+		await context.setOffline(false);
+		await tab.getByRole('link', { name: /Try live/ }).click();
+		await tab.waitForURL(origin + trip);
+		await context.addCookies([{ name: 'demo_denied', value: '1', url: origin }]);
+		is('revoked', await tab.evaluate(async () => (await fetch('/api/trips/offline')).status), 403);
+		is('copy gone', await cached(), undefined);
+	} catch (error) {
+		problems.push({ path: 'offline packing', view: engine, problem: error.message.split('\n').slice(0, 3).join(' ') });
+	} finally {
+		await context.close();
+	}
+	return { count: Object.keys(flows).length + 1, problems };
+}

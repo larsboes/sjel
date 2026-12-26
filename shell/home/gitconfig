@@ -1,0 +1,30 @@
+[filter "lfs"]
+	process = git-lfs filter-process
+	required = true
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+# Name and email are in ~/.config/sjel/gitconfig. Without them, git refuses to commit.
+[user]
+	useConfigOnly = true
+[include]
+	path = ~/.config/sjel/gitconfig
+[core]
+	excludesfile = ~/.gitignore_global
+	pager = /opt/homebrew/bin/delta
+[url "https://github.com/"]
+	insteadOf = git@github.com:
+[credential "https://github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[interactive]
+	diffFilter = /opt/homebrew/bin/delta --color-only
+[delta]
+	navigate = true
+	line-numbers = true
+	side-by-side = false
+	dark = true
+[merge]
+	conflictStyle = zdiff3

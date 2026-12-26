@@ -1,0 +1,7 @@
+[project]
+name = "sjel-vault-backup"
+version = "0.1.0"
+description = "Publish dated Obsidian vault snapshots to an external SSD and verify restores"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []

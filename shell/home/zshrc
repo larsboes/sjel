@@ -1,0 +1,4 @@
+# Read by interactive shells. Linked to ~/.zshrc by shell/link.
+typeset -U path
+source "$HOME/Developer/sjel/shell/machine.zsh"
+export PATH="$HOME/.local/bin":"$PATH" # Horizon command line tool

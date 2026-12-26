@@ -1,5 +1,0 @@
-# Daily pull of declared container images and recreation when a digest moves.
-kind     = "process"
-name     = "container-refresh"
-command  = ["tools/container-refresh.sh"]
-schedule = "24h"

@@ -1,0 +1,44 @@
+{
+	"schema": 1,
+	"saved_at": 1893484800000,
+	"calendar": {
+		"state": "ok", "at": 1893484800000, "date": "2030-01-01", "partial": false,
+		"items": [
+			{ "title": "Market day", "start": 1893452400000, "end": 1893538800000, "all_day": true },
+			{ "title": "Museum tour", "start": 1893488400000, "end": 1893493800000, "all_day": false }
+		]
+	},
+	"tasks": {
+		"state": "ok", "at": 1893481200000, "count": 14,
+		"items": [
+			{ "title": "Order seeds", "project": "Garden", "url": "obsidian://open?vault=Vault&file=Projects%2FGarden%2FTasks%2FOrder%20seeds.md", "due": "2029-12-31", "doing": false },
+			{ "title": "Draw the beds", "project": "Garden", "url": "obsidian://open?vault=Vault&file=Projects%2FGarden%2FTasks%2FDraw%20the%20beds.md", "due": null, "doing": true }
+		]
+	},
+	"decisions": {
+		"state": "old", "at": 1893225600000, "partial": true, "count": 2,
+		"items": [{
+			"id": "example", "title": "New background item: example", "detail": "It runs: example", "urgent": true,
+			"answers": [{ "id": "confirm", "label": "Confirm", "effect": "Records that you installed it." }], "evidence": "0123456789abcdef01234567"
+		}, { "id": "alpha@1.0.1", "title": "Update alpha to 1.0.1", "detail": "critical · own/app", "urgent": true }]
+	},
+	"jobs": {
+		"state": "ok", "at": 1893484790000,
+		"items": [{ "id": "00000000000000000000000000000001", "title": "own/app build", "detail": "Exit code 1", "ended_at": 1893484200000 }]
+	},
+	"nodes": {
+		"state": "ok", "at": 1893484790000,
+		"items": [
+			{ "name": "alpha", "state": "on", "blocked": null, "temperature": 48, "hot": false },
+			{ "name": "beta", "state": "off", "blocked": null, "temperature": null, "hot": false }
+		]
+	},
+	"services": {
+		"state": "ok", "at": 1893484700000, "failed": 1,
+		"items": [{ "name": "sjel-web", "active": true }],
+		"backups": [
+			{ "name": "USB backup", "at": 1893463200000, "old": false },
+			{ "name": "Mac copy", "at": null, "old": true }
+		]
+	}
+}

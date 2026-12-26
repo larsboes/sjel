@@ -1,0 +1,142 @@
+import CoreSpotlight
+import RoomsKit
+import SjelKit
+import SoundscapeKit
+import SoundscapeUI
+import SwiftUI
+
+/// The app frame. It joins the tabs and takes what comes from outside: `sjel://` links, files, Spotlight and Handoff.
+/// `AppNavigator` holds where the app is, `AppServices` what it runs.
+struct AppShell: View {
+    @AppStorage("sjel.appearance") private var appearance: SjelAppearance = .system
+    @State private var services: AppServices
+    @State private var navigator = AppNavigator()
+
+    init(vault: Vault, soundscape: SoundscapePlayer) {
+        _services = State(initialValue: AppServices(vault: vault, soundscape: soundscape))
+    }
+
+    private var soundscape: SoundscapePlayer { services.soundscape }
+
+    private var showsMiniPlayerAccessory: Bool {
+        navigator.tab != .soundscape && navigator.tab != .today && (soundscape.isPlaying || soundscape.hasRemainingSession)
+    }
+
+    private func open(_ route: SjelRoute) {
+        navigator.open(route, keepsBikePage: services.bike.progress != nil)
+    }
+
+    var body: some View {
+        outside(tabs).modifier(AppLifecycle(services: services, navigator: navigator))
+    }
+
+    private var tabs: some View {
+        TabView(selection: $navigator.tab) {
+            Tab("Today", systemImage: "sun.max.fill", value: SjelTab.today) {
+                TodayTab(services: services, navigator: navigator, open: open)
+            }
+            Tab("Travel", systemImage: "tram.fill", value: SjelTab.travel) {
+                TravelTab(services: services, navigator: navigator)
+            }
+            Tab("Sound", systemImage: "waveform", value: SjelTab.soundscape) {
+                SoundTab(services: services, navigator: navigator)
+            }
+            Tab("Library", systemImage: "square.stack.fill", value: SjelTab.library) {
+                LibraryTab(services: services, navigator: navigator)
+            }
+            Tab(value: SjelTab.search, role: .search) {
+                SearchTab(services: services, navigator: navigator)
+            }
+        }
+        .tabViewSearchActivation(.searchTabSelection)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewBottomAccessory(isEnabled: showsMiniPlayerAccessory) {
+            SoundscapeMiniBar(player: soundscape, chromeStyle: .plain) {
+                navigator.tab = .soundscape
+            }
+        }
+        .preferredColorScheme(appearance.colorScheme)
+        .onAppear {
+            services.loadSavedToday()
+            // `--open-tab` takes the host of any `sjel://` link, for example `transit`.
+            let args = ProcessInfo.processInfo.arguments
+            if let index = args.firstIndex(of: "--open-tab"), args.indices.contains(index + 1),
+               let url = URL(string: "\(SjelRoute.scheme)://\(args[index + 1])"), let route = SjelRoute(url: url) {
+                open(route)
+            }
+        }
+        .sheet(item: $navigator.sheet) { sheet in
+            AppSheetView(sheet: sheet, services: services, navigator: navigator)
+                .environment(services.vault).environment(services.hold)
+        }
+        .fileImporter(isPresented: $navigator.pickingVault, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { services.chooseVault(url) }
+        }
+    }
+
+    /// Links, files, Spotlight and Handoff.
+    private func outside(_ content: some View) -> some View {
+        content.onOpenURL { url in
+            if url.isFileURL, url.pathExtension.lowercased() == "pkpass" {
+                services.hold.run {
+                    open(.transit)
+                    navigator.sheet = .ticket(url)
+                }
+                return
+            }
+            if let route = SjelRoute(url: url) { services.hold.run { open(route) } }
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+            if id.hasPrefix("learning:") {
+                let cardID = String(id.dropFirst("learning:".count))
+                if let card = services.reflect.learningCards.first(where: { $0.id == cardID }) {
+                    services.reflect.selectCard(card)
+                }
+                services.hold.run { open(.reflect) }
+            } else if id.hasPrefix("flat:") {
+                services.hold.run { open(.rooms) }
+            }
+        }
+        .userActivity(SjelHandoff.activityType, element: navigator.tab) { _, activity in
+            activity.isEligibleForHandoff = true
+            let destination = navigator.handoffDestination
+            activity.title = "Sjel — \(destination.rawValue.capitalized)"
+            let mode = destination == .soundscape && services.sleep.phase == .idle && soundscape.canShareMode
+                ? soundscape.mode.rawValue : nil
+            activity.userInfo = SjelHandoff.makeUserInfo(destination: destination, soundscapeMode: mode)
+        }
+        .onContinueUserActivity(SjelHandoff.activityType, perform: continueHandoff)
+        .alert("Move music from your Mac?", isPresented: Binding(
+            get: { services.playbackLink.needsConfirmation }, set: { _ in }
+        )) {
+            Button("Move playback") { services.playbackLink.accept() }
+            Button("Cancel", role: .cancel) { services.playbackLink.cancel() }
+        } message: {
+            Text("The Mac will pause. This iPhone will play through \(soundscape.routeStatus.outputName).")
+        }
+        .alert("Soundscape", isPresented: Binding(
+            get: { services.playbackLink.message != nil }, set: { _ in }
+        )) {
+            Button("OK") { services.playbackLink.cancel() }
+        } message: { Text(services.playbackLink.message ?? "") }
+    }
+
+    private func continueHandoff(_ activity: NSUserActivity) {
+        let sleep = services.sleep, arrivalMonitor = services.arrivalMonitor
+        if PlaybackLink.isMove(activity) {
+            services.hold.run { navigator.showPlayer(nil) }
+            services.playbackLink.request(activity, player: soundscape) {
+                sleep.phase == .idle && !arrivalMonitor.isMonitoring
+            }
+            return
+        }
+        let destination = SjelHandoff.destination(from: activity.userInfo)
+        if destination == .soundscape, sleep.phase == .idle, !arrivalMonitor.isMonitoring,
+           let rawMode = SjelHandoff.soundscapeMode(from: activity.userInfo),
+           let mode = SoundscapeMode(rawValue: rawMode) {
+            soundscape.receiveSharedMode(mode)
+        }
+        if let route = destination?.route { services.hold.run { open(route) } }
+    }
+}

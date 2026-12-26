@@ -1,0 +1,60 @@
+#!/bin/bash
+# Run the security scan, then start an agent with the security-audit skill.
+#
+# Usage:
+#   security/review [--agent pi|claude|agy] [mode]
+#
+# Modes:
+#   (none)            Scan everything, then triage.
+#   --no-scan         Triage the last scan.
+#   audit <target>    Audit one tool, app or repository (name, path or URL).
+#   resolve [<finding>]  Fix one finding on a branch (advisory ID, package or repository).
+#
+# --agent sets the agent. The default is $SJEL_SECURITY_AGENT, else pi.
+# The agent starts in the vault, so the vault's AGENTS.md and vault guard apply to its writes.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+sjel="$(cd "$here/.." && pwd)"
+skill="$sjel/agents/skills/security-audit"
+vault="${SJEL_VAULT:-$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault}"
+report="Areas/Digital/Security"
+today="$(date +%F)"
+agent="${SJEL_SECURITY_AGENT:-pi}"
+
+usage() { sed -n 2,15p "$0" >&2; exit 2; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --agent) [ -n "${2:-}" ] || usage; agent="$2"; shift 2 ;;
+    *) break ;;
+  esac
+done
+
+triage="Use the security-audit skill, Job 1. Triage the scan in $report/. Write Reviews/$today.md and update the Verdicts table."
+case "${1:-}" in
+  audit)
+    [ -n "${2:-}" ] || { echo "ERROR: give a target: security/review audit <name|path|url>" >&2; exit 2; }
+    prompt="Use the security-audit skill, Job 2. Audit this target: $2. Write the audit note and update the Verdicts table in $report/Security.md."
+    ;;
+  resolve)
+    prompt="Use the security-audit skill, Job 3. Resolve ${2:-the first finding that has a released fix}. Update the Verdicts table in $report/Security.md."
+    ;;
+  --no-scan) prompt="$triage" ;;
+  "")
+    (cd "$here" && uv run scan.py)
+    prompt="$triage"
+    ;;
+  *) usage ;;
+esac
+
+# pi loads the skill directly. Claude Code and agy read it from the path.
+case "$agent" in
+  pi) cmd=(pi --skill "$skill" "$prompt") ;;
+  claude) cmd=(claude --add-dir "$sjel" "Read $skill/SKILL.md and follow it. $prompt") ;;
+  agy) cmd=(agy --add-dir "$sjel" -i "Read $skill/SKILL.md and follow it. $prompt") ;;
+  *) echo "ERROR: unknown agent '$agent'. Use pi, claude or agy." >&2; exit 2 ;;
+esac
+
+cd "$vault"
+exec "${cmd[@]}"

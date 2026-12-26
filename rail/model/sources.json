@@ -1,0 +1,30 @@
+{
+  "dataset": "https://huggingface.co/datasets/piebro/deutsche-bahn-data",
+  "publisher": "Piet Br\u00f6mmel (piebro/deutsche-bahn-data)",
+  "attribution": "Deutsche Bahn, Station Data and Timetables APIs, CC BY 4.0",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "revision": "43a54aa7711434b19e460e4770da551f2f3685a9",
+  "files": [
+    {
+      "month": "2026-08",
+      "split": "train",
+      "bytes": 353911435,
+      "sha256": "d14e9e1ea9afdafc259fa480ce03732c1c81c296df519770d37f8dfcf7b25456",
+      "rows": 14516986
+    },
+    {
+      "month": "2026-09",
+      "split": "train",
+      "bytes": 358652373,
+      "sha256": "1e9d6852432792ede375b0a3b8d3b952700a0f28b9fe01a4a974023a7968c50a",
+      "rows": 14765419
+    },
+    {
+      "month": "2026-10",
+      "split": "holdout",
+      "bytes": 369051703,
+      "sha256": "da907a2303d22d4b500c73a12322f06d765199a9e8acbd3ca3d1be6c9dd78cfe",
+      "rows": 15211477
+    }
+  ]
+}

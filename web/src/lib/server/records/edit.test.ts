@@ -1,0 +1,230 @@
+import type { Database } from 'bun:sqlite';
+import { beforeEach, expect, test } from 'bun:test';
+import { bundle } from '../../../../test/fixtures.js';
+import { blankItem } from '../../trips/model.js';
+import { RequestError } from '../body.js';
+import { migrate, openDatabase } from '../database.js';
+import { changePacking, changeTrip, createTrip, readTrip, tripsWithPlace } from '../trips/service.js';
+import { trips } from '../trips/migrations.js';
+import { changeRecords, createRecord, deleteRecord, undoChange, type Edit } from './edit.js';
+import { KINDS, type RecordKind } from './fields.js';
+import { importBundle, parseBundle } from './import.js';
+import { records } from './migrations.js';
+import { moveRecords, parseRecordMove, recordReport } from './owner.js';
+import { recordList } from '#lib/records/list.js';
+import { formOf, recordRows } from './pages.js';
+import { readAllShared, readShared, stateOf } from './store.js';
+
+const ME = 'me@example.com';
+const ID = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
+let db: Database;
+beforeEach(() => {
+	db = openDatabase(':memory:');
+	migrate(db, [records, trips]);
+	importBundle(db, parseBundle(bundle()), () => {});
+	db.run("update record_owners set owner = 'app'");
+});
+const dump = () => [...KINDS.map((kind) => db.query(`select * from ${kind} order by id`).all()), db.query('select * from record_changes').all()];
+function refused(status: number, work: () => unknown): string {
+	const before = dump();
+	let error: unknown;
+	try {
+		work();
+	} catch (caught) {
+		error = caught;
+	}
+	expect(error).toBeInstanceOf(RequestError);
+	expect((error as RequestError).status).toBe(status);
+	expect(dump()).toEqual(before);
+	return (error as Error).message;
+}
+const add = (kind: RecordKind, name: string, values: Record<string, unknown> = {}, id = ID, text = '') => createRecord(db, kind, ME, { id, name, values, text });
+const change = (kind: RecordKind, id: string, edit: Omit<Edit, 'id' | 'revision'>) =>
+	changeRecords(db, kind, ME, [{ id, revision: readShared(db, kind, id)!.revision, ...edit }]);
+const remove = (kind: RecordKind, id: string) => deleteRecord(db, kind, ME, id, readShared(db, kind, id)!.revision);
+
+test('a new record can be sent twice, changed, deleted and brought back', () => {
+	for (const kind of KINDS) {
+		const before = readAllShared(db, kind);
+		const first = add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright');
+		expect(add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright')).toEqual({ ...first, batch: '' });
+		refused(409, () => add(kind, 'Lighthouse', { summary: 'Other' }, ID));
+		refused(409, () => add(kind, 'LIGHTHOUSE', {}, OTHER));
+		const made = readShared(db, kind, ID)!;
+		expect(made).toEqual({ id: ID, name: 'Lighthouse', revision: first.revision, fields: { summary: 'Tall' }, text: 'Bright' });
+		change(kind, ID, { name: 'Harbour light', text: 'Dim', values: { summary: '' } });
+		expect(readShared(db, kind, ID)).toMatchObject({ name: 'Harbour light', text: 'Dim', fields: {} });
+		refused(409, () => deleteRecord(db, kind, ME, ID, first.revision));
+		const now = readShared(db, kind, ID);
+		const { batch } = remove(kind, ID);
+		expect(readAllShared(db, kind)).toEqual(before);
+		expect(undoChange(db, ME, batch)).toEqual({ undone: 1, kept: 0 });
+		expect(readShared(db, kind, ID)).toEqual(now);
+		remove(kind, ID);
+	}
+});
+
+test('an edit keeps every field, text and link that it does not name', () => {
+	const before = readShared(db, 'people', 'person-1')!;
+	change('people', 'person-1', { values: { company: 'Example' } });
+	expect(readShared(db, 'people', 'person-1')).toEqual({ ...before, revision: expect.any(String), fields: { ...before.fields, company: 'Example' } });
+});
+
+test('each type of field takes its values and refuses the others', () => {
+	add('places', 'Pier', { coordinates: '50.7, 7.1', rating: '4,5', url: 'https://pier.example/' });
+	expect(readShared(db, 'places', ID)!.fields).toEqual({ coordinates: [50.7, 7.1], rating: 4.5, url: 'https://pier.example/' });
+	expect(change('places', ID, { values: { coordinates: '50.7, 7.1', rating: '4.5' } }).changed).toBe(0);
+	for (const values of [{ coordinates: '91, 7' }, { coordinates: '50.7' }, { coordinates: 'here' }, { rating: 'good' }, { company: 'x' }, { url: 'ftp://x' }])
+		refused(422, () => change('places', ID, { values }));
+	add('people', 'Ada', { last_contact: '2026-02-28', interests: ['Maps', ' Boats', 'Maps', ''] }, ID);
+	expect(readShared(db, 'people', ID)!.fields).toEqual({ last_contact: '2026-02-28', interests: ['Maps', 'Boats'] });
+	for (const values of [{ last_contact: '2026-02-30' }, { last_contact: 'May' }, { interests: 'Maps' }]) refused(422, () => change('people', ID, { values }));
+	for (const name of ['', ' ', 'a|b', '[[x]]', 'a\nb', 'x'.repeat(201)]) refused(422, () => add('people', name, {}, OTHER));
+	refused(422, () => add('people', 'Bo', {}, 'person-2'));
+});
+
+test('a new name of a shelf goes to its items, and undo takes both back', () => {
+	add('items', 'Old shelf');
+	add('items', 'Lamp', { container: 'old shelf' }, OTHER);
+	const { batch } = change('items', ID, { name: 'New shelf' });
+	expect(readShared(db, 'items', OTHER)!.fields.container).toBe('[[New shelf]]');
+	refused(409, () => remove('items', ID));
+	expect(undoChange(db, ME, batch)).toEqual({ undone: 2, kept: 0 });
+	expect(readShared(db, 'items', OTHER)!.fields.container).toBe('[[old shelf]]');
+	expect(readShared(db, 'items', ID)!.name).toBe('Old shelf');
+});
+
+/** Writes a record as an import can leave it. */
+const imported = (kind: RecordKind, id: string, name: string, fields: Record<string, unknown>, links: unknown[] = []) =>
+	db.query(`insert into ${kind} (id, source, name, fields, text, links, extra, hash, imported_at) values (?1, ?1, ?2, ?3, '', ?4, '{}', ?1, '')`)
+		.run(id, name, JSON.stringify(fields), JSON.stringify(links));
+
+test('a list never replaces a stored text, and keeps the links that stay', () => {
+	imported('people', 'p', 'Ada', { interests: 'Maps and boats' });
+	expect(change('people', 'p', { values: { interests: [], company: 'Example' } }).changed).toBe(1);
+	expect(refused(409, () => change('people', 'p', { values: { interests: ['Trains'] } }))).toContain('holds a text');
+	const link = { in: 'interests', text: '[[Topics/Maps|Old maps]]', id: 'x' };
+	imported('people', 'q', 'Bo', { interests: [link.text, '[[Boats]]', 'Trains'] }, [link, { in: 'interests', text: '[[Boats]]', id: 'y' }]);
+	change('people', 'q', { values: { interests: ['Maps', 'Trains', 'Kites'] } });
+	expect(readShared(db, 'people', 'q')!.fields.interests).toEqual([link.text, 'Trains', 'Kites']);
+	expect(JSON.parse(db.query<{ links: string }, []>("select links from people where id = 'q'").get()!.links)).toEqual([link]);
+});
+
+test('a new name of a shelf leaves the things on another shelf of that name', () => {
+	const on = (id: string | null) => [{ in: 'container', text: '[[Box]]', id }];
+	imported('items', 'a', 'Box', {});
+	imported('items', 'b', 'Box', {});
+	imported('items', 'on-a', 'Lamp', { container: '[[Box]]' }, on('a'));
+	imported('items', 'on-b', 'Rope', { container: '[[Box]]' }, on('b'));
+	expect(change('items', 'a', { name: 'Red box' }).changed).toBe(1);
+	expect(readShared(db, 'items', 'on-a')!.fields.container).toBe('[[Red box]]');
+	expect(readShared(db, 'items', 'on-b')!.fields.container).toBe('[[Box]]');
+	imported('items', 'c', 'Box', {});
+	imported('items', 'on-one', 'Tape', { container: '[[Box]]' }, on(null));
+	expect(refused(409, () => change('items', 'b', { name: 'Blue box' }))).toContain('unclear');
+	refused(409, () => remove('items', 'c'));
+});
+
+test('undo never gives two records one name', () => {
+	add('items', 'Old shelf');
+	const { batch } = change('items', ID, { name: 'New shelf' });
+	add('items', 'old shelf', {}, OTHER);
+	expect(refused(409, () => undoChange(db, ME, batch))).toContain('old name');
+	remove('items', OTHER);
+	expect(undoChange(db, ME, batch)).toEqual({ undone: 1, kept: 0 });
+});
+
+test('contact cleanup only removes named contact keys and supports undo', () => {
+	const fields = { phones: ['123'], emails: ['a@example.org'], birthday: '2000-01-01', summary: 'Leave alone' };
+	db.query("update people set fields = ? where id = 'person-1'").run(JSON.stringify(fields));
+	const cleanup = (keys: unknown) => change('people', 'person-1', { values: { remove_contact_fields: keys } });
+	for (const keys of [['phones', 'summary'], ['unexpected'], 'phones', []]) refused(422, () => cleanup(keys));
+	refused(422, () => change('places', 'place-1', { values: { remove_contact_fields: ['emails'] } }));
+	const { batch } = cleanup(['phones', 'birthday']);
+	expect(readShared(db, 'people', 'person-1')!.fields).toEqual({ emails: fields.emails, summary: fields.summary });
+	undoChange(db, ME, batch);
+	expect(readShared(db, 'people', 'person-1')!.fields).toEqual(fields);
+});
+
+test('Saved places are available to a trip without changing its days or replacing earlier links', () => {
+	const makeTrip = (title: string) => createTrip(db, { title, start: '2030-01-01', end: '2030-01-02', timezone: 'Europe/Berlin', currency: 'EUR' });
+	const first = makeTrip('Week');
+	const second = makeTrip('Weekend');
+	const values = { google_cid: '18446744073709551615', google_url: 'https://maps.google.com/?cid=18446744073709551615' };
+	const saved = add('places', 'Pier', { ...values, save_for_trip: first });
+	expect(readTrip(db, first)).toMatchObject({ revision: 1, loose: [ID] });
+	expect(readShared(db, 'places', ID)!.fields).toEqual(values);
+	expect(refused(409, () => remove('places', ID))).toContain('saved for a trip');
+	expect(add('places', 'Pier', { ...values, save_for_trip: first }).batch).toBe('');
+	const pick = { coordinates: '51.51, -0.12', osm_url: 'https://www.openstreetmap.org/way/9' };
+	const { batch } = change('places', ID, { values: { ...pick, save_for_trip: second } });
+	expect(change('places', ID, { values: { save_for_trip: second } }).changed).toBe(0);
+	expect(readTrip(db, second).places[ID]).toMatchObject({ lat: 51.51, lon: -0.12 });
+	expect(tripsWithPlace(db, ID).map((trip) => trip.id).sort()).toEqual([first, second].sort());
+	expect(readTrip(db, first).loose).toEqual([ID]);
+	refused(409, () => changeRecords(db, 'places', ME, [{ id: ID, revision: saved.revision, values: { coordinates: '1, 2' } }]));
+	refused(404, () => change('places', ID, { values: { save_for_trip: 'missing' } }));
+	refused(422, () => add('items', 'Lamp', { save_for_trip: first }, OTHER));
+	undoChange(db, ME, batch);
+	expect(readTrip(db, second).loose).toEqual([]);
+	expect(readTrip(db, first).loose).toEqual([ID]);
+});
+
+test('what a trip uses stays, also when undo would remove it', () => {
+	const place = add('places', 'Pier');
+	const item = add('items', 'Lamp', {}, OTHER);
+	const trip = createTrip(db, { title: 'Week', start: '2030-01-01', end: '2030-01-02', timezone: 'Europe/Berlin', currency: 'EUR' });
+	const { plan } = readTrip(db, trip);
+	changeTrip(db, trip, { base_revision: 1, summary: 'x', operations: [{ type: 'add_item', day_id: plan.days[0]!.id, item: blankItem('a', plan, { place_id: ID }) }] });
+	changePacking(db, trip, { type: 'add', entries: [{ id: 'l', item_id: OTHER, name: '', count: 1, packed: false }] });
+	expect(refused(409, () => remove('places', ID))).toContain('A trip uses it');
+	expect(refused(409, () => remove('items', OTHER))).toContain('packing list');
+	for (const { batch } of [place, item]) expect(undoChange(db, ME, batch)).toEqual({ undone: 0, kept: 1 });
+	expect(tripsWithPlace(db, ID).map((t) => t.title)).toEqual(['Week']);
+	refused(409, () => remove('places', 'place-1'));
+});
+
+test('the state of a kind changes with its records only', () => {
+	const people = stateOf(db, 'people');
+	add('places', 'Pier');
+	expect(stateOf(db, 'people')).toBe(people);
+	const { batch } = add('people', 'Ada');
+	expect(stateOf(db, 'people')).not.toBe(people);
+	undoChange(db, ME, batch);
+	expect(stateOf(db, 'people')).toBe(people);
+	db.run("update record_owners set owner = 'vault' where kind = 'people'");
+	expect(stateOf(db, 'people')).not.toBe(people);
+});
+
+test('a kind moves only when the app holds what the vault holds, and back only with the number of changes', () => {
+	db.run("update record_owners set owner = 'vault'");
+	let copies = 0;
+	const move = (body: object) => moveRecords(db, 'people', parseRecordMove(body), () => `copy-${++copies}`);
+	refused(409, () => add('people', 'Ada'));
+	refused(422, () => move({ owner: 'app' }));
+	refused(422, () => move({ owner: 'me' }));
+	const vault = bundle();
+	const changed = { ...vault, people: [{ ...vault.people[0]!, text: 'New' }] };
+	refused(409, () => move({ owner: 'app', bundle: changed, write: true }));
+	refused(409, () => move({ owner: 'app', bundle: { ...vault, people: [] }, write: true }));
+	expect(move({ owner: 'app', bundle: vault })).toMatchObject({ written: false, problem: null });
+	expect([recordReport(db, 'people').owner, copies]).toEqual(['vault', 0]);
+	expect(move({ owner: 'app', bundle: vault, write: true })).toMatchObject({ owner: 'app', written: true, backup: 'copy-1' });
+	expect(recordReport(db, 'places').owner).toBe('vault');
+	expect(importBundle(db, parseBundle(changed), () => {}).people).toMatchObject({ refused: 1, changed: 0 });
+	add('people', 'Ada');
+	refused(409, () => move({ owner: 'vault', write: true }));
+	expect(move({ owner: 'vault', accept_edited: 1, write: true }).owner).toBe('vault');
+});
+
+test('the list searches names, fields and notes, and the form shows a list line by line', () => {
+	add('people', 'Zoë', { relation: 'Friend', last_contact: '2026-05-01', interests: ['Maps', 'Boats'] }, ID, 'Met in the harbour');
+	add('people', 'Ben', { relation: 'Work', last_contact: '2026-06-01' }, OTHER);
+	const names = (search: string, filter = '', recent = false) => recordList(recordRows(db, 'people'), search, filter, recent).rows.map((r) => r.name);
+	expect(names('zoe')).toEqual(['Zoë']);
+	expect(names('harbour maps')).toEqual(['Zoë']);
+	expect(names('', 'Work')).toEqual(['Ben']);
+	expect(names('', '', true)).toEqual(['Ben', 'Zoë', 'Name of person-1']);
+	expect(formOf('people', readShared(db, 'people', ID)!.fields, ['interests'])).toMatchObject([{ name: 'interests', value: 'Maps\nBoats' }]);
+});

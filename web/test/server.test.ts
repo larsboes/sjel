@@ -1,0 +1,558 @@
+/** Builds the app and checks the production server on a real Unix socket. */
+import { Database } from 'bun:sqlite';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { localTime } from '../src/lib/trips/time.js';
+import { bundle, decisions, scan, stack, stars } from './fixtures.js';
+import { scenario } from './queue.js';
+
+const web = join(import.meta.dir, '..');
+// A socket path has at most 104 characters on macOS, which the usual temporary folder can exceed.
+const folder = mkdtempSync('/tmp/sjel-web-');
+const socket = join(folder, 'app.sock');
+const release = join(folder, 'release');
+const data = join(folder, 'data');
+const railSocket = join(folder, 'rail.sock');
+const queueSocket = join(folder, 'control.sock');
+const DEVICE = { 'X-Forwarded-For': '100.64.0.1' };
+const ME = { ...DEVICE, 'Tailscale-User-Login': 'me@example.com' };
+const WRITE = { ...ME, 'X-Sjel': '1', 'Content-Type': 'application/json' };
+
+const TRIP_WRITES = ['/api/trips', '/api/trips/owner', '/api/trips/t/changes', '/api/trips/t/restore', '/api/trips/t/packing', '/api/trips/t/undelete', '/api/trips/points'];
+
+let server: Bun.Subprocess;
+
+function start(settings: Record<string, string>) {
+	return Bun.spawn([process.execPath, join(release, 'index.js')], {
+		cwd: folder,
+		env: { PATH: process.env.PATH, ...settings },
+		stdout: 'pipe',
+		stderr: 'pipe'
+	});
+}
+const get = (path: string, init: RequestInit = {}) =>
+	fetch(`http://sjel${path}`, { ...init, unix: socket });
+const send = (method: string, path: string, body: unknown, headers: Record<string, string> = WRITE) =>
+	get(path, { method, headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+const AREA_WRITES = [
+	['PATCH', '/api/records/items/item-1'],
+	['DELETE', '/api/records/people/person-1'],
+	['POST', '/api/records/people'],
+	['POST', '/api/records/people/owner'],
+	['PATCH', '/api/records/items'],
+	['POST', '/api/records/undo'],
+	['PUT', '/api/gear/pictures/item-1'],
+	['PUT', '/api/rooms/scans'],
+	['PUT', '/api/settings/map'],
+	['POST', '/api/rooms/layouts'],
+	['PUT', '/api/rooms/layouts/any'],
+	['DELETE', '/api/rooms/layouts/any']
+] as const;
+
+beforeAll(async () => {
+	const build = Bun.spawnSync([process.execPath, '--bun', 'run', 'build'], { cwd: web });
+	if (!build.success) throw new Error(`${build.stdout}\n${build.stderr}`);
+	// Outside the repository, so a missing dependency cannot come from node_modules.
+	cpSync(join(web, 'build'), release, { recursive: true });
+	mkdirSync(data);
+	server = start({
+		SOCKET_PATH: socket,
+		SJEL_DATA_DIR: data,
+		SJEL_ADMINS: 'me@example.com',
+		SJEL_DEVICES: '100.64.0.1',
+		SJEL_RAIL_SOCKET: railSocket,
+		SJEL_QUEUE_DIR: folder,
+		SJEL_QUEUE_CONTROL: queueSocket,
+		SJEL_DEV_LOGIN: 'me@example.com',
+		NODE_ENV: 'development'
+	});
+	for (let i = 0; i < 100; i++) {
+		if (await get('/healthz').then((r) => r.ok, () => false)) return;
+		await Bun.sleep(50);
+	}
+	throw new Error('The server did not start.');
+}, 60_000);
+
+afterAll(async () => {
+	server?.kill();
+	await server?.exited;
+	rmSync(folder, { recursive: true });
+});
+
+test('health answers with the commit and without a login', async () => {
+	const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: web }).stdout.toString().trim();
+	const response = await get('/healthz');
+	expect(response.status).toBe(200);
+	const { status, commit } = (await response.json()) as { status: string; commit: string };
+	expect([status, commit.replace(/-dirty$/, '')]).toEqual(['ok', head]);
+});
+
+test('the build does not know the development login', async () => {
+	const files = [...new Bun.Glob('**/*.js').scanSync(release)];
+	expect(files.length).toBeGreaterThan(10);
+	for (const file of files)
+		expect(await Bun.file(join(release, file)).text()).not.toContain('SJEL_DEV_LOGIN');
+});
+
+test('pages and writes refuse a missing or unknown login or device', async () => {
+	const strangers: Record<string, string>[] = [
+		{ ...DEVICE },
+		{ ...DEVICE, 'Tailscale-User-Login': 'other@example.com' },
+		{ 'Tailscale-User-Login': 'me@example.com' },
+		{ ...ME, 'X-Forwarded-For': '100.64.0.2' }
+	];
+	const { 'Tailscale-User-Login': _, 'X-Forwarded-For': __, ...write } = WRITE;
+	for (const login of strangers) {
+		for (const path of ['/', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+			expect((await get(path, { headers: login })).status).toBe(403);
+		const headers = { ...write, ...login };
+		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);
+		expect((await send('POST', '/api/import', bundle(), headers)).status).toBe(403);
+		for (const path of TRIP_WRITES) expect((await send('POST', path, {}, headers)).status).toBe(403);
+		for (const [method, path] of AREA_WRITES)
+			expect((await send(method, path, {}, headers)).status).toBe(403);
+		for (const path of ['/api/journeys', '/api/journeys/stations', '/api/queue/actions', '/api/decisions/answers', '/api/decisions/answers/settle'])
+			expect((await send('POST', path, {}, headers)).status).toBe(403);
+	}
+	expect(readdirSync(join(data, 'snapshots'))).toEqual([]);
+});
+
+test('the queue shows the file of the broker, and only its action route takes a write', async () => {
+	const read = async () => (await get('/api/queue', { headers: ME })).json();
+	expect(await read()).toBeNull();
+	await Bun.write(join(folder, 'live.json'), JSON.stringify(scenario('calm', Date.now() / 1000 - 1)));
+	expect(await read()).toMatchObject({ queue: { nodes: [{ name: 'node-a' }, { name: 'node-b' }] } });
+	expect(await (await get('/queue', { headers: ME })).text()).toContain('<h1');
+	for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
+		expect((await send(method, '/api/queue', {})).status).toBe(405);
+	expect((await get('/api/queue/actions', { headers: ME })).status).toBe(405);
+});
+
+test('Home shows what failed in the queue, and never takes a missing queue for a quiet one', async () => {
+	const home = async () => {
+		const response = await get('/', { headers: ME });
+		expect(response.status).toBe(200);
+		return response.text();
+	};
+	const write = (name: string, more: object = {}) => Bun.write(join(folder, 'live.json'), JSON.stringify({ ...scenario(name, Date.now() / 1000 - 1), ...more }));
+	await write('failed');
+	const failed = await home();
+	expect(failed).toContain('2 things need you');
+	expect(failed).toMatch(/href="\/queue"[^>]*>own\/data-kit export/);
+	expect(failed).toContain('Retry');
+	expect(failed).not.toMatch(/Queue<\/a>, no live data/);
+	// The queue offers no retry here, and the retry that runs does not repair the failure yet.
+	await write('retried');
+	expect(await home()).not.toContain('Retry');
+	await write('repaired');
+	expect(await home()).not.toContain('own/data-kit export');
+	for (const broken of ['{', '{"version": 2}']) {
+		await Bun.write(join(folder, 'live.json'), broken);
+		expect(await home()).toMatch(/Queue<\/a>, no live data/);
+	}
+	await write('failed', { updatedAt: Date.now() / 1000 - 180 });
+	const stale = await home();
+	expect(stale).toContain('no live data, last contact 3 min ago');
+	expect(stale).not.toContain('own/data-kit export');
+	await write('calm');
+});
+
+test('an action reaches the control socket only with its header and a known shape', async () => {
+	const path = '/api/queue/actions';
+	const wanted = { id: 'a'.repeat(32), expected: 'queued', action: 'cancel' };
+	expect((await send('POST', path, wanted)).status).toBe(503);
+
+	const seen: string[] = [];
+	const broker = Bun.listen({
+		unix: queueSocket,
+		socket: {
+			data(client, bytes) {
+				seen.push(bytes.toString());
+				client.end(seen.length === 1 ? '{"ok":true}\n' : '{"ok":false,"error":"changed"}\n');
+			}
+		}
+	});
+	try {
+		const { 'X-Sjel': _, ...noHeader } = WRITE;
+		expect((await send('POST', path, wanted, noHeader)).status).toBe(403);
+		expect((await send('POST', path, wanted, { ...noHeader, Origin: 'https://example.org' })).status).toBe(403);
+		// SvelteKit checks the origin of the types that a form of another site can send.
+		expect((await send('POST', path, wanted, { ...WRITE, Origin: 'https://example.org', 'Content-Type': 'text/plain' })).status).toBe(403);
+		expect((await send('POST', path, wanted, { ...WRITE, 'Content-Type': 'text/csv' })).status).toBe(415);
+		expect((await send('POST', path, '{')).status).toBe(400);
+		expect((await send('POST', path, { ...wanted, action: 'delete' })).status).toBe(422);
+		expect((await send('POST', path, { ...wanted, id: '../a' })).status).toBe(422);
+		expect((await send('POST', path, { ...wanted, more: 'x'.repeat(2000) })).status).toBe(413);
+		expect(seen).toEqual([]);
+		expect((await send('POST', path, wanted)).status).toBe(200);
+		expect(JSON.parse(seen[0]!)).toEqual({ version: 1, ...wanted });
+		const changed = await send('POST', path, wanted);
+		expect([changed.status, await changed.json()]).toEqual([409, { error: 'changed' }]);
+	} finally {
+		broker.stop(true);
+	}
+});
+
+test('a write needs its header, a known name, JSON and a valid size', async () => {
+	const { 'X-Sjel': _, ...noHeader } = WRITE;
+	expect((await send('PUT', '/api/snapshots/stack', stack, noHeader)).status).toBe(403);
+	expect((await send('POST', '/api/import', bundle(), noHeader)).status).toBe(403);
+	for (const path of TRIP_WRITES) expect((await send('POST', path, {}, noHeader)).status).toBe(403);
+	for (const [method, path] of AREA_WRITES)
+		expect((await send(method, path, {}, noHeader)).status).toBe(403);
+	expect((await send('PUT', '/api/snapshots/other', {})).status).toBe(404);
+	expect((await send('PUT', '/api/snapshots/stack', '{')).status).toBe(400);
+	expect((await send('PUT', '/api/snapshots/stack', {})).status).toBe(422);
+	expect(
+		(await send('PUT', '/api/snapshots/stack', '{}', { ...WRITE, 'Content-Type': 'text/csv' })).status
+	).toBe(415);
+	const large = JSON.stringify({ ...stack, more: 'x'.repeat(4 * 1024 * 1024) });
+	expect((await send('PUT', '/api/snapshots/stack', large)).status).toBe(413);
+	expect(readdirSync(join(data, 'snapshots'))).toEqual([]);
+});
+
+test('the pages say that data is missing, and then show it', async () => {
+	const empty = await (await get('/', { headers: ME })).text();
+	expect(empty).toContain('Not everything is known');
+	expect(empty).toMatch(/Security<\/a>, no data yet/);
+	expect(await (await get('/map', { headers: ME })).text()).toContain('No data yet.');
+	expect((await send('PUT', '/api/snapshots/decisions', decisions)).status).toBe(200);
+	expect((await send('PUT', '/api/snapshots/stack', stack)).status).toBe(200);
+	expect((await send('PUT', '/api/snapshots/stars', stars)).status).toBe(200);
+	const tasks = { schema_version: 1, generated: new Date().toISOString(), tasks: [{ path: 'Projects/Demo/Tasks/Check map.md', due: null, priority: 1, doing: true }] };
+	expect((await send('PUT', '/api/snapshots/tasks', tasks)).status).toBe(200);
+	const pages: [string, string][] = [
+		['/', 'Check map'],
+		['/', 'obsidian://open?'],
+		['/', '2 things need you'],
+		['/security', 'This data is old.'],
+		['/projects', 'href="/queue"'],
+		['/projects', 'Hourly snapshots'],
+		['/projects', 'own/auto'],
+		['/projects?q=watched&filter=updates', '1 of 2 projects'],
+		['/projects?q=nothing', 'No project matches.'],
+		['/projects/own/auto', 'Alpha/UI'],
+		['/tools', 'User interfaces'],
+		['/tools/technology/Alpha%2FUI', 'GHSA-alpha'],
+		['/tools/repositories?q=beta', 'example/beta'],
+		['/tools/packages?kind=brew', 'delta'],
+		['/map', 'My projects'],
+		['/map?at=technology:Alpha/UI', 'Used in'],
+		['/map?at=project:gone', 'The data no longer has this entry.']
+	];
+	for (const [path, text] of pages) {
+		const response = await get(path, { headers: ME });
+		expect([path, response.status]).toEqual([path, 200]);
+		expect(await response.text()).toContain(text);
+	}
+	expect((await get('/tools/technology/Unknown', { headers: ME })).status).toBe(404);
+});
+
+test('a journey search reaches the search service only with its header and a small body', async () => {
+	const wanted = { from: 'Köln Hbf', to: 'München Hbf', arrive_by: '2027-01-12T15:00' };
+	const page = async () => (await get('/journeys', { headers: ME })).text();
+	const links = async (path: string) =>
+		(await (await get(path, { headers: ME })).text()).split('href="/journeys"').length - 1;
+	expect(await page()).toContain('Search is not available');
+	// Only the manual entry on Trips stays. The sidebar must not offer a search that cannot run.
+	expect([await links('/'), await links('/trips')]).toEqual([0, 1]);
+	expect(await (await get('/trips', { headers: ME })).text()).toContain('Add a train');
+	expect(await page()).toContain('Add a train by hand');
+	expect((await send('POST', '/api/journeys', wanted)).status).toBe(503);
+	expect((await get('/', { headers: ME })).status).toBe(200);
+
+	const seen: unknown[] = [];
+	const answer = await Bun.file(join(web, '../rail/fixtures/search-answer.json')).json();
+	const rail = Bun.serve({
+		unix: railSocket,
+		async fetch(request) {
+			if (request.method === 'GET') return Response.json({ status: 'ok' });
+			seen.push([new URL(request.url).pathname, await request.json()]);
+			return Response.json(answer);
+		}
+	});
+	try {
+		expect(await page()).not.toContain('Search is not available');
+		// One in the sidebar, and one beside the title of Trips.
+		expect([await links('/'), await links('/trips')]).toEqual([1, 2]);
+		const { 'X-Sjel': _, ...noHeader } = WRITE;
+		expect((await send('POST', '/api/journeys', wanted, noHeader)).status).toBe(403);
+		expect((await send('POST', '/api/journeys', { ...wanted, from: 'x'.repeat(5000) })).status).toBe(413);
+		expect((await send('POST', '/api/journeys', '{')).status).toBe(400);
+		expect((await get('/api/journeys', { headers: ME })).status).toBe(405);
+		expect(seen).toEqual([]);
+		const response = await send('POST', '/api/journeys', wanted);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ recommended: { dep: { clock: '07:55' }, price: null } });
+		expect(seen).toEqual([['/v1/search', wanted]]);
+	} finally {
+		await rail.stop(true);
+	}
+});
+
+test('a page has a strict content security policy and is not stored', async () => {
+	const { headers } = await get('/', { headers: ME });
+	const policy = headers.get('content-security-policy')!;
+	expect(policy).toContain("default-src 'none'");
+	expect(policy).toContain("frame-ancestors 'none'");
+	expect(policy).not.toContain('unsafe');
+	expect(headers.get('cache-control')).toBe('private, no-store');
+	expect(headers.get('x-content-type-options')).toBe('nosniff');
+});
+
+test('an import answers with counts and is idempotent', async () => {
+	type Answer = { counts: Record<string, { added: number; unchanged: number }> };
+	const first = (await (await send('POST', '/api/import', bundle())).json()) as Answer;
+	expect(first.counts.items).toMatchObject({ added: 2, unchanged: 0 });
+	const second = (await (await send('POST', '/api/import', bundle())).json()) as Answer;
+	expect(second.counts.items).toMatchObject({ added: 0, unchanged: 2 });
+	expect((await send('POST', '/api/import', { schema_version: 1 })).status).toBe(422);
+});
+
+test('a vault trip is read-only until the move, and a trip that was made here is not', async () => {
+	const sample = await Bun.file(join(web, '../records-export/sample.json')).json();
+	expect((await send('POST', '/api/import', sample)).status).toBe(200);
+	const trip = sample.trips[0] as { id: string };
+	const fresh = { title: 'Test week', start: '2031-03-01', end: '2031-03-03', timezone: 'Europe/Berlin', currency: 'EUR' };
+	const change = { base_revision: 0, summary: 'Title', operations: [{ type: 'update_trip', changes: { title: 'New title' } }] };
+	const path = `/api/trips/${trip.id}`;
+
+	const page = await get(`/trips/${trip.id}`, { headers: ME });
+	expect(page.status).toBe(200);
+	expect(await page.text()).toContain('This trip lives in the vault');
+	expect((await send('POST', `${path}/changes`, change)).status).toBe(409);
+
+	const samples = (await Bun.file(join(web, 'samples/trips-2027.json')).json()) as { id: string; title: string }[];
+	for (const body of samples) {
+		expect((await send('POST', '/api/trips', body)).status).toBe(200);
+		expect((await send('POST', '/api/trips', body)).status).toBe(409);
+		const text = await (await get(`/trips/${body.id}`, { headers: ME })).text();
+		expect(text).toContain('A sample from public sources');
+	}
+	const { trips } = (await (await get('/api/trips', { headers: ME })).json()) as { trips: object[] };
+	expect(trips).toContainEqual({ id: samples[0]!.id, title: samples[0]!.title, editable: true });
+	expect(trips).toContainEqual({ id: trip.id, title: sample.trips[0].fields.title ?? sample.trips[0].name, editable: false });
+	expect(await (await get('/trips/compare', { headers: ME })).text()).toContain('Open questions');
+	const own = `/api/trips/${samples[0]!.id}`;
+	const { 'X-Sjel': _, ...noHeader } = WRITE;
+	expect((await send('DELETE', own, {}, noHeader)).status).toBe(403);
+	expect((await send('DELETE', path, {})).status).toBe(409);
+	expect((await send('DELETE', own, {})).status).toBe(200);
+	expect((await get(`/trips/${samples[0]!.id}`, { headers: ME })).status).toBe(404);
+	expect(await (await get(`/trips?deleted=${samples[0]!.id}`, { headers: ME })).text()).toContain('Deleted “China”');
+	expect((await send('POST', `${own}/undelete`, {})).status).toBe(200);
+	const clash = structuredClone(sample);
+	clash.trips[0].id = samples[0]!.id;
+	expect((await send('POST', '/api/import', clash)).status).toBe(409);
+
+	const move = async (body: object) => (await (await send('POST', '/api/trips/owner', body)).json()) as Record<string, unknown>;
+	expect((await send('POST', '/api/trips/owner', { owner: 'app', write: true })).status).toBe(422);
+	// The trip of the import before is not in this bundle.
+	const body = { owner: 'app', bundle: sample, accept_missing: 1 };
+	expect(await move(body)).toMatchObject({ owner: 'vault', written: false, problem: null });
+	expect((await send('POST', `${path}/changes`, change)).status).toBe(409);
+	const moved = await move({ ...body, write: true });
+	expect(moved).toMatchObject({ owner: 'app', written: true });
+	const copy = new Database(join(data, 'backups', moved.backup as string), { readonly: true });
+	expect(copy.query("select owner from record_owners where kind = 'trips'").get()).toEqual({ owner: 'vault' });
+	copy.close();
+	expect(await (await get('/api/trips/owner', { headers: ME })).json()).toMatchObject({ owner: 'app' });
+	const copied = (await (await get('/api/trips/export', { headers: ME })).json()) as { totals: object; files: { name: string }[] };
+	expect(copied.totals).toMatchObject({ trips: 2 + samples.length, from_vault: 2 });
+	expect(copied.files.length).toBe(3 + samples.length);
+	expect(((await (await send('POST', `${path}/changes`, change)).json()) as { revision: number }).revision).toBe(1);
+	// The same base again is stale.
+	expect((await send('POST', `${path}/changes`, change)).status).toBe(409);
+	const { id } = (await (await send('POST', '/api/trips', fresh)).json()) as { id: string };
+	expect((await get(`/trips/${id}`, { headers: ME })).status).toBe(200);
+	expect((await get('/trips/unknown', { headers: ME })).status).toBe(404);
+	expect((await send('POST', `${path}/changes`, { base_revision: 1 })).status).toBe(422);
+
+	// After a rollback, Home and the list still open with a trip that a newer release saved.
+	const now = localTime(Date.now(), fresh.timezone).date;
+	const running = (await (await send('POST', '/api/trips', { ...fresh, title: 'Newer week', start: now, end: now })).json()) as { id: string };
+	expect(await (await get('/', { headers: ME })).text()).toContain('Newer week');
+	const newer = new Database(join(data, 'sjel.sqlite'));
+	newer.query("update trip_plans set plan = json_set(plan, '$.format', 2) where trip_id = ?").run(running.id);
+	newer.close();
+	const home = await get('/', { headers: ME });
+	const homeText = await home.text();
+	expect([home.status, homeText.includes('Newer week')]).toEqual([200, false]);
+	expect(homeText).toContain('one needs a newer version of the app');
+	const broken = new Database(join(data, 'sjel.sqlite'));
+	const plan = broken.query<{ plan: string }, [string]>('select plan from trip_plans where trip_id = ?').get(running.id)!.plan;
+	const setPlan = broken.query('update trip_plans set plan = ? where trip_id = ?');
+	setPlan.run('{"format": 1, "days": null}', running.id);
+	const unreadable = await get('/', { headers: ME });
+	expect([unreadable.status, await unreadable.text()]).toEqual([200, expect.stringMatching(/Trips<\/a>, not readable/)]);
+	setPlan.run(plan, running.id);
+	broken.close();
+	expect(await (await get('/trips', { headers: ME })).text()).toContain('Needs a newer version of the app');
+	expect((await get('/trips/compare', { headers: ME })).status).toBe(200);
+	expect((await get('/api/trips/offline', { headers: ME })).status).toBe(200);
+});
+
+test('the service worker is a public file, and the answer that it stores is not', async () => {
+	const worker = await get('/service-worker.js');
+	expect(worker.status).toBe(200);
+	const script = await worker.text();
+	expect(script).toContain('/api/trips/offline');
+	expect(script).not.toContain('Test week');
+	const copy = await get('/api/trips/offline', { headers: ME });
+	expect(copy.headers.get('cache-control')).toBe('private, no-store');
+	const body = (await copy.json()) as { schema: number };
+	expect(Object.keys(body)).toEqual(['schema', 'saved_at', 'trip']);
+	expect(body.schema).toBe(1);
+	expect(await (await get('/trips/offline', { headers: ME })).text()).not.toContain('Test week');
+});
+
+test('the search finds names in every area but never a person, and offers only what this app may change', async () => {
+	const answer = (await (await get('/api/search', { headers: ME })).json()) as { schema: number; saved_at: number; entries: { kind: string; title: string; href: string }[] };
+	const { entries } = answer;
+	expect([answer.schema, Math.abs(Date.now() - answer.saved_at) < 60_000]).toEqual([1, true]);
+	const kinds = new Set(entries.map(({ kind }) => kind));
+	expect([...kinds].sort()).toEqual(['action', 'item', 'place', 'project', 'trip']);
+	expect(entries.some(({ href }) => href.startsWith('/people'))).toBe(false);
+	expect(entries.map(({ href }) => href)).not.toContain('/gear#new');
+});
+
+test('the copies for the native apps are read-only and need a login', async () => {
+	for (const path of ['/api/projects', '/api/map', '/api/tools']) {
+		expect((await get(path)).status).toBe(403);
+		expect((await send('POST', path, {})).status).toBe(405);
+		expect(await (await get(path, { headers: ME })).json()).toMatchObject({ schema: 1 });
+	}
+	const { schema, projects } = (await (await get('/api/projects', { headers: ME })).json()) as { schema: number; projects: { name: string }[] };
+	expect([schema, projects.map(({ name }) => name).includes('own/auto')]).toEqual([1, true]);
+});
+
+test('gear is read-only while the vault owns it, and then takes a change with the right revision', async () => {
+	const text = async (path: string) => (await get(path, { headers: ME })).text();
+	const database = new Database(join(data, 'sjel.sqlite'));
+	const revision = () =>
+		database.query<{ hash: string }, []>("select hash from items where id = 'item-1'").get()!.hash;
+	const patch = (from: string) =>
+		send('PATCH', '/api/records/items/item-1', { revision: from, values: { brand: 'Lumo' } });
+	const before = revision();
+	for (const path of ['/gear?state=all', '/gear/wishlist', '/gear/packing', '/gear/item-1'])
+		expect(await text(path)).toContain('Read-only, because the vault still owns the items.');
+	expect((await patch(before)).status).toBe(409);
+	expect(revision()).toBe(before);
+
+	database.query("update record_owners set owner = 'app' where kind = 'items'").run();
+	expect(await text('/gear/item-1')).not.toContain('Read-only');
+	const { batch } = (await (await patch(before)).json()) as { batch: string };
+	expect(await text('/gear/item-1')).toContain('Lumo');
+	expect((await patch(before)).status).toBe(409);
+	expect((await send('POST', '/api/records/undo', { batch })).status).toBe(200);
+	expect(revision()).toBe(before);
+	expect((await send('PATCH', '/api/records/items', { edits: [] })).status).toBe(422);
+	const several = (from: string, id = 'item-1') => ({ id, revision: from, values: { location: 'Attic' } });
+	expect((await send('PATCH', '/api/records/items', { edits: [several(before), several(before, 'missing')] })).status).toBe(404);
+	expect(revision()).toBe(before);
+	const moved = await send('PATCH', '/api/records/items', { edits: [several(before)] });
+	expect(await moved.clone().json()).toMatchObject({ changed: 1 });
+	expect((await send('POST', '/api/records/undo', { batch: ((await moved.json()) as { batch: string }).batch })).status).toBe(200);
+	expect(revision()).toBe(before);
+	expect((await get('/gear/unknown', { headers: ME })).status).toBe(404);
+
+	const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
+	const put = (body: Uint8Array<ArrayBuffer>) =>
+		get('/api/gear/pictures/item-1', { method: 'PUT', headers: { ...WRITE, 'Content-Type': 'image/png' }, body });
+	expect((await put(new TextEncoder().encode('<svg></svg>'))).status).toBe(422);
+	expect((await get('/gear/item-1/picture', { headers: ME })).status).toBe(404);
+	expect((await put(png)).status).toBe(200);
+	expect((await get('/gear/item-1/picture', { headers: ME })).headers.get('content-type')).toBe('image/png');
+	database.query("update record_owners set owner = 'vault' where kind = 'items'").run();
+	database.close();
+});
+
+test('a scan arrives once, and a layout of it needs the right revision', async () => {
+	const page = '/rooms/Demo%20flat/2026-01-31_1830';
+	const text = async (path: string) => (await get(path, { headers: ME })).text();
+	expect(await text('/rooms')).toContain('No scans yet.');
+	expect((await send('PUT', '/api/rooms/scans', { ...scan(), stamp: 'never' })).status).toBe(422);
+	expect(await text('/rooms')).toContain('No scans yet.');
+	expect(await (await send('PUT', '/api/rooms/scans', scan())).json()).toEqual({ stored: true });
+	expect(await (await send('PUT', '/api/rooms/scans', scan())).json()).toEqual({ stored: false });
+	expect(await text('/rooms')).toContain('31 Jan 2026, 18:30');
+	expect(await text(page)).toContain('Demo flat');
+	const content = { moved: [{ id: 'sofa-1', x: 2, y: 1, turn: 0, away: false }], added: [] };
+	const made = await send('POST', '/api/rooms/layouts', { flat: 'Demo flat', stamp: '2026-01-31_1830', name: 'Window side', content });
+	const { id } = (await made.json()) as { id: string };
+	expect(await text(`${page}?layout=${id}`)).toContain('Window side');
+	const next = { revision: 1, name: 'Door side', content };
+	expect((await send('PUT', `/api/rooms/layouts/${id}`, next)).status).toBe(200);
+	expect((await send('PUT', `/api/rooms/layouts/${id}`, next)).status).toBe(409);
+	expect((await send('DELETE', `/api/rooms/layouts/${id}`, { revision: 2 })).status).toBe(200);
+	expect((await get(`${page}?layout=${id}`, { headers: ME })).status).toBe(404);
+	expect((await get('/rooms/Other/2026-01-31', { headers: ME })).status).toBe(404);
+});
+
+test('only the map page, and only with a key, has a wider policy', async () => {
+	const { id } = (await (await send('POST', '/api/trips', { title: 'Mapped', start: null, end: null, timezone: 'UTC', currency: 'EUR' })).json()) as { id: string };
+	const map = `/trips/${id}/map`;
+	const without = await get(map, { headers: ME, redirect: 'manual' });
+	expect([without.status, without.headers.get('location')]).toEqual([303, `/trips/${id}`]);
+	expect(await (await get(`/trips/${id}`, { headers: ME })).text()).not.toContain(`${map}`);
+
+	const other = join(folder, 'map.sock');
+	const keyed = start({ SOCKET_PATH: other, SJEL_DATA_DIR: data, SJEL_ADMINS: 'me@example.com', SJEL_DEVICES: '100.64.0.1' });
+	const read = (path: string) => fetch(`http://sjel${path}`, { headers: ME, unix: other });
+	try {
+		for (let i = 0; i < 100 && !(await read('/healthz').then((r) => r.ok, () => false)); i++) await Bun.sleep(50);
+		const invented = `invented-${'x'.repeat(30)}`;
+		const write = (value: unknown, headers = WRITE) => fetch('http://sjel/api/settings/map', { method: 'PUT', headers, body: JSON.stringify({ value }), unix: other });
+		expect((await write(invented, { ...ME, 'Content-Type': 'application/json' } as typeof WRITE)).status).toBe(403);
+		expect((await write('invented')).status).toBe(422);
+		expect(await (await read('/settings')).text()).toContain('Off.');
+		expect((await write(invented)).status).toBe(200);
+		const page = await read(map);
+		const policy = page.headers.get('content-security-policy')!;
+		expect([page.status, page.headers.get('referrer-policy')]).toEqual([200, 'strict-origin-when-cross-origin']);
+		expect(policy).toContain("'strict-dynamic'");
+		expect(policy).toContain("default-src 'none'");
+		expect(policy).not.toContain('unsafe-inline');
+		expect(await page.text()).toContain('invented');
+		expect(await (await read(`/trips/${id}`)).text()).toContain(map);
+		for (const path of ['/', '/trips', `/trips/${id}`, '/trips/compare', '/trips/offline', '/map', '/settings', '/trips/none/map']) {
+			const response = await read(path);
+			const other = response.headers.get('content-security-policy') ?? '';
+			expect([path, other.includes('google'), response.headers.get('referrer-policy')]).toEqual([path, false, 'same-origin']);
+			expect([path, (await response.text()).includes('invented')]).toEqual([path, false]);
+		}
+		expect(await (await read('/api/trips/offline')).text()).not.toContain('invented');
+		expect(await (await read('/settings')).text()).toContain('On.');
+		expect((await write(null)).status).toBe(200);
+		// Following a redirect can lose Bun's Unix socket and try DNS in the offline guest.
+		const off = await fetch(`http://sjel${map}`, { headers: ME, unix: other, redirect: 'manual' });
+		expect([off.status, off.headers.get('location')]).toEqual([303, `/trips/${id}`]);
+		const destination = await read(off.headers.get('location')!);
+		expect(destination.status).toBe(200);
+		expect(destination.url).toEndWith(`/trips/${id}`);
+	} finally {
+		keyed.kill();
+		await keyed.exited;
+	}
+	const output = [keyed.stdout, keyed.stderr].map((stream) => new Response(stream as ReadableStream).text());
+	expect((await Promise.all(output)).join('')).not.toContain('invented');
+});
+
+test('other accounts cannot reach the socket or the data', () => {
+	for (const path of [socket, join(data, 'sjel.sqlite'), join(data, 'snapshots', 'stack.json')])
+		expect(statSync(path).mode & 0o007).toBe(0);
+});
+
+test('the app does not start without a socket or without its data folder', async () => {
+	const other = join(folder, 'other.sock');
+	for (const [settings, message] of [
+		[{ SJEL_DATA_DIR: data, PORT: '0' }, 'Set SOCKET_PATH'],
+		[{ SOCKET_PATH: other, SJEL_DATA_DIR: join(folder, 'missing') }, 'does not exist']
+	] as const) {
+		const failed = start(settings);
+		expect(await failed.exited).not.toBe(0);
+		expect(await new Response(failed.stderr as ReadableStream).text()).toContain(message);
+	}
+});

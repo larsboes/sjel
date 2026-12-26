@@ -1,0 +1,437 @@
+{
+	"entries": [
+		{
+			"kind": "page",
+			"title": "Places",
+			"detail": "",
+			"more": "",
+			"href": "/Places"
+		},
+		{
+			"kind": "trip",
+			"title": "Six days on the Salt Coast",
+			"detail": "23–28 Dec 2026",
+			"more": "",
+			"href": "/Six days on the Salt Coast"
+		},
+		{
+			"kind": "place",
+			"title": "Salt House",
+			"detail": "hotel",
+			"more": "",
+			"href": "/Salt House"
+		},
+		{
+			"kind": "place",
+			"title": "Café Lantern",
+			"detail": "food",
+			"more": "",
+			"href": "/Café Lantern"
+		},
+		{
+			"kind": "item",
+			"title": "Rain Jacket",
+			"detail": "Clothing",
+			"more": "Lumo blue",
+			"href": "/Rain Jacket"
+		},
+		{
+			"kind": "item",
+			"title": "Lantern",
+			"detail": "Outdoor",
+			"more": "",
+			"href": "/Lantern"
+		},
+		{
+			"kind": "item",
+			"title": "box 10",
+			"detail": "number 0",
+			"more": "",
+			"href": "/box 10"
+		},
+		{
+			"kind": "item",
+			"title": "Box 9",
+			"detail": "number 1",
+			"more": "",
+			"href": "/Box 9"
+		},
+		{
+			"kind": "item",
+			"title": "Box 9",
+			"detail": "number 2",
+			"more": "",
+			"href": "/Box 9"
+		},
+		{
+			"kind": "item",
+			"title": "box 9",
+			"detail": "number 3",
+			"more": "",
+			"href": "/box 9"
+		},
+		{
+			"kind": "item",
+			"title": "Box-9",
+			"detail": "number 4",
+			"more": "",
+			"href": "/Box-9"
+		},
+		{
+			"kind": "item",
+			"title": "Box_9",
+			"detail": "number 5",
+			"more": "",
+			"href": "/Box_9"
+		},
+		{
+			"kind": "item",
+			"title": "Böx 9",
+			"detail": "number 6",
+			"more": "",
+			"href": "/Böx 9"
+		},
+		{
+			"kind": "item",
+			"title": "Boxes",
+			"detail": "number 7",
+			"more": "",
+			"href": "/Boxes"
+		},
+		{
+			"kind": "item",
+			"title": "Big box",
+			"detail": "number 8",
+			"more": "",
+			"href": "/Big box"
+		},
+		{
+			"kind": "item",
+			"title": "Mailbox",
+			"detail": "number 9",
+			"more": "",
+			"href": "/Mailbox"
+		},
+		{
+			"kind": "item",
+			"title": "Box 09",
+			"detail": "number 10",
+			"more": "",
+			"href": "/Box 09"
+		},
+		{
+			"kind": "item",
+			"title": "(Box) 9",
+			"detail": "number 11",
+			"more": "",
+			"href": "/(Box) 9"
+		},
+		{
+			"kind": "item",
+			"title": "Bo x",
+			"detail": "number 12",
+			"more": "",
+			"href": "/Bo x"
+		},
+		{
+			"kind": "project",
+			"title": "own/data-kit",
+			"detail": "",
+			"more": "",
+			"href": "/own/data-kit"
+		},
+		{
+			"kind": "project",
+			"title": "clients/kitchen",
+			"detail": "",
+			"more": "",
+			"href": "/clients/kitchen"
+		},
+		{
+			"kind": "place",
+			"title": "Straße 5",
+			"detail": "Zürich",
+			"more": "",
+			"href": "/Straße 5"
+		},
+		{
+			"kind": "place",
+			"title": "Ærø Ferry",
+			"detail": "station",
+			"more": "",
+			"href": "/Ærø Ferry"
+		},
+		{
+			"kind": "place",
+			"title": "한강 Park",
+			"detail": "walk",
+			"more": "",
+			"href": "/한강 Park"
+		},
+		{
+			"kind": "item",
+			"title": "ﬁne 5² Filter",
+			"detail": "Kitchen",
+			"more": "½ inch",
+			"href": "/ﬁne 5² Filter"
+		},
+		{
+			"kind": "action",
+			"title": "Pack for the trip",
+			"detail": "Six days on the Salt Coast",
+			"more": "packing list bags",
+			"href": "/Pack for the trip"
+		}
+	],
+	"cases": [
+		{
+			"search": "box",
+			"found": [
+				[
+					"item",
+					9,
+					7,
+					8,
+					16,
+					12,
+					6
+				]
+			]
+		},
+		{
+			"search": "BOX 9",
+			"found": [
+				[
+					"item",
+					9,
+					7,
+					8,
+					12,
+					17,
+					11
+				]
+			]
+		},
+		{
+			"search": "bö",
+			"found": [
+				[
+					"item",
+					18,
+					9,
+					7,
+					8,
+					16,
+					12
+				]
+			]
+		},
+		{
+			"search": "x",
+			"found": [
+				[
+					"item",
+					18,
+					17,
+					14,
+					9,
+					7,
+					8
+				],
+				[
+					"trip",
+					1
+				],
+				[
+					"action",
+					25
+				]
+			]
+		},
+		{
+			"search": "kit",
+			"found": [
+				[
+					"project",
+					20,
+					19
+				],
+				[
+					"item",
+					24
+				]
+			]
+		},
+		{
+			"search": "data kit",
+			"found": [
+				[
+					"project",
+					19
+				]
+			]
+		},
+		{
+			"search": "own/",
+			"found": [
+				[
+					"project",
+					19
+				]
+			]
+		},
+		{
+			"search": "strasse",
+			"found": []
+		},
+		{
+			"search": "straße",
+			"found": [
+				[
+					"place",
+					21
+				]
+			]
+		},
+		{
+			"search": "zurich",
+			"found": [
+				[
+					"place",
+					21
+				]
+			]
+		},
+		{
+			"search": "ærø",
+			"found": [
+				[
+					"place",
+					22
+				]
+			]
+		},
+		{
+			"search": "하",
+			"found": [
+				[
+					"place",
+					23
+				]
+			]
+		},
+		{
+			"search": "한강",
+			"found": [
+				[
+					"place",
+					23
+				]
+			]
+		},
+		{
+			"search": "fine",
+			"found": [
+				[
+					"item",
+					24
+				]
+			]
+		},
+		{
+			"search": "52",
+			"found": [
+				[
+					"item",
+					24
+				]
+			]
+		},
+		{
+			"search": "1⁄2",
+			"found": [
+				[
+					"item",
+					24
+				]
+			]
+		},
+		{
+			"search": "salt",
+			"found": [
+				[
+					"place",
+					2
+				],
+				[
+					"trip",
+					1
+				],
+				[
+					"action",
+					25
+				]
+			]
+		},
+		{
+			"search": "lantern",
+			"found": [
+				[
+					"item",
+					5
+				],
+				[
+					"place",
+					3
+				]
+			]
+		},
+		{
+			"search": "jacket lumo",
+			"found": [
+				[
+					"item",
+					4
+				]
+			]
+		},
+		{
+			"search": "jacket red",
+			"found": []
+		},
+		{
+			"search": "  pack\ttrip ",
+			"found": [
+				[
+					"action",
+					25
+				]
+			]
+		},
+		{
+			"search": "9)",
+			"found": []
+		},
+		{
+			"search": "-",
+			"found": [
+				[
+					"item",
+					10
+				],
+				[
+					"project",
+					19
+				]
+			]
+		},
+		{
+			"search": " ",
+			"found": []
+		},
+		{
+			"search": "",
+			"found": []
+		}
+	]
+}

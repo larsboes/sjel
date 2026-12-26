@@ -1,0 +1,7 @@
+{
+  "guest_branch": "sjel-updates",
+  "groups": { "Clients": "watch" },
+  "projects": { "forks/example": "upstream" },
+  "merge": { "example": "main" },
+  "checks": { "own/example": { "copy": ["config.example.json"], "setup": ["/usr/bin/true"] } }
+}

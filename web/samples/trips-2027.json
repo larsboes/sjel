@@ -1,0 +1,1548 @@
+[
+	{
+		"id": "1c4d1195-8d87-59b1-a0ad-ab1449c14697",
+		"title": "China",
+		"start": null,
+		"end": null,
+		"timezone": "Asia/Shanghai",
+		"currency": "EUR",
+		"operations": [
+			{
+				"type": "update_trip",
+				"changes": {
+					"sample": true,
+					"length": {
+						"min": 10,
+						"max": 14
+					},
+					"notes": "A sample to change. It holds only what public pages said on 23 December 2026. Prices and durations are estimates.\n\n**Entry with a German passport.** The Federal Foreign Office (page of 18 December 2026) says that no visa is needed for up to 30 days, until 31 December 2028. This does not cover provisional passports. An arrival form is needed. In a private home, the duty to register counts. Read the page again before booking, because the rules change.\n\n**Tibet** needs a special permit, and the same page says that only groups can ask for it, through an agency. It is not in this plan."
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "990e3619-4671-5c75-84b3-428aa45d6de2",
+					"title": "Federal Foreign Office: China",
+					"url": "https://www.auswaertiges-amt.de/de/service/laender/china-node/chinasicherheit/200466",
+					"notes": "Updated 18 December 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "ffb3731a-f383-5e69-824f-7b1585b23592",
+					"title": "China Briefing: public holidays 2027",
+					"url": "https://www.china-briefing.com/news/china-public-holiday-schedule-2027-official-calendar-working-days/",
+					"notes": "Published 6 November 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "123eb92c-ecfa-50b6-91f4-3adbc5a8b8da",
+					"title": "Wikivoyage: Beijing",
+					"url": "https://en.wikivoyage.org/wiki/Beijing",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "f7329d34-314b-519e-bfcf-2cb3603515de",
+					"title": "Wikivoyage: Xi'an",
+					"url": "https://en.wikivoyage.org/wiki/Xi'an",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "f0e2190b-1e66-5642-a777-6592c2fbb327",
+					"title": "Wikivoyage: Chengdu",
+					"url": "https://en.wikivoyage.org/wiki/Chengdu",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "6be648ec-c432-5a43-9a3d-ce84a34d97b7",
+					"title": "Wikivoyage: Shanghai",
+					"url": "https://en.wikivoyage.org/wiki/Shanghai",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "df331207-5e78-5ae7-ba12-af905a6147ff",
+					"title": "Wikivoyage: Yangshuo",
+					"url": "https://en.wikivoyage.org/wiki/Yangshuo",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "7e92195c-01d9-529d-9839-3cbbdf5f61f5",
+					"title": "TravelChinaGuide: Beijing to Xi'an",
+					"url": "https://www.travelchinaguide.com/china-trains/beijing-xian-highspeed.htm",
+					"notes": "Updated 16 December 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "2847dc5d-ce9b-5d71-8ad0-ea0db0b70ea8",
+					"title": "TravelChinaGuide: Xi'an to Chengdu",
+					"url": "https://www.travelchinaguide.com/china-trains/high-speed/xian-chengdu.htm",
+					"notes": "Updated 16 December 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "d52d7140-f8f7-540a-bafb-7f0a846a2c35",
+					"title": "TravelChinaGuide: Shanghai to Guilin",
+					"url": "https://www.travelchinaguide.com/china-trains/shanghai-guilin.htm",
+					"notes": "Updated 7 May 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "270e8d68-d22e-5ac3-949b-d09c47e367f3",
+					"from": "2027-04",
+					"to": "2027-05",
+					"note": "Spring is a good season for Xi'an and Chengdu. In Beijing, dust storms are possible. Labour Day, 1 to 5 May, is a public holiday."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "fa5b64b7-1e73-5e2e-8693-7bc5586861cf",
+					"from": "2027-09",
+					"to": "2027-10",
+					"note": "The best time for Beijing, and a good season for the other cities. Around National Day, 1 to 7 October, trains are crowded and tickets are hard to get."
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "ba03e42e-78e6-57f3-a5b3-427cc60196e0",
+					"title": "Beijing"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "c43ee906-e68f-5607-b171-8c00831985d1",
+					"title": "Beijing"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "fabcf247-6184-588c-87b2-efe4c45f967c",
+					"title": "Beijing"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "dcaa0603-f616-5695-97a5-8253d18c5e7a",
+					"title": "Beijing"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "25dc18fb-f1b1-5c2f-9d9b-dbbaa7ae99f7",
+					"title": "Xi'an"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "ae9a6856-c119-5258-be2d-d9d33cec0211",
+					"title": "Xi'an"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "6c238eff-9795-5b42-8968-c393f1b98467",
+					"title": "Xi'an"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "6333bf88-7d70-5a32-ad93-466fc006b6b5",
+					"title": "Chengdu"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "e3b5ad6d-16b5-5395-bf30-57deceabb5d6",
+					"title": "Chengdu"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "72c376e8-3027-5c9a-ac4e-8969b45dbaa2",
+					"title": "Chengdu"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "d39ddc98-d8e6-5937-97f0-dc495e190f25",
+					"title": "Chengdu"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "821f3c6f-7cd1-5f93-b65e-c1ac6205b322",
+					"title": "Chengdu"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "c43ee906-e68f-5607-b171-8c00831985d1",
+				"item": {
+					"id": "efedbd33-fc98-59c5-8ded-014ea8ad2b25",
+					"title": "Forbidden City",
+					"currency": "EUR",
+					"location": "Beijing",
+					"source_ids": [
+						"123eb92c-ecfa-50b6-91f4-3adbc5a8b8da"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "c43ee906-e68f-5607-b171-8c00831985d1",
+				"item": {
+					"id": "aefb0aa6-aee1-5aaa-bea1-9b18e6e57482",
+					"title": "Temple of Heaven and its park",
+					"currency": "EUR",
+					"location": "Beijing",
+					"notes": "The park is a place for tai chi and tea.",
+					"source_ids": [
+						"123eb92c-ecfa-50b6-91f4-3adbc5a8b8da"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "fabcf247-6184-588c-87b2-efe4c45f967c",
+				"item": {
+					"id": "142388a6-6b14-545a-ae63-f70d76b6d26c",
+					"title": "Great Wall at Mutianyu",
+					"currency": "EUR",
+					"location": "Mutianyu, Huairou District",
+					"notes": "Restored like Badaling, with fewer crowds. The way from the city is not checked.",
+					"source_ids": [
+						"123eb92c-ecfa-50b6-91f4-3adbc5a8b8da"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "dcaa0603-f616-5695-97a5-8253d18c5e7a",
+				"item": {
+					"id": "65dd4874-07a8-5e0d-b342-7295d1a65648",
+					"title": "Summer Palace",
+					"currency": "EUR",
+					"location": "Haidian District, Beijing",
+					"source_ids": [
+						"123eb92c-ecfa-50b6-91f4-3adbc5a8b8da"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "25dc18fb-f1b1-5c2f-9d9b-dbbaa7ae99f7",
+				"item": {
+					"id": "fc3ad24d-e202-53fa-9503-f49ef6104ee9",
+					"title": "Train to Xi'an",
+					"currency": "CNY",
+					"kind": "transport",
+					"location": "Beijing",
+					"destination": "Xi'an",
+					"minutes": 258,
+					"cost_minor": 40500,
+					"notes": "The fastest trains in the timetable take 4 h 18 min. The page names 4 to 6 hours, and CNY 405 to 614 in second class.",
+					"source_ids": [
+						"7e92195c-01d9-529d-9839-3cbbdf5f61f5"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "ae9a6856-c119-5258-be2d-d9d33cec0211",
+				"item": {
+					"id": "fe96c13b-8211-520c-8e69-04835fbde5e5",
+					"title": "Terracotta Army",
+					"currency": "EUR",
+					"location": "Lintong District, Xi'an",
+					"notes": "About an hour by bus from the train station.",
+					"source_ids": [
+						"f7329d34-314b-519e-bfcf-2cb3603515de"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6c238eff-9795-5b42-8968-c393f1b98467",
+				"item": {
+					"id": "df55ab9c-5ed0-514a-9f5e-9122ef00c0f6",
+					"title": "City wall by bike",
+					"currency": "EUR",
+					"location": "Xi'an",
+					"notes": "The wall is about 13.7 km long. There are no bikes when it can rain.",
+					"source_ids": [
+						"f7329d34-314b-519e-bfcf-2cb3603515de"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6c238eff-9795-5b42-8968-c393f1b98467",
+				"item": {
+					"id": "47f62672-0e4c-53f9-91f4-c61487698754",
+					"title": "Drum Tower and the Great Mosque",
+					"currency": "EUR",
+					"location": "Muslim Quarter, Xi'an",
+					"source_ids": [
+						"f7329d34-314b-519e-bfcf-2cb3603515de"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6333bf88-7d70-5a32-ad93-466fc006b6b5",
+				"item": {
+					"id": "d206a94b-e20f-5024-af80-2ee7dcfeccf9",
+					"title": "Train to Chengdu",
+					"currency": "CNY",
+					"kind": "transport",
+					"location": "Xi'an",
+					"destination": "Chengdu",
+					"minutes": 208,
+					"cost_minor": 21100,
+					"notes": "The page names 3 to 4.5 hours, and CNY 211 to 316 in second class.",
+					"source_ids": [
+						"2847dc5d-ce9b-5d71-8ad0-ea0db0b70ea8"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "e3b5ad6d-16b5-5395-bf30-57deceabb5d6",
+				"item": {
+					"id": "f539bbe1-e1ff-55bd-aa17-5532600ae47f",
+					"title": "Panda base",
+					"currency": "EUR",
+					"location": "Chengdu Research Base of Giant Panda Breeding",
+					"notes": "The pandas are most active in the early morning.",
+					"source_ids": [
+						"f0e2190b-1e66-5642-a777-6592c2fbb327"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "72c376e8-3027-5c9a-ac4e-8969b45dbaa2",
+				"item": {
+					"id": "c78ea048-87d5-5953-a794-e95856956ab4",
+					"title": "Leshan",
+					"currency": "EUR",
+					"location": "Leshan",
+					"notes": "About 2 hours by bus each way.",
+					"source_ids": [
+						"f0e2190b-1e66-5642-a777-6592c2fbb327"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "d39ddc98-d8e6-5937-97f0-dc495e190f25",
+				"item": {
+					"id": "68846656-1d38-57a9-9176-ce393d4f21e6",
+					"title": "People's Park and its tea houses",
+					"currency": "EUR",
+					"location": "Chengdu",
+					"source_ids": [
+						"f0e2190b-1e66-5642-a777-6592c2fbb327"
+					]
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "48815d9a-49d0-56a8-9f5c-f56f13856221",
+					"kind": "route",
+					"title": "Beijing, Xi'an, Chengdu",
+					"currency": "EUR",
+					"stops": [
+						{
+							"name": "Beijing",
+							"nights": 4
+						},
+						{
+							"name": "Xi'an",
+							"nights": 3
+						},
+						{
+							"name": "Chengdu",
+							"nights": 4
+						}
+					],
+					"minutes": 466,
+					"status": "favourite",
+					"note": "Two train rides. It starts and ends in different cities, so the flights do too.",
+					"url": "https://www.travelchinaguide.com/china-trains/beijing-xian-highspeed.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "bae255a0-efb7-5f70-b38f-5c7dd8b5df89",
+					"kind": "route",
+					"title": "Shanghai, Guilin, Yangshuo",
+					"currency": "EUR",
+					"stops": [
+						{
+							"name": "Shanghai",
+							"nights": 4
+						},
+						{
+							"name": "Guilin",
+							"nights": 1
+						},
+						{
+							"name": "Yangshuo",
+							"nights": 4
+						}
+					],
+					"minutes": 630,
+					"note": "City first, then rivers and villages. One long day on the train, then about 90 minutes by bus. June is the wettest month in Yangshuo.",
+					"url": "https://www.travelchinaguide.com/china-trains/shanghai-guilin.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "54cce2e2-8c67-567a-a16d-bca7a451c020",
+					"kind": "train",
+					"title": "Beijing to Xi'an",
+					"currency": "CNY",
+					"location": "Beijing",
+					"destination": "Xi'an",
+					"minutes": 258,
+					"price_minor": 40500,
+					"price_max_minor": 61400,
+					"price_note": "second class",
+					"status": "favourite",
+					"url": "https://www.travelchinaguide.com/china-trains/beijing-xian-highspeed.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "de97a5a8-404d-5c06-90eb-6d4e4eca2b43",
+					"kind": "train",
+					"title": "Xi'an to Chengdu",
+					"currency": "CNY",
+					"location": "Xi'an",
+					"destination": "Chengdu",
+					"minutes": 208,
+					"price_minor": 21100,
+					"price_max_minor": 31600,
+					"price_note": "second class",
+					"status": "favourite",
+					"url": "https://www.travelchinaguide.com/china-trains/high-speed/xian-chengdu.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "1203dbac-4a7f-59b2-9717-7c284b8d5f27",
+					"kind": "train",
+					"title": "Shanghai to Guilin",
+					"currency": "CNY",
+					"location": "Shanghai",
+					"destination": "Guilin",
+					"minutes": 540,
+					"price_minor": 71900,
+					"price_max_minor": 76050,
+					"price_note": "second class",
+					"note": "The page names 8.5 to 9.5 hours.",
+					"url": "https://www.travelchinaguide.com/china-trains/shanghai-guilin.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "cc3a8a74-89c1-5ff9-810e-997da8921c27",
+					"kind": "activity",
+					"title": "Li River boat, Guilin to Yangshuo",
+					"currency": "CNY",
+					"location": "Guilin",
+					"destination": "Yangshuo",
+					"price_minor": 40000,
+					"price_note": "from",
+					"note": "Slower than the bus and very scenic. In the dry winter, boats often start further down the river.",
+					"url": "https://en.wikivoyage.org/wiki/Yangshuo",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "27de0055-fe0f-5b97-9451-30bcbaac743d",
+					"kind": "activity",
+					"title": "Cycling in the Yulong River valley",
+					"currency": "EUR",
+					"location": "Yangshuo",
+					"note": "The path is easy to lose. The page recommends a local guide.",
+					"url": "https://en.wikivoyage.org/wiki/Yangshuo"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "e88b07db-04be-5269-a369-643777fde95a",
+					"kind": "activity",
+					"title": "The Bund and the French Concession",
+					"currency": "EUR",
+					"location": "Shanghai",
+					"url": "https://en.wikivoyage.org/wiki/Shanghai"
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "7a8367ef-4232-5abf-8ce3-7cb9084d055e",
+					"text": "Which month?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "c0148e5a-4a7f-555a-9712-f104bb94a053",
+					"text": "How many days in total, with the flights?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "afdd1f58-008b-5215-b82c-2eb3145381f7",
+					"text": "Alone or with others?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "dbe29585-69aa-5745-8bcb-87872472cad8",
+					"text": "What may it cost?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "7b53be1a-12d0-5ab7-b275-3aa0791b0734",
+					"text": "From which airport, and home from another city?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "33bdb45c-41b3-590c-b541-4ab3e30d6a15",
+					"text": "First route or second route?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "e96f7536-71d0-5cc8-a271-dead7e37383a",
+					"text": "Big cities, or more time outside?",
+					"answer": ""
+				}
+			}
+		]
+	},
+	{
+		"id": "e330f470-3689-5d38-89db-6817ca6fdb73",
+		"title": "Kyrgyzstan",
+		"start": null,
+		"end": null,
+		"timezone": "Asia/Bishkek",
+		"currency": "EUR",
+		"operations": [
+			{
+				"type": "update_trip",
+				"changes": {
+					"sample": true,
+					"length": {
+						"min": 13,
+						"max": 14
+					},
+					"notes": "A sample to change. It holds only what public pages said on 23 December 2026. Prices and durations are estimates.\n\n**Entry with a German passport.** The Federal Foreign Office (page of 22 December 2026) says that no visa is needed for up to 30 days within 60 days. The passport must be valid for six months after the trip. Read the page again before booking, because the rules change.\n\n**Roads.** The same page warns about long drives at night and about falling rocks after heavy rain."
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "82c85783-e7c6-577e-8a5d-79f595f12f77",
+					"title": "Federal Foreign Office: Kyrgyzstan",
+					"url": "https://www.auswaertiges-amt.de/de/reiseundsicherheit/kirgisistansicherheit-206738",
+					"notes": "Updated 22 December 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "1513709e-2840-50c8-ade6-1b92e60941e2",
+					"title": "Visit Kyrgyzstan: 7 days",
+					"url": "https://visitkyrgyzstan.org/itinerary-7-days",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "910e46c7-ca6e-58e2-b867-964a1f080578",
+					"title": "The Gone Goat: Kyrgyzstan route",
+					"url": "https://thegonegoat.com/central-asia/kyrgyzstan-itinerary",
+					"notes": "Dated 5 January 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "31b867f5-6b80-5566-8b98-fca7a59186b7",
+					"title": "Wikivoyage: Song Kul",
+					"url": "https://en.wikivoyage.org/wiki/Song_Kul",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "669779e0-4847-5ff0-9857-07013595e771",
+					"title": "Wikivoyage: Karakol",
+					"url": "https://en.wikivoyage.org/wiki/Karakol",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "c4fa3baa-9a47-53e6-beed-1dbbf53cc32d",
+					"title": "Wikivoyage: Arslanbob",
+					"url": "https://en.wikivoyage.org/wiki/Arslanbob",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "8bd65747-8ef8-5a73-9d1e-6945f5956836",
+					"title": "Wikivoyage: Osh",
+					"url": "https://en.wikivoyage.org/wiki/Osh",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "6d796dbe-2b8a-5bfb-9357-31f425d07aed",
+					"title": "A Social Nomad: Bishkek to Osh",
+					"url": "https://asocialnomad.com/kyrgyzstan/bishkek-to-osh/",
+					"notes": "Updated 14 September 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "1dae6977-205f-5ed7-a6d4-8f4f172c4b43",
+					"from": "2027-06",
+					"to": "2027-07",
+					"note": "Wildflowers and fewer visitors than in August. Song-Kul is safe to reach only from June to September."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "763b5702-ef49-5428-a71b-63f00211be4c",
+					"from": "2027-08",
+					"to": "2027-08",
+					"note": "The peak season, with the most visitors."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "cc301923-ad04-5f57-8aa4-370a11f7b26a",
+					"from": "2027-09",
+					"to": "2027-09",
+					"note": "Quieter, but cold above 3,000 m. Walnut harvest in Arslanbob. From October, high passes can close."
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "0a005aa8-8719-5848-9d59-6dc504308260",
+					"title": "Bishkek"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "06fa21c6-c932-56d9-a908-2ad08705d67c",
+					"title": "Bishkek"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "fc33c32f-f5b9-56a2-9c70-1632f086176d",
+					"title": "Kochkor"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "8e9b40e3-0d4f-5cd4-ab90-40ffebce5817",
+					"title": "Song-Kul"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "6596be05-2719-5f12-86e1-2bf191b29186",
+					"title": "Song-Kul"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "6b909612-96b7-5775-8174-5275a7a3df94",
+					"title": "Karakol"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "3acd1629-2321-5e9f-b403-6fc9300a09f4",
+					"title": "Karakol"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "29611773-6137-5e3d-a66a-9829e7744ae1",
+					"title": "Karakol"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "7e5844c9-305a-5f97-bea3-fa1e142b3647",
+					"title": "Karakol"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "23d5016d-1271-57a6-bea7-33050f7e7aff",
+					"title": "South shore of Issyk-Kul"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "4b50bf87-fe2d-5bf1-808d-dcc4efea1244",
+					"title": "South shore of Issyk-Kul"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "856859db-8899-5ece-b8ab-05fa016c01f0",
+					"title": "Bishkek"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "165daf94-8552-5df4-a866-bbb0850eb228",
+					"title": "Bishkek"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "06fa21c6-c932-56d9-a908-2ad08705d67c",
+				"item": {
+					"id": "5ff2baf2-017b-5734-875b-d8fb1e4c35e8",
+					"title": "Ala Archa National Park",
+					"currency": "EUR",
+					"location": "Ala Archa, near Bishkek",
+					"notes": "About 45 minutes from the city.",
+					"source_ids": [
+						"910e46c7-ca6e-58e2-b867-964a1f080578"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "fc33c32f-f5b9-56a2-9c70-1632f086176d",
+				"item": {
+					"id": "8ba79a4d-36cd-5b58-ba93-d5f4d2d22154",
+					"title": "Minibus to Kochkor",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Bishkek",
+					"destination": "Kochkor",
+					"minutes": 210,
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "8e9b40e3-0d4f-5cd4-ab90-40ffebce5817",
+				"item": {
+					"id": "46bed1ab-afd7-55b5-9fe2-e7ed872e53af",
+					"title": "Up to Song-Kul",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Kochkor",
+					"destination": "Song-Kul",
+					"minutes": 120,
+					"notes": "About 2 hours by 4x4, or 5 to 6 hours on a horse.",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6596be05-2719-5f12-86e1-2bf191b29186",
+				"item": {
+					"id": "39196ee6-2629-5d63-9454-86b4f69b3c64",
+					"title": "A day at the lake",
+					"currency": "EUR",
+					"location": "Song-Kul",
+					"source_ids": [
+						"31b867f5-6b80-5566-8b98-fca7a59186b7"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6b909612-96b7-5775-8174-5275a7a3df94",
+				"item": {
+					"id": "129550c2-04a6-5f54-8d97-fa381747edb7",
+					"title": "Drive to Karakol",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Song-Kul",
+					"destination": "Karakol",
+					"minutes": 450,
+					"notes": "7 to 8 hours by Balykchy and the north shore.",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "3acd1629-2321-5e9f-b403-6fc9300a09f4",
+				"item": {
+					"id": "7a674243-7463-5f4d-afd9-efdf32ae17a1",
+					"title": "Dungan Mosque and Holy Trinity Church",
+					"currency": "EUR",
+					"location": "Karakol",
+					"source_ids": [
+						"669779e0-4847-5ff0-9857-07013595e771"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "29611773-6137-5e3d-a66a-9829e7744ae1",
+				"item": {
+					"id": "25323135-2139-5a17-84fb-3361418ec248",
+					"title": "Altyn Arashan",
+					"currency": "EUR",
+					"location": "Altyn Arashan, near Karakol",
+					"notes": "Hot springs. About 3 hours one way.",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "7e5844c9-305a-5f97-bea3-fa1e142b3647",
+				"item": {
+					"id": "223d1cd3-066b-5610-8159-5442f14bc63d",
+					"title": "Jeti-Oguz",
+					"currency": "EUR",
+					"location": "Jeti-Oguz",
+					"notes": "Rock formation, about 35 km west of Karakol.",
+					"source_ids": [
+						"669779e0-4847-5ff0-9857-07013595e771"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "23d5016d-1271-57a6-bea7-33050f7e7aff",
+				"item": {
+					"id": "bfa70ba8-e648-5fa3-8425-0076b5c48732",
+					"title": "To the south shore",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Karakol",
+					"destination": "Bokonbaevo",
+					"notes": "The page names no driving time.",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "23d5016d-1271-57a6-bea7-33050f7e7aff",
+				"item": {
+					"id": "af20f5a3-ed33-5705-b9f1-5d597e338a31",
+					"title": "Skazka Canyon",
+					"currency": "EUR",
+					"location": "South shore of Issyk-Kul",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "4b50bf87-fe2d-5bf1-808d-dcc4efea1244",
+				"item": {
+					"id": "6faaa65d-1851-5ea8-a538-409ca2b910f6",
+					"title": "Barskoon",
+					"currency": "EUR",
+					"location": "Barskoon",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "856859db-8899-5ece-b8ab-05fa016c01f0",
+				"item": {
+					"id": "5d13cec8-d95d-5081-8d3f-1157b4dcfb98",
+					"title": "Drive to Bishkek",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Bokonbaevo",
+					"destination": "Bishkek",
+					"minutes": 330,
+					"notes": "5 to 6 hours, with a stop at the Burana Tower.",
+					"source_ids": [
+						"1513709e-2840-50c8-ade6-1b92e60941e2"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "99922180-10bf-535e-89dd-f36abd40382d",
+					"kind": "route",
+					"title": "Northern loop",
+					"currency": "EUR",
+					"stops": [
+						{
+							"name": "Bishkek",
+							"nights": 2
+						},
+						{
+							"name": "Kochkor",
+							"nights": 1
+						},
+						{
+							"name": "Song-Kul",
+							"nights": 2
+						},
+						{
+							"name": "Karakol",
+							"nights": 4
+						},
+						{
+							"name": "South shore of Issyk-Kul",
+							"nights": 2
+						},
+						{
+							"name": "Bishkek",
+							"nights": 1
+						}
+					],
+					"minutes": 1110,
+					"status": "favourite",
+					"note": "Lakes and mountains, no domestic flight. The travel time leaves out Karakol to the south shore, because no page names it.",
+					"url": "https://visitkyrgyzstan.org/itinerary-7-days",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "c43c9762-ba22-5e90-8339-75d78a7a6288",
+					"kind": "route",
+					"title": "North and south",
+					"currency": "EUR",
+					"stops": [
+						{
+							"name": "Bishkek",
+							"nights": 2
+						},
+						{
+							"name": "Kochkor",
+							"nights": 1
+						},
+						{
+							"name": "Song-Kul",
+							"nights": 1
+						},
+						{
+							"name": "Karakol",
+							"nights": 3
+						},
+						{
+							"name": "Bishkek",
+							"nights": 1
+						},
+						{
+							"name": "Osh",
+							"nights": 2
+						},
+						{
+							"name": "Arslanbob",
+							"nights": 2
+						},
+						{
+							"name": "Osh",
+							"nights": 1
+						}
+					],
+					"minutes": 1770,
+					"note": "Adds Osh and the walnut forest. A flight of about an hour replaces 12 to 13 hours on the road. It has more travel and less time in the mountains.",
+					"url": "https://en.wikivoyage.org/wiki/Arslanbob",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "5684cabe-409e-5c44-b46c-9f95830f0ab3",
+					"kind": "flight",
+					"title": "Bishkek to Osh",
+					"currency": "KGS",
+					"location": "Bishkek",
+					"destination": "Osh",
+					"minutes": 60,
+					"price_minor": 280000,
+					"price_max_minor": 600000,
+					"price_note": "one way",
+					"note": "Several flights a day. The hour is the time in the air.",
+					"url": "https://asocialnomad.com/kyrgyzstan/bishkek-to-osh/",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "60cb1bc2-793a-5f36-922e-35473ecd8b40",
+					"kind": "activity",
+					"title": "Ala-Kul trek",
+					"currency": "EUR",
+					"location": "Karakol",
+					"note": "2 to 4 days, about 50 km, up to 3,860 m. The pass is steep with loose rocks.",
+					"url": "https://en.wikivoyage.org/wiki/Karakol"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "28dacc4e-1de1-5e51-b94f-0ea017bb19e9",
+					"kind": "activity",
+					"title": "Sunday animal market",
+					"currency": "EUR",
+					"location": "Karakol",
+					"note": "Only on Sundays, in the early morning.",
+					"url": "https://en.wikivoyage.org/wiki/Karakol"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "dcde51d7-3f1b-53b2-a09d-cd81ee607d2b",
+					"kind": "activity",
+					"title": "Sulayman-Too",
+					"currency": "EUR",
+					"location": "Osh",
+					"note": "A sacred mountain in the city and a UNESCO World Heritage Site.",
+					"url": "https://en.wikivoyage.org/wiki/Osh"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "b2508e34-c844-5065-b141-5b0926489bd7",
+					"kind": "activity",
+					"title": "Walnut forest",
+					"currency": "EUR",
+					"location": "Arslanbob",
+					"note": "About 11,000 hectares. The harvest is in September.",
+					"url": "https://en.wikivoyage.org/wiki/Arslanbob"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "1b2c9682-be75-5ca8-a941-98131a25d07d",
+					"kind": "stay",
+					"title": "Yurt with a family at Song-Kul",
+					"currency": "USD",
+					"location": "Song-Kul",
+					"price_minor": 1400,
+					"price_note": "per night with meals, about",
+					"note": "The page does not date this price.",
+					"url": "https://en.wikivoyage.org/wiki/Song_Kul",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "6058232b-1a8e-50fd-bbfa-aa760ca943d3",
+					"text": "Which month?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "b92958ef-89f4-5272-aca4-813beea15810",
+					"text": "Northern loop, or north and south?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "53c51e11-d21b-59ef-b674-5db87a65e7cc",
+					"text": "Alone, with others or with a guide?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "367cc49b-0886-535f-8439-0131f273bf2d",
+					"text": "Public transport, a driver or a rental car?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "88cbd56d-86f8-58d9-a3a0-df8db40c421b",
+					"text": "A trek with nights outside, or day walks?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "0d50d198-f595-5194-8529-396351015133",
+					"text": "What may it cost?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "f7c9e3e0-4908-55c2-bcf9-4513d8e9009e",
+					"text": "From which airport?",
+					"answer": ""
+				}
+			}
+		]
+	},
+	{
+		"id": "ef418e87-8135-5acb-a1a6-8b13b9004137",
+		"title": "Copenhagen",
+		"start": null,
+		"end": null,
+		"timezone": "Europe/Copenhagen",
+		"currency": "EUR",
+		"operations": [
+			{
+				"type": "update_trip",
+				"changes": {
+					"sample": true,
+					"length": {
+						"min": 3,
+						"max": 5
+					},
+					"notes": "A sample to change. It holds only what public pages said on 23 December 2026. Prices and durations are estimates.\n\n**Entry with a German passport or identity card.** The Federal Foreign Office (page of 13 October 2026) accepts both, and says that a copy is not enough."
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "98c8bc9c-3ec0-52ed-a9cd-6f293f2acf30",
+					"title": "Federal Foreign Office: Denmark",
+					"url": "https://www.auswaertiges-amt.de/de/service/laender/daenemark-node/daenemarksicherheit-211724",
+					"notes": "Updated 13 October 2026, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "444a6e88-6c0e-51ab-a42a-03de6ede5dc9",
+					"title": "Wikivoyage: Copenhagen",
+					"url": "https://en.wikivoyage.org/wiki/Copenhagen",
+					"notes": "Read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "16444e22-2e44-56dd-b6fe-d9faff45999e",
+					"title": "Seat 61: Hamburg to Copenhagen",
+					"url": "https://seat61.com/trains-and-routes/hamburg-to-copenhagen-by-train.htm",
+					"notes": "Timetable of 2027, read 23 December 2026"
+				}
+			},
+			{
+				"type": "add_source",
+				"source": {
+					"id": "33b29122-6379-5b39-b8dd-2ce9091aacba",
+					"title": "Tivoli Hotel: seasons of Tivoli",
+					"url": "https://www.tivolihotel.com/tivoli-gardens",
+					"notes": "Read 23 December 2026. The page of Tivoli itself was not checked for the summer of 2027."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "196fba48-76c1-59e1-be08-d22033b310ae",
+					"from": "2027-05",
+					"to": "2027-06",
+					"note": "The warm season starts in early May. Until 2 July, buses replace most trains between Padborg and Copenhagen."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "8a8fa797-c2b0-5d01-994b-ff8f3f3c168c",
+					"from": "2027-07",
+					"to": "2027-08",
+					"note": "Highs around 22 °C and open harbour baths. Many events are in July. August is the wettest month. Trains need a seat reservation from June to September."
+				}
+			},
+			{
+				"type": "add_window",
+				"window": {
+					"id": "a1b02130-c91a-57f3-a931-4e1cbb7597e0",
+					"from": "2027-12",
+					"to": "2027-12",
+					"note": "Christmas markets and lights. Highs of about 3 to 4 °C."
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "6eda8d3c-04ab-5909-9f2c-1b94d212aed7",
+					"title": "Arrival"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "93157ecd-bc76-5517-9735-6a330472a32f",
+					"title": "City"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "e1f48c2b-63dd-5040-9581-e13ba2d8c4fe",
+					"title": "Up the coast"
+				}
+			},
+			{
+				"type": "add_day",
+				"day": {
+					"id": "16ddbe17-6918-509d-89c4-58bd69ff9d6b",
+					"title": "Free day"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6eda8d3c-04ab-5909-9f2c-1b94d212aed7",
+				"item": {
+					"id": "01503de7-52b0-5c5c-9d06-f002857f98a2",
+					"title": "Train from Hamburg",
+					"currency": "EUR",
+					"kind": "transport",
+					"location": "Hamburg Hbf",
+					"destination": "København H",
+					"minutes": 280,
+					"cost_minor": 2899,
+					"notes": "About 4 h 40 min on a direct train. Saver fares start at €28.99 one way in second class. How to reach Hamburg is open.",
+					"source_ids": [
+						"16444e22-2e44-56dd-b6fe-d9faff45999e"
+					],
+					"state": "estimated"
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "6eda8d3c-04ab-5909-9f2c-1b94d212aed7",
+				"item": {
+					"id": "763b2a1c-8423-5bbe-b34a-9cb4275e542d",
+					"title": "Nyhavn",
+					"currency": "EUR",
+					"location": "Nyhavn, Copenhagen",
+					"notes": "Pretty, with high prices.",
+					"source_ids": [
+						"444a6e88-6c0e-51ab-a42a-03de6ede5dc9"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "93157ecd-bc76-5517-9735-6a330472a32f",
+				"item": {
+					"id": "18daedc9-ddd0-5c3a-85d1-0436c9a6d981",
+					"title": "Rosenborg and the King's Garden",
+					"currency": "EUR",
+					"location": "Rosenborg, Copenhagen",
+					"source_ids": [
+						"444a6e88-6c0e-51ab-a42a-03de6ede5dc9"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "93157ecd-bc76-5517-9735-6a330472a32f",
+				"item": {
+					"id": "0a13838c-59ae-5c99-9e00-d8817fe8f725",
+					"title": "Christiansborg",
+					"currency": "EUR",
+					"location": "Christiansborg, Copenhagen",
+					"source_ids": [
+						"444a6e88-6c0e-51ab-a42a-03de6ede5dc9"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "93157ecd-bc76-5517-9735-6a330472a32f",
+				"item": {
+					"id": "87193c08-3c23-55fe-91d7-5e55ab46ec2a",
+					"title": "Tivoli",
+					"currency": "EUR",
+					"location": "Tivoli, Copenhagen",
+					"notes": "A hotel page names 30 March to 26 September 2027 as the summer season.",
+					"source_ids": [
+						"33b29122-6379-5b39-b8dd-2ce9091aacba"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "e1f48c2b-63dd-5040-9581-e13ba2d8c4fe",
+				"item": {
+					"id": "4e5e817d-fa53-51d3-89f1-5bc82b767367",
+					"title": "Louisiana Museum of Modern Art",
+					"currency": "EUR",
+					"location": "Humlebæk",
+					"notes": "About 35 minutes by train from the central station.",
+					"source_ids": [
+						"444a6e88-6c0e-51ab-a42a-03de6ede5dc9"
+					]
+				}
+			},
+			{
+				"type": "add_item",
+				"day_id": "e1f48c2b-63dd-5040-9581-e13ba2d8c4fe",
+				"item": {
+					"id": "7839047b-1fa5-5713-8519-f039e4ec19eb",
+					"title": "Kronborg",
+					"currency": "EUR",
+					"location": "Helsingør",
+					"notes": "The castle of Hamlet, about 45 km from the city.",
+					"source_ids": [
+						"444a6e88-6c0e-51ab-a42a-03de6ede5dc9"
+					]
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "c7609f8e-d57d-5c83-987b-72b18612a318",
+					"kind": "train",
+					"title": "Direct train from Hamburg",
+					"currency": "EUR",
+					"location": "Hamburg",
+					"destination": "Copenhagen",
+					"minutes": 280,
+					"price_minor": 2899,
+					"price_note": "one way, second class, from",
+					"status": "favourite",
+					"note": "Tickets are on sale up to 6 months ahead. From 20 March to 2 July 2027, buses replace this train on a part of the way.",
+					"url": "https://seat61.com/trains-and-routes/hamburg-to-copenhagen-by-train.htm",
+					"state": "estimated",
+					"noted_on": "2026-12-23"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "8f48da1d-0b97-54cf-8958-611539ba65f2",
+					"kind": "train",
+					"title": "Snälltåget from Hamburg",
+					"currency": "EUR",
+					"location": "Hamburg",
+					"destination": "Copenhagen",
+					"note": "A private train. It runs on most days while buses replace the others.",
+					"url": "https://seat61.com/trains-and-routes/hamburg-to-copenhagen-by-train.htm"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "9d99fc3c-6098-5e3b-9c6d-71cd15b2abd3",
+					"kind": "activity",
+					"title": "Harbour baths",
+					"currency": "EUR",
+					"location": "Island Brygge, Copenhagen",
+					"note": "From early June to late August.",
+					"url": "https://en.wikivoyage.org/wiki/Copenhagen"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "bb8a005c-7794-5400-80c5-a3fb2528374a",
+					"kind": "activity",
+					"title": "Day trip to Malmö",
+					"currency": "EUR",
+					"location": "Malmö",
+					"note": "A short train ride to Sweden.",
+					"url": "https://en.wikivoyage.org/wiki/Copenhagen"
+				}
+			},
+			{
+				"type": "add_option",
+				"option": {
+					"id": "8af83740-c10a-5d65-be8a-2e5dc61207fe",
+					"kind": "activity",
+					"title": "Roskilde: cathedral and Viking museum",
+					"currency": "EUR",
+					"location": "Roskilde",
+					"note": "About 35 km from the city.",
+					"url": "https://en.wikivoyage.org/wiki/Copenhagen"
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "a3c0d85c-28dc-545f-a85b-1533d3d12359",
+					"text": "Which month?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "0a74b1ab-de7a-578d-b850-6a40ef23ef6b",
+					"text": "A long weekend, or a whole week?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "8fdb78bf-00d9-541c-94d8-ed3e2a9bfb28",
+					"text": "Alone or with others?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "7a5f75d4-d71d-52af-a93c-6e0da580d658",
+					"text": "Train or flight?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "d3ae1105-b261-51d5-b92d-7c4928f291ea",
+					"text": "What may it cost?",
+					"answer": ""
+				}
+			},
+			{
+				"type": "add_question",
+				"question": {
+					"id": "25280e12-0b5a-5606-b79b-6cd91a8d0d19",
+					"text": "A place in the centre, or cheaper outside?",
+					"answer": ""
+				}
+			}
+		]
+	}
+]

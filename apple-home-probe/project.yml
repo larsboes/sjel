@@ -1,0 +1,20 @@
+name: AppleHomeProbe
+options:
+  deploymentTarget:
+    iOS: "27.0"
+targets:
+  AppleHomeProbe:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.home-probe
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Apple Home Probe
+        INFOPLIST_KEY_NSHomeKitUsageDescription: "Inspect Apple Home and apply explicit CLI requests to manage rooms, accessories, scenes and automations."
+        CODE_SIGN_ENTITLEMENTS: HomeKit.entitlements

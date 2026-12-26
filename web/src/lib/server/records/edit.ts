@@ -1,0 +1,359 @@
+import type { Database } from 'bun:sqlite';
+import { RequestError } from '../body.js';
+import { asText, linkTarget, webAddress, type Fields } from '../gear/items.js';
+import { FIELDS, type Field, type RecordKind } from './fields.js';
+import { hashOf } from './import.js';
+import { readTrip } from '../trips/service.js';
+
+const refuse = (status: number, message: string): never => {
+	throw new RequestError(status, message);
+};
+const STALE = 'This changed in the meantime. Nothing was saved. Load it again to see it.';
+
+// --- Values ----------------------------------------------------------------------------------------
+
+const LONGEST: Partial<Record<Field['type'], number>> = { long: 4000 };
+const LONGEST_VALUE = 500;
+const LONGEST_NAME = 200;
+export const LONGEST_TEXT = 200_000;
+/** Types whose stored value is a list. */
+const LISTS = new Set<Field['type']>(['words', 'list', 'point']);
+
+/** The words of a changed list. A form shows a link as the name of its note, so a word that is still there keeps its link. */
+function keepLinks(words: string[], stored: unknown): unknown[] {
+	const links = Array.isArray(stored) ? stored.filter((v) => typeof v === 'string' && linkTarget(v) !== asText(v)) : [];
+	return words.flatMap((word) => {
+		const same = links.filter((link) => linkTarget(link).toLowerCase() === word.toLowerCase());
+		return same.length ? same : [word];
+	});
+}
+
+/** The new value as it is stored. Undefined removes the field, as the native apps do. */
+function check(field: Field, value: unknown, stored: unknown, recordName: string): unknown {
+	const { label, type } = field;
+	if (type === 'words' || type === 'list') {
+		if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.length <= LONGEST_VALUE))
+			return refuse(422, `${label} must be a list of words.`);
+		const words = [...new Set(value.map((v) => v.trim()).filter(Boolean))];
+		return keepLinks(type === 'list' ? words : [...new Set(words.map((v) => v.toLowerCase()))].sort(), stored);
+	}
+	if (typeof value !== 'string') return refuse(422, `${label} must be a text.`);
+	const text = value.trim();
+	if (text.length > (LONGEST[type] ?? LONGEST_VALUE)) return refuse(422, `${label} is too long.`);
+	// Only its first entry would show, so the rest would be lost without a word.
+	if (!LISTS.has(type) && typeof stored === 'object' && stored !== null)
+		return refuse(409, `${label} holds a list, which this page cannot change.`);
+	if (type === 'shelf') {
+		const shelf = text.replace(/[[\]|#^]/g, '').trim();
+		if (shelf.toLowerCase() === recordName.toLowerCase()) return refuse(422, 'An item cannot be its own shelf.');
+		return shelf ? `[[${shelf}]]` : undefined;
+	}
+	if (!text) return undefined;
+	switch (type) {
+		case 'whole':
+			return /^\d{1,7}$/.test(text) ? Number(text) : refuse(422, `${label} must be a whole number.`);
+		case 'number':
+			return /^\d{1,7}([.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : refuse(422, `${label} must be a number.`);
+		case 'date': {
+			const date = new Date(`${text}T00:00:00Z`);
+			const real = /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+			return real ? text : refuse(422, `${label} must be a date.`);
+		}
+		case 'point': {
+			const parts = /^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(text);
+			const [lat, lon] = [Number(parts?.[1]), Number(parts?.[2])];
+			return Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+				? [lat, lon]
+				: refuse(422, `${label} must be two numbers, such as 50.7, 7.1.`);
+		}
+		case 'address':
+			return webAddress(text) ? text : refuse(422, `${label} must be a web address that starts with https.`);
+		case 'choice': {
+			const word = text.toLowerCase();
+			return field.choices!.includes(word) ? word : refuse(422, `${label} has no such choice.`);
+		}
+		case 'word':
+			return text.toLowerCase();
+		default:
+			return text;
+	}
+}
+
+/** The value as a form shows it. Equal means that the stored value stays, such as a link with a folder. */
+export function shown(field: Field, value: unknown): string {
+	const { type } = field;
+	if (type === 'point') return Array.isArray(value) ? value.map(asText).join(', ') : asText(value);
+	if (LISTS.has(type)) {
+		const words = Array.isArray(value) ? value.map(linkTarget).filter(Boolean) : [];
+		return JSON.stringify(type === 'words' ? words.map((v) => v.toLowerCase()).sort() : words);
+	}
+	const text = field.linked ? linkTarget(value) : asText(value);
+	return type === 'choice' || type === 'word' ? text.toLowerCase() || (field.unset ?? '') : text;
+}
+
+// --- Rows ------------------------------------------------------------------------------------------
+
+type Link = Record<string, unknown> & { in: string };
+type Row = { id: string; source: string; name: string; fields: string; text: string; links: string; extra: string; hash: string; imported_at: string };
+
+/** The same revision that an import of this record would give. */
+const revisionOf = ({ id, source, name, fields, text, links, extra }: Omit<Row, 'hash'>) =>
+	hashOf({ ...JSON.parse(extra), id, source, name, fields: JSON.parse(fields), text, links: JSON.parse(links) });
+
+/** The kind is one of KINDS and never text from a request, so it can name a table. */
+const stored = (db: Database, kind: RecordKind, id: string) =>
+	db.query<Row, [string]>(`select * from ${kind} where id = ?`).get(id);
+
+/** Replaces, adds or removes one row and keeps the row from before, so that every change can go back. */
+function write(db: Database, change: { kind: RecordKind; login: string; batch: string }, before: Row | null, after: Row | null): void {
+	const { kind, login, batch } = change;
+	const id = (after ?? before)!.id;
+	const { changes } = !after
+		? db.query(`delete from ${kind} where id = ? and hash = ?`).run(id, before!.hash)
+		: before
+			? db
+					.query(`update ${kind} set name = ?, fields = ?, text = ?, links = ?, hash = ? where id = ? and hash = ?`)
+					.run(after.name, after.fields, after.text, after.links, after.hash, id, before.hash)
+			: db
+					.query(`insert into ${kind} (id, source, name, fields, text, links, extra, hash, imported_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+					.run(id, after.source, after.name, after.fields, after.text, after.links, after.extra, after.hash, after.imported_at);
+	if (changes !== 1) refuse(409, STALE);
+	db.query(
+		`insert into record_changes (batch, kind, record_id, changed_at, login, before, revision_after) values (?, ?, ?, ?, ?, ?, ?)`
+	).run(batch, kind, id, new Date().toISOString(), login, before && JSON.stringify(before), after?.hash ?? null);
+}
+
+/** The app edits a kind only after the vault has given it away. */
+export const canEdit = (db: Database, kind: RecordKind) =>
+	db.query<{ owner: string }, [string]>('select owner from record_owners where kind = ?').get(kind)?.owner === 'app';
+
+function checkOwner(db: Database, kind: RecordKind): void {
+	if (!canEdit(db, kind)) refuse(409, `The vault still owns the ${kind}. Change the note instead.`);
+}
+
+// --- The one way to change records -----------------------------------------------------------------
+
+export type Edit = { id: string; revision: string; values?: Record<string, unknown>; name?: string; text?: string };
+
+function checkName(db: Database, kind: RecordKind, value: string, id: string): string {
+	const name = value.trim();
+	if (!name || name.length > LONGEST_NAME || /[[\]|#^\n\r]/.test(name))
+		return refuse(422, 'The name is empty, too long or has one of the characters [ ] | # ^.');
+	const other = db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(name, id);
+	return other ? refuse(409, 'This name is taken.') : name;
+}
+function checkText(text: string): string {
+	return text.length > LONGEST_TEXT ? refuse(422, 'The note is too long.') : text;
+}
+
+/** The row with the new values. Fields that `values` does not name stay as they are. */
+function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, unknown>): Row {
+	const fields = JSON.parse(row.fields) as Fields;
+	let links = JSON.parse(row.links) as Link[];
+	let differs = false;
+	for (const [name, value] of Object.entries(values)) {
+		// Contacts owns these imported details. Allow removal after transfer, never entry in the record editor.
+		if (kind === 'people' && name === 'remove_contact_fields') {
+			if (!Array.isArray(value) || !value.length || !value.every((key) => ['phones', 'emails', 'birthday'].includes(key)))
+				return refuse(422, 'Select only contact fields to remove.');
+			for (const key of value) {
+				if (!Object.hasOwn(fields, key)) continue;
+				delete fields[key];
+				links = links.filter((link) => link.in !== key);
+				differs = true;
+			}
+			continue;
+		}
+		// Save a candidate for a trip, not a scheduled stop. Keep the existing links, including imported ones.
+		if (kind === 'places' && name === 'save_for_trip') {
+			if (typeof value !== 'string' || !value.trim()) return refuse(422, 'Give a trip ID.');
+			const trip = readTrip(db, value);
+			if (trip.locked) return refuse(409, 'This trip is read-only.');
+			if (!links.some((link) => link.in === 'trips' && link.id === value)) {
+				links.push({ in: 'trips', id: value, text: value });
+				differs = true;
+			}
+			continue;
+		}
+		if (!Object.hasOwn(FIELDS[kind], name)) refuse(422, 'A field in this change cannot be edited.');
+		const field = FIELDS[kind][name]!;
+		// A value that the form only sent back needs no check, so an imported word that is no choice stays.
+		if (typeof value === 'string' && value.trim() === shown(field, fields[name]) && (LISTS.has(field.type) || typeof fields[name] !== 'object')) continue;
+		const next = check(field, value, fields[name], row.name);
+		if (shown(field, next) === shown(field, fields[name])) continue;
+		// A form shows no entry for such a text, so the new list would replace it without a word.
+		if (Array.isArray(next) && field.type !== 'point' && !Array.isArray(fields[name]) && (fields[name] ?? '') !== '')
+			refuse(409, `${field.label} holds a text and not a list, which this page cannot change.`);
+		differs = true;
+		if (next === undefined) delete fields[name];
+		else fields[name] = next;
+		links = links.filter((l) => l.in !== name || (Array.isArray(next) && next.includes(l.text)));
+		if (field.type === 'shelf' && next) links.push(shelfLink(db, name, next as string));
+	}
+	return differs ? { ...row, fields: JSON.stringify(fields), links: JSON.stringify(links) } : row;
+}
+
+/**
+ * The items on a shelf. The link names the ID of the shelf. Without a known ID only the name counts, so with two
+ * shelves of that name the item is `unclear`.
+ */
+function itemsOn(db: Database, shelf: Row): { held: Row[]; unclear: Row[] } {
+	const same = db.query<{ id: string }, [string]>('select id from items where name = ? collate nocase').all(shelf.name);
+	const twins = same.some(({ id }) => id !== shelf.id);
+	const held: Row[] = [];
+	const unclear: Row[] = [];
+	for (const row of db.query<Row, []>("select * from items where fields ->> 'container' is not null").all()) {
+		if (linkTarget(JSON.parse(row.fields).container).toLowerCase() !== shelf.name.toLowerCase()) continue;
+		const id = (JSON.parse(row.links) as Link[]).find((l) => l.in === 'container')?.id;
+		if (id === shelf.id) held.push(row);
+		else if (typeof id === 'string' && stored(db, 'items', id)) continue;
+		else (twins ? unclear : held).push(row);
+	}
+	return { held, unclear };
+}
+
+/** Items name their shelf, so a new name of the shelf goes into them too. */
+function renameShelf(db: Database, shelf: Row, after: string): { row: Row; next: Row }[] {
+	const { held, unclear } = itemsOn(db, shelf);
+	if (unclear.length) refuse(409, 'Another item has the same name, so it is unclear which things are on this shelf. Nothing was saved.');
+	return held.map((row) => {
+		const container = `[[${after}]]`;
+		const links = (JSON.parse(row.links) as Link[]).map((l) => (l.in === 'container' ? { ...l, text: container } : l));
+		return { row, next: { ...row, fields: JSON.stringify({ ...JSON.parse(row.fields), container }), links: JSON.stringify(links) } };
+	});
+}
+
+/**
+ * Changes all records or none. Every edit names the revision it started from, so an old page never overwrites a
+ * newer value.
+ */
+export function changeRecords(db: Database, kind: RecordKind, login: string, edits: Edit[]): { batch: string; changed: number } {
+	if (!edits.length) refuse(422, 'Nothing is selected.');
+	if (new Set(edits.map((e) => e.id)).size !== edits.length) refuse(422, 'A record is in this change twice.');
+	return db
+		.transaction(() => {
+			checkOwner(db, kind);
+			const batch = crypto.randomUUID();
+			let changed = 0;
+			for (const { id, revision, values = {}, name, text } of edits) {
+				const row = stored(db, kind, id) ?? refuse(404, 'A record in this change does not exist.');
+				if (row.hash !== revision) refuse(409, STALE);
+				let next = apply(db, kind, row, values);
+				if (name !== undefined && name.trim() !== row.name) next = { ...next, name: checkName(db, kind, name, id) };
+				if (text !== undefined && text !== row.text) next = { ...next, text: checkText(text) };
+				if (next === row) continue;
+				write(db, { kind, login, batch }, row, { ...next, hash: revisionOf(next) });
+				changed++;
+				if (kind === 'items' && next.name !== row.name)
+					for (const held of renameShelf(db, row, next.name))
+						write(db, { kind, login, batch }, held.row, { ...held.next, hash: revisionOf(held.next) });
+			}
+			return { batch: changed ? batch : '', changed };
+		})
+		.immediate();
+}
+
+export type NewRecord = { id: string; name: string; values: Record<string, unknown>; text: string };
+
+/**
+ * The sender chooses the ID, so a phone can send the same record again after a lost answer. The second time
+ * changes nothing.
+ */
+export function createRecord(db: Database, kind: RecordKind, login: string, { id, name, values, text }: NewRecord): { batch: string; id: string; revision: string } {
+	if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) refuse(422, 'The ID must be a UUID in lower case.');
+	return db
+		.transaction(() => {
+			checkOwner(db, kind);
+			const before = stored(db, kind, id);
+			const blank: Row = {
+				id,
+				source: `app:${id}`,
+				name: checkName(db, kind, name, id),
+				fields: '{}',
+				text: checkText(text),
+				links: '[]',
+				extra: '{}',
+				hash: '',
+				imported_at: new Date().toISOString()
+			};
+			const row = apply(db, kind, blank, values);
+			row.hash = revisionOf(row);
+			if (before) return before.hash === row.hash ? { batch: '', id, revision: row.hash } : refuse(409, 'This ID is taken.');
+			const batch = crypto.randomUUID();
+			write(db, { kind, login, batch }, null, row);
+			return { batch, id, revision: row.hash };
+		})
+		.immediate();
+}
+
+/** What still needs the record, as the end of a sentence, or null. */
+function usedBy(db: Database, kind: RecordKind, row: Row): string | null {
+	if (kind === 'items') {
+		if (db.query('select 1 from trip_packing where item_id = ?').get(row.id)) return 'It is on the packing list of a trip';
+		const { held, unclear } = itemsOn(db, row);
+		if (held.length || unclear.length) return 'It holds other items';
+	}
+	// Every revision of a plan can come back, so a place in an old one still counts.
+	if (kind === 'places' && db.query('select 1 from trip_stops where place_id = ?1 union all select 1 from trip_plans where instr(plan, json_quote(?1))').get(row.id))
+		return 'A trip uses it';
+	return null;
+}
+
+export function deleteRecord(db: Database, kind: RecordKind, login: string, id: string, revision: string): { batch: string } {
+	return db
+		.transaction(() => {
+			checkOwner(db, kind);
+			const row = stored(db, kind, id) ?? refuse(404, 'This record does not exist.');
+			if (row.hash !== revision) refuse(409, STALE);
+			// A direct deletion should not silently remove a candidate from another view.
+			if (kind === 'places' && db.query(
+				`select 1 from json_each(?) where value ->> 'in' = 'trips'
+				 and value ->> 'id' in (select id from trips union select trip_id from trip_plans)`
+			).get(row.links)) refuse(409, 'This place is saved for a trip, so it stays.');
+			const use = usedBy(db, kind, row);
+			if (use) refuse(409, `${use}, so it stays.`);
+			const batch = crypto.randomUUID();
+			write(db, { kind, login, batch }, row, null);
+			return { batch };
+		})
+		.immediate();
+}
+
+/** The link that the exporter would write: with the ID of the shelf, or with the reason why it has none. */
+function shelfLink(db: Database, name: string, text: string): Link {
+	const found = db
+		.query<{ id: string }, [string]>('select id from items where name = ? collate nocase limit 2')
+		.all(linkTarget(text));
+	const base = { in: name, text };
+	if (found.length === 1) return { ...base, id: found[0]!.id };
+	return { ...base, id: null, problem: found.length ? 'ambiguous' : 'unresolved' };
+}
+
+/** Takes one change back. A record that changed again since keeps its newer values and is counted in `kept`. */
+export function undoChange(db: Database, login: string, batch: string): { undone: number; kept: number } {
+	type Change = { kind: RecordKind; record_id: string; before: string | null; revision_after: string | null };
+	return db
+		.transaction(() => {
+			const changes = db
+				.query<Change, [string]>('select kind, record_id, before, revision_after from record_changes where batch = ? order by id desc')
+				.all(batch);
+			if (!changes.length) refuse(404, 'This change does not exist.');
+			const next = crypto.randomUUID();
+			let undone = 0;
+			for (const { kind, record_id, before, revision_after } of changes) {
+				checkOwner(db, kind);
+				const now = stored(db, kind, record_id);
+				if ((now?.hash ?? null) !== revision_after) continue;
+				// A new record that something needs by now stays.
+				if (now && before === null && usedBy(db, kind, now)) continue;
+				const old = before === null ? null : (JSON.parse(before) as Row);
+				// All or nothing, because the things on a shelf must not go back to a name that means another shelf by now.
+				if (old && old.name !== now?.name && db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(old.name, old.id))
+					refuse(409, 'Another record has the old name by now. Nothing was undone.');
+				write(db, { kind, login, batch: next }, now, old);
+				undone++;
+			}
+			return { undone, kept: changes.length - undone };
+		})
+		.immediate();
+}

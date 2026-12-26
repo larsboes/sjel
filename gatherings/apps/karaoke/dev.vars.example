@@ -1,0 +1,3 @@
+# The shared library password. Signs the session cookie, so 12+ characters and not a word from
+# the dictionary. Production: npx wrangler secret put KARAOKE_KEY
+KARAOKE_KEY=local-dev-password-change-me

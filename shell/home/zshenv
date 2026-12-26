@@ -1,0 +1,2 @@
+# Read by every zsh, interactive or not. Linked to ~/.zshenv by shell/link.
+. "$HOME/.cargo/env"

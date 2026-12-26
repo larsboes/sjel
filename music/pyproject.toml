@@ -1,0 +1,7 @@
+[project]
+name = "sjel-music"
+version = "0.1.0"
+description = "Build and reconcile a local Mac Music library from recordings and Spotify exports"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []

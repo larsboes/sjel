@@ -1,0 +1,291 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Check the running web app with its real records, without changing one.
+
+Usage: web/check-live [<url>] [--commit <hash>] [--map]
+
+It follows every link of the app from Home and reads each page: the status, one main heading, a strict content
+security policy, and each script and style. It then compares the data that belongs together: the places and the
+gear of each trip, and the furniture and the walls of each room. It prints totals and addresses, no names.
+--commit also checks which release runs. web/release does that after each release.
+--map opens the map of the trip with the most places in Safari with Interceptor, in the background, and counts its
+pins. That is one map load at Google.
+Without <url> it reads the address from ~/.config/sjel/web-url. Exit 1 on a problem, 2 when it could not run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urldefrag, urljoin, urlsplit
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+WORKERS = 6
+TIMEOUT = 30
+MOST_PAGES = 3000
+TYPES = {".js": "javascript", ".css": "text/css"}
+# Furniture can stand against a wall, and a wall has a thickness.
+MARGIN = 0.6
+LINK = re.compile(r'<a\b[^>]*?\shref="([^"]*)"')
+ASSET = re.compile(r'(?:href|src)="([^"]+\.(?:js|css))"')
+HEADING = re.compile(r"<h1[\s>]")
+
+
+def fetch(url: str) -> tuple[int, dict[str, str], bytes]:
+    try:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as answer:
+            return answer.status, dict(answer.headers), answer.read()
+    except urllib.error.HTTPError as error:
+        with error:
+            return error.code, dict(error.headers), error.read()
+
+
+def label(path: str) -> str:
+    """The address without the part that can name something private."""
+    parts = urlsplit(path).path.strip("/").split("/")
+    return "/" + "/".join([parts[0], *("…" for _ in parts[1:2]), *parts[2:3]])
+
+
+def check_page(origin: str, path: str) -> tuple[list[str], set[str], set[str]]:
+    """The problems of a page, its links and its assets."""
+    status, headers, body = fetch(origin + path)
+    if status != 200:
+        return [f"status {status}"], set(), set()
+    if "text/html" not in headers.get("Content-Type", ""):
+        return [], set(), set()
+    text, problems = body.decode(), []
+    if (found := len(HEADING.findall(text))) != 1:
+        problems.append(f"{found} main headings instead of 1")
+    policy = headers.get("Content-Security-Policy", "")
+    if "default-src 'none'" not in policy or "'unsafe-inline'" in policy:
+        problems.append("no strict content security policy")
+    base = origin + path
+    links = {
+        urldefrag(urljoin(base, link.replace("&amp;", "&")))[0]
+        for link in LINK.findall(text)
+    }
+    # An address with a question mark is the same page in another state.
+    inside = {urlsplit(link).path for link in links if link.startswith(origin + "/")}
+    assets = {urljoin(base, asset) for asset in ASSET.findall(text)}
+    return problems, inside, {a for a in assets if a.startswith(origin + "/")}
+
+
+def crawl(origin: str) -> tuple[Counter, Counter]:
+    problems, kinds = Counter(), Counter()
+    seen, assets, waiting = {"/"}, set(), ["/"]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        while waiting:
+            done = pool.map(lambda path: check_page(origin, path), waiting)
+            links = set()
+            for path, (found, inside, more) in zip(waiting, done, strict=True):
+                kinds[path.split("/")[1] or "home"] += 1
+                problems.update(f"{label(path)}: {problem}" for problem in found)
+                links |= inside
+                assets |= more
+            waiting = sorted(links - seen)
+            seen |= links
+            if len(seen) > MOST_PAGES:
+                raise Failed(f"The app links to more than {MOST_PAGES} pages.")
+        for url, (status, headers, body) in zip(
+            assets, pool.map(fetch, assets), strict=True
+        ):
+            wanted = TYPES[Path(urlsplit(url).path).suffix]
+            if (
+                status != 200
+                or wanted not in headers.get("Content-Type", "")
+                or not body
+            ):
+                problems[
+                    f"{urlsplit(url).path}: not a usable file, status {status}"
+                ] += 1
+    kinds["scripts and styles"] = len(assets)
+    if fetch(f"{origin}/no-such-page")[0] != 404:
+        problems["an unknown page does not answer 404"] += 1
+    return problems, kinds
+
+
+def on_earth(place: dict) -> bool:
+    lat, lon = place.get("lat"), place.get("lon")
+    return (lat is None and lon is None) or (
+        lat is not None and lon is not None and abs(lat) <= 90 and abs(lon) <= 180
+    )
+
+
+def check_trip(view: dict) -> list[str]:
+    items = [item for day in view["plan"]["days"] for item in day["items"]]
+    places, gear = view["places"], view["gear"]
+    used = {i["place_id"] for i in items if i.get("place_id") is not None}
+    packed = {p["item_id"] for p in view["packing"] if p["item_id"] is not None}
+    ids = [i["id"] for i in items]
+    checks = {
+        "a stop has a place that is missing": used <= places.keys(),
+        "a place is not on the earth": all(map(on_earth, places.values())),
+        "the packing list has gear that is missing": packed <= gear.keys(),
+        "two stops have the same ID": len(ids) == len(set(ids)),
+    }
+    return [text for text, good in checks.items() if not good]
+
+
+def unpack(flat: list) -> object:
+    """The data of a page. SvelteKit sends each value once, and an object or a list holds the numbers of its values."""
+
+    def value(at: int) -> object:
+        if at < 0:
+            return None
+        one = flat[at]
+        if isinstance(one, dict):
+            return {key: value(index) for key, index in one.items()}
+        return [value(index) for index in one] if isinstance(one, list) else one
+
+    return value(0)
+
+
+def check_room(plan: dict) -> list[str]:
+    walls = plan["walls"]
+    if len(walls) < 3:
+        return ["fewer than three walls"]
+    xs = [wall[key] for wall in walls for key in ("x1", "x2")]
+    ys = [wall[key] for wall in walls for key in ("y1", "y2")]
+    outside = sum(
+        not (
+            min(xs) - MARGIN <= piece["x"] <= max(xs) + MARGIN
+            and min(ys) - MARGIN <= piece["y"] <= max(ys) + MARGIN
+        )
+        for piece in plan["pieces"]
+    )
+    return [f"{outside} pieces of furniture outside the walls"] if outside else []
+
+
+def read_room(origin: str, path: str) -> dict:
+    nodes = json.loads(fetch(f"{origin}{path}/__data.json")[2])["nodes"]
+    return next(
+        data["plan"]
+        for node in nodes
+        if node and node.get("type") == "data"
+        for data in [unpack(node["data"])]
+        if "plan" in data
+    )
+
+
+def check_data(origin: str) -> tuple[Counter, Counter, list[dict]]:
+    problems, totals = Counter(), Counter()
+    listed = call(origin, "/api/trips")
+    listed = listed if isinstance(listed, list) else listed["trips"]
+    views = [call(origin, f"/api/trips/{trip['id']}") for trip in listed]
+    for view in views:
+        totals["trips"] += 1
+        totals["stops"] += sum(len(day["items"]) for day in view["plan"]["days"])
+        totals["packed lines"] += len(view["packing"])
+        problems.update(f"trip: {problem}" for problem in check_trip(view))
+    rooms = {
+        path
+        for path in check_page(origin, "/rooms")[1]
+        if len(path.strip("/").split("/")) == 3
+    }
+    for path in sorted(rooms):
+        plan = read_room(origin, path)
+        totals["rooms"] += 1
+        totals["pieces of furniture"] += len(plan["pieces"])
+        problems.update(f"room: {problem}" for problem in check_room(plan))
+    return problems, totals, views
+
+
+def pins_of(view: dict) -> int:
+    """The stops with a position. Alternatives and notes have no pin."""
+    return sum(
+        item["kind"] != "note"
+        and not item.get("alternative_to")
+        and view["places"].get(item.get("place_id"), {}).get("lat") is not None
+        for day in view["plan"]["days"]
+        for item in day["items"]
+    )
+
+
+def check_map(origin: str, views: list[dict]) -> list[str]:
+    view = max(views, key=pins_of)
+    if not (wanted := pins_of(view)):
+        raise Failed("No trip has a stop with a position.")
+
+    def safari(*args: str) -> str:
+        run = subprocess.run(
+            ["interceptor", *args, "--context", "safari", "--group", "sjel-map"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if run.returncode:
+            raise Failed(f"interceptor {args[0]}: {run.stderr.strip()[:200]}")
+        return run.stdout
+
+    opened = safari("open", f"{origin}/trips/{view['id']}/map", "--text-only")
+    tab = re.search(r"Tab: (\d+)", opened)
+    if not tab:
+        raise Failed("Interceptor did not name its tab.")
+    try:
+        # A hidden page draws no pin before it reads as visible.
+        safari("tab", "keepalive", tab[1])
+        if "This device asks once" in opened:
+            raise Failed("Open a map in Safari once and press “Show the map”.")
+        safari("wait", "--tab", tab[1], "--selector", "gmp-advanced-marker")
+        count = safari(
+            *("eval", "--tab", tab[1]),
+            "String(document.querySelectorAll('gmp-advanced-marker').length)",
+        )
+        found = int(re.findall(r"\d+", count)[-1])
+    finally:
+        safari("tab", "close", tab[1])
+    print(f"map in Safari: {found} of {wanted} pins")
+    return [] if found == wanted else ["map: pins are missing"]
+
+
+def show(counts: Counter) -> str:
+    return ", ".join(f"{count} {name}" for name, count in counts.items())
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--commit", help="the release that must run")
+    parser.add_argument("--map", action="store_true", help="count the pins in Safari")
+    args = parser.parse_args(argv)
+    try:
+        origin = choose_url(args.url)
+        runs = json.loads(fetch(f"{origin}/healthz")[2])["commit"]
+        print(f"release: {runs[:7]}")
+        problems, pages = crawl(origin)
+        more, totals, views = check_data(origin)
+        problems += more
+        if args.commit and runs != args.commit:
+            problems[f"release {args.commit[:7]} does not run"] += 1
+        print(f"pages: {show(pages)}\ndata: {show(totals)}")
+        if args.map:
+            problems.update(check_map(origin, views))
+        for problem, count in sorted(problems.items()):
+            print(f"{problem} ({count}×)", file=sys.stderr)
+        print("no problem" if not problems else f"{problems.total()} problems")
+        return int(bool(problems))
+    except Failed as error:
+        print(error, file=sys.stderr)
+    except Exception as error:
+        # A traceback can hold the content of a record.
+        print(f"The check failed ({type(error).__name__}).", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

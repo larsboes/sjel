@@ -1,0 +1,7 @@
+[project]
+name = "security"
+version = "0.1.0"
+description = "Scan my repositories and installed software for vulnerabilities and leaked secrets"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []

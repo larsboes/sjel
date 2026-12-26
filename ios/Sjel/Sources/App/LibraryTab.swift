@@ -1,0 +1,87 @@
+import SjelKit
+import SwiftUI
+
+/// The fourth tab: everything that is kept, as one calm list. Each row opens a page.
+struct LibraryTab: View {
+    let services: AppServices
+    @Bindable var navigator: AppNavigator
+
+    var body: some View {
+        NavigationStack(path: $navigator.libraryPath) {
+            LibraryView(services: services, picking: $navigator.pickingVault, present: { navigator.sheet = $0 })
+                .navigationDestination(for: LibraryPage.self) { page in
+                    switch page {
+                    case .inbox: InboxTriageView()
+                    case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
+                    case .gear: GearPage(present: { navigator.sheet = $0 })
+                    case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
+                    case .homelab: HomelabPage(services: services)
+                    case .projects: ProjectsPage(model: services.projects)
+                    case .project(let name): ProjectPage(name: name, model: services.projects)
+                    case .security: SecurityPage(model: services.projects)
+                    case .tools: ToolsPage(model: services.tools)
+                    case .tool(let name): ToolsPage(model: services.tools, open: name)
+                    case .packages: PackagesPage(model: services.tools)
+                    case .repositories: RepositoriesPage(model: services.tools)
+                    case .map(let id): MapPage(model: services.map, chosen: id)
+                    }
+                }
+        }
+    }
+
+    private func startBreathing() {
+        let soundscape = services.soundscape
+        soundscape.mode = .meditate
+        navigator.soundscapePage = nil
+        if !soundscape.isPlaying { soundscape.play() }
+        navigator.tab = .soundscape
+    }
+}
+
+private struct LibraryView: View {
+    @Environment(Vault.self) private var vault
+    let services: AppServices
+    @Binding var picking: Bool
+    let present: (AppSheet) -> Void
+
+    var body: some View {
+        let contents = services.vaultContents
+        SjelGroupPage(hour: TodayClock.hour) {
+            if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
+            SjelGroup {
+                row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
+                row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
+            }
+            SjelGroup {
+                row("Gear", "backpack.fill", .gear, value: count(vault.gear.items.count))
+                row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
+            }
+            SjelGroup {
+                row("Projects", "folder.fill", .projects, value: services.projects.answer?.glance)
+                row("Security", "shield.fill", .security, value: services.projects.answer?.security?.glance)
+                row("Tools", "wrench.and.screwdriver.fill", .tools, value: nil)
+                row("Packages", "shippingbox.fill", .packages, value: nil)
+                row("GitHub", "star.fill", .repositories, value: nil)
+                row("Map", "point.3.connected.trianglepath.dotted", .map(nil), value: nil)
+                row("Homelab", "server.rack", .homelab, value: services.queue.answer?.glance().flatMap { $0.tone == .unknown ? nil : $0.text } ?? services.machines)
+            }
+        }
+        .navigationTitle("Library")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { CaptureMenu(present: present) } }
+        .refreshable {
+            contents.reload(vault)
+            await services.refreshLibrary()
+        }
+        .task { await services.refreshLibraryIfOld() }
+    }
+
+    private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
+    private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
+
+    private func row(_ title: String, _ symbol: String, _ page: LibraryPage, value: String?) -> some View {
+        NavigationLink(value: page) { SjelGroupRow(title, systemImage: symbol, value: value) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("sjel.library.\(page.id)")
+    }
+}

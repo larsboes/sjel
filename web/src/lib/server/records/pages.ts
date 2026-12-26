@@ -1,0 +1,64 @@
+/** What the list and the page of a place or a person show. Another kind needs only a line in VIEWS. */
+import type { Database } from 'bun:sqlite';
+import { plain, type RecordRow } from '#lib/records/list.js';
+import { asText, linkTarget, type Fields } from '../gear/items.js';
+import { shown } from './edit.js';
+import { FIELDS, type Field, type RecordKind } from './fields.js';
+import { readAllShared, type SharedRecord } from './store.js';
+
+type View = {
+	title: string;
+	/** One record, in a sentence. */
+	one: string;
+	/** The fields under the name in the list. */
+	detail: string[];
+	/** The field of the menu above the list. */
+	filter: { field: string; all: string };
+	/** The other order of the list, newest first. */
+	recent?: { field: string; label: string };
+};
+export const VIEWS = {
+	people: {
+		title: 'People',
+		one: 'person',
+		detail: ['role', 'company', 'relation'],
+		filter: { field: 'relation', all: 'Everyone' },
+		recent: { field: 'last_contact', label: 'Last contact' }
+	},
+	places: { title: 'Places', one: 'place', detail: ['kind', 'neighborhood', 'city'], filter: { field: 'city', all: 'All cities' } }
+} satisfies Partial<Record<RecordKind, View>>;
+export type Listed = keyof typeof VIEWS;
+
+const valueOf = (kind: Listed, record: SharedRecord, name: string) => shown(FIELDS[kind][name]!, record.fields[name]);
+
+export const recordRows = (db: Database, kind: Listed): RecordRow[] => {
+	const view: View = VIEWS[kind];
+	const names = Object.keys(FIELDS[kind]);
+	return readAllShared(db, kind).map((r) => ({
+		id: r.id,
+		name: r.name,
+		detail: view.detail.map((name) => valueOf(kind, r, name)).filter(Boolean).join(' · '),
+		group: valueOf(kind, r, view.filter.field),
+		date: view.recent ? valueOf(kind, r, view.recent.field) : '',
+		words: [...new Set(plain([r.name, r.text, ...names.map((name) => valueOf(kind, r, name))].join('\n')).split(/\s+/))].join('\n')
+	}));
+};
+
+/** The fields of a form with their present values. A list has one entry in each line. */
+export function formOf(kind: RecordKind, fields: Fields = {}, only?: string[]) {
+	return Object.entries(FIELDS[kind])
+		.filter(([name]) => !only || only.includes(name))
+		.map(([name, field]) => ({ name, ...field, value: formValue(field, fields[name]) }));
+}
+export type FormField = ReturnType<typeof formOf>[number];
+function formValue(field: Field, value: unknown): string {
+	const text = shown(field, value);
+	return field.type === 'words' || field.type === 'list' ? (JSON.parse(text) as string[]).join('\n') : text;
+}
+
+/** Every value of a record as text, also the ones without a form. */
+export const storedFields = (fields: Fields) =>
+	Object.entries(fields).map(([name, value]) => ({
+		name,
+		value: Array.isArray(value) ? value.map((v) => linkTarget(v) || JSON.stringify(v)).join(', ') : value !== null && typeof value === 'object' ? JSON.stringify(value) : linkTarget(value) || asText(value)
+	}));

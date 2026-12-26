@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Run one heavy command, such as a build or a Swift test, when no other one runs on this Mac.
+
+    shell/build-slot COMMAND [ARGUMENT...]
+
+Commands of all sessions and worktrees wait for each other here. A command that is usually short goes before a long
+one, and each command moves forward while it waits. They run at the utility level of macOS, so the apps in use go first, and compile with at most JOBS processes. While macOS reports heat, no new one starts.
+While the chip is warmer than PAUSE_DEGREES, the compilers of the running command stop and wait. Tests of an app cannot
+pause, so they wait for a cool chip before they start.
+SJEL_FAST=1 turns these limits off. A command inside a slot waits only for the cool chip.
+`build.sh`, `deploy.sh` and `verify-all` take the slot by themselves.
+A test run ends at its time limit (TEST_LIMITS), so that it does not hold the slot when it hangs.
+Each run adds a line to log.jsonl in the state folder: seconds waited, seconds run, processor seconds and exit status.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+STATE = Path(
+    os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build"
+)
+HELD = "SJEL_BUILD_SLOT"
+# The seconds that the command waited, for the summary of verify-all.
+WAITED = "SJEL_BUILD_WAITED"
+NOTICE_SECONDS = 60
+# The priority level alone does not reduce heat: a build at the utility level still takes every free core.
+JOBS = 4
+# Verify-all, build.py and deploy.py pass this number to their compilers.
+JOBS_NAME = "SJEL_JOBS"
+# 0 is normal. macOS slows the processor down from 1 on.
+HEAT = ["notifyutil", "-g", "com.apple.system.thermalpressurelevel"]
+# A Mac that stays warm for another reason must not stop every build.
+COOL_SECONDS = 600
+# The owner's limit for the average chip temperature is 70 degrees. A pause works late, so it starts much earlier.
+# On 2026-12-25 a pause at 56 let the start of a build reach 71. With these two values a whole release reached 64.
+PAUSE_DEGREES = 52
+RESUME_DEGREES = 47
+# Another app can keep the chip warm. When it has not cooled by one more degree for STEADY_SECONDS, waiting longer does
+# not help: below PAUSE_DEGREES all compilers go on, and below FEW_DEGREES only FEW of them.
+STEADY_SECONDS = 5
+FEW = 2
+# On 2026-12-25 two compilers beside a photo analysis of macOS stayed at 62 to 66 degrees.
+FEW_DEGREES = 66
+# A test cannot pause and adds up to 14 degrees, so it does not start warmer than this before START_SECONDS.
+START_DEGREES = 55
+
+
+# A command that runs a finished build does not compile, so Cooler skips it.
+def does_not_compile(command: list[str]) -> bool:
+    return "test-without-building" in command
+
+
+# After this time FEW go on for a moment in any case, so that a build still ends.
+PAUSE_SECONDS = 120
+# Only programs that compile, by the name of the real file, because `swiftc` is a link to `swift-frontend`.
+# A simulator, a test or an install that stops halfway would fail.
+COMPILERS = frozenset(
+    "swift-frontend swift-driver clang ld dsymutil actool ibtool rustc cargo".split()
+)
+# What a command without a record is expected to take.
+UNKNOWN_SECONDS = 120
+# Each second of waiting counts as this many seconds less work. So a command of 11 minutes goes before every new one
+# after 22 minutes.
+AGING = 0.5
+# A waiting command touches its ticket every second. An older ticket belongs to a suspended command.
+TICKET_SECONDS = 10
+# Seconds after which a test run ends, so that one that hangs does not hold the slot. A build or a film has no limit.
+# In the log up to 2026-12-25 the UI flows took at most 966 s and every other test run that passed at most 305 s.
+TEST_LIMITS = (
+    (re.compile(r"\.py --ui-test\b"), 3000),
+    (re.compile(r"\bswift test\b|\.py --test\b|\bxcodebuild\b.* test"), 1800),
+)
+# The simulator and a test cannot pause, so such a command starts with a cool chip. It waits at most this long.
+STARTS_COOL = re.compile(r"^xcodebuild\b.* test")
+START_SECONDS = 120
+CHECKOUT = re.compile(r"\S*/(?:worktrees/[^/\s]+|sjel)/")
+
+
+def expected_seconds(command: list[str]) -> float:
+    """The usual duration of this command in any checkout, from its last five runs."""
+
+    def name(text: str) -> str:
+        return CHECKOUT.sub("", text)
+
+    try:
+        lines = (STATE / "log.jsonl").read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    wanted = name(" ".join(command))
+    found = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            if name(entry["command"]) == wanted:
+                found.append(float(entry["ran"]))
+        except (ValueError, KeyError, TypeError):
+            continue  # A damaged line must not stop every build.
+    return statistics.median(found[-5:]) if found else UNKNOWN_SECONDS
+
+
+def limited(command: list[str]) -> list[str]:
+    """The command, with a time limit if it is a test run."""
+    text = " ".join(command)
+    for pattern, seconds in TEST_LIMITS:
+        if pattern.search(text):
+            script = Path(__file__).resolve().parent / "time-limit"
+            return [str(script), str(seconds), text, *command]
+    return command
+
+
+def few_jobs(command: list[str]) -> list[str]:
+    """A plain Swift or Xcode command with the limit of compile processes, unless it names its own."""
+    if command[:2] in (["swift", "test"], ["swift", "build"]):
+        place, option = 2, "-j"
+    elif command[0] == "xcodebuild":
+        place, option = 1, "-jobs"
+    else:
+        return command
+    if any(word.startswith(("-j", "--jobs")) for word in command):
+        return command
+    return [*command[:place], option, str(JOBS), *command[place:]]
+
+
+def heat() -> int:
+    try:
+        answer = subprocess.run(HEAT, capture_output=True, text=True, timeout=5)
+        return int(answer.stdout.split()[-1])
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        return 0  # Without a reading, builds go on.
+
+
+class Cooling:
+    """Tells when waiting for a cooler chip no longer helps."""
+
+    def __init__(self) -> None:
+        self.lowest = float("inf")
+        self.since = 0.0
+
+    def is_steady(self, warmth: float, now: float) -> bool:
+        if warmth <= self.lowest - 1:
+            self.lowest, self.since = warmth, now
+        return now - self.since >= STEADY_SECONDS
+
+
+def meter() -> str | None:
+    """The path of macmon. An app that starts a release has a short PATH."""
+    places = f"{os.environ.get('PATH', os.defpath)}:{Path.home()}/.cargo/bin"
+    return shutil.which("macmon", path=places)
+
+
+def wait_for_a_cool_start(command: list[str]) -> None:
+    if not STARTS_COOL.search(" ".join(command)) or not (tool := meter()):
+        return
+    end = time.monotonic() + START_SECONDS
+    cooling = Cooling()
+    while time.monotonic() < end:
+        try:
+            line = subprocess.run(
+                [tool, "pipe", "-s", "1"], capture_output=True, text=True, timeout=10
+            ).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return  # Without a reading, tests go on.
+        warmth = degrees(line) or 0
+        steady = cooling.is_steady(warmth, time.monotonic())
+        if warmth <= RESUME_DEGREES or (steady and warmth <= START_DEGREES):
+            return
+        time.sleep(1)
+
+
+def wait_until_cool() -> None:
+    end = time.monotonic() + COOL_SECONDS
+    told = False
+    while heat() > 0 and time.monotonic() < end:
+        if not told:
+            print("Waiting until the Mac is cooler.", file=sys.stderr, flush=True)
+            told = True
+        time.sleep(5)
+
+
+def degrees(line: str) -> float | None:
+    """The warmer of processor and graphics in a line of macmon. A sleeping part has null or 0."""
+    try:
+        values = json.loads(line)["temp"].values()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return max(
+        (v for v in values if isinstance(v, (int, float)) and v > 5), default=None
+    )
+
+
+def compilers_below(root: int) -> set[int]:
+    """The compilers that `root` started, at any depth. `ps` does not run in the sandbox of the gate, `pgrep` does."""
+    found, parents = set(), [str(root)]
+    while parents:
+        listing = subprocess.run(
+            ["pgrep", "-l", "-P", ",".join(parents)], capture_output=True, text=True
+        ).stdout
+        rows = [line.split(None, 1) for line in listing.splitlines()]
+        parents = [row[0] for row in rows]
+        found |= {int(row[0]) for row in rows if row[1:] and row[1] in COMPILERS}
+    return found
+
+
+class Cooler:
+    """Stops the compilers of one command while the chip is warm. Without `macmon` it does nothing."""
+
+    def __init__(self, root: int) -> None:
+        self.root = root
+        self.stopped: set[int] = set()
+        self.warm_since: float | None = None
+        self.cooling = Cooling()
+        self.few, self.few_since = False, 0.0
+        # Seconds in which every compiler stood still.
+        self.paused = 0.0
+        self.seen = 0.0
+        self.highest = 0.0
+        self.lock = threading.Lock()
+        self.meter = None
+        if tool := meter():
+            self.meter = subprocess.Popen(
+                [tool, "pipe", "-s", "0", "-i", "500"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self) -> None:
+        try:
+            for line in self.meter.stdout:
+                if (now := degrees(line)) is not None:
+                    self.update(now, time.monotonic())
+        finally:
+            self.go_on()  # Without readings, builds go on.
+
+    def update(self, warmth: float, now: float) -> None:
+        self.highest = max(self.highest, warmth)
+        if self.stopped and not self.few:
+            self.paused += now - self.seen
+        self.seen = now
+        if self.warm_since is None:
+            if warmth < PAUSE_DEGREES:
+                return
+            self.warm_since, self.cooling, self.few = now, Cooling(), False
+        steady = self.cooling.is_steady(warmth, now)
+        if warmth <= RESUME_DEGREES or (
+            steady and not self.few and warmth < PAUSE_DEGREES
+        ):
+            self.go_on()
+            return
+        if self.few and warmth >= FEW_DEGREES and now - self.few_since > STEADY_SECONDS:
+            self.warm_since, self.cooling, self.few = now, Cooling(), False
+        elif steady and warmth < FEW_DEGREES or now - self.warm_since > PAUSE_SECONDS:
+            if not self.few:
+                self.few, self.few_since = True, now
+        self.hold(FEW if self.few else 0)
+
+    def hold(self, keep: int) -> None:
+        """Lets this many compilers work and stops the others. New ones can start at any time."""
+        with self.lock:
+            alive = compilers_below(self.root)
+            self.stopped &= alive
+            # The newest first, because an older one can be the driver that only waits for it.
+            for place, pid in enumerate(sorted(alive, reverse=True)):
+                if place < keep and pid in self.stopped:
+                    self.send(pid, signal.SIGCONT)
+                    self.stopped.discard(pid)
+                elif place >= keep and pid not in self.stopped:
+                    self.send(pid, signal.SIGSTOP)
+                    self.stopped.add(pid)
+
+    def go_on(self) -> None:
+        with self.lock:
+            for pid in self.stopped:
+                self.send(pid, signal.SIGCONT)
+            self.stopped.clear()
+            self.warm_since = None
+
+    @staticmethod
+    def send(pid: int, number: int) -> None:
+        try:
+            os.kill(pid, number)
+        except ProcessLookupError:
+            pass
+
+    def close(self) -> None:
+        if self.meter:
+            self.meter.kill()
+            self.meter.wait()
+        self.go_on()
+
+
+def commands_ahead(own: Path) -> int:
+    """How many waiting commands go first. The name of a ticket is ASKED_EXPECTED_PROCESS."""
+    now = time.time()
+
+    def rank(ticket: Path) -> tuple[float, str]:
+        asked, expected, _ = ticket.name.split("_")
+        return float(expected) - AGING * (now - float(asked)), ticket.name
+
+    ahead = 0
+    for ticket in own.parent.glob("*_*_*"):
+        try:
+            os.kill(int(ticket.name.split("_")[2]), 0)
+            if now - ticket.stat().st_mtime < TICKET_SECONDS:
+                ahead += rank(ticket) < rank(own)
+        except (
+            ProcessLookupError,
+            PermissionError,
+        ):  # Ended, or another user's process.
+            ticket.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue  # Its command has just started.
+    return ahead
+
+
+def slot_busy() -> bool:
+    """Probe the build lock without creating a ticket or changing the holder's name."""
+    if os.environ.get(HELD):
+        return True
+    try:
+        with (STATE / "slot").open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
+
+
+def lock_light(fd: int) -> int:
+    """The gate keeps the same open file after this helper exits."""
+    gate = int(os.environ["SJEL_GATE_PROCESS"])
+    notice = 0.0
+    with os.fdopen(fd, "r+") as lock:
+        while os.getppid() == gate:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if time.monotonic() >= notice:
+                    lock.seek(0)
+                    holder = lock.readline().strip()
+                    if holder:
+                        print(
+                            f"Waiting for another gate: {holder}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        notice = time.monotonic() + NOTICE_SECONDS
+                time.sleep(0.2)
+                continue
+            lock.seek(0)
+            lock.write(f"verify-all in {os.getcwd()} (process {gate})\n")
+            lock.truncate()
+            return 0
+    return 1  # The waiting gate ended.
+
+
+def wait_for_slot(lock, command: list[str]) -> None:
+    # The lock alone keeps commands apart. The tickets only decide who tries it, so an older copy of this script
+    # without tickets can wait at the same lock.
+    name = f"{time.time():.3f}_{expected_seconds(command):.0f}_{os.getpid()}"
+    ticket = STATE / "waiting" / name
+    ticket.parent.mkdir(exist_ok=True)
+    waited = 0
+    try:
+        while True:
+            ticket.touch()
+            ahead = commands_ahead(ticket)
+            if not ahead:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except BlockingIOError:
+                    pass
+            if waited % NOTICE_SECONDS == 0:
+                lock.seek(0)
+                print(
+                    f"Waiting for another build: {lock.read().strip()}. {ahead} waiting commands go first.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            time.sleep(1)
+            waited += 1
+    finally:
+        ticket.unlink(missing_ok=True)
+
+
+def log(
+    command: list[str], waited: float, ran: float, status: int, cooler: Cooler | None
+) -> None:
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    entry = {
+        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "command": " ".join(command),
+        "folder": os.getcwd(),
+        "waited": round(waited),
+        "ran": round(ran),
+        # Only processes that ended below the command. A simulator or a shared build service is not in it.
+        "cpu": round(used.ru_utime + used.ru_stime),
+        "status": status,
+    }
+    if cooler and cooler.highest:
+        entry |= {
+            "degrees": round(cooler.highest),
+            "paused": round(cooler.paused),
+        }
+    with (STATE / "log.jsonl").open("a") as file:
+        file.write(json.dumps(entry) + "\n")
+
+
+def main(command: list[str]) -> int:
+    if not command or command[0] in ("-h", "--help"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if command == ["--busy"]:
+        return 0 if slot_busy() else 1
+    if command[0] == "--lock-light":
+        return lock_light(int(command[1]))
+    if os.environ.get(HELD):
+        if os.environ.get("SJEL_FAST") != "1":
+            wait_for_a_cool_start(command)
+        os.execvp(command[0], command)
+    STATE.mkdir(parents=True, exist_ok=True)
+    # The kernel frees the lock when this process ends, also after a crash.
+    with (STATE / "slot").open("a+") as lock:
+        asked = time.monotonic()
+        wait_for_slot(lock, command)
+        fast = os.environ.get("SJEL_FAST") == "1"
+        if not fast:
+            wait_until_cool()
+            wait_for_a_cool_start(command)
+        started = time.monotonic()
+        lock.truncate(0)
+        lock.write(f"{' '.join(command)} in {os.getcwd()} (process {os.getpid()})\n")
+        lock.flush()
+        inside = {**os.environ, HELD: "1", WAITED: str(round(started - asked))}
+        inside.pop(JOBS_NAME, None)
+        run = limited(command)
+        if not fast:
+            inside[JOBS_NAME] = str(JOBS)
+            run = ["taskpolicy", "-c", "utility", *limited(few_jobs(command))]
+        # The child does not get the lock, so a helper that keeps running cannot hold it.
+        child = subprocess.Popen(
+            run,
+            env=inside,
+        )
+        cooler = None if fast or does_not_compile(command) else Cooler(child.pid)
+
+        def end(received: int, _: object) -> None:
+            child.send_signal(received)
+            # A stopped compiler cannot end.
+            for pid in list(cooler.stopped) if cooler else []:
+                Cooler.send(pid, signal.SIGCONT)
+
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, end)
+        try:
+            status = child.wait()
+        finally:
+            if cooler:
+                cooler.close()
+        status = status if status >= 0 else 128 - status
+        log(command, started - asked, time.monotonic() - started, status, cooler)
+        return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

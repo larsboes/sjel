@@ -1,0 +1,10 @@
+[project]
+name = "sjel-rail-model"
+version = "0.1.0"
+description = "Offline training and evaluation for Sjel Rail"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12,<3.15"
+dependencies = ["duckdb>=1.4,<3", "lightgbm>=4.6,<5", "numpy>=2,<3"]
+
+[dependency-groups]
+dev = ["matplotlib>=3.9,<4"]

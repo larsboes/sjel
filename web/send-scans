@@ -1,0 +1,97 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Send the room scans of the vault to the Sjel web app.
+
+Usage: web/send-scans [<url>] [--write]
+
+It takes the walls and the measured furniture of each scan in Areas/Housing/<flat>/Scans/<stamp>. Photos and 3D models
+stay in the vault. Without --write it only says what it found and sends nothing. It prints totals and dates, no
+name of a flat. A scan that the app has already stays as it is, so the command can run again after each new scan.
+Without <url> it reads the address from ~/.config/sjel/web-url. SJEL_VAULT selects another vault.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+VAULT = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
+STAMP = re.compile(r"\d{4}-\d{2}-\d{2}(_\d{4})?")
+SCANS = "/api/rooms/scans"
+
+
+def find(vault: Path) -> list[Path]:
+    found = sorted((vault / "Areas/Housing").glob("*/Scans/*"))
+    return [f for f in found if f.is_dir() and STAMP.fullmatch(f.name)]
+
+
+def load(folder: Path) -> tuple[dict | None, str]:
+    """The upload of one scan, or None and what is missing."""
+    objects = folder / "objects.json"
+    # The Mac app also prefers the structure of several rooms.
+    plans = [f for n in ("structure.json", "room.json") if (f := folder / n).is_file()]
+    if not plans:
+        return None, "no plan file"
+    if not objects.is_file():
+        return None, "no measured furniture"
+    try:
+        upload = {
+            "schema_version": 1,
+            "flat": folder.parent.parent.name,
+            "stamp": folder.name,
+            "objects": json.loads(objects.read_text(encoding="utf-8")),
+            "plan": json.loads(plans[0].read_text(encoding="utf-8")),
+        }
+        return upload, f"{len(upload['objects']['objects'])} objects"
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, "a file cannot be read"
+
+
+def run(url: str, vault: Path, write: bool) -> int:
+    folders, failed = find(vault), 0
+    for folder in folders:
+        upload, text = load(folder)
+        if upload and write:
+            try:
+                stored = call(url, SCANS, upload, "PUT")["stored"]
+                text += ", stored" if stored else ", the app has it already"
+            except Failed as error:
+                failed += 1
+                text += f". {error}"
+        print(f"{folder.name}: {text}")
+    print(f"{len(folders)} scans")
+    if not write:
+        print("Nothing was sent. Add --write to do it.")
+    return int(failed > 0)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--write", action="store_true", help="send the scans")
+    args = parser.parse_args(argv)
+    try:
+        vault = Path(os.environ.get("SJEL_VAULT") or VAULT).expanduser()
+        return run(choose_url(args.url), vault, args.write)
+    except Failed as error:
+        print(error, file=sys.stderr)
+    except Exception as error:
+        # A traceback can hold the name of a flat.
+        print(f"The command failed ({type(error).__name__}).", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

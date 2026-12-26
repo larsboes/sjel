@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "saved_at": 1901275200000,
+  "trip": {
+    "id": "0071db6a-a331-5ad9-883a-e0a37b4c34ae",
+    "home": "app",
+    "deletable": false,
+    "revision": 0,
+    "locked": null,
+    "plan": {
+      "format": 1,
+      "status": "planned",
+      "start": "2030-05-01",
+      "end": "2030-05-03",
+      "budget_minor": null,
+      "types": [],
+      "notes": "| Stay |\n|---|\n| [[Pier Hotel\\|Hotel]] |\n",
+      "days": [
+        {
+          "id": "note-0",
+          "date": "2030-05-01",
+          "title": "Harbour",
+          "notes": "- **10:30** · [[Harbour Museum]]\n- **13:00** · [[Old Lighthouse|Lighthouse]], then [[harbour museum]] again\n- **20:00** · [[Pier Hotel]]\n\n![[Old Lighthouse]] · [[Lumen Bay|Trip]]\n",
+          "origin": 0,
+          "items": [
+            {
+              "id": "stop-0-0",
+              "kind": "activity",
+              "title": "",
+              "place_id": "bdedfdd8-2357-5768-a499-291b7d081e47",
+              "location": "",
+              "destination": "",
+              "time": null,
+              "end_time": null,
+              "minutes": null,
+              "end_days": 0,
+              "timezone": null,
+              "end_timezone": null,
+              "directions": "",
+              "notes": "",
+              "booking": "",
+              "links": [],
+              "cost_minor": null,
+              "currency": "EUR",
+              "state": "unverified",
+              "source_ids": [],
+              "alternative_to": null
+            },
+            {
+              "id": "stop-0-1",
+              "kind": "activity",
+              "title": "",
+              "place_id": "fbff7a4a-aaed-52e7-9410-88ce5b09daa5",
+              "location": "",
+              "destination": "",
+              "time": null,
+              "end_time": null,
+              "minutes": null,
+              "end_days": 0,
+              "timezone": null,
+              "end_timezone": null,
+              "directions": "",
+              "notes": "",
+              "booking": "",
+              "links": [],
+              "cost_minor": null,
+              "currency": "EUR",
+              "state": "unverified",
+              "source_ids": [],
+              "alternative_to": null
+            }
+          ]
+        },
+        {
+          "id": "note-1",
+          "date": "2030-05-02",
+          "title": "",
+          "notes": "Free day. [[Lumen Bay]]\n",
+          "origin": 1,
+          "items": []
+        },
+        {
+          "id": "date-2030-05-03",
+          "date": "2030-05-03",
+          "title": "",
+          "notes": "",
+          "origin": null,
+          "items": []
+        }
+      ],
+      "sources": [],
+      "windows": [],
+      "length": null,
+      "shortlist": [],
+      "questions": [],
+      "sample": false,
+      "custom": {
+        "kinds": [],
+        "fields": [
+          {
+            "id": "vault-1",
+            "name": "kind",
+            "type": "text",
+            "choices": [],
+            "on": "trip",
+            "removed": false
+          },
+          {
+            "id": "vault-2",
+            "name": "people",
+            "type": "text",
+            "choices": [],
+            "on": "trip",
+            "removed": false
+          },
+          {
+            "id": "vault-3",
+            "name": "type",
+            "type": "text",
+            "choices": [],
+            "on": "trip",
+            "removed": false
+          }
+        ],
+        "values": {
+          "vault-1": "trip",
+          "vault-2": "[[Mira Example]]",
+          "vault-3": "event"
+        },
+        "sections": [],
+        "order": [],
+        "hidden": []
+      },
+      "title": "Lumen Bay in May",
+      "timezone": "Europe/Berlin",
+      "currency": "EUR"
+    },
+    "places": {
+      "bdedfdd8-2357-5768-a499-291b7d081e47": {
+        "id": "bdedfdd8-2357-5768-a499-291b7d081e47",
+        "name": "Harbour Museum",
+        "kind": "museum",
+        "lat": 10.5,
+        "lon": -20.25
+      },
+      "fbff7a4a-aaed-52e7-9410-88ce5b09daa5": {
+        "id": "fbff7a4a-aaed-52e7-9410-88ce5b09daa5",
+        "name": "Old Lighthouse",
+        "kind": "sight",
+        "lat": null,
+        "lon": null
+      },
+      "afc7e405-366b-527c-92b7-cd4111cd9cfe": {
+        "id": "afc7e405-366b-527c-92b7-cd4111cd9cfe",
+        "name": "Pier Hotel",
+        "kind": "hotel",
+        "lat": null,
+        "lon": null
+      }
+    },
+    "loose": [
+      "afc7e405-366b-527c-92b7-cd4111cd9cfe"
+    ],
+    "packing": [
+      {
+        "id": "l1",
+        "item_id": "00000000-0000-4000-8000-000000000001",
+        "name": "",
+        "count": 2,
+        "packed": false
+      }
+    ],
+    "gear": {
+      "00000000-0000-4000-8000-000000000001": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Prüflampe",
+        "category": "",
+        "bag": "",
+        "weight": null,
+        "tripTypes": [],
+        "quantity": 1
+      }
+    }
+  }
+}

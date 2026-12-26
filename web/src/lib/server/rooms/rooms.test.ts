@@ -1,0 +1,194 @@
+import type { Database } from 'bun:sqlite';
+import planCases from '../../../../test/phone/plan-cases.json';
+import { beforeEach, expect, test } from 'bun:test';
+import { bundle, scan } from '../../../../test/fixtures.js';
+import { changesOf, freePlace, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
+import { RequestError } from '../body.js';
+import { migrate, openDatabase } from '../database.js';
+import { importBundle, parseBundle } from '../records/import.js';
+import { records } from '../records/migrations.js';
+import { rooms } from './migrations.js';
+import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, storeScan, thingsToTry } from './store.js';
+
+let db: Database;
+beforeEach(() => {
+	db = openDatabase(':memory:');
+	migrate(db, [records, rooms]);
+});
+const ME = 'me@example.com';
+const [FLAT, STAMP] = ['Demo flat', '2026-01-31_1830'];
+const plan = () => readPlan(db, FLAT, STAMP)!;
+const dump = () => ['room_scans', 'room_layouts'].map((t) => db.query(`select * from ${t}`).all());
+function refused(status: number, work: () => unknown): string {
+	const before = dump();
+	let error: unknown;
+	try {
+		work();
+	} catch (caught) {
+		error = caught;
+	}
+	expect(error).toBeInstanceOf(RequestError);
+	expect((error as RequestError).status).toBe(status);
+	expect(dump()).toEqual(before);
+	return (error as Error).message;
+}
+const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+
+test('a scan becomes a plan from above, and an object without a place is named', () => {
+	expect(storeScan(db, ME, scan())).toEqual({ stored: true });
+	const { walls, doors, pieces, unplaced } = plan();
+	expect([walls.length, doors.length, pieces.length]).toEqual([4, 1, 2]);
+	expect(walls[0]).toEqual({ x1: 0, y1: 0, x2: 4, y2: 0 });
+	const sofa = pieces[0]!;
+	expect(sofa).toMatchObject({ label: 'Sofa', w: 2, d: 0.9, h: 0.8, x: 2, y: 0.5, turn: 0 });
+	expect(pieces[1]!.turn).toBe(90);
+	expect(unplaced).toMatchObject([{ id: 'chair-1', label: 'Office chair' }]);
+	expect(listScans(db)).toEqual([{ flat: FLAT, stamp: STAMP, layouts: [] }]);
+});
+
+test('a scan of several rooms can have its walls in each room', () => {
+	const whole = scan();
+	const { walls, ...rest } = whole.plan;
+	storeScan(db, ME, { ...whole, plan: { walls: [], rooms: [{ walls, ...rest }] } });
+	expect(plan().walls).toHaveLength(4);
+	expect(plan().pieces).toHaveLength(2);
+});
+
+test('the same scan again is fine, another one under its name is refused', () => {
+	storeScan(db, ME, scan());
+	expect(storeScan(db, ME, scan())).toEqual({ stored: false });
+	const other = scan();
+	other.objects.objects[0]!.dimensions_m = [3, 1, 1];
+	refused(409, () => storeScan(db, ME, other));
+});
+
+test('an invalid upload stores nothing, and the message has no content', () => {
+	type S = ReturnType<typeof scan>;
+	const broken: ((s: S) => unknown)[] = [
+		() => null,
+		() => [],
+		(s) => ({ ...s, schema_version: 2 }),
+		(s) => ({ ...s, flat: '../secret' }),
+		(s) => ({ ...s, flat: '' }),
+		(s) => ({ ...s, stamp: 'secret' }),
+		(s) => ({ ...s, plan: undefined }),
+		(s) => ({ ...s, plan: { ...s.plan, walls: [] } }),
+		(s) => ({ ...s, objects: { ...s.objects, units: 'feet' } }),
+		(s) => ((s.objects.objects[0]!.dimensions_m = [1, 2]), s),
+		(s) => ((s.objects.objects[0]!.dimensions_m = [1, -2, 1]), s),
+		(s) => ((s.objects.objects[0]!.dimensions_m = [1, 1e9, 1]), s),
+		(s) => ((s.objects.objects[1]!.id = s.objects.objects[0]!.id), s),
+		(s) => ((s.objects.objects[1]!.source_id = s.objects.objects[0]!.source_id), s),
+		(s) => ((s.plan.walls[0]!.transform = [1, 0, 0]), s),
+		(s) => ((s.plan.walls[0]!.transform = Array(16).fill(0)), s),
+		(s) => ((s.plan.walls[0]!.transform[12] = Infinity), s),
+		(s) => ((s.plan.objects[1]!.identifier = s.plan.objects[0]!.identifier), s)
+	];
+	for (const breakIt of broken) expect(refused(422, () => storeScan(db, ME, breakIt(scan())))).not.toContain('secret');
+});
+
+test('a layout keeps the scan as it was, and a stale revision changes nothing', () => {
+	storeScan(db, ME, scan());
+	const before = db.query('select * from room_scans').all();
+	const pieces: Piece[] = plan().pieces.map((p, i) => (i ? { ...p, away: true } : { ...p, x: 3, turn: 45 }));
+	pieces.push({ id: 'new', label: 'Low case', item: 'item-1', x: 1, y: 1, turn: 0, w: 1.2, d: 0.3, h: 0.8, away: false, added: true });
+	const content = changesOf(pieces, plan().pieces);
+	expect([content.moved.length, content.added.length]).toEqual([2, 1]);
+	const { id } = createLayout(db, ME, { flat: FLAT, stamp: STAMP, name: 'Window side', content });
+	expect(readLayout(db, plan(), FLAT, STAMP, id)).toEqual({ id, name: 'Window side', revision: 1, pieces });
+	expect(changeLayout(db, ME, id, { revision: 1, name: 'Door side', content }).revision).toBe(2);
+	refused(409, () => changeLayout(db, ME, id, { revision: 1, name: 'Late', content }));
+	refused(409, () => deleteLayout(db, id, { revision: 1 }));
+	refused(409, () => createLayout(db, ME, { flat: FLAT, stamp: STAMP, name: 'door SIDE', content }));
+	expect(db.query('select * from room_scans').all()).toEqual(before);
+	expect(deleteLayout(db, id, { revision: 2 })).toEqual({ deleted: true });
+});
+
+test('a layout with unknown, double or impossible furniture is refused', () => {
+	storeScan(db, ME, scan());
+	const moved = { id: 'sofa-1', x: 1, y: 1, turn: 0, away: false };
+	const added = { id: 'n', x: 1, y: 1, turn: 0, label: 'L', item: '', w: 1, d: 1, h: 1 };
+	const make = (content: unknown, name = 'A') => () => createLayout(db, ME, { flat: FLAT, stamp: STAMP, name, content });
+	for (const content of [
+		{ moved: [{ ...moved, id: 'other' }], added: [] },
+		{ moved: [moved, moved], added: [] },
+		{ moved: [], added: [{ ...added, id: 'sofa-1' }] },
+		{ moved: [], added: [{ ...added, w: 0 }] },
+		{ moved: [{ ...moved, x: 1e6 }], added: [] },
+		{ moved: [] },
+		null
+	])
+		refused(422, make(content));
+	refused(422, make({ moved: [], added: [] }, ' '));
+	refused(404, () => createLayout(db, ME, { flat: 'None', stamp: STAMP, name: 'A', content: { moved: [], added: [] } }));
+});
+
+test('only things with a size can be tried, wishes first', () => {
+	const [a, b] = bundle().items;
+	const item = (id: string, fields: Record<string, unknown>) => ({ ...a!, id, source: `Notes/${id}.md`, name: id, fields });
+	importBundle(
+		db,
+		parseBundle({
+			...bundle(),
+			items: [b, item('Desk', { width_cm: 160, depth_cm: '80' }), item('Case', { width_cm: 120, depth_cm: 30, status: 'wishlist' }), item('Gone', { width_cm: 9, depth_cm: 9, status: 'Retired' })]
+		}),
+		() => {}
+	);
+	expect(thingsToTry(db).map((t) => [t.name, t.wish, t.w, t.d])).toEqual([['Case', true, 1.2, 0.3], ['Desk', false, 1.6, 0.8]]);
+});
+
+const box = (over: Partial<Piece> = {}): Piece => ({ id: 'a', label: 'Box', item: '', x: 2, y: 1.5, w: 1, d: 0.5, h: 1, turn: 0, away: false, added: false, ...over });
+
+test('the distances go from each side to the next wall or piece', () => {
+	storeScan(db, ME, scan());
+	const { walls } = plan();
+	const metres = gaps(box(), walls, []).map((g) => g.metres);
+	[1.5, 1.5, 1.25, 1.25].forEach((wanted, i) => near(metres[i]!, wanted));
+	near(gaps(box(), walls, [box({ id: 'b', x: 3.2 })])[0]!.metres, 0.2);
+	// A piece that is put away is no obstacle.
+	near(gaps(box(), walls, [box({ id: 'b', x: 3.2, away: true })])[0]!.metres, 1.5);
+});
+
+test('a piece close to a wall snaps to it and turns with it, one in the room does not', () => {
+	storeScan(db, ME, scan());
+	const { walls } = plan();
+	const at = snap(box({ x: 0.56, y: 0.31, turn: 3 }), walls, []);
+	near(at.turn, 0);
+	near(at.x, 0.5);
+	near(at.y, 0.25);
+	expect(snap(box(), walls, [])).toEqual(box());
+	near(snap(box({ x: 1.95 }), walls, [box({ id: 'b', x: 3 })]).x, 2);
+});
+
+test('the checks find an overlap, a wall and a door, and touching is fine', () => {
+	storeScan(db, ME, scan());
+	const room = plan();
+	expect(problems(box(), room, [box({ id: 'b', x: 3 })])).toEqual([]);
+	expect(problems(box(), room, [box({ id: 'b', x: 2.8, label: 'Sofa' })])).toEqual(['Overlaps Sofa']);
+	expect(problems(box({ x: 0.2 }), room, [])).toEqual(['Goes through a wall']);
+	expect(problems(box({ x: 3, y: 2.6 }), room, [])).toEqual(['Is in the way of a door']);
+	expect(problems(box({ x: 0.2, away: true }), room, [])).toEqual([]);
+});
+
+test('two pieces overlap in the same cases as on the Mac', () => {
+	const piece = ([x, y, w, d, turn]: number[], id: string) => box({ x, y, w, d, turn, id, label: id });
+	for (const { why, a, b, overlaps } of planCases.overlaps)
+		for (const [one, two] of [[a, b], [b, a]])
+			expect(problems(piece(one!, 'a'), { walls: [], doors: [] }, [piece(two!, 'b')]), why).toEqual(overlaps ? ['Overlaps b'] : []);
+});
+
+test('a plan that stands at an angle is turned straight', () => {
+	near(mainAngle([{ x1: 0, y1: 0, x2: 1, y2: 1 }, { x1: 0, y1: 0, x2: 0.1, y2: 0 }]), 45 - Math.round(45 / 90) * 90);
+	near(mainAngle([{ x1: 0, y1: 0, x2: 0, y2: 5 }]), 0);
+});
+
+test('a tried piece starts where it fits, close to the middle', () => {
+	storeScan(db, ME, scan());
+	const room = plan();
+	const start = freePlace(box({ id: 'new' }), room, room.pieces);
+	expect(problems(start, room, room.pieces)).toEqual([]);
+	expect(Math.hypot(start.x - 2, start.y - 1.5)).toBeLessThan(1);
+	// Too large for the room: it starts in the middle and says what is wrong.
+	expect(freePlace(box({ w: 9 }), room, [])).toMatchObject({ x: 2, y: 1.5 });
+	expect(gapWords(box(), room, [])).toEqual(['1.50 m right', '1.25 m below', '1.50 m left', '1.25 m above']);
+});

@@ -1,0 +1,21 @@
+{
+  "first_date": "2026-10-02",
+  "after_last_date": "2026-10-31",
+  "clock_change_dates_excluded": [
+    "2026-10-25"
+  ],
+  "arrival_sample_fraction": 0.01,
+  "planned_gap_min": [
+    5,
+    30
+  ],
+  "boarding_min": 5,
+  "candidate_pairs": 375084,
+  "pairs_with_unknown_outcome": 27,
+  "pairs_with_cancelled_event": 29277,
+  "pairs_missed": 48804,
+  "station_count": 3112,
+  "arrival_date_count": 28,
+  "bytes": 14097491,
+  "sha256": "a8fe6a9ce9f9388319cffb1d13f8ee7b7b3d212ef8f8d7acc56fa9c7a33f946a"
+}

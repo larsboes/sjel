@@ -1,0 +1,231 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Install the web app on a homelab node over SSH, or go back to the release before.
+
+Usage: web/release <node> [--dry-run]              build this commit, upload it and start it
+       web/release <node> --rollback [--dry-run]   start the release that ran before
+
+<node> is an SSH host whose user may use sudo. --dry-run prints the commands and runs none of them.
+The new release must answer /healthz with its commit. If it does not, the old one is started again.
+Then `web/check-live` reads the whole running app. After a problem there, the new release still runs and nothing is deleted.
+Otherwise old releases are deleted: all but the running one, the one before it and the newest OTHERS_KEPT.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import shlex
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parent
+BUILD = WEB / "build"
+LIVE = WEB / "check-live"
+RAIL = WEB.parent / "rail"
+# The train search. It runs beside the app, as `rail/` in the same release.
+RAIL_FILES = ("service.py", "rail.py", "imtakt.py", "connection_risk.py")
+STEPS = (
+    ("bun", "install", "--frozen-lockfile"),
+    ("bun", "run", "check"),
+    ("bun", "run", "build"),
+    ("bun", "run", "test"),
+    # The tests build the app again, and this opens every page of that build.
+    ("./smoke",),
+    ("uv", "run", "--directory", "../rail", "--locked", "pytest", "-q"),
+)
+
+# The names of the homelab's services (modules/sjel-web.nix and modules/sjel-rail.nix in the homelab repository).
+APP = "/var/lib/sjel-web"
+DATA = "/var/lib/sjel-data"
+SOCKET = "/run/sjel-web/http.sock"
+SERVICE = "sjel-web.service"
+RAIL_SOCKET = "/run/sjel-rail/http.sock"
+RAIL_SERVICE = "sjel-rail.service"
+
+# Releases that stay on the node beside the targets of `current` and `previous`.
+OTHERS_KEPT = 3
+# An upload that wrote nothing for so long has failed.
+UPLOAD_QUIET_MINUTES = 60
+
+# Each script runs with `sh -c` on the node. $1 is the commit.
+UPLOAD = f"""set -eu
+cd {APP}/releases
+rm -rf ".new-$1"
+mkdir ".new-$1"
+tar -xf - -C ".new-$1"
+test -f ".new-$1/index.js"
+if [ -e "$1" ]; then rm -rf ".new-$1"; else mv -T ".new-$1" "$1"; fi
+# The cleanup of another run keeps the newest. The tar file brings the time of the build.
+touch "$1"
+"""
+# Without $1 it starts the release that `previous` names.
+START = f"""set -eu
+cd {APP}
+mountpoint -q {DATA} || {{ echo "The storage is locked. Run on the node: sjel-data unlock" >&2; exit 3; }}
+old=$(readlink current || true)
+new=${{1:+releases/$1}}
+[ -n "$new" ] || new=$(readlink previous) || {{ echo "There is no release before this one." >&2; exit 1; }}
+test -f "$new/index.js" || {{ echo "$new is not on the node." >&2; exit 1; }}
+link() {{ ln -sfn "$1" next && mv -T next "$2"; }}
+answers() {{ sudo curl -sf --max-time 5 --unix-socket "$1" http://localhost/healthz; }}
+# The app does not need the train search, so a problem there never stops a release.
+has_rail() {{ systemctl cat {RAIL_SERVICE} >/dev/null 2>&1; }}
+restart() {{
+    if has_rail; then sudo systemctl restart {RAIL_SERVICE} || true; fi
+    sudo systemctl restart {SERVICE}
+}}
+check_rail() {{
+    has_rail && [ -e current/rail ] || return 0
+    tries=0
+    while [ $tries -lt 5 ]; do
+        if answers {RAIL_SOCKET} >/dev/null; then return 0; fi
+        tries=$((tries + 1))
+        sleep 1
+    done
+    echo "The train search does not answer. The app runs without it. See: journalctl -u {RAIL_SERVICE}" >&2
+}}
+healthy() {{
+    tries=0
+    while [ $tries -lt 20 ]; do
+        if answers {SOCKET} | grep -qF "\\"${{1#releases/}}\\""
+        then return 0; fi
+        tries=$((tries + 1))
+        sleep 1
+    done
+    return 1
+}}
+link "$new" current
+if restart && healthy "$new"; then
+    if [ -n "$old" ] && [ "$old" != "$new" ]; then link "$old" previous; fi
+    echo "Running: ${{new#releases/}}"
+    check_rail
+    exit 0
+fi
+echo "${{new#releases/}} does not answer. See: journalctl -u {SERVICE}" >&2
+if [ -z "$old" ] || [ "$old" = "$new" ]; then exit 1; fi
+link "$old" current
+restart && healthy "$old" || {{ echo "The old release does not answer either." >&2; exit 1; }}
+echo "Running again: ${{old#releases/}}" >&2
+exit 1
+"""
+# $1 is the number of other releases to keep. A release gets the name of an upload before it is deleted,
+# so a cleanup that stops halfway never leaves a broken release under the name of its commit.
+CLEAN = f"""set -eu
+cd {APP}
+if [ -L releases ] || [ ! -e current/index.js ]; then echo "The links are not as expected." >&2; exit 1; fi
+cd releases
+folder() {{ [ -d "$1" ] && [ ! -L "$1" ]; }}
+in_use() {{ [ "$1" -ef ../current ] || [ "$1" -ef ../previous ]; }}
+delete() {{ if rm -rf "$1"; then echo "Deleted the $2 ${{1#.new-}}"; else echo "Not deleted: $1" >&2; fi; }}
+ls -A1 | grep -xE '\\.new-[0-9a-f]{{40}}' | while read -r name; do
+    folder "$name" && ! in_use "$name" || continue
+    recent=$(find "$name" -cmin -{UPLOAD_QUIET_MINUTES}) || continue
+    [ -n "$recent" ] || delete "$name" "failed upload"
+done
+left=$1
+ls -1t | grep -xE '[0-9a-f]{{40}}' | while read -r name; do
+    folder "$name" && ! in_use "$name" || continue
+    if [ "$left" -gt 0 ]; then left=$((left - 1)); continue; fi
+    [ ! -e ".new-$name" ] && [ ! -L ".new-$name" ] || continue
+    if mv -T "$name" ".new-$name"; then delete ".new-$name" "old release"; else echo "Not deleted: $name" >&2; fi
+done
+"""
+
+
+def remote(node: str, script: str, *args: str) -> list[str]:
+    command = shlex.join(["sh", "-c", script, "sjel-web", *args])
+    return ["ssh", "-o", "BatchMode=yes", node, command]
+
+
+def git(*args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(WEB), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def packed(folder: Path) -> bytes:
+    """The build and the train search as a tar file. The service reads it with another account, so all may read it."""
+
+    def readable(entry: tarfile.TarInfo) -> tarfile.TarInfo:
+        entry.mode = 0o755 if entry.isdir() else 0o644
+        entry.uid = entry.gid = 0
+        entry.uname = entry.gname = ""
+        return entry
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        tar.add(folder, arcname=".", filter=readable)
+        tar.add(RAIL, arcname="./rail", recursive=False, filter=readable)
+        for name in RAIL_FILES:
+            tar.add(RAIL / name, arcname=f"./rail/{name}", filter=readable)
+    return buffer.getvalue()
+
+
+def host(text: str) -> str:
+    if not text or text.startswith("-"):
+        raise argparse.ArgumentTypeError("use the name of an SSH host")
+    return text
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("node", type=host)
+    parser.add_argument("--rollback", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+
+    def run(command: tuple[str, ...] | list[str], stdin: bytes | None = None) -> None:
+        if args.dry_run:
+            print(shlex.join(command))
+        else:
+            subprocess.run(command, check=True, cwd=WEB, input=stdin)
+
+    try:
+        if args.rollback:
+            run(remote(args.node, START))
+            return 0
+        if git("status", "--porcelain", "--", ".", "../rail"):
+            print("Commit the changes in web/ and rail/ first.", file=sys.stderr)
+            if not args.dry_run:
+                return 1
+        commit = git("rev-parse", "HEAD")
+        for step in STEPS:
+            run(step)
+        run(
+            remote(args.node, UPLOAD, commit),
+            None if args.dry_run else packed(BUILD),
+        )
+        run(remote(args.node, START, commit))
+        # It reads the running app from this Mac, so it also tests the way through the tailnet.
+        live = [str(LIVE), "--commit", commit]
+        if args.dry_run:
+            print(shlex.join(live))
+        elif subprocess.run(live).returncode:
+            print(
+                f"The new release runs, but check-live found a problem. To go back: web/release {args.node} --rollback",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            run(remote(args.node, CLEAN, str(OTHERS_KEPT)))
+        except subprocess.CalledProcessError:
+            print(
+                "The new release runs. Old releases were not deleted.", file=sys.stderr
+            )
+    except subprocess.CalledProcessError as error:
+        print(
+            f"Stopped: {error.cmd[0]} ended with {error.returncode}.", file=sys.stderr
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,479 @@
+{
+  "attribution": "Schedule data © DELFI e.V. (CC BY 4.0), opendata-oepnv.de. · Pünktlichkeitshistorie 2026-09-02 bis 2026-12-01: Deutsche Bahn (IRIS) via piebro/deutsche-bahn-data, CC BY 4.0",
+  "journeys": [
+    {
+      "transfers": 1,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T06%3A49%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_srrff7zkt",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "plannedDeparture": "2027-01-14T05:49:00.000Z",
+          "departure": "2027-01-14T05:49:00.000Z",
+          "arrival": "2027-01-14T06:20:00.000Z",
+          "plannedArrival": "2027-01-14T06:20:00.000Z",
+          "line": {
+            "name": "RE1",
+            "mode": "rail",
+            "operator": "National Express"
+          },
+          "cancelled": false,
+          "runId": "run-1"
+        },
+        {
+          "origin": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "destination": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "plannedDeparture": "2027-01-14T06:20:00.000Z",
+          "departure": "2027-01-14T06:20:00.000Z",
+          "arrival": "2027-01-14T06:34:00.000Z",
+          "plannedArrival": "2027-01-14T06:20:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "destination": {
+            "id": "de_szse79rf0",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T06:34:00.000Z",
+          "departure": "2027-01-14T06:34:00.000Z",
+          "arrival": "2027-01-14T10:15:00.000Z",
+          "plannedArrival": "2027-01-14T10:15:00.000Z",
+          "line": {
+            "name": "ICE 206",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-2"
+        }
+      ]
+    },
+    {
+      "transfers": 1,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T07%3A35%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_srrff7zkt",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_sby45bm6y",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "plannedDeparture": "2027-01-14T06:35:00.000Z",
+          "departure": "2027-01-14T06:35:00.000Z",
+          "arrival": "2027-01-14T07:05:00.000Z",
+          "plannedArrival": "2027-01-14T07:05:00.000Z",
+          "line": {
+            "name": "RE1",
+            "mode": "rail",
+            "operator": "National Express"
+          },
+          "cancelled": false,
+          "runId": "run-3"
+        },
+        {
+          "origin": {
+            "id": "de_sby45bm6y",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "destination": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "plannedDeparture": "2027-01-14T07:05:00.000Z",
+          "departure": "2027-01-14T07:05:00.000Z",
+          "arrival": "2027-01-14T07:09:00.000Z",
+          "plannedArrival": "2027-01-14T07:05:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_s7zrdv757",
+            "name": "Düsseldorf Hbf",
+            "parentStopId": "de_s8vdnke9r"
+          },
+          "destination": {
+            "id": "de_szse79rf0",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T07:09:00.000Z",
+          "departure": "2027-01-14T07:09:00.000Z",
+          "arrival": "2027-01-14T10:46:00.000Z",
+          "plannedArrival": "2027-01-14T10:46:00.000Z",
+          "line": {
+            "name": "ICE 2310",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-4"
+        }
+      ]
+    },
+    {
+      "transfers": 1,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T08%3A01%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_srrff7zkt",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_ss0ymyrns",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "plannedDeparture": "2027-01-14T07:01:00.000Z",
+          "departure": "2027-01-14T07:01:00.000Z",
+          "arrival": "2027-01-14T07:03:00.000Z",
+          "plannedArrival": "2027-01-14T07:03:00.000Z",
+          "line": {
+            "name": "S19",
+            "mode": "rail",
+            "operator": "DB Regio AG NRW"
+          },
+          "cancelled": false,
+          "runId": "run-5"
+        },
+        {
+          "origin": {
+            "id": "de_ss0ymyrns",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "destination": {
+            "id": "de_smvqyybj7",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "plannedDeparture": "2027-01-14T07:03:00.000Z",
+          "departure": "2027-01-14T07:03:00.000Z",
+          "arrival": "2027-01-14T07:05:00.000Z",
+          "plannedArrival": "2027-01-14T07:03:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_smvqyybj7",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "destination": {
+            "id": "de_szse79rf0",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T07:05:00.000Z",
+          "departure": "2027-01-14T07:05:00.000Z",
+          "arrival": "2027-01-14T11:15:00.000Z",
+          "plannedArrival": "2027-01-14T11:15:00.000Z",
+          "line": {
+            "name": "ICE 616",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-6"
+        }
+      ]
+    },
+    {
+      "transfers": 2,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T08%3A24%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_srrff7zkt",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_skptg4qzz",
+            "name": "Wuppertal Hbf",
+            "parentStopId": "de_st7r0w3hn"
+          },
+          "plannedDeparture": "2027-01-14T07:24:00.000Z",
+          "departure": "2027-01-14T07:24:00.000Z",
+          "arrival": "2027-01-14T08:09:00.000Z",
+          "plannedArrival": "2027-01-14T08:09:00.000Z",
+          "line": {
+            "name": "RB48",
+            "mode": "rail",
+            "operator": "National Express"
+          },
+          "cancelled": false,
+          "runId": "run-7"
+        },
+        {
+          "origin": {
+            "id": "de_skptg4qzz",
+            "name": "Wuppertal Hbf",
+            "parentStopId": "de_st7r0w3hn"
+          },
+          "destination": {
+            "id": "de_skptg4qzz",
+            "name": "Wuppertal Hbf",
+            "parentStopId": "de_st7r0w3hn"
+          },
+          "plannedDeparture": "2027-01-14T08:09:00.000Z",
+          "departure": "2027-01-14T08:09:00.000Z",
+          "arrival": "2027-01-14T08:15:00.000Z",
+          "plannedArrival": "2027-01-14T08:09:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_skptg4qzz",
+            "name": "Wuppertal Hbf",
+            "parentStopId": "de_st7r0w3hn"
+          },
+          "destination": {
+            "id": "de_setwr6qgj",
+            "name": "Hannover Hauptbahnhof",
+            "parentStopId": "de_ss6nebs48"
+          },
+          "plannedDeparture": "2027-01-14T08:15:00.000Z",
+          "departure": "2027-01-14T08:15:00.000Z",
+          "arrival": "2027-01-14T10:19:00.000Z",
+          "plannedArrival": "2027-01-14T10:19:00.000Z",
+          "line": {
+            "name": "ICE 555",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-8"
+        },
+        {
+          "origin": {
+            "id": "de_setwr6qgj",
+            "name": "Hannover Hauptbahnhof",
+            "parentStopId": "de_ss6nebs48"
+          },
+          "destination": {
+            "id": "de_setwr6qgj",
+            "name": "Hannover Hauptbahnhof",
+            "parentStopId": "de_ss6nebs48"
+          },
+          "plannedDeparture": "2027-01-14T10:19:00.000Z",
+          "departure": "2027-01-14T10:19:00.000Z",
+          "arrival": "2027-01-14T10:36:00.000Z",
+          "plannedArrival": "2027-01-14T10:19:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_setwr6qgj",
+            "name": "Hannover Hauptbahnhof",
+            "parentStopId": "de_ss6nebs48"
+          },
+          "destination": {
+            "id": "de_szse79rf0",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T10:36:00.000Z",
+          "departure": "2027-01-14T10:36:00.000Z",
+          "arrival": "2027-01-14T11:58:00.000Z",
+          "plannedArrival": "2027-01-14T11:58:00.000Z",
+          "line": {
+            "name": "ICE 684",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-9"
+        }
+      ]
+    },
+    {
+      "transfers": 1,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T09%3A01%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_srrff7zkt",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_ss0ymyrns",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "plannedDeparture": "2027-01-14T08:01:00.000Z",
+          "departure": "2027-01-14T08:01:00.000Z",
+          "arrival": "2027-01-14T08:03:00.000Z",
+          "plannedArrival": "2027-01-14T08:03:00.000Z",
+          "line": {
+            "name": "S19",
+            "mode": "rail",
+            "operator": "DB Regio AG NRW"
+          },
+          "cancelled": false,
+          "runId": "run-10"
+        },
+        {
+          "origin": {
+            "id": "de_ss0ymyrns",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "destination": {
+            "id": "de_smvqyybj7",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "plannedDeparture": "2027-01-14T08:03:00.000Z",
+          "departure": "2027-01-14T08:03:00.000Z",
+          "arrival": "2027-01-14T08:05:00.000Z",
+          "plannedArrival": "2027-01-14T08:03:00.000Z",
+          "line": {
+            "name": "Fußweg",
+            "mode": "walk"
+          },
+          "cancelled": false
+        },
+        {
+          "origin": {
+            "id": "de_smvqyybj7",
+            "name": "Köln Messe/Deutz Bf",
+            "parentStopId": "de_koeln_deutz"
+          },
+          "destination": {
+            "id": "de_szse79rf0",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T08:05:00.000Z",
+          "departure": "2027-01-14T08:05:00.000Z",
+          "arrival": "2027-01-14T12:15:00.000Z",
+          "plannedArrival": "2027-01-14T12:15:00.000Z",
+          "line": {
+            "name": "ICE 204",
+            "mode": "rail",
+            "operator": "DB Fernverkehr AG"
+          },
+          "cancelled": false,
+          "runId": "run-11"
+        }
+      ]
+    },
+    {
+      "transfers": 0,
+      "offer": {
+        "partner": "bahn-de",
+        "kind": "deep_link",
+        "label": "Buy on bahn.de",
+        "bookingUrl": "https://www.bahn.de/buchung/fahrplan/suche?so=K%C3%B6ln+Hbf&zo=Hamburg+Hbf&hd=2027-01-14T09%3A39%3A00&hza=A&ar=true&kl=2",
+        "retailer": "Deutsche Bahn"
+      },
+      "legs": [
+        {
+          "origin": {
+            "id": "de_sfyz0gxzj",
+            "name": "Köln Hbf",
+            "parentStopId": "de_s8kb7syxp"
+          },
+          "destination": {
+            "id": "de_spwsjbwmp",
+            "name": "Hamburg Hbf",
+            "parentStopId": "de_sxrfmwhce"
+          },
+          "plannedDeparture": "2027-01-14T08:39:00.000Z",
+          "departure": "2027-01-14T08:39:00.000Z",
+          "arrival": "2027-01-14T12:46:00.000Z",
+          "plannedArrival": "2027-01-14T12:46:00.000Z",
+          "line": {
+            "name": "FLX20",
+            "mode": "rail",
+            "operator": "FlixTrain-de"
+          },
+          "cancelled": false,
+          "runId": "run-12"
+        }
+      ]
+    }
+  ]
+}

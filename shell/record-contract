@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Test the record store of the apps against the real web app.
+
+    shell/record-contract [COMMAND...]    without COMMAND, the Swift test RecordStoreServerTests
+
+It starts web/build with invented records in a temporary folder, on a free port of 127.0.0.1, and stops it afterwards.
+COMMAND gets the address in SJEL_RECORDS_SERVER. Without that address the Swift test skips itself and still exits 0.
+So this script fails when the output does not say that the test passed. `verify-all` makes web/build before.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+START_SECONDS = 60
+STOP_SECONDS = 10
+TEST = "theWebAppAnswersAsTheStoreExpects"
+SWIFT_TEST = [
+    *("swift", "test", "--disable-index-store", "--package-path", str(ROOT)),
+    *("--filter", f"RecordStoreServerTests/{TEST}"),
+]
+
+
+class Failed(Exception):
+    """A failure with a message for the user."""
+
+
+def wait_until_ready(process: subprocess.Popen, origin: str, log: Path) -> None:
+    deadline = time.monotonic() + START_SECONDS
+    while process.poll() is None and time.monotonic() < deadline:
+        with contextlib.suppress(OSError):
+            urllib.request.urlopen(f"{origin}/healthz", timeout=2).close()
+            return
+        time.sleep(0.1)
+    raise Failed(f"The web app did not start:\n{log.read_text()}")
+
+
+def stop(process: subprocess.Popen) -> None:
+    # serve.ts passes this on to the app and ends after it.
+    process.terminate()
+    try:
+        process.wait(STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+    Path(f"/tmp/sjel-web-{process.pid}.sock").unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def web_app(folder: Path) -> Iterator[str]:
+    """The web app with invented records. Gives its address."""
+    if not (WEB / "build/index.js").is_file():
+        raise Failed("web/build is missing. Run `bun run build` in web/.")
+    # No settings of this shell reach the app.
+    settings = {"PATH": os.environ["PATH"], "HOME": str(folder), "TMPDIR": str(folder)}
+    data, log = folder / "data", folder / "log"
+    demo = subprocess.run(
+        ["bun", "test/demo.ts", str(data)],
+        cwd=WEB,
+        env=settings,
+        capture_output=True,
+        text=True,
+    )
+    if demo.returncode:
+        raise Failed(f"test/demo.ts failed:\n{demo.stderr}")
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    with log.open("w") as output:
+        process = subprocess.Popen(
+            ["bun", "test/serve.ts", str(data), str(port)],
+            cwd=WEB,
+            env=settings,
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=output,
+            start_new_session=True,
+        )
+    try:
+        origin = f"http://127.0.0.1:{port}"
+        wait_until_ready(process, origin, log)
+        yield origin
+    finally:
+        stop(process)
+
+
+def main(command: list[str]) -> int:
+    # An interrupted gate stops the app too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+    with tempfile.TemporaryDirectory() as folder, web_app(Path(folder)) as origin:
+        run = subprocess.run(
+            command or SWIFT_TEST,
+            env=os.environ | {"SJEL_RECORDS_SERVER": origin},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    print(run.stdout, end="")
+    if run.returncode == 0 and f"{TEST}() passed" not in run.stdout:
+        raise Failed("The contract test did not run, although the command passed.")
+    return run.returncode
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Failed as failure:
+        sys.exit(f"record-contract: {failure}")

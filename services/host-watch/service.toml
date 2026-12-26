@@ -1,6 +1,0 @@
-# Hourly pass over host vital signs and runaway processes.
-kind     = "process"
-name     = "host-watch"
-command  = ["target/release/sjel-cli", "host-watch"]
-build    = ["cargo", "build", "--locked", "--release", "-p", "sjel-cli", "--bin", "sjel-cli"]
-schedule = "1h"

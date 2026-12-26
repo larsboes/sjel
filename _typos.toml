@@ -1,0 +1,74 @@
+# Words `typos` must accept in this repo. Run `typos` from the repo root; it exits 0 when clean.
+# Add a word here only when it is correct in its context, not to silence a real typo.
+
+[default.extend-words]
+# Domain terms and abbreviations
+anc = "anc"          # active noise cancelling (Sony headphones)
+udid = "udid"        # Apple device identifier
+replayd = "replayd"  # Apple screen recording service
+pn = "pn"
+feld = "feld"        # LichtFeld Studio (3D software)
+muc = "muc"          # Munich airport code
+weeknd = "weeknd"    # artist name
+bund = "bund"        # the Bund, a riverside street in Shanghai
+
+# File extensions and format tokens
+caf = "caf"          # Core Audio Format
+thm = "thm"          # camera thumbnail sidecar
+flate = "flate"      # PDF /FlateDecode
+itms = "itms"        # Apple URL scheme "itms-services"
+mappin = "mappin"    # SF Symbol "mappin.circle.fill"
+
+# Short code identifiers and regex fragments
+abl = "abl"          # AudioBufferList pointer
+ba = "ba"            # yt-dlp "bestaudio", "(?:ba)?sh"
+iy = "iy"
+iz = "iz"
+nd = "nd"
+thr = "thr"          # threshold lookup
+ment = "ment"        # nominalization suffix
+rin = "rin"          # grep -rin
+communit = "communit" # regex stem "communit(?:y|ies)"
+portugues = "portugues"
+discret = "discret"  # "Discret." column header (discretionary)
+sav = "sav"          # "Sav.Rate" column header
+
+# German text: mail rules, vault notes, UI strings in German
+adresse = "adresse"
+alle = "alle"
+als = "als"
+archiv = "archiv"
+charakter = "charakter"
+deine = "deine"
+deines = "deines"
+dezember = "dezember"
+dokument = "dokument"
+ein = "ein"
+extrem = "extrem"
+fassade = "fassade"
+favorit = "favorit"
+februar = "februar"
+flexibel = "flexibel"
+foto = "foto"
+garantie = "garantie"
+handel = "handel"
+intervall = "intervall"
+ist = "ist"
+januar = "januar"
+juli = "juli"
+juni = "juni"
+lage = "lage"
+lern = "lern"
+modul = "modul"
+oder = "oder"
+offen = "offen"
+oktober = "oktober"
+regio = "regio"
+sie = "sie"
+spanisch = "spanisch"
+stil = "stil"
+suche = "suche"
+tage = "tage"
+titel = "titel"
+unter = "unter"
+vor = "vor"

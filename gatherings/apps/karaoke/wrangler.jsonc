@@ -1,0 +1,21 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "karaoke",
+	"compatibility_date": "2026-10-19",
+	// Set with `wrangler secret put`. Listed here so `wrangler types` declares it.
+	"secrets": { "required": ["KARAOKE_KEY"] },
+	"assets": {
+		"binding": "ASSETS",
+		// Slide images and deck PDFs must not be readable without the password, and anything in
+		// `static/` is served before any hook runs. They therefore live outside `static/`, are copied
+		// into `media/` after `vite build`, and this line makes the Worker answer /media/* first:
+		// the /s/ route checks the cookie and then reads the asset binding.
+		"run_worker_first": ["/media/*"]
+	},
+	"workers_dev": true,
+	// Preview URLs would expose every uploaded version, each without the login it now has.
+	"preview_urls": false,
+	"ratelimits": [
+		{ "name": "LOGIN_LIMITER", "namespace_id": "2001", "simple": { "limit": 5, "period": 60 } }
+	]
+}

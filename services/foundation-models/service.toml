@@ -1,8 +1,0 @@
-# Apple on-device model served via apfel behind the OpenAI chat-completions API.
-kind          = "process"
-name          = "foundation-models"
-command       = ["apfel", "--serve", "--port", "${SJEL_PORT}"]
-port          = "8091"
-health_path   = "/health"
-routes_absent = "upstream binary (apfel); serves the OpenAI chat-completions API under /v1"
-autostart     = "true"

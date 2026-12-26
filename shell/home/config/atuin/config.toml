@@ -1,0 +1,3 @@
+# Local-only history. Sjel's shell/machine.zsh loads atuin; see the comment there.
+auto_sync = false
+update_check = false

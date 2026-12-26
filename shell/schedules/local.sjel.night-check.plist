@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sjel.night-check</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{{HOME}}/.bun/bin:{{HOME}}/.local/bin:{{HOME}}/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{HOME}}/Developer/agent-config/night-queue/night-queue</string>
+    <string>enqueue</string>
+    <string>--repo</string>
+    <string>{{REPO}}</string>
+    <string>--</string>
+    <string>bash</string>
+    <string>shell/verify-all</string>
+    <string>--all</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>1</integer>
+    <key>Minute</key>
+    <integer>45</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-night-check.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-night-check.log</string>
+</dict>
+</plist>

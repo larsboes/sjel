@@ -1,0 +1,7 @@
+[project]
+name = "sjel-people-contacts"
+version = "0.1.0"
+description = "Sync phone numbers, emails, and birthdays from vault person notes to Google Contacts"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []

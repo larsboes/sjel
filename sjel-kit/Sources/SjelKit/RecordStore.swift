@@ -1,0 +1,443 @@
+import Foundation
+
+/// The kinds that have one format in the web app. `web/README.md#records` owns the format and the API.
+public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people }
+
+/// Any JSON value of a record. A value that the app does not know stays as it is.
+public enum RecordValue: Codable, Sendable, Equatable {
+    case text(String), whole(Int), decimal(Double), flag(Bool), list([RecordValue]), group([String: RecordValue]), empty
+
+    public init(from decoder: any Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        self = if box.decodeNil() { .empty }
+            else if let value = try? box.decode(Bool.self) { .flag(value) }
+            else if let value = try? box.decode(Int.self) { .whole(value) }
+            else if let value = try? box.decode(Double.self) { .decimal(value) }
+            else if let value = try? box.decode(String.self) { .text(value) }
+            else if let value = try? box.decode([RecordValue].self) { .list(value) }
+            else { .group(try box.decode([String: RecordValue].self)) }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var box = encoder.singleValueContainer()
+        switch self {
+        case .text(let value): try box.encode(value)
+        case .whole(let value): try box.encode(value)
+        case .decimal(let value): try box.encode(value)
+        case .flag(let value): try box.encode(value)
+        case .list(let value): try box.encode(value)
+        case .group(let value): try box.encode(value)
+        case .empty: try box.encodeNil()
+        }
+    }
+
+    public static func words(_ words: [String]) -> RecordValue { .list(words.map(RecordValue.text)) }
+
+    /// A plain value as text. Nil for a list or a nested value.
+    public var text: String? {
+        switch self {
+        case .text(let value): value
+        case .whole(let value): String(value)
+        case .decimal(let value): String(value)
+        case .flag(let value): String(value)
+        case .empty: ""
+        case .list, .group: nil
+        }
+    }
+
+    /// The plain values of a list.
+    public var words: [String] { if case .list(let values) = self { values.compactMap(\.text) } else { [] } }
+
+    /// `[[Folder/Hall Shelf|Shelf]]` names the record `Hall Shelf`. Plain text stays as it is.
+    public static func linkTarget(_ value: String) -> String {
+        guard value.hasPrefix("[["), value.hasSuffix("]]") else { return value }
+        let link = value.dropFirst(2).dropLast(2).prefix { $0 != "|" && $0 != "#" }
+        return link.split(separator: "/").last.map(String.init) ?? ""
+    }
+
+    /// Equal for the text that a form sent and the value that the web app made of it.
+    fileprivate static func same(_ one: RecordValue?, _ other: RecordValue?) -> Bool {
+        func plain(_ text: String) -> String { linkTarget(text.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased() }
+        func key(_ value: RecordValue?) -> RecordValue {
+            switch value ?? .empty {
+            case .list(let values): .words(Set(values.compactMap(\.text).map(plain)).subtracting([""]).sorted())
+            case .group(let value): .group(value)
+            case let value: .text(plain(value.text ?? ""))
+            }
+        }
+        // A field that is missing and an empty list are the same for the owner.
+        let (left, right) = (key(one), key(other)), blank: [RecordValue] = [.text(""), .list([])]
+        return left == right || (blank.contains(left) && blank.contains(right))
+    }
+}
+
+extension RecordValue: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByBooleanLiteral, ExpressibleByArrayLiteral {
+    public init(stringLiteral value: String) { self = .text(value) }
+    public init(integerLiteral value: Int) { self = .whole(value) }
+    public init(booleanLiteral value: Bool) { self = .flag(value) }
+    public init(arrayLiteral elements: RecordValue...) { self = .list(elements) }
+}
+
+public struct SharedRecord: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public var name: String
+    /// Names the version that a change starts from.
+    public let revision: String
+    public var fields: [String: RecordValue]
+    public var text: String
+
+    public init(id: String, name: String, revision: String, fields: [String: RecordValue] = [:], text: String = "") {
+        self.id = id
+        self.name = name
+        self.revision = revision
+        self.fields = fields
+        self.text = text
+    }
+}
+
+/// New values for one record. What it does not name stays as it is. An empty text removes a field.
+public struct RecordChange: Codable, Sendable, Equatable {
+    /// The record as the screen showed it.
+    public let record: SharedRecord
+    public var values: [String: RecordValue]
+    public var name: String?
+    public var text: String?
+
+    public init(_ record: SharedRecord, values: [String: RecordValue] = [:], name: String? = nil, text: String? = nil) {
+        self.record = record
+        self.values = values
+        self.name = name
+        self.text = text
+    }
+
+    fileprivate func applied(to record: SharedRecord) -> SharedRecord {
+        var result = record
+        for (field, value) in values { result.fields[field] = value == .text("") ? nil : value }
+        result.name = name ?? record.name
+        result.text = text ?? record.text
+        return result
+    }
+
+    /// This change on top of the newest version, or nil when somebody else changed one of the same values.
+    fileprivate func moved(to current: SharedRecord) -> RecordChange? {
+        let fits = values.allSatisfy { field, value in
+            let now = current.fields[field]
+            return RecordValue.same(now, record.fields[field]) || RecordValue.same(now, value)
+        }
+        func free(_ now: String, _ before: String, _ next: String?) -> Bool { next == nil || now == before || now == next }
+        guard fits, free(current.name, record.name, name), free(current.text, record.text, text) else { return nil }
+        return RecordChange(current, values: values, name: name, text: text)
+    }
+}
+
+/// The records of the web app with a copy on the device. The screens read the copy, so they also open without a connection.
+///
+/// A change goes to the web app at once. Without a connection it waits in `outbox.json` and shows in the copy already.
+/// Nothing overwrites a value that another device changed: such a change goes to `problems`, and the owner decides.
+public actor RecordStore {
+    /// The highest format that this app reads.
+    public static let format = 1
+    public typealias Send = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    public enum Failure: LocalizedError, Equatable {
+        case unreachable, newerFormat, readOnly, stale, refused(String)
+        public var errorDescription: String? {
+            switch self {
+            case .unreachable: "Sjel’s web app does not answer. Check Tailscale."
+            case .newerFormat: "The records have a newer format. Update Sjel."
+            case .readOnly: "These records cannot be changed here yet."
+            case .stale: "This changed on another device. Nothing was saved."
+            case .refused(let message): message
+            }
+        }
+    }
+
+    public enum Outcome: Sendable, Equatable {
+        /// The batch takes the change back with `undo`. It is empty when nothing was different.
+        case saved(batch: String)
+        /// The change is on this device and goes out with the next refresh.
+        case waiting
+    }
+
+    /// A change that the web app refused. It is not in the records.
+    public struct Problem: Codable, Sendable, Equatable, Identifiable {
+        public let id: UUID
+        public let kind: RecordKind
+        public let change: RecordChange
+        public let message: String
+    }
+
+    private struct Copy: Codable {
+        var state: String?
+        let schema: Int
+        let editable: Bool
+        let records: [SharedRecord]
+    }
+    /// A new record, or the change of one record. The web app can have a new record already when its answer was lost.
+    /// So a later change waits beside it and not in it.
+    private struct Waiting: Codable, Equatable {
+        let kind: RecordKind
+        let isNew: Bool
+        var change: RecordChange
+    }
+    private struct Outbox: Codable {
+        var waiting: [Waiting] = []
+        var problems: [Problem] = []
+    }
+
+    private let server: URL
+    private let folder: URL
+    private let transport: Send
+    private var copies: [RecordKind: Copy] = [:]
+    private var last: Task<Void, Never>?
+
+    /// - Parameters:
+    ///   - folder: holds the copies. It must be private to the app, because people are in it.
+    public init(server: URL, folder: URL, send: Send? = nil) {
+        self.server = server
+        self.folder = folder
+        transport = send ?? Self.transport()
+    }
+
+    /// How the clients of the web app ask it.
+    static func transport() -> Send {
+        // The store keeps its own copy, and a cache would hide the answer 304.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 10
+        let session = URLSession(configuration: configuration)
+        return { try await session.data(for: $0) }
+    }
+
+    // MARK: Read
+
+    /// The copy on the device, with the changes that still wait.
+    public func records(_ kind: RecordKind) throws -> [SharedRecord] {
+        let waiting = try outbox().waiting.filter { $0.kind == kind }
+        let changes = Dictionary(waiting.filter { !$0.isNew }.map { ($0.change.record.id, $0.change) }) { $1 }
+        let saved = copy(kind)?.records ?? [], known = Set(saved.map(\.id))
+        let new = waiting.filter { $0.isNew && !known.contains($0.change.record.id) }.map { $0.change.applied(to: $0.change.record) }
+        return (saved + new).map { changes[$0.id]?.applied(to: $0) ?? $0 }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// False until the first refresh, and while the vault still owns the kind.
+    public func canEdit(_ kind: RecordKind) -> Bool { copy(kind)?.editable == true }
+    public func waitingCount() throws -> Int { try outbox().waiting.count }
+    public func problems() throws -> [Problem] { try outbox().problems }
+    public func dismissProblem(_ id: UUID) async throws {
+        try await inOrder { store in try await store.updateOutbox { $0.problems.removeAll { $0.id == id } } }
+    }
+
+    /// Sends what waits, then loads the kind when it changed.
+    public func refresh(_ kind: RecordKind) async throws {
+        try await inOrder { store in
+            try await store.sendWaiting()
+            try await store.load(kind)
+        }
+    }
+
+    // MARK: Change
+
+    /// Changes all records or none. Without a connection, each change waits by itself.
+    public func change(_ kind: RecordKind, _ changes: [RecordChange]) async throws -> Outcome {
+        try await inOrder { store in try await store.save(kind, changes) }
+    }
+
+    /// Adds a record. The ID comes from this device, so a second try after a lost answer adds nothing twice.
+    public func add(_ kind: RecordKind, name: String, values: [String: RecordValue], text: String = "",
+                    id: UUID = UUID()) async throws -> Outcome {
+        let blank = SharedRecord(id: id.uuidString.lowercased(), name: name, revision: "new")
+        return try await inOrder { store in
+            try await store.add(Waiting(kind: kind, isNew: true, change: RecordChange(blank, values: values, name: name, text: text)))
+        }
+    }
+
+    /// Takes a saved change back. Returns how many records changed again since and stay.
+    public func undo(_ kind: RecordKind, batch: String) async throws -> Int {
+        struct Answer: Decodable { let kept: Int }
+        return try await inOrder { store in
+            do {
+                let answer: Answer = try await store.request("POST", "undo", body: ["batch": batch])
+                try? await store.load(kind)
+                return answer.kept
+            } catch let conflict as Conflict { throw Failure.refused(conflict.message) }
+        }
+    }
+
+    private struct Saved: Decodable { let batch: String }
+    private struct Refusal: Decodable { let error: String }
+    /// The answer 409, with the reason of the web app.
+    private struct Conflict: Error { let message: String }
+
+    private func add(_ new: Waiting) async throws -> Outcome {
+        guard canEdit(new.kind) else { throw Failure.readOnly }
+        do {
+            let batch = try await create(new)
+            try? await load(new.kind)
+            return .saved(batch: batch)
+        } catch Failure.unreachable {
+            try updateOutbox { $0.waiting.append(new) }
+            return .waiting
+        }
+    }
+
+    private func save(_ kind: RecordKind, _ changes: [RecordChange]) async throws -> Outcome {
+        guard canEdit(kind) else { throw Failure.readOnly }
+        do {
+            // An older change of the same record goes first.
+            try await sendWaiting()
+            let batch = try await patch(kind, changes)
+            try? await load(kind)
+            return .saved(batch: batch)
+        } catch Failure.unreachable {
+            try updateOutbox { outbox in
+                for change in changes {
+                    let index = outbox.waiting.firstIndex { !$0.isNew && $0.kind == kind && $0.change.record.id == change.record.id }
+                    guard let index else { outbox.waiting.append(Waiting(kind: kind, isNew: false, change: change)); continue }
+                    // The first change knows the version that the web app has.
+                    outbox.waiting[index].change.values.merge(change.values) { $1 }
+                    outbox.waiting[index].change.name = change.name ?? outbox.waiting[index].change.name
+                    outbox.waiting[index].change.text = change.text ?? outbox.waiting[index].change.text
+                }
+            }
+            return .waiting
+        }
+    }
+
+    /// Sends each waiting change. One that the web app refuses becomes a problem and does not stop the others.
+    private func sendWaiting() async throws {
+        for waiting in try outbox().waiting {
+            var problem: Problem?
+            do {
+                _ = waiting.isNew ? try await create(waiting) : try await patch(waiting.kind, [waiting.change])
+            } catch let error as Failure where error != .unreachable && error != .newerFormat {
+                problem = Problem(id: UUID(), kind: waiting.kind, change: waiting.change, message: error.localizedDescription)
+            }
+            try updateOutbox { outbox in
+                outbox.waiting.removeAll { $0 == waiting }
+                if let problem { outbox.problems.append(problem) }
+            }
+        }
+    }
+
+    private func create(_ new: Waiting) async throws -> String {
+        struct Body: Encodable { let id, name: String; let values: [String: RecordValue]; let text: String }
+        let change = new.change, id = change.record.id
+        do {
+            let body = Body(id: id, name: change.name ?? change.record.name, values: change.values, text: change.text ?? "")
+            let saved: Saved = try await request("POST", new.kind.rawValue, body: body)
+            return saved.batch
+        } catch let conflict as Conflict {
+            // An earlier try can have arrived, and the record can have changed since. Otherwise the name is taken.
+            guard try await newest(new.kind, id) != nil else { throw Failure.refused(conflict.message) }
+            return ""
+        }
+    }
+
+    /// Saves on top of other people's changes when they are in other fields.
+    private func patch(_ kind: RecordKind, _ changes: [RecordChange]) async throws -> String {
+        struct Edit: Encodable { let id, revision: String; let values: [String: RecordValue]; let name, text: String? }
+        func send(_ changes: [RecordChange]) async throws -> String {
+            let edits = changes.map { Edit(id: $0.record.id, revision: $0.record.revision, values: $0.values, name: $0.name, text: $0.text) }
+            let saved: Saved = try await request("PATCH", kind.rawValue, body: ["edits": edits])
+            return saved.batch
+        }
+        do { return try await send(changes) } catch is Conflict {
+            var moved: [RecordChange] = []
+            for change in changes {
+                guard let current = try await newest(kind, change.record.id), let next = change.moved(to: current) else { throw Failure.stale }
+                moved.append(next)
+            }
+            do { return try await send(moved) } catch let conflict as Conflict { throw Failure.refused(conflict.message) }
+        }
+    }
+
+    private func newest(_ kind: RecordKind, _ id: String) async throws -> SharedRecord? {
+        let (data, status, _) = try await answer(URLRequest(url: address("\(kind.rawValue)/\(id)")))
+        if status == 404 { return nil }
+        guard status == 200, let record = try? JSONDecoder().decode(SharedRecord.self, from: data) else { throw Failure.unreachable }
+        return record
+    }
+
+    // MARK: Requests
+
+    private func address(_ path: String) -> URL { server.appending(path: "api/records/\(path)") }
+
+    private func load(_ kind: RecordKind) async throws {
+        var request = URLRequest(url: address(kind.rawValue))
+        if let state = copy(kind)?.state { request.setValue(state, forHTTPHeaderField: "If-None-Match") }
+        let (data, status, state) = try await answer(request)
+        if status == 304 { return }
+        struct Version: Decodable { let schema: Int }
+        let decoder = JSONDecoder()
+        guard status == 200, let version = try? decoder.decode(Version.self, from: data) else { throw Failure.unreachable }
+        guard version.schema <= Self.format else { throw Failure.newerFormat }
+        guard var copy = try? decoder.decode(Copy.self, from: data) else { throw Failure.unreachable }
+        copy.state = state
+        try write(copy, to: kind.rawValue)
+        copies[kind] = copy
+    }
+
+    private func request<Body: Encodable, Answer: Decodable>(_ method: String, _ path: String, body: Body) async throws -> Answer {
+        var request = URLRequest(url: address(path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "X-Sjel")
+        request.httpBody = try JSONEncoder().encode(body)
+        let (data, status, _) = try await answer(request)
+        if status == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) { return answer }
+        // Any other answer comes from something in front of the web app, or from a web app in trouble.
+        guard (400..<500).contains(status), let refusal = try? JSONDecoder().decode(Refusal.self, from: data) else { throw Failure.unreachable }
+        if status == 409 { throw Conflict(message: refusal.error) }
+        throw Failure.refused(refusal.error)
+    }
+
+    private func answer(_ request: URLRequest) async throws -> (Data, Int, String?) {
+        guard let (data, response) = try? await transport(request), let http = response as? HTTPURLResponse else { throw Failure.unreachable }
+        return (data, http.statusCode, http.value(forHTTPHeaderField: "ETag"))
+    }
+
+    /// One piece of work after the other. Two at once could send the same waiting change twice.
+    private func inOrder<T: Sendable>(_ work: @escaping @Sendable (RecordStore) async throws -> T) async throws -> T {
+        let before = last
+        let task = Task { [self] in
+            await before?.value
+            return try await work(self)
+        }
+        last = Task { _ = try? await task.value }
+        return try await task.value
+    }
+
+    // MARK: Files
+
+    private func file(_ name: String) -> URL { folder.appending(path: "\(name).json") }
+
+    /// An unreadable copy counts as none, because the next refresh loads it again.
+    private func copy(_ kind: RecordKind) -> Copy? {
+        if let copy = copies[kind] { return copy }
+        let copy = (try? Data(contentsOf: file(kind.rawValue))).flatMap { try? JSONDecoder().decode(Copy.self, from: $0) }
+        guard let copy, copy.schema <= Self.format else { return nil }
+        copies[kind] = copy
+        return copy
+    }
+
+    /// An unreadable outbox throws, because only this device has these changes.
+    private func outbox() throws -> Outbox {
+        let url = file("outbox")
+        guard FileManager.default.fileExists(atPath: url.path) else { return Outbox() }
+        return try JSONDecoder().decode(Outbox.self, from: Data(contentsOf: url))
+    }
+
+    private func updateOutbox(_ change: (inout Outbox) -> Void) throws {
+        var outbox = try outbox()
+        change(&outbox)
+        try write(outbox, to: "outbox")
+    }
+
+    private func write(_ value: some Encodable, to name: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // An iPhone can read it after the first unlock, for work in the background.
+        try JSONEncoder().encode(value).write(to: file(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}

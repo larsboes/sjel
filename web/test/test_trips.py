@@ -1,0 +1,316 @@
+"""web/move-trips, web/export-trips, web/move-records and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
+
+import argparse
+import copy
+import importlib.machinery
+import importlib.util
+import json
+import stat
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+WEB = Path(__file__).resolve().parent.parent
+URL = "http://127.0.0.1:1"
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(
+        name.replace("-", "_"), str(WEB / name)
+    )
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader(loader.name, loader)
+    )
+    loader.exec_module(module)
+    return module
+
+
+PLACE = {"id": "p1", "name": "Invented Pier", "fields": {"kind": "sight"}}
+TRIP = {"id": "t1", "name": "Invented Week", "text": "Private words", "days": []}
+BUNDLE = {"trips": [TRIP], "places": [PLACE]}
+
+
+class App:
+    """The answers of the app that the commands read, and the writes that they send."""
+
+    def __init__(self):
+        self.owner, self.trips, self.places, self.writes = "vault", {}, {}, []
+
+    def call(self, url, path, body=None):
+        if body is not None:
+            self.writes.append(path)
+        if path == "/api/import":
+            self.trips = {t["id"]: copy.deepcopy(t) for t in body["trips"]}
+            self.places = {p["id"]: copy.deepcopy(p) for p in body["places"]}
+            return {"counts": {"trips": {"added": 1}, "places": {"added": 1}}}
+        if path == "/api/trips/owner":
+            if body is not None:
+                self.owner = body["owner"]
+            return {
+                "owner": self.owner,
+                "imported": len(self.trips),
+                "app_only": 3,
+                "edited": 0,
+                "note_newer": 0,
+                "backup": "copy.sqlite",
+            }
+        return {"files": [{"name": "trips.json", "text": json.dumps(self.export())}]}
+
+    def export(self):
+        return {
+            "trips": [
+                {"id": id, "record": trip | {"extra": {}, "hash": "h", "position": 1}}
+                for id, trip in self.trips.items()
+            ]
+            + [{"id": "made-here", "record": None}],
+            "places": [
+                {"id": id, "name": p["name"], **p["fields"]}
+                for id, p in self.places.items()
+            ],
+        }
+
+
+class MoveTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.vault = App(), copy.deepcopy(BUNDLE)
+        self.move = load("move-trips")
+        for patch in (
+            mock.patch.object(self.move, "call", self.app.call),
+            mock.patch.object(self.move, "read_vault", lambda: self.vault),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_main(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.move.main([*args])
+        text = out.getvalue() + err.getvalue()
+        for private in ("Invented", "Private"):
+            self.assertNotIn(private, text)
+        return code, text
+
+    def test_the_whole_move_and_the_way_back(self):
+        code, text = self.run_main(URL)
+        self.assertEqual((code, "no, import first" in text), (0, True))
+        self.assertEqual(self.run_main("compare", URL)[0], 1)
+        self.assertEqual(self.run_main("import", URL, "--write")[0], 0)
+        self.assertEqual(self.run_main("compare", URL)[0], 0)
+        code, text = self.run_main("switch", URL, "--write")
+        self.assertEqual((code, self.app.owner), (0, "app"))
+        self.assertIn("copy.sqlite", text)
+        self.assertEqual(self.run_main("switch", URL, "--write")[0], 2)
+        self.assertEqual(self.run_main("back", URL, "--write")[0], 0)
+        self.assertEqual(self.app.owner, "vault")
+
+    def test_without_write_nothing_is_sent(self):
+        self.app.call(URL, "/api/import", BUNDLE)
+        self.app.writes.clear()
+        for action in ("preview", "import", "compare", "switch"):
+            self.assertEqual(self.run_main(action, URL)[0], 0)
+        self.app.owner = "app"
+        self.assertEqual(self.run_main("back", URL)[0], 0)
+        self.assertEqual(self.app.writes, [])
+
+    def test_any_difference_stops_the_switch(self):
+        def text(vault):
+            vault["trips"][0]["text"] = "New words"
+
+        def place(vault):
+            vault["places"][0]["fields"]["kind"] = "food"
+
+        def added(vault):
+            vault["trips"].append(TRIP | {"id": "t2"})
+
+        def deleted(vault):
+            vault["trips"].clear()
+
+        for change in (text, place, added, deleted):
+            with self.subTest(change.__name__):
+                self.app.call(URL, "/api/import", BUNDLE)
+                self.vault.update(copy.deepcopy(BUNDLE))
+                change(self.vault)
+                code, out = self.run_main("switch", URL, "--write")
+                self.assertEqual((code, self.app.owner), (2, "vault"))
+                self.assertIn("Nothing was changed", out)
+
+    def test_an_unknown_error_does_not_show_its_text(self):
+        with mock.patch.object(
+            self.move, "read_vault", side_effect=KeyError("Private")
+        ):
+            code, text = self.run_main("compare", URL)
+        self.assertEqual((code, "KeyError" in text), (2, True))
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.export = load("export-trips")
+        self.files = [
+            {"name": "trips.json", "text": "{}"},
+            {"name": "a.md", "text": "# A"},
+        ]
+
+    def run_main(self, out):
+        answer = {"files": self.files, "totals": {"trips": 1}}
+        with (
+            mock.patch.object(self.export, "call", return_value=answer),
+            redirect_stdout(StringIO()),
+            redirect_stderr(StringIO()) as err,
+        ):
+            return self.export.main([URL, "--out", str(out)]), err.getvalue()
+
+    def test_only_this_account_can_read_the_copy(self):
+        out = self.root / "new/copy"
+        self.assertEqual(self.run_main(out)[0], 0)
+        self.assertEqual({f.name for f in out.iterdir()}, {"trips.json", "a.md"})
+        self.assertEqual(stat.S_IMODE(out.stat().st_mode), 0o700)
+        for file in out.iterdir():
+            self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+
+    def test_a_shared_or_an_old_folder_is_refused(self):
+        for marker in (".git", ".obsidian"):
+            (self.root / marker[1:] / marker).mkdir(parents=True)
+            self.assertEqual(self.run_main(self.root / marker[1:] / "x")[0], 1)
+        self.assertEqual(self.run_main(self.root)[0], 1)
+        with mock.patch.object(self.export, "CLOUD", self.root):
+            self.assertEqual(self.run_main(self.root / "x")[0], 1)
+
+    def test_a_wrong_name_leaves_nothing(self):
+        for name in ("../a.md", ".hidden"):
+            self.files[1]["name"] = name
+            self.assertEqual(self.run_main(self.root / "copy")[0], 1)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+
+class RecordTests(unittest.TestCase):
+    def setUp(self):
+        self.tool = load("move-records")
+        self.notes = {"h1": {"name": "Invented Friend", "fields": {}, "text": "x"}}
+        self.app, self.owner, self.writes = {}, "vault", []
+        for name, value in (("call", self.call), ("read_vault", self.read_vault)):
+            change = mock.patch.object(self.tool, name, value)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def read_vault(self, kind):
+        return {kind: [{"id": id, "links": [], **n} for id, n in self.notes.items()]}
+
+    def call(self, url, path, body=None):
+        if path == "/api/import":
+            self.writes.append("import")
+            self.app = {n["id"]: n for n in copy.deepcopy(body["people"])}
+            return {"counts": {"people": {"added": len(self.app)}}}
+        if path == "/api/records/people":
+            return {"records": list(self.app.values())}
+        self.assertEqual(path, "/api/records/people/owner")
+        problem = None
+        if body:
+            if body["owner"] == "app" and self.app.keys() != self.notes.keys():
+                problem = "The vault has 1 new people."
+            elif body.get("write"):
+                self.owner = body["owner"]
+                self.writes.append(self.owner)
+        return {
+            "owner": self.owner,
+            "records": len(self.app),
+            "edited": 0,
+            "problem": problem,
+            "backup": "copy.sqlite",
+        }
+
+    def run_tool(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.tool.main(["people", URL, *args])
+        text = out.getvalue() + err.getvalue()
+        self.assertNotIn("Invented", text)
+        return code, text
+
+    def test_the_whole_move_and_the_way_back(self):
+        self.assertEqual(self.run_tool()[0], 1)
+        self.assertEqual(self.run_tool("--owner", "app")[0], 2)
+        self.assertEqual((self.owner, self.writes), ("vault", []))
+        self.assertEqual(self.run_tool("--import")[0], 0)
+        self.assertEqual(self.run_tool("--owner", "app")[0], 0)
+        self.assertEqual(self.run_tool("--import")[0], 2)
+        self.assertEqual(self.run_tool("--owner", "vault")[0], 0)
+        self.assertEqual(self.writes, ["import", "app", "vault"])
+
+    def test_a_different_record_is_found(self):
+        self.run_tool("--import")
+        self.app["h1"]["text"] = "y"
+        code, text = self.run_tool()
+        self.assertEqual((code, "0 same, 1 different" in text), (1, True))
+
+
+class ScanTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.vault = Path(folder.name)
+        self.scans = load("send-scans")
+        self.sent = []
+
+    def scan(self, stamp, **files):
+        folder = self.vault / "Areas/Housing/Invented flat/Scans" / stamp
+        folder.mkdir(parents=True)
+        for name, value in files.items():
+            (folder / f"{name}.json").write_text(json.dumps(value))
+
+    def run_main(self, *args, fail=False):
+        def call(url, path, body, method):
+            if fail:
+                raise self.scans.Failed("The app answered 422: No.")
+            self.sent.append((method, path, body))
+            return {"stored": True}
+
+        with (
+            mock.patch.object(self.scans, "call", call),
+            mock.patch.dict("os.environ", {"SJEL_VAULT": str(self.vault)}),
+            redirect_stdout(StringIO()) as out,
+            redirect_stderr(StringIO()) as err,
+        ):
+            code = self.scans.main([URL, *args])
+        self.assertNotIn("Invented", out.getvalue() + err.getvalue())
+        return code, out.getvalue()
+
+    def test_a_scan_is_sent_with_the_plan_of_all_rooms(self):
+        objects = {"units": "meters", "objects": [{"id": "a"}]}
+        self.scan("2026-01-31_1830", objects=objects, room={"r": 1}, structure={"s": 1})
+        self.scan("2026-02-01", room={"r": 1})
+        self.scan("not a scan", objects=objects, room={"r": 1})
+        code, text = self.run_main()
+        self.assertEqual((code, self.sent), (0, []))
+        self.assertIn("2026-02-01: no measured furniture", text)
+        self.assertIn("2 scans", text)
+        code, text = self.run_main("--write")
+        [(method, path, body)] = self.sent
+        self.assertEqual((code, method, path), (0, "PUT", "/api/rooms/scans"))
+        self.assertEqual((body["flat"], body["plan"]), ("Invented flat", {"s": 1}))
+        self.assertIn("1 objects, stored", text)
+
+    def test_a_refused_scan_gives_an_error(self):
+        self.scan("2026-01-31", objects={"objects": []}, room={})
+        code, text = self.run_main("--write", fail=True)
+        self.assertEqual(code, 1)
+        self.assertIn("answered 422", text)
+
+
+class AddressTests(unittest.TestCase):
+    def test_only_https_or_localhost(self):
+        api = load("trips_api.py")
+        self.assertEqual(api.base_url("https://a.example/x"), "https://a.example")
+        self.assertEqual(api.base_url(URL), URL)
+        for wrong in ("http://a.example", "a.example", "file:///x"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                api.base_url(wrong)
+
+
+if __name__ == "__main__":
+    unittest.main()

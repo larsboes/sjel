@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Exit 1 when a docs/ note breaks the front-matter rules in docs/AGENTS.md.
+
+- A note with a closed status (done, complete, archived, dropped) has no open `- [ ]` item.
+- A `type: workstream` note has `status` and `priority`, and an open one also has `next`.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CLOSED = {"done", "complete", "archived", "dropped"}
+OPEN_ITEM = re.compile(r"^\s*[-*] \[ \]", re.M)
+
+
+def frontmatter(text):
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line == "---":
+            break
+        match = re.match(r"([A-Za-z_]+):\s*(.*)$", line)
+        if match:
+            fields[match[1]] = match[2].strip().strip('"')
+    return fields
+
+
+def problems(path):
+    text = path.read_text()
+    meta = frontmatter(text)
+    status = meta.get("status", "")
+    if status in CLOSED and OPEN_ITEM.search(text):
+        yield f"status {status} but has open items"
+    if meta.get("type") == "workstream":
+        required = ("status", "priority") + (() if status in CLOSED else ("next",))
+        for key in required:
+            if not meta.get(key):
+                yield f"workstream without {key}"
+
+
+def main():
+    failed = False
+    for path in sorted((ROOT / "docs").rglob("*.md")):
+        for problem in problems(path):
+            print(f"{path.relative_to(ROOT)}: {problem}")
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

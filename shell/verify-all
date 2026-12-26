@@ -1,0 +1,465 @@
+#!/bin/bash
+# Run each Sjel tool's own native test suite and print a summary table.
+# A check whose files did not change since it passed in the last day, in any worktree and with the same tools, shows SAME.
+# --release and --all run every light check again. shell/affected has what each check reads.
+# --changed adds the Swift suites that the change can reach (shell/affected). --all adds every Swift suite.
+# A Swift suite whose files did not change since it passed in the last day is not run again, except with --all.
+# --queue web|tools runs the checks that a guest of the homelab job queue can run (shell/queue), and names the others
+# with the reason. There, a check that can neither run nor has a reason fails.
+# --release asks for every suite too, but accepts those results. When a check has failed, no further suite is built.
+# A file that changes while a check can read it fails the gate, because no version was tested as a whole.
+# Each run is on record: shell/gate-log shows the unstable and the slow checks.
+# No shared build layer: every tool runs in its own directory with its own toolchain.
+set -uo pipefail
+
+case "$*" in
+"" | --changed | --release | --all | "--queue web" | "--queue tools") ;;
+*)
+    echo "Usage: verify-all [--changed | --release | --all | --queue web|tools]" >&2
+    exit 2
+    ;;
+esac
+
+mode="${1:-}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root" || exit 1
+
+swift_suites=""
+swift=""
+queue=""
+case "$mode" in
+--queue) queue="$2" ;;
+?*) swift=1 ;;
+esac
+if [[ -n "$swift" ]]; then
+    swift_suites="$(shell/affected "$1")" || exit 1
+fi
+
+# shell/time-limit ends each check when this process is gone.
+export SJEL_GATE_PROCESS=$$
+pass=0
+fail=0
+skip=0
+rows=()
+# The Swift suites run in a second process, inside the build slot. It continues with the results of the first.
+results="${SJEL_GATE_RESULTS:-}"
+unset SJEL_GATE_RESULTS
+second_part=""
+if [[ -n "$results" ]]; then
+    second_part=1
+    read -r pass fail skip <"$results/counts" || exit 1
+    while IFS= read -r row; do rows+=("$row"); done <"$results/rows"
+else
+    results="$(mktemp -d)"
+fi
+trap 'rm -rf "$results"' EXIT
+count=0
+# The light checks that need no run.
+same=""
+# Checks that run at the same time. The Swift packages use fewer, because each compiler takes several cores.
+max_jobs=8
+busy_jobs=3
+light_lock=""
+
+# Starts a check in the background. `finish_checks` reports it, in the order of this file.
+# The checks can use every core. At this priority they yield to the apps in use.
+low_priority=()
+command -v taskpolicy >/dev/null 2>&1 && low_priority=(taskpolicy -c utility)
+
+# The guest has Linux, no network and only Python, Bun, Node.js and Git. Its packages come from the archive that
+# shell/queue builds from the lock files. Prints why the check of this name cannot run there.
+not_on_queue() {
+    case "$1" in
+    ruff | "ruff format") echo "uvx downloads ruff" ;;
+    typos | shellcheck) echo "the guest does not have $1" ;;
+    "doc links") echo "the guest has no lychee and no docs/" ;;
+    "docs front matter") echo "the queue does not get docs/" ;;
+    "readme index") echo "it compares all top-level folders, and the queue gets only some" ;;
+    shell/affected) echo "it reads the Swift packages, which the queue does not get" ;;
+    shell/agent-env) echo "it needs zsh" ;;
+    shell/background) echo "it needs caffeinate from macOS" ;;
+    shell/clear-builds) echo "it needs a disk. The guest keeps its files in memory" ;;
+    agents/gmail-mcp) echo "it needs the gog program" ;;
+    agents/check-setup) echo "it checks the agent setup that is installed on the Mac" ;;
+    agents/vault-check) echo "it needs the agent-config repository" ;;
+    room-capture) echo "its package msplat exists for macOS only" ;;
+    vault-backup) echo "backup.sh raises the limit of open files, which needs root in the guest" ;;
+    rail/model) echo "its packages do not fit into the archive of 384 MiB" ;;
+    gatherings) echo "its packages do not fit into the archive, and the queue refuses names such as [token] and auth.ts" ;;
+    "cv (cargo)") echo "the guest has no Rust" ;;
+    web/smoke) echo "the guest has no browser" ;;
+    esac
+}
+
+if [[ -n "$queue" ]]; then
+    max_jobs="$(nproc)"
+    low_priority=() # it starts programs only, and `uv` is a function here
+    # The guest indexes the files without a commit. The web build puts the commit into the app.
+    git rev-parse --quiet --verify HEAD >/dev/null ||
+        git -c user.name=queue -c user.email=queue@localhost commit --quiet --message "Queue snapshot" || exit 1
+    # `uv run --locked --directory FOLDER COMMAND...` with the packages of the archive.
+    # The guest has compared each uv.lock with the archive before this script starts.
+    # shellcheck disable=SC2329  # run_check calls it by its name.
+    uv() {
+        local folder
+        while [[ "$1" != python && "$1" != pytest ]]; do
+            [[ "$1" == --directory ]] && folder="$2"
+            shift
+        done
+        [[ -z "${folder:-}" ]] || cd "$folder" || return 1
+        local packages="$root/python/${folder:-none}"
+        [[ "$1" == pytest ]] && set -- python -m "$@"
+        PYTHONPATH="$packages:$PWD/src" python3 "${@:2}"
+    }
+fi
+
+# Records a check that does not run. On the queue, only a reason from `not_on_queue` is good enough.
+skip_check() {
+    local result=SKIP
+    if [[ -n "$queue" ]]; then
+        result=FAIL
+        fail=$((fail + 1))
+    else
+        skip=$((skip + 1))
+    fi
+    rows+=("$(printf '  %s  %-20s (%s)' "$result" "$1" "$2")")
+}
+
+# True if the queue part that runs does not have this check.
+left_out() {
+    [[ -n "$queue" ]] || return 1
+    local part=tools reason
+    [[ "$1" == web* ]] && part=web
+    [[ "$part" == "$queue" ]] || return 0
+    reason="$(not_on_queue "$1")"
+    [[ -n "$reason" ]] || return 1
+    skip=$((skip + 1))
+    rows+=("$(printf '  SKIP  %-20s (not on the queue: %s)' "$1" "$reason")")
+}
+
+in_list() { [[ $'\n'"$2"$'\n' == *$'\n'"$1"$'\n'* ]]; }
+
+# A build can start after the snapshot. Probe only when another check would exceed the busy limit.
+wait_for_room() {
+    local running limit=$max_jobs
+    while :; do
+        running=$(jobs -rp | wc -l)
+        if ((running < limit)); then
+            if [[ -n "$light_lock" ]] && ((running >= busy_jobs)) && shell/build-slot --busy; then
+                limit=$busy_jobs
+            else
+                break
+            fi
+        fi
+        sleep 0.1
+    done
+}
+
+run_check() {
+    if left_out "$1"; then return; fi
+    if in_list "$1" "$same"; then
+        skip=$((skip + 1))
+        rows+=("$(printf '  SAME  %-20s (these files passed in the last day)' "$1")")
+        return
+    fi
+    wait_for_room 9>&-
+    count=$((count + 1))
+    local file
+    file="$results/$(printf '%03d' "$count")"
+    printf '%s\n' "$1" >"$file.name"
+    local record=()
+    # Not for the umbrella package, which has its own list. On the queue, `uv` is a function here.
+    [[ -n "$queue" || "$2" == shell/affected ]] || record=(shell/affected --record "$1")
+    (
+        # Neither the background shell nor a helper left by its check may keep the gate's lock.
+        if [[ -n "$light_lock" ]]; then exec 9>&-; fi
+        shift
+        start=$(date +%s)
+        ${low_priority[@]+"${low_priority[@]}"} ${record[@]+"${record[@]}"} "$@" </dev/null >"$file.out" 2>&1
+        rc=$?
+        printf '%s %s\n' "$rc" "$(($(date +%s) - start))" >"$file.rc"
+    ) &
+}
+
+# Waits for every started check and records its result. A check without a result file has failed.
+finish_checks() {
+    wait
+    local name file rc elapsed
+    for name in "$results"/*.name; do
+        [[ -e "$name" ]] || continue
+        file="${name%.name}"
+        rc=1 elapsed='?'
+        [[ -f "$file.rc" ]] && read -r rc elapsed <"$file.rc"
+        report "$(cat "$name")" "$rc" "$elapsed" "$file.out"
+        rm -f "$file".*
+    done
+}
+
+# The test counts of a passed check, with the tests that skipped themselves. Only the end of the log comes back
+# from the queue, so the summary has to show them.
+counted() {
+    [[ -n "$queue" ]] || return 0
+    grep -Eo '^Ran [0-9]+( of [0-9]+)? tests?(, [0-9]+ skipped)?|^OK \(skipped=[0-9]+\)|[0-9]+ passed(, [0-9]+ skipped)?|^ *[0-9]+ (pass|skip)$' "$1" |
+        sed 's/^ */ /' | tr -d '\n'
+}
+
+report() {
+    local name="$1" rc="$2" elapsed="$3" out="$4"
+    # For shell/gate-log.
+    printf '%s %s %s\n' "$rc" "$elapsed" "$name" >>"$results/checks"
+    if [[ $rc -ne 0 && -f "$out" ]]; then cp "$out" "$results/failed-$(wc -l <"$results/checks" | tr -d ' ')"; fi
+    if [[ $rc -eq 0 ]]; then
+        pass=$((pass + 1))
+        rows+=("$(printf '  PASS  %-20s (%ss)%s' "$name" "$elapsed" "$(counted "$out")")")
+    else
+        fail=$((fail + 1))
+        local ended=""
+        [[ $rc -ne 124 ]] || ended=", ended at its time limit"
+        rows+=("$(printf '  FAIL  %-20s (%ss%s)' "$name" "$elapsed" "$ended")")
+        printf '\n--- %s FAILED (exit %d) ---\n' "$name" "$rc" >&2
+        cat "$out" >&2
+    fi
+}
+
+# Adds a row and the files below it.
+name_files() {
+    local file
+    touch "$results/changed"
+    rows+=("$1")
+    while IFS= read -r file; do rows+=("          $file"); done <<<"$2"
+}
+
+# Fails the gate when a file changed since the start. With suites, only their files count, and the others get a note.
+check_unchanged() {
+    [[ -z "$queue" ]] || return 0
+    local changed
+    changed="$(shell/affected --since "$results/snapshot" "$@")" || changed="(the comparison failed)"
+    if [[ -n "$changed" ]]; then
+        fail=$((fail + 1))
+        name_files "  FAIL  files changed during the run, so no version was tested as a whole. Run it again:" "$changed"
+        return
+    fi
+    changed="$(shell/affected --since "$results/snapshot")"
+    if [[ -n "$changed" ]]; then
+        name_files "  NOTE  files changed after their checks. This version of them is not tested:" "$changed"
+    fi
+}
+
+# Prints the summary and ends the gate.
+finish_gate() {
+    printf '\nSjel verify summary:\n'
+    printf '%s\n' "${rows[@]}"
+    # The record must not decide about the result.
+    [[ -n "$queue" ]] || shell/gate-log --add "$results" "${mode:-light}" || true
+    printf '\nTotal: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
+    [[ $fail -eq 0 ]]
+    exit
+}
+
+if [[ -z "$second_part" ]]; then # The light checks, up to `finish_checks`. They run beside a build of another session.
+if [[ -z "$queue" ]]; then
+    # Never wait for light checks while holding the slot. A check could need that slot.
+    if [[ -n "${SJEL_BUILD_SLOT:-}" ]]; then
+        max_jobs=$busy_jobs
+    else
+        state="${SJEL_BUILD_STATE:-$HOME/.local/state/sjel/build}"
+        mkdir -p "$state" || exit 1
+        exec 9<>"$state/light" || exit 1
+        shell/build-slot --lock-light 9 || exit 1
+        light_lock=1
+    fi
+    shell/affected --snapshot "$results/snapshot" 9>&- || exit 1
+fi
+if [[ "$mode" != --all && "$mode" != --release && -z "$queue" ]]; then
+    same="$(shell/affected --same "$results/snapshot" 9>&-)" || exit 1
+fi
+
+# Python tools
+run_check "security"         uv run --locked --directory security python run_tests.py
+run_check "rail"             uv run --locked --directory rail pytest -q
+run_check "finance"          uv run --locked --directory finance python -m unittest discover -s .
+run_check "feed-triage"      uv run --locked --directory feed-triage python -m unittest discover -s .
+run_check "mail-triage"      uv run --locked --directory mail-triage python -m unittest discover -s tests
+run_check "reels"            uv run --locked --directory reels python -m unittest discover -s .
+run_check "music"            uv run --locked --directory music python -m unittest discover -s .
+run_check "room-capture"     uv run --locked --directory room-capture python -m unittest discover -s .
+run_check "travel"           uv run --locked --directory travel python -m unittest discover -s .
+run_check "drive-publish"    python3 -m unittest discover -s drive-publish
+run_check "vault-backup"     uv run --locked --directory vault-backup python test-restore.py
+run_check "agents/gmail-mcp" python3 agents/pi/test_gmail_mcp.py
+run_check "agents/skills"    python3 -m unittest agents/skills/test_skills.py
+run_check "agents/project" python3 -m unittest agents/test_project.py
+run_check "agents/check-setup" agents/check-setup
+run_check "discord"          uv run --locked --directory discord python -m unittest discover -s .
+run_check "item-records"     uv run --locked --directory item-records python -m unittest discover -s .
+run_check "records-export"   uv run --locked --directory records-export python -m unittest discover -s .
+run_check "people-contacts"  uv run --locked --directory people-contacts python -m unittest discover -s .
+run_check "rail/model"       uv run --locked --directory rail/model python -m unittest discover -s .
+run_check "apple-home-probe" bash -c 'cd apple-home-probe && python3 -m unittest discover -s Tests -p "test_*.py"'
+run_check "vault-intake/inventory" python3 -m unittest discover -s vault-intake/inventory
+run_check "vault-intake/reading" uv run --offline --no-project --python '>=3.12' python -m unittest discover -s vault-intake/Experiments
+run_check "vault-intake/notability" python3 -m unittest discover -s vault-intake/notability-recovery
+run_check "shell/link"       python3 -m unittest shell/test_link.py
+run_check "shell/affected"   python3 -m unittest shell/test_affected.py
+run_check "shell/release"    python3 -m unittest shell/test_release.py
+run_check "shell/gate-log"   python3 -m unittest shell/test_gate_log.py
+run_check "shell/record-contract" python3 -m unittest shell/test_record_contract.py
+run_check "shell/build-slot" python3 -m unittest shell/test_build_slot.py
+run_check "shell/queue"      python3 -m unittest shell/test_queue.py
+run_check "shell/time-limit" python3 -m unittest shell/test_time_limit.py
+run_check "shell/lane"       python3 -m unittest shell/test_lane.py
+run_check "shell/clear-builds" python3 -m unittest shell/test_clear_builds.py
+run_check "shell/background" python3 -m unittest shell/test_background.py
+run_check "shell/agent-env"  python3 -m unittest shell/test_agent_env.py
+run_check "shell/private-values" python3 -m unittest shell/test_private_values.py
+run_check "shell/public-copy" python3 -m unittest shell/test_public_copy.py
+
+# Static checks over the whole repository (configs: ruff.toml, _typos.toml)
+check_tool() {
+    local name="$1" tool="$2"
+    shift 2
+    if left_out "$name"; then return; fi
+    if command -v "$tool" >/dev/null 2>&1; then
+        run_check "$name" "$@"
+    else
+        skip_check "$name" "$tool not installed: brew bundle --file shell/Brewfile"
+    fi
+}
+check_tool "ruff"       uvx        uvx ruff check -q .
+check_tool "ruff format" uvx       uvx ruff format --check -q .
+check_tool "typos"      typos      typos
+check_tool "shellcheck" shellcheck bash -c 'fd -e sh -E node_modules -E .build -0 . | xargs -0 shellcheck shell/verify-all'
+check_tool "doc links"  lychee     bash -c 'git ls-files -z "*.md" | xargs -0 lychee --offline --no-progress --include-fragments --root-dir /'
+run_check "readme index" shell/check-readme-index
+run_check "docs front matter" shell/check-docs
+
+# Agent tools, extensions and Obsidian plugins have their own checks: agent-config/verify
+# and obsidian-config.
+check_tool "agents/vault-check" bun bun test ./agents/vault-check
+
+# Gatherings (npm workspaces; needs `npm install` in gatherings/)
+if left_out "gatherings"; then
+    :
+elif [[ -d gatherings/node_modules ]]; then
+    run_check "gatherings" npm --prefix gatherings test
+else
+    skip_check "gatherings" "run npm install in gatherings/"
+fi
+
+# Web app (needs `bun install` in web/)
+if [[ "$queue" == tools ]]; then
+    :
+elif command -v bun >/dev/null 2>&1 && [[ -d web/node_modules ]]; then
+    if left_out "web/smoke"; then
+        # A separate build shows its own errors.
+        run_check "web" bash -c 'cd web && bun run check && bun run build && bun run test'
+    elif command -v playwright-cli >/dev/null 2>&1; then
+        # The tests make the build that the browser check opens. A browser does not start inside the sandbox of a check,
+        # so only the first part gets one. It shows a gap in the list that both parts share.
+        run_check "web + smoke" bash -c \
+            'shell/affected --record web bash -c "cd web && bun run check && bun run test" && web/smoke'
+    else
+        run_check "web" bash -c 'cd web && bun run check && bun run test'
+        skip_check "web/smoke" "playwright-cli not installed"
+    fi
+    run_check "web/scripts" python3 -m unittest discover -s web/test
+else
+    skip_check "web" "run bun install in web/"
+fi
+
+# Rust
+check_tool "cv (cargo)" cargo cargo test --manifest-path cv/Cargo.toml --quiet
+
+# Command-line tools of the Mac app, which compile in seconds
+if [[ -n "$swift" ]]; then
+    run_check "mac/google-cal"   bash mac/Sjel/google-calendar --test
+    run_check "mac/storage-rep"  bash mac/Sjel/storage-report --help
+fi
+
+finish_checks 9>&-
+check_unchanged 9>&-
+if [[ -n "$light_lock" ]]; then
+    exec 9>&-
+    light_lock=""
+fi
+fi
+[[ -n "$swift" ]] || finish_gate
+
+suites=()
+while IFS= read -r suite; do suites+=("$suite"); done <<<"$swift_suites"
+# The light checks did not see a file that changed during the wait for the slot.
+if [[ -n "$second_part" && -n "$(shell/affected --since "$results/snapshot" "${suites[@]}")" ]]; then
+    check_unchanged "${suites[@]}"
+fi
+
+# Swift packages and Apple apps, which take minutes to build. Only one build runs on this Mac at a time.
+# After the wait for the slot, another worktree can have passed the same files.
+pending=""
+if ((!fail)); then pending="$(shell/affected --pending "$mode")" || exit 1; fi
+# Without the web app the contract cannot run, and the slot is not worth a wait.
+no_contract=""
+if ! command -v bun >/dev/null 2>&1 || [[ ! -d web/node_modules ]]; then
+    no_contract="NOT TESTED: it needs bun, and bun install in web/"
+    pending="$(grep -vx record-contract <<<"$pending")"
+fi
+if [[ -n "$pending" && -z "${SJEL_BUILD_SLOT:-}" ]]; then
+    printf '%s %s %s\n' "$pass" "$fail" "$skip" >"$results/counts"
+    printf '%s\n' "${rows[@]}" >"$results/rows"
+    printf 'The light checks passed. The Swift suites wait for the build slot.\n' >&2
+    SJEL_GATE_RESULTS="$results" exec shell/build-slot "$root/shell/verify-all" "$@"
+fi
+
+# True if this suite must run. Otherwise it records why not.
+must_run() {
+    local reason="  SKIP  %-20s (the change does not reach it)"
+    if ((fail)); then
+        reason="  SKIP  %-20s (another check failed)"
+    elif in_list "$1" "$pending"; then
+        return 0
+    elif [[ "$1" == record-contract && -n "$no_contract" ]] && in_list "$1" "$swift_suites"; then
+        reason="  SKIP  %-20s ($no_contract)"
+    elif in_list "$1" "$swift_suites"; then
+        reason="  SAME  %-20s (these files passed in the last day)"
+    fi
+    skip=$((skip + 1))
+    # shellcheck disable=SC2059  # The format is one of those above.
+    rows+=("$(printf "$reason" "$1")")
+    return 1
+}
+swift_check() {
+    if must_run "$1"; then run_check "$@"; fi
+}
+
+max_jobs=2
+# From build-slot.
+jobs=()
+[[ -z "${SJEL_JOBS:-}" ]] || jobs=(-j "$SJEL_JOBS")
+# Optimized, because the tests render sound. `-c release` would drop the guard for real user state.
+swift_check "soundscape"       swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store -Xswiftc -O --package-path soundscape --scratch-path soundscape/.build/optimized
+# Six packages share the root Package.swift so sjel-kit compiles once into one .build/ folder.
+umbrella=()
+for suite in photo-review learning rooms vault-intake sjel-kit homelab; do
+    if must_run "$suite"; then umbrella+=("$suite"); fi
+done
+if ((${#umbrella[@]})); then
+    umbrella_cmd=(swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store --package-path "$root")
+    umbrella_csv="$(IFS=,; printf '%s' "${umbrella[*]}")"
+    run_check "swift-packages" shell/affected --record "$umbrella_csv" "${umbrella_cmd[@]}"
+fi
+finish_checks
+swift_check "record-contract"  shell/record-contract
+finish_checks
+# Each Xcode build uses every core, so they take turns.
+swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app
+finish_checks
+swift_check "ios/Sjel"         bash ios/Sjel/deploy.sh --test
+finish_checks
+# --changed and --release run the flows of the changed pages (or a short set for shared code).
+# --all (and the nightly run) runs every flow again.
+flows=()
+[[ "$mode" != --changed && "$mode" != --release ]] || flows=(--changed)
+[[ "$mode" != --all ]] || flows=(--again)
+swift_check "ios/flows"        bash ios/Sjel/deploy.sh --ui-test ${flows[@]+"${flows[@]}"}
+finish_checks
+if [[ -n "$pending" ]]; then check_unchanged "${suites[@]}"; fi
+finish_gate

@@ -1,6 +1,0 @@
-kind                      = "data"
-name                      = "inventory-wal-backup"
-requires                  = ["inventory"]
-backup_owner_snapshot     = "inventory"
-backup_sqlite_online      = "data/inventory/snapshots/inventory.db"
-backup_target             = "backup-target"

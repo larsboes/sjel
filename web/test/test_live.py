@@ -1,0 +1,145 @@
+"""web/check-live with an invented app on this Mac. Each fault must be found, and nothing here contacts a node."""
+
+import json
+import sys
+import threading
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
+
+from test_trips import load
+
+STRICT = "default-src 'none'; script-src 'self'"
+PLACE = {"id": "p1", "name": "Invented Pier", "lat": 50.1, "lon": 7.1}
+WALLS = [
+    {"x1": 0, "y1": 0, "x2": 4, "y2": 0},
+    {"x1": 4, "y1": 0, "x2": 4, "y2": 3},
+    {"x1": 4, "y1": 3, "x2": 0, "y2": 0},
+]
+
+
+def pack(value):
+    """The way SvelteKit sends data: a list of values that refer to each other by number."""
+    flat = []
+
+    def add(one):
+        at = len(flat)
+        flat.append(None)
+        if isinstance(one, dict):
+            flat[at] = {key: add(part) for key, part in one.items()}
+        elif isinstance(one, list):
+            flat[at] = [add(part) for part in one]
+        else:
+            flat[at] = one
+        return at
+
+    add(value)
+    return flat
+
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        self.live = load("check-live")
+        self.policy = STRICT
+        self.trip = {
+            "id": "t1",
+            "plan": {
+                "days": [
+                    {"items": [{"id": "i1", "kind": "activity", "place_id": "p1"}]}
+                ],
+            },
+            "places": {"p1": dict(PLACE)},
+            "gear": {"g1": {}},
+            "packing": [{"item_id": "g1"}, {"item_id": None}],
+        }
+        self.plan = {"walls": WALLS, "pieces": [{"x": 1, "y": 1}]}
+        self.pages = {
+            "/": '<h1>Home</h1><a href="/trips">Trips</a> <a class="x" href="/rooms?a=1">Rooms</a>'
+            '<a href="https://example.invalid/x">Out</a><script src="/a.js"></script>',
+            "/trips": '<h1 class="big">Trips</h1><a href="./trips/t1">Invented</a>',
+            "/trips/t1": "<h1>Invented Week</h1>",
+            "/rooms": '<h1>Rooms</h1><a href="/rooms/Invented%20flat/2026-01-31">Plan</a>',
+            "/rooms/Invented%20flat/2026-01-31": "<h1>Plan</h1>",
+        }
+        self.script = ("text/javascript", "run()")
+        self.asked = []
+        test = self
+
+        class App(BaseHTTPRequestHandler):
+            def do_GET(self):
+                test.asked.append(self.path)
+                kind, body = test.answer(self.path)
+                self.send_response(200 if body else 404)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Security-Policy", test.policy)
+                self.end_headers()
+                self.wfile.write((body or "").encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), App)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def answer(self, path):
+        data = {"type": "data", "data": pack({"plan": self.plan})}
+        answers = {
+            "/healthz": {"commit": "abc1234"},
+            "/api/trips": [{"id": "t1"}],
+            "/api/trips/t1": self.trip,
+            "/rooms/Invented%20flat/2026-01-31/__data.json": {"nodes": [None, data]},
+        }
+        if path in answers:
+            return "application/json", json.dumps(answers[path])
+        if path == "/a.js":
+            return self.script
+        return "text/html; charset=utf-8", self.pages.get(path)
+
+    def check(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.live.main([self.url, *args])
+        text = out.getvalue() + err.getvalue()
+        self.assertNotIn("Invented", text)
+        return code, text
+
+    def test_a_good_app_passes_and_every_page_is_read(self):
+        code, text = self.check("--commit", "abc1234")
+        self.assertEqual((code, "no problem" in text), (0, True), text)
+        self.assertLessEqual(self.pages.keys(), set(self.asked))
+        self.assertIn("1 trips, 1 stops, 2 packed lines, 1 rooms, 1 pieces", text)
+
+    def test_each_fault_is_found(self):
+        def item(test):
+            return test.trip["plan"]["days"][0]["items"][0]
+
+        faults = {
+            "/trips/…: status 404": lambda t: t.pages.pop("/trips/t1"),
+            "0 main headings": lambda t: t.pages.update({"/rooms": "<h2>Rooms</h2>"}),
+            "content security policy": lambda t: setattr(t, "policy", ""),
+            "not a usable file": lambda t: setattr(t, "script", ("text/html", "x")),
+            "a place that is missing": lambda t: item(t).update(place_id="gone"),
+            "not on the earth": lambda t: t.trip["places"]["p1"].update(lat=91),
+            "gear that is missing": lambda t: t.trip.update(gear={}),
+            "outside the walls": lambda t: t.plan["pieces"][0].update(x=9),
+            "fewer than three walls": lambda t: t.plan.update(walls=WALLS[:2]),
+        }
+        for text, break_it in faults.items():
+            with self.subTest(text):
+                self.doCleanups()
+                self.setUp()
+                break_it(self)
+                code, found = self.check()
+                self.assertEqual(code, 1, found)
+                self.assertIn(text, found)
+
+    def test_another_release_is_a_problem(self):
+        code, text = self.check("--commit", "def5678")
+        self.assertEqual((code, "def5678 does not run" in text), (1, True))
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

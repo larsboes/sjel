@@ -1,0 +1,586 @@
+# Sjel web app
+
+Shows open decisions, security updates, projects and tools in the browser, on the phone first.
+It also stores items, places, people and trips from the vault, and plans trips.
+
+It runs on one homelab node behind Tailscale. The rules between the app and the node are in
+Homelab web.
+
+## Develop
+
+```sh
+cd web
+bun install
+SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=me@example.com bun run dev   # http://127.0.0.1:5180, data in web/.data
+bun run check                                                          # types
+bun run test                                                           # tests, and a production build on a real socket
+python3 -m unittest discover -s test                                   # the Python scripts
+bun run build && ./smoke                                               # opens every page in a browser and works in the app
+./check-live                                                           # reads the running app with its real records
+```
+
+TypeScript stays at version 6 because the type check does not run with version 7 under Bun (1.5.0, 2026-12-23).
+
+| Check | App and records | Finds |
+|---|---|---|
+| `bun run test` | The build, invented | Wrong answers of the server |
+| [smoke](smoke) | The build, invented | Broken pages, and broken work on a phone: plan a trip, pack, use the map, plan a room |
+| [check-live](check-live) | The running app, real, read only | A broken release, missing files, records that do not fit together. With `--map`, pins that Safari does not draw. |
+
+`test/phone` holds invented answers, and cases for the search and the queue that the web app and [SjelKit](../sjel-kit/README.md#homelab)
+must answer the same. After a wanted change, `SJEL_WRITE_EXAMPLES=1 bun test src` writes them again. Then run the SjelKit tests.
+
+A new thing that a person can do gets a flow in [flows-browser.js](test/flows-browser.js). The flows run in Chromium and in WebKit, the engine of
+Safari, with a stand-in for Google. When WebKit is missing, run `playwright-cli install-browser webkit`.
+
+[smoke](smoke) opens each page of the build at the widths and colours in `VIEWS`, with invented records in a temporary folder.
+A page fails with sideways overflow, an uncaught error, a console error, a request to another origin, a wrong status or not exactly
+one main heading. It finds the pages from the route files. A route with a parameter needs an address in `EXAMPLES`.
+
+- **Where it runs:** in `web/release` before the upload, and in `shell/verify-all`. Without `playwright-cli` a release stops, and
+  `verify-all` skips the check.
+- **Known message:** SvelteKit's announcer has an inline style that the policy blocks. Only that exact message is allowed, with the
+  hash of that style ([smoke-browser.js](test/smoke-browser.js)). When an update of SvelteKit changes the style, the check fails. Then
+  compare `#svelte-announcer` in [app.css](src/app.css) with the new style.
+- **Offline:** after the other flows, both engines allow the service worker. They check a packing edit offline,
+  return to the live trip and verify that a denied login clears the saved copy. This does not test iPhone storage eviction.
+
+To see the production build in a browser, build it and start the local stand-in for Tailscale Serve:
+
+```sh
+bun run build
+bun test/serve.ts /tmp/sjel-web-data     # http://127.0.0.1:5181
+./push-snapshots http://127.0.0.1:5181   # copies this Mac's private data into that folder; delete it afterwards
+```
+
+To try the pages with content, fill a new folder with invented records first. In that folder the app owns the trips:
+
+```sh
+bun test/demo.ts /tmp/sjel-web-demo
+bun test/serve.ts /tmp/sjel-web-demo
+```
+
+## Home
+
+Home combines the current trip and decisions with [worker status](#live-dispatch) and optional project tasks.
+Worker status describes the dispatch machines, not the health of every service. Missing samples never imply a shutdown.
+
+`web/push-snapshots --tasks-from "<vault>"` adds a read-only task snapshot to the usual upload. It requires Bun.
+The hourly `local.sjel.web-snapshots` job includes this option. The task path reveals project and task names.
+Only enable this for the private homelab. The vault stays authoritative. Each link opens the original note.
+The [reader](tasks.ts) sends only paths, priorities, due dates and doing flags for open project tasks.
+Home ranks overdue tasks first, then priority, date and work in progress. It marks data older than 24 hours.
+No calendar, reminder or note body is sent in the snapshot.
+
+Home shows today on a scale of hours, with a line for the calendar and one for the running trip, and then the next day with events.
+On a phone the scale is a small picture above the list. Open **Calendar** for a day or a Monday-to-Sunday week.
+A wide screen shows the week as a grid of hours, a narrow one as a list. The last events stay visible while newer ones load.
+The dates above the calendar open the date picker. With the keyboard, Tab from there shows a field for the date, and Return goes to it.
+Home, Day and Week use Berlin time. They include every readable Google calendar, even unchecked or hidden ones.
+Use **Calendars** to hide sources in this browser. **Show all** restores the default. Only opaque exclusion keys persist.
+Copies of one invitation share a row when their Google iCalUID and interval match. The link opens the first visible copy.
+A failed calendar is marked unavailable, not empty. Edit in Google Calendar. Visible views read again every minute.
+The web app reads the node’s Google Calendar service
+through `SJEL_CALENDAR_SOCKET`. Google authorization belongs to that service. Calendar data never goes in SQLite or the offline copy.
+`GET /api/calendar?start=YYYY-MM-DD&days=7` also accepts one day. Schema 1 distinguishes `ok`, `disconnected` and `unavailable`.
+Check `calendars[].available` before treating an empty day as free. A null list means primary-only access.
+Reconnect the existing reader to enable all calendars.
+Run `SJEL_DEMO_CALENDAR=1 bun test/serve.ts <demo folder>` for invented events in the current and other weeks.
+
+The read-only `SJEL_STATUS_DIR` holds the node status and backup markers. Home hides service states after five minutes.
+Missing backup evidence is unknown. The age warnings match the node’s USB and Mac copy thresholds.
+The status of the reader process does not prove that the owner has signed in.
+
+The headline is the date, and one sentence says how much of the day is left. What happens now or next leads the page.
+It is large while it runs or when it starts within the hours of `NEAR` in [moment.ts](src/routes/moment.ts), and one line otherwise. Then come the list of what needs the owner, the calendar, tasks, the trip and the machines.
+Each area keeps its place, and its content follows the day. Without a running trip it names the next one.
+The code is in [src/routes](src/routes/+page.svelte).
+
+- **Trip:** the next item, the stay of the coming night, the items of today whose times do not fit, and the packing progress.
+- **List:** the security decisions and the failed jobs of the [queue](#live-dispatch), in the order of [needs.ts](src/routes/needs.ts).
+- **Failed job:** `needsOwner` in [view.ts](src/lib/queue/view.ts) decides. The job ended in the last `FAILED_FOR`, and no job of the
+  same project and kind passed that was submitted later. The Queue page uses the same time.
+- **Retry:** only a job that offers the action in the live data has the button.
+- **Old data:** one line below the heading names all old sources and links to the list of sources at the end of the page.
+- **Navigation:** [areas.ts](src/lib/search/areas.ts) lists every area with its group. The bar of the phone has room for four areas and **More**,
+  which opens the others and the light or dark setting.
+- **Unknown:** a missing or unreadable queue, scan or trip is named below the heading. Then Home never says that nothing needs the owner.
+
+### Today on the iPhone
+
+`GET /api/today` answers in one request what the [native Today](../ios/Sjel/README.md#today) keeps on the device: today's events, project tasks,
+open decisions, failed jobs, machines and services. It is read-only, holds only what Home shows and uses the same functions.
+The [example](src/routes/api/today/today-v1.json) has every field. `schema` is 1, and times are Unix milliseconds.
+
+- **State of a source:** `ok`, `old` or `missing`, with `at`, the time when it was measured. `items: null` means unknown. An empty list means none.
+- **`partial`:** a calendar did not answer, or the scan has gaps. Then a short list is not proof that nothing else is open.
+- **`count`:** the number of all tasks or decisions. `items` holds only the first ones.
+- **`answers`** and **`evidence`:** only on a decision that can be [answered](#answers-to-decisions). An answered one is left out.
+- **Left out:** trips, which have [their own copy](#offline-copy), addresses of events and the commands of decisions.
+- **Slow calendar:** after `CALENDAR_WAIT` the answer goes out without it.
+
+### Answers to decisions
+
+The iPhone sends the owner's answer to a decision. The app only keeps it. The Mac [applies it](../security/README.md#answers) with the hourly
+`web/push-snapshots`, so it takes up to an hour while the Mac is awake. The pages of the web app do not offer answers.
+
+| Request | Effect |
+|---|---|
+| `POST /api/decisions/answers` with `{ id, evidence, answer }` | Keeps an answer that the last scan offers for this evidence. Otherwise 409. `answer: null` takes it back, or gives 409 when the Mac has settled it. |
+| `GET /api/decisions/answers` | The answers that wait for the Mac |
+| `POST /api/decisions/answers/settle` with `{ settled: [{ id, evidence, problem? }] }` | Deletes each answer. One with a `problem` stays, and its decision shows again with that text. |
+
+The Mac settles after it has sent the new `decisions`, so an applied item does not come back in between. An answer taken back in the
+seconds between these two steps is applied all the same.
+
+## Search and commands
+
+Cmd-K on the Mac, Ctrl-K elsewhere or the search button opens [Search.svelte](src/lib/search/Search.svelte). It finds pages, trips, items,
+places and projects, and offers actions that open or create something. `GET /api/search` gives the names once per opening.
+The matching runs in the browser, so no typed text leaves it. `schema` and `saved_at` are for the native apps, which keep the answer.
+
+- **People** are not in the index. Whether they belong there is an open question.
+- **Creating** opens the form of the area. Nothing is stored before **Save**. The action is missing while the vault owns the records.
+
+## Page memory
+
+[pages.ts](src/lib/memory/pages.ts) keeps the last answers of the page loads in the memory of the open page. A visited page shows its last content at once and then reads it again.
+
+- **Never on disk:** a reload or a closed tab empties it. Only the [offline trip](#offline-copy) is stored in the browser.
+- **Changes:** a write empties it, and an answer that started before the write is not kept. So an old copy never replaces a newer edit.
+- **Denied access** empties it.
+- **Filters:** Gear, Wishlist, Packing, Places, People and Projects filter the loaded list in the browser. The address still holds the filter.
+  The repositories and packages of Tools and the Map search still ask the server, after a short pause in the typing.
+
+## Lists on a wide screen
+
+Gear, Places, People, Projects and Rooms use the full width. In Gear, Places and People, a click opens the row
+[beside the list](src/lib/ui/Beside.svelte), and the address holds it as `open`. A second click or **Open the page** opens its page, where it can change.
+On a narrow screen the first click opens the page.
+
+## Trips
+
+`/trips` holds the plan, ideas, packing list, costs and notes of each trip. The code is in [src/lib/trips](src/lib/trips),
+[src/lib/server/trips](src/lib/server/trips) and the routes below `/trips` and `/api/trips`.
+
+- **Owner:** a trip with a vault record is read-only while `record_owners` gives trips to the `vault`. A trip that was
+  made in the app has no vault record, so the app owns it from its first revision. An import with the ID of such a trip gets status 409.
+- **Move the trips to the app or back:** `POST /api/trips/owner`, see [Move the trips](#move-the-trips).
+- **Imported trip:** the plan starts from the vault records, which the app never changes. The Notes tab shows each
+  imported field and text.
+- **Names:** `GET /api/trips` answers `{"trips": [{"id", "title", "editable"}]}`, for a tool that adds to a shortlist.
+- **Change:** `POST /api/trips/<id>/changes` takes typed operations and the revision that they were made for. A stale
+  revision gets status 409, and nothing is stored. Each change adds a row to `trip_plans`. Undo adds an earlier plan as a new revision.
+- **Create:** `POST /api/trips` takes an optional `id` (a UUID in lower case) and optional `operations`, and stores one
+  revision. An ID that was used before gets status 409, also when that trip is deleted.
+- **Delete:** `DELETE /api/trips/<id>` hides a trip that was made in the app. `POST /api/trips/<id>/undelete` brings it back whole.
+- **Newer release:** after a rollback, a plan with another `format` stays closed. Home, the list and the offline copy work without it.
+- **Packing:** Gear links to the running trip’s packing list when visible. `trip_packing` holds item IDs, free texts, counts and ticks. It has no revision, because each change sets one line.
+- **Day links:** `?day=<id>` keeps the chosen day through reload and the return from the map. A linked item takes priority.
+  Without a matching day, the plan opens today or the first day. Previewing Next does not change the chosen day.
+- **Directions:** the link beside Next opens Google Maps from the current location. It uses the departure point before a journey
+  and the destination while travelling. The browser sends no request for directions before the link opens.
+  The times between stops do not deduct travel. A blank day in an undated idea is not a duration.
+- **Costs:** amounts in different currencies are never added. An alternative is not in the total.
+- **Places:** a stop refers to a place record. An item can have an address without one.
+
+### Ideas and comparing
+
+A trip needs no dates. The Ideas tab holds possible times, the length in days, a shortlist and open questions. Choosing
+a first day puts dates on all days. `/trips/compare` puts up to four trips side by side. On a phone each label
+stands above its values.
+
+A shortlist entry is one operation, `add_option`, in `POST /api/trips/<id>/changes`. Its shape is stable, so another
+tool can send it. It needs `id`, `kind`, `title` and `currency`. The other fields are optional:
+
+```json
+{
+  "base_revision": 4,
+  "summary": "Added Express",
+  "operations": [{
+    "type": "add_option",
+    "option": {
+      "id": "any new text", "kind": "train", "title": "Express", "currency": "EUR",
+      "url": "https://example.org/offer", "price_minor": 4500, "price_note": "one way", "noted_on": "2030-01-02",
+      "location": "Example City", "destination": "Harbour Town", "time": "08:15", "end_time": "12:55", "minutes": 280,
+      "state": "quoted", "status": "idea", "note": ""
+    }
+  }]
+}
+```
+
+- `kind` is `flight`, `train`, `stay`, `activity` or `route`. A route also has `stops`, each with `name` and `nights`.
+- `price_minor` counts the smallest unit of the currency. With `price_max_minor`, the price is a range. `state` is `unverified`, `estimated` or `quoted`, and `quoted` needs `url`.
+- The server never opens a link. An unknown field gets status 422, and a stale `base_revision` gets status 409.
+- The [model](src/lib/trips/model.ts) has all fields.
+
+[load-trips](load-trips) creates the trips of a JSON file through the API, each one once. Without `--file` it loads
+[three sample trips](samples/trips-2027.json) with facts from public pages, each with its source and date:
+
+```sh
+web/load-trips http://127.0.0.1:5173     # without an address, it uses ~/.config/sjel/web-url
+```
+
+### Own fields, kinds and sections
+
+They are in `custom` of the plan, so they have revisions and undo like the rest. The code is in [custom.ts](src/lib/trips/custom.ts).
+
+- **Field:** belongs to the trip, a built-in kind or an own kind. Flight, train and transport share theirs. The values are in `fields` of the entry.
+- **Kind:** has a name, an icon and `like`, a built-in kind. The entry stores both, as `custom_kind` and `kind`. All rules
+  read `kind`, so an own kind needs no rule of its own.
+- **Section:** a checklist or a text as another tab. **Edit the trip** also moves and hides the tabs.
+- **Removing:** a field or a kind that is in use stays in the plan with `removed`, and its values stay visible. A field
+  goes away with its last value. The type of a field never changes.
+- **Again:** a new field or kind offers the ones of the other trips (`GET /api/trips/parts`). It is a copy, so a later change stays in its trip.
+- **Imported trip:** once the app owns it, the other fields of the trip note are own fields. The fields of a day note stay text on the Notes tab.
+
+### Google map
+
+With a key, saved on the page `/settings`, a trip links to `/trips/<id>/map`. It shows a day or the whole trip with its stops in order and
+the shortlist as another kind of pin, finds places and adds them, and shows the route of a day. Without a key there is no link, and the
+address leads back to the trip. The links to Apple and Google Maps, and to directions for a day, need no key.
+
+| Action | Google product |
+|---|---|
+| Open the map page, after the device agreed once | Dynamic Maps, one load. Another day or a search is no new load. |
+| Type at least three letters in the search | Autocomplete Requests, after a pause in typing, with one session for each search |
+| Choose a result, or show a place that the app has no position for | Place Details Essentials, only `location` |
+| Press "Show the route" | Compute Routes Essentials: no live traffic, at most ten stops between the ends of a request |
+
+- **Stored:** the plan keeps the ID of the place and the owner's own name for it. The positions stay in the memory of the server for less
+  than the 30 days that Google allows (`PointStore` in `src/lib/server/trips/google.ts`), and a restart forgets them. They are never in the
+  database, a backup, the offline copy or a log. Routes stay in the open page. Positions of the vault's places come from the vault.
+- **No Google texts beside the map:** the [terms for Europe](https://cloud.google.com/terms/maps-platform/eea) do not allow it. The search
+  replaces the map while it is open, and the map shows only the owner's names.
+- **Policy:** `src/hooks.server.ts` widens the content security policy and the referrer policy only for this page. Links to and from it are full
+  page loads, because a page keeps the policy that it was loaded with. The page gets no notes, prices or bookings.
+- **Key:** `/settings` lists the steps in the Google Cloud console. The key is in the database, so it is also in the backups. The settings page
+  never shows it, but each signed-in device can read it on the map page. Limit it to the address of the app and to the three APIs. A budget only warns. The website restriction needs the referrer, so this page sends
+  the address of the app, without the path, to other sites.
+
+Tests use a stand-in for Google and send it nothing.
+
+### Offline copy
+
+The [service worker](src/service-worker/index.ts) stores the app files, the page `/trips/offline` and the answer of
+`/api/trips/offline`. That answer holds only the running or next trip, with its places and packing list, and without the original vault fields.
+
+**Read-only client contract:** [example response](test/offline-trip-v1.json), generated from the [invented import](../records-export/sample.json).
+`schema: 1` identifies the envelope. `saved_at` is server time in Unix milliseconds. `trip: null` clears the previous trip.
+Otherwise the trip has the shape of [TripView](src/lib/trips/model.ts), with `plan.format: 1`. Accept additional fields.
+Reject unknown versions before replacing a usable copy. Show the save time even when offline.
+Fetch the whole copy again on reconnect. A packing tick or place edit does not advance the plan revision.
+A trip revision is an integer. A record revision is an opaque string. Do not compare the two.
+
+- Without the server, each page opens the offline copy with its age. It is read-only. A change is refused, never queued.
+- A new version of the app replaces the copy. A 403 from the server deletes it.
+- The copy is not encrypted by the app. It can hold booking codes and stays on a device that never reaches the server again.
+  To delete it there, remove the website data in the browser.
+
+## Live dispatch
+
+`/queue` shows the job broker of the homelab: the machines, and the failed, running, waiting and finished jobs. Projects has one line
+with a link to it, which names failed jobs with an icon. The code is in [src/lib/queue](src/lib/queue), [src/lib/server/queue](src/lib/server/queue) and
+[src/routes/queue](src/routes/queue).
+
+- **Source:** the server reads `live.json` in `SJEL_QUEUE_DIR` for each request and stores nothing. While that file is missing, it
+  reads `queue.json`, which has no machines, estimates or actions. A `live.json` that it cannot read counts as no live data.
+- **Live:** the page asks `GET /api/queue` every ten seconds while it is visible. Data older than `MAX_AGE`, or a failed request, removes
+  all figures and jobs. Only the time of the last contact stays.
+- **Machine:** an old sample makes only its own machine unknown. **No answer** can also mean a broken link.
+- **Failed:** a failed, timed out or interrupted job stays on top for `FAILED_FOR`, or until a job of the same project and kind
+  passes that was submitted later.
+- **Estimate:** the page shows only the estimates of the broker. In the timeline a running job without one fades out, and a waiting job without one is only in the list.
+- **Actions:** `POST /api/queue/actions` takes `{ id, expected, action }`. `expected` is the state that the owner saw, and `action` is
+  `cancel`, `retry` or `move-up`. The server passes it to the socket in `SJEL_QUEUE_CONTROL` as one JSON line.
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 409 | `changed`, `unavailable` | The broker refused it, and nothing changed. |
+| 502 | `failed` | The answer of the broker was not valid, or it did not accept the request. |
+| 503 | `off` | No connection to the socket. |
+| 504 | `timeout` | No answer in time. The action can still have happened. |
+
+To try it with invented jobs, start a stand-in for the broker. Type the name of another [scenario](test/queue.ts), such as `failed`, to change it:
+
+```sh
+bun test/queue.ts /tmp/sjel-queue busy
+SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock bun test/serve.ts /tmp/sjel-web-demo
+```
+
+## Projects
+
+`/projects` lists every project of the snapshots. The address holds the search and the filter, such as
+`/projects?q=app&filter=updates` or `filter=findings`.
+
+`GET /api/projects` gives the native apps the list and each project with its updates, findings and tasks in one answer, so
+every project also opens [without a connection](../sjel-kit/README.md#homelab). It is read-only. `schema` is 1, and times are Unix
+milliseconds. The [example](test/phone/projects.json) has every field.
+
+- **`sources`:** the state of each snapshot, and `at`, the time when it was measured.
+- **`null`** for `updates`, `findings` or `tasks` means unknown. An empty list means none.
+- **`security`** has the decisions and updates of the Security page. `other_findings` are outside the projects, such as in a Homebrew package.
+  Together with the `findings` of the projects they are every finding in the snapshots.
+- **`findings.count`** can be larger than `items`, because the scan names only the packages of a technology.
+- **Tasks:** a folder in the vault belongs to the one repository with the same name, without case, spaces and signs. A folder without
+  a repository, or with several, is its own project in the group `Vault`.
+
+## Map
+
+`/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect. It has no table and no
+data of its own. The server gives the [nodes and their neighbours](src/lib/server/map/map.ts), and
+[scene.ts](src/routes/map/scene.ts) places them.
+
+- The overview has the projects by folder and the technologies by area. A technology is larger the more projects use it.
+  Packages appear only beside what uses them.
+- Pointing at a node, focusing it or tapping it once shows its connections. A click, Return or a second tap opens it.
+- On a phone the map is as tall as its content. One finger scrolls the page, two fingers move and zoom the map.
+- A selected node shows at most `COLUMN` neighbours on each side. The text beside the map has all of them.
+- `GET /api/map` gives the native apps every node and link without a layout. A link names its ends by their place in `nodes`.
+  `inferred` and `version` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
+- `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
+
+## Tools
+
+`/tools` lists the technologies, packages and repositories of `stack` and `stars`. `GET /api/tools` gives the native apps all three lists
+with the details of each row, so every tool also opens without a connection. `null` for a list means unknown.
+The [example](test/phone/tools-cases.json) also has the lists that a search and a filter must give.
+
+## Records
+
+Items, places and people have one format, one editor and one address, for the pages and for the native apps:
+`{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
+A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `places` or `people`.
+
+| Request | Body or answer |
+|---|---|
+| `GET /api/records/<kind>` | `{ schema, kind, editable, records }` with an `ETag`. With the same tag in `If-None-Match`, the answer is 304 without a body. |
+| `GET /api/records/<kind>/<id>` | One record |
+| `POST /api/records/<kind>` | `{ id, name, values?, text? }`. The sender makes the ID, a UUID in lower case. The same request again changes nothing. |
+| `PATCH /api/records/<kind>/<id>` | `{ revision, values?, name?, text? }`. An empty text in `values` removes the field. |
+| `PATCH /api/records/<kind>` | `{ edits: [{ id, revision, values?, name?, text? }] }`. All records change or none. |
+| `DELETE /api/records/<kind>/<id>` | `{ revision }`. A record that a trip uses and an item that holds others stay (409). |
+| `POST /api/records/undo` | `{ batch }` from the answer of a change |
+| `GET` and `POST /api/records/<kind>/owner` | Who owns the kind, and the [move](#import-records) |
+
+- **While the vault owns a kind**, its pages are read-only and every write answers 409.
+- **Contacts:** after a verified transfer, [People contacts](../people-contacts/README.md) can remove imported `phones`, `emails`
+  and `birthday` with `values.remove_contact_fields`, a list of those keys. Normal revision and undo rules apply.
+- **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once.
+  The trip lists the place in `places` and, until scheduled, in `loose`. This changes the place revision, not the itinerary.
+  `google_cid` is decimal text, not a JavaScript number. Keep the original `google_url` and geocoding source `osm_url` separate from the website.
+- **Stale revision:** nothing changes, and several records change together or not at all.
+- **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
+- **A new name of a shelf** also goes into the items that name it.
+- **Pages:** `/people` and `/places` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+
+## Gear
+
+`/gear` shows the imported items: a list, the wishlist with the buying order, a packing list by kind of trip and a page
+for each item. [items.ts](src/lib/server/gear/items.ts) reads the same fields as the native Gear screens.
+
+Items change through the [shared editor](#records). One address is only for gear:
+
+| Write | Body |
+|---|---|
+| `PUT /api/gear/pictures/<id>` | A JPEG, PNG or WebP file, with its type in `Content-Type`. It works for both owners, because it does not change the item. |
+
+`packingItems(db)` gives the packable items with category, weight, bag and kinds of trip to the packing list of a trip.
+The page `/gear/packing` saves no ticks.
+
+## Rooms
+
+`/rooms` shows the floor plan of each scan with its measured furniture. The planner moves, turns and puts away
+furniture and tries an item by its size. A named layout stores only what differs from the scan. The scan never changes.
+
+`PUT /api/rooms/scans` takes one scan. [scan.ts](src/lib/server/rooms/scan.ts) checks it.
+
+| Field | Content |
+|---|---|
+| `schema_version` | `1` |
+| `flat`, `stamp` | The folder names of the scan. The stamp is a day or a time such as `2026-01-31_1830`. |
+| `objects` | The file `objects.json` as the iPhone writes it. It has the sizes, but no places. |
+| `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings` and `objects`, at the top or in `rooms`. |
+
+`web/send-scans --write` sends every scan of the vault that the app does not have. Photos and 3D models stay in the vault.
+
+- An object gets its place from the plan object whose `identifier` is its `source_id`. Without one it is listed as measured
+  but without a place.
+- The same scan again answers `stored: false`. Another content under the same flat and stamp answers 409.
+- Positions are metres of the scan from above: `x` is its x axis and `y` its z axis.
+- [plan.ts](src/routes/rooms/plan.ts) has the geometry: distances, snapping and the checks for overlaps, walls and doors.
+- An unsaved plan stays in the browser until it is saved or discarded.
+
+## Trains
+
+`/journeys` searches trains through the [search service](../rail/README.md#search-service) on the socket in `SJEL_RAIL_SOCKET`.
+When search is unavailable, Trips still offers **Add a train**. Choose an editable trip with Ideas visible.
+Enter a line such as `08:15-12:55 Express €45`. It stays an unverified shortlist entry until you act on it.
+The sidebar offers search only while the service answers. Pages use the last known state and refresh it in the background,
+so a slow service never delays them, and a change shows on the next page. To try it on this Mac:
+
+```sh
+python3 ../rail/service.py /tmp/sjel-rail.sock &
+SJEL_RAIL_SOCKET=/tmp/sjel-rail.sock SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=me@example.com bun run dev
+```
+
+- **Requests:** `POST /api/journeys` and `POST /api/journeys/stations`. The body holds the stations, so no address and no log does.
+- **Device only:** the browser keeps the last result and the last four routes. The server stores nothing. **Clear recent searches** deletes them.
+- **Prices:** a missing price is shown as unknown. It never counts as within the budget.
+- **Small margin:** the page says so when the recommended train is closer to the deadline than the [margin of the search](../rail/README.md#transfer-estimates).
+- **Tickets:** the page names FlixTrain, and it marks a journey that needs [separate tickets](../rail/README.md#tickets).
+- **Changes:** the page shows the planned time for a change, and no probability.
+- **Shared test file:** `rail/fixtures/search-answer.json`. The Python tests check that the service writes it, and the web tests read it.
+
+## Run on a node
+
+| Job | Command |
+|---|---|
+| Show the commands of a release | `web/release <node> --dry-run` |
+| Build this commit, upload it and start it | `web/release <node>` |
+| Go back to the release before | `web/release <node> --rollback` |
+| Apply the waiting [answers](#answers-to-decisions) and send the overview files | `web/push-snapshots https://<node>.<tailnet>.ts.net:8443` |
+| Refresh and send them each hour | Write the address to `~/.config/sjel/web-url`, then run `shell/schedules/install.sh local.sjel.web-snapshots`. Log: `~/Library/Logs/sjel-web-snapshots.log` |
+
+A release needs committed changes in `web/` and `rail/`, and unlocked storage on the node. It also contains the four Python files of
+the train search and restarts `sjel-rail` where that service exists. A problem of the search never stops a release. If the new release does not answer,
+the old one is started again.
+
+After a good start, [check-live](check-live) reads the whole app at the address in `~/.config/sjel/web-url`. When it finds a problem, the release
+ends with an error and deletes nothing. The new release keeps running, and the output names the command to go back.
+
+Without a problem, the release deletes old folders in `/var/lib/sjel-web/releases`. It keeps the running release, the one that
+`previous` names and the newest `OTHERS_KEPT` of the rest. An upload that failed goes away after `UPLOAD_QUIET_MINUTES`. Both values
+are in [release](release). A cleanup that fails prints a line and does not fail the release. A rollback deletes nothing.
+
+A rollback changes the program, not the database. So a released migration never changes, and a new one only adds.
+
+## Backup
+
+The node makes an encrypted [Restic](https://restic.net) backup each night on its USB disk. The homelab repository owns
+that part. This Mac keeps a second copy in `~/Library/Application Support/Sjel/Web backup`, in case the node is lost.
+
+| Job | Command |
+|---|---|
+| Copy it each day while the Mac is awake | `shell/schedules/install.sh local.sjel.web-backup`. Log: `~/Library/Logs/sjel-web-backup.log` |
+| Copy it now | `web/pull-backup --now` |
+| Show the last copy | `web/pull-backup --status` |
+| Test a restore from this Mac | `web/pull-backup --test`. It asks for the recovery passphrase, prints totals and deletes the result. |
+
+- The Mac holds no key, only encrypted files. Without the recovery passphrase nobody can read them.
+- The copy never deletes a file. So it grows, also when the node removes old backups.
+- Each file is checked against its SHA-256 name. The app's address in `~/.config/sjel/web-url` names the node.
+
+To restore for real, use a new private folder:
+`restic -r "$HOME/Library/Application Support/Sjel/Web backup/restic" --no-lock restore latest --verify --target <folder>`
+
+## Settings
+
+| Variable | Meaning |
+|---|---|
+| `SOCKET_PATH` | The Unix socket. A production build does not start without it. |
+| `SJEL_DATA_DIR` | The data folder. It must exist, so that nothing is written beside storage that is not mounted. |
+| `SJEL_ADMINS` | The Tailscale logins that may open the app, separated by commas. When empty, every login is refused. |
+| `SJEL_DEVICES` | The Tailscale addresses of the devices that may open the app, IPv4 and IPv6, separated by commas. When empty, every device is refused. |
+| `SJEL_QUEUE_DIR` | The folder with `live.json` or `queue.json`. Default: `/run/dispatch-overview`. |
+| `SJEL_QUEUE_CONTROL` | The control socket of the job broker. Default: `/run/dispatch-control/control.sock`. Without it the actions answer 503. |
+| `SJEL_RAIL_SOCKET` | The socket of the train search. Without it `/journeys` has no search. |
+| `SJEL_GOOGLE_MAP_ID` | The map ID for the pins. Default: Google's `DEMO_MAP_ID`, which is for testing. |
+| `SJEL_DEV_LOGIN` | The login in `bun run dev`. A production build does not contain it. |
+
+## Data folder
+
+| Path | Content |
+|---|---|
+| `sjel.sqlite` | The records, trip plans, packing lists, settings and waiting answers to decisions |
+| `snapshots/` | The last valid `decisions`, `stack`, `stars` and optional `tasks` |
+| `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records and each move of the trips. Nothing deletes them. |
+| `media/gear/` | Pictures of items. They are copies. |
+
+## Access
+
+Every page and `/api/` address needs a login in `SJEL_ADMINS` and a device in `SJEL_DEVICES`, because a server can be
+signed in with the same login. Each write also needs `X-Sjel: 1`. Two things
+answer without a login: `/healthz`, and the static files (scripts, the service worker, styles, icons), which hold no personal data.
+
+## Import records
+
+`POST /api/import` takes one JSON bundle. The [importer](src/lib/server/records/import.ts) defines its shape.
+The answer counts these records for each kind:
+
+| Count | Meaning |
+|---|---|
+| `added`, `changed`, `unchanged` | Compared with the stored record of the same ID |
+| `missing` | Stored, but no longer in the bundle. An import never deletes them. |
+| `refused` | Records of a kind that belongs to the app. The import does not touch that kind. |
+
+The app stores the whole bundle or nothing. It refuses a bundle in these cases:
+
+| Status | Case |
+|---|---|
+| 409 | A `source` is stored with another ID, or an ID is stored in another kind |
+| 422 | A record has the wrong shape, an ID or `source` repeats, or a stop has an unknown place |
+
+An error gives the position in the bundle, such as `people[12]`. It never gives a `source` or a name, because they can name a person.
+A field without a column of its own goes to the column `extra`.
+
+The table `record_owners` says whether a kind belongs to the `vault` or the `app`. All start with the vault.
+`POST /api/records/<kind>/owner` moves items, places or people with `{ owner, bundle?, accept_missing?, accept_edited?, write? }`. It only reports until
+`write` is `true`, and stores a checked copy first. To the app, it needs a new `bundle` that is the same as the stored records. Back to the
+vault, it needs the number of records that changed in the app, because the next import replaces them.
+
+From the Mac, [move-records](move-records) does this for items, places or people. It prints totals only.
+
+| Command | Effect |
+|---|---|
+| `web/move-records <kind>` | Compares the vault with the app. Changes nothing. |
+| `web/move-records <kind> --import` | Sends the records of the vault, then compares |
+| `web/move-records <kind> --owner app` | The app owns the kind. It refuses while anything differs. |
+| `web/move-records <kind> --owner vault` | The vault owns the kind again |
+
+### Move the trips
+
+From the Mac, [move-trips](move-trips) builds the bundle, compares it with the app and uses the API below. It prints totals only.
+
+| Command | Effect |
+|---|---|
+| `web/move-trips` | Compares the vault with the app. Changes nothing. |
+| `web/move-trips import --write` | Sends the trips and the places that they use |
+| `web/move-trips switch --write` | The app owns the trips. It refuses while anything differs. |
+| `web/move-trips back --write` | The vault owns the trips again |
+
+`GET /api/trips/owner` gives the owner and these totals. `POST /api/trips/owner` moves the trips. It takes
+`{ owner, bundle?, accept_missing?, write? }` and only reports until `write` is `true`.
+
+| Total | Meaning |
+|---|---|
+| `imported` | Trips with a record from the vault |
+| `app_only` | Trips that were made in the app. No move touches them. |
+| `edited` | Imported trips with changes from the app. While the vault owns the trips, the app does not show these changes. |
+| `note_newer` | Of these, the trips whose note was imported again after the last change in the app |
+
+- **To the app:** it needs a new `bundle` and compares it with the last import. A new or a changed trip gives status 409.
+  So does a stored trip without a note, until `accept_missing` has their exact number.
+- **To the vault:** the notes are the truth again. Every plan stays stored.
+- **To the app again:** for each trip in `note_newer`, the note becomes a new revision. The app's own state stays as the revision
+  before it. No page lists revisions, so bring it back with `POST /api/trips/<id>/restore` and `{ base_revision, revision }`.
+- **Backup:** before each move, the app stores a checked copy in `backups/` and names it in the answer.
+
+## Export the trips
+
+`web/export-trips` saves `trips.json` and one Markdown file for each trip in a new private folder on the Mac.
+
+`GET /api/trips/export` answers `{ totals, files }`. The files are private: they hold booking codes and the text of the notes.
+
+- `trips.json` has every revision of each plan, the imported notes with their days, packing lists, deleted marks, and the names and
+  coordinates of the used places. It copies whole rows and plans, so it also holds fields that a newer release added.
+- Each trip has a Markdown file with its present plan, its packing list and the original notes. While the vault owns the trips,
+  the plan of an imported trip is what its note says.
+- `bun test/rebuild-trips.ts <trips.json> <new data folder>` fills an empty database from the JSON and compares the two. It prints
+  totals only. The next import from the vault completes the places.
+
+## Add or delete an area
+
+An area has a folder in `src/lib/server/`, its routes and its own tables. To add one, list its migrations in `AREAS` in
+[app.ts](src/lib/server/app.ts). To delete one, remove that line, the folder and the routes.
+Trips also has `src/lib/trips`, `src/service-worker`, a row on Home and an entry in the navigation.

@@ -1,9 +1,0 @@
-# Backup contract for per-harness Pack deployment ledgers.
-kind               = "data"
-name               = "packs"
-backup_paths       = ["pack-deployments"]
-backup_target      = "backup-target"
-backup_retain      = "14"
-backup_advise_days = "1"
-# The backup volume is attached periodically, so advise at 1d and call it stale only after a week.
-backup_stale_days  = "7"

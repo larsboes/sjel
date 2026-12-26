@@ -1,0 +1,9 @@
+# Generated slide images and PDFs. `npm run decks` rebuilds them and `vite build` copies them into
+# the Worker's asset directory; they are never committed and never live in static/ (see
+# src/routes/s/[...path]/+server.ts).
+.media
+.deck-build
+
+# The private library belongs in a separate backup; never copy it into this repo.
+/decks/
+/src/lib/generated/

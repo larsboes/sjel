@@ -1,0 +1,50 @@
+#!/bin/bash
+# CLI for Sjel's direct Google Calendar access; independent of the installed macOS app.
+set -euo pipefail
+invocation_dir="$PWD"
+cd "$(dirname "$0")"
+shared=(Sources/Calendar/CalendarReview.swift Sources/Calendar/CalendarExportComparison.swift)
+core=(Tools/GoogleCalendar/OAuth.swift Tools/GoogleCalendar/GoogleCalendar.swift)
+cache="$PWD/.build"
+mkdir -p "$cache"
+if [[ "${1:-}" == --test ]]; then
+    sandbox="$(mktemp -d "$cache/.google-calendar-tests.XXXXXX")"
+    trap 'rm -f -- "$sandbox/tests"; rmdir -- "$sandbox"' EXIT
+    xcrun swiftc -swift-version 6 -parse-as-library "${shared[@]}" "${core[@]}" \
+        Tests/GoogleCalendarTests.swift -o "$sandbox/tests"
+    "$sandbox/tests"
+    exit
+fi
+sources=("${shared[@]}" "${core[@]}" Tools/GoogleCalendar/Main.swift)
+binary="$cache/sjel-google-calendar"
+if [[ -L "$binary" ]]; then printf '%s\n' 'Refusing a symlink at the CLI build path.' >&2; exit 1; fi
+rebuild=0
+if [[ ! -x "$binary" || google-calendar -nt "$binary" ]]; then rebuild=1; fi
+for source in "${sources[@]}"; do
+    if [[ "$source" -nt "$binary" ]]; then rebuild=1; fi
+done
+if (( rebuild )); then
+    staging="$(mktemp -d "$cache/.google-calendar-build.XXXXXX")"
+    trap 'rm -f -- "$staging/calendar"; rmdir -- "$staging"' EXIT
+    xcrun swiftc -swift-version 6 -parse-as-library -O "${sources[@]}" -o "$staging/calendar"
+    identity="${SJEL_SIGN_IDENTITY:-}"
+    if [[ -z "$identity" ]]; then
+        identity="$(security find-identity -v -p codesigning | awk '/"Apple Development:/ { print $2 }' || true)"
+        if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
+            printf '%s\n' 'Set SJEL_SIGN_IDENTITY to a local code-signing identity for stable Keychain access.' >&2
+            exit 1
+        fi
+    fi
+    if [[ "$identity" == - ]]; then
+        printf '%s\n' 'A stable code-signing identity is required; do not use ad-hoc signing for this tool.' >&2
+        exit 1
+    fi
+    codesign --force --identifier io.github.larsboes.smiverk.google-calendar --sign "$identity" "$staging/calendar"
+    codesign --verify --strict "$staging/calendar"
+    mv -f -- "$staging/calendar" "$binary"
+    rmdir -- "$staging"
+    trap - EXIT
+fi
+codesign --verify --strict -R '=identifier "io.github.larsboes.smiverk.google-calendar" and anchor apple generic' "$binary"
+cd "$invocation_dir"
+exec "$binary" "$@"

@@ -1,0 +1,157 @@
+import RoomsKit
+import SjelKit
+import SoundscapeKit
+import SoundscapeUI
+import SwiftUI
+
+enum SjelTab: Hashable {
+    case today, travel, soundscape, library, search
+}
+
+/// A page of the Library tab.
+enum LibraryPage: Hashable {
+    case inbox, reflect, gear, rooms, homelab, projects, security, tools, packages, repositories
+    /// By its name, such as `own/alpha`.
+    case project(String)
+    /// The list of tools with this one open.
+    case tool(String)
+    /// The project map around this node, such as `technology:Swift`.
+    case map(String?)
+
+    /// For the count of opened pages and the tests. It never names a project or a tool.
+    var id: String {
+        switch self {
+        case .project: "project"
+        case .tool: "tool"
+        case .map: "map"
+        case .inbox, .reflect, .gear, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
+        }
+    }
+
+    /// The pages on the way to it, so that Back leads through the list.
+    var path: [LibraryPage] {
+        if case .project = self { [.projects, self] } else { [self] }
+    }
+}
+
+/// Where a link leads on the iPhone.
+struct SjelPlace: Equatable {
+    /// Nil keeps the current tab.
+    var tab: SjelTab?
+    var page: Page?
+    /// Nil closes the open sheet, which would cover the page. Unsaved input stays in its draft.
+    var sheet: AppSheet?
+
+    /// A page inside a tab. Without one, the tab stays where it was.
+    enum Page: Equatable {
+        case todayList(TodayListView.Page)
+        case sleepPlan
+        case bike
+        /// The first page of Travel.
+        case trips
+        /// Nil shows the list of the Library.
+        case library(LibraryPage?)
+    }
+}
+
+extension SjelRoute {
+    /// The place of this route, or nil for a place that only the Mac has.
+    var place: SjelPlace? {
+        switch self {
+        case .today: SjelPlace(tab: .today)
+        case .calendar: SjelPlace(tab: .today, page: .todayList(.calendar))
+        case .mac(.needsYou), .decision: SjelPlace(tab: .today, page: .todayList(.needs))
+        case .soundscape: SjelPlace(tab: .soundscape)
+        case .sleep: SjelPlace(tab: .soundscape, page: .sleepPlan)
+        case .headphones: SjelPlace(tab: .soundscape, sheet: .headphoneAlarm)
+        case .reflect: SjelPlace(tab: .library, page: .library(.reflect))
+        case .reflectCheckIn: SjelPlace(tab: .library, page: .library(.reflect), sheet: .checkIn(nil))
+        case .vault: SjelPlace(tab: .library, page: .library(nil))
+        case .rooms: SjelPlace(tab: .library, page: .library(.rooms))
+        case .gear: SjelPlace(tab: .library, page: .library(.gear))
+        case .bike: SjelPlace(tab: .travel, page: .bike)
+        case .transit: SjelPlace(tab: .travel, page: .trips)
+        case .homelab: SjelPlace(sheet: .homelab)
+        case .mac(.projects): SjelPlace(tab: .library, page: .library(.projects))
+        case .project(let name): SjelPlace(tab: .library, page: .library(.project(name)))
+        case .mac(.security), .securityTarget: SjelPlace(tab: .library, page: .library(.security))
+        case .mac(.stack): SjelPlace(tab: .library, page: .library(.tools))
+        case .technology(let name): SjelPlace(tab: .library, page: .library(.tool(name)))
+        case .photos, .documents, .media, .mac, .package: nil
+        }
+    }
+}
+
+extension SjelHandoff.Destination {
+    /// The route that opens what the other device showed. Nil for a place that only the Mac has.
+    var route: SjelRoute? {
+        switch self {
+        case .today: .today
+        case .soundscape: .soundscape
+        case .rooms: .rooms
+        case .vault: .vault
+        case .calendar, .transit: .transit
+        case .bike: .bike
+        case .reflect: .reflect
+        case .photos: nil
+        }
+    }
+}
+
+/// Where the app is: the tab, the open page of each tab, and the sheet.
+@MainActor @Observable
+final class AppNavigator {
+    var tab: SjelTab = .today
+    var sheet: AppSheet?
+    /// The folder picker for the vault.
+    var pickingVault = false
+
+    /// The open list of Today. A widget can open it.
+    var todayPage: TodayListView.Page?
+    var showingSoundscapePlayer = false
+    var soundscapePage: SoundscapePage?
+    var showingBike = false
+    var libraryPath: [LibraryPage] = []
+
+    /// Opens a `sjel://` route. Routes that only the Mac shows change nothing.
+    /// `keepsBikePage`: the bike page stays open while a bell uploads.
+    func open(_ route: SjelRoute, keepsBikePage: Bool = false) {
+        if let place = route.place { open(place, keepsBikePage: keepsBikePage) }
+    }
+
+    func open(_ place: SjelPlace, keepsBikePage: Bool = false) {
+        sheet = place.sheet
+        if let tab = place.tab { self.tab = tab }
+        switch place.page {
+        case .todayList(let page): todayPage = page
+        case .sleepPlan: showPlayer(.sleep)
+        case .bike: showingBike = true
+        case .trips: if !keepsBikePage { showingBike = false }
+        case .library(let page): libraryPath = page?.path ?? []
+        case nil: break
+        }
+    }
+
+    /// Opens the player page. Nil shows Listen.
+    func showPlayer(_ page: SoundscapePage?) {
+        tab = .soundscape
+        soundscapePage = page
+        showingSoundscapePlayer = true
+    }
+
+    /// What Handoff offers to the Mac.
+    var handoffDestination: SjelHandoff.Destination {
+        switch tab {
+        case .today: .today
+        case .soundscape: .soundscape
+        case .travel: showingBike ? .bike : .transit
+        case .library:
+            switch libraryPath.last {
+            case .rooms: .rooms
+            case .reflect: .reflect
+            default: .vault
+            }
+        case .search: .today
+        }
+    }
+}

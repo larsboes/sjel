@@ -1,0 +1,298 @@
+{
+  "pairs_with_known_label": 375057,
+  "pairs_scored_on_common_coverage": 375057,
+  "coverage": 1.0,
+  "arrival_lookup_levels": {
+    "1": 363891,
+    "2": 1375,
+    "3": 6484,
+    "4": 2536,
+    "5": 573,
+    "6": 198
+  },
+  "departure_lookup_levels": {
+    "1": 363304,
+    "2": 1263,
+    "3": 7169,
+    "4": 2696,
+    "5": 397,
+    "6": 228
+  },
+  "miss_probability": {
+    "arrival_only": {
+      "brier": 0.1136515782,
+      "ece": 0.0657664587,
+      "mean_predicted": 0.1502298384,
+      "mean_observed": 0.1301242211,
+      "bins": [
+        {
+          "min_probability": 0.0,
+          "max_probability": 0.1,
+          "count": 222930,
+          "mean_predicted": 0.035667209,
+          "mean_observed": 0.0740770645
+        },
+        {
+          "min_probability": 0.1,
+          "max_probability": 0.2,
+          "count": 65984,
+          "mean_predicted": 0.1416147552,
+          "mean_observed": 0.1205292192
+        },
+        {
+          "min_probability": 0.2,
+          "max_probability": 0.3,
+          "count": 27751,
+          "mean_predicted": 0.2446801703,
+          "mean_observed": 0.1785521242
+        },
+        {
+          "min_probability": 0.3,
+          "max_probability": 0.4,
+          "count": 16459,
+          "mean_predicted": 0.3465207653,
+          "mean_observed": 0.2261376754
+        },
+        {
+          "min_probability": 0.4,
+          "max_probability": 0.5,
+          "count": 11640,
+          "mean_predicted": 0.4479691707,
+          "mean_observed": 0.285395189
+        },
+        {
+          "min_probability": 0.5,
+          "max_probability": 0.6,
+          "count": 9270,
+          "mean_predicted": 0.5470867737,
+          "mean_observed": 0.325566343
+        },
+        {
+          "min_probability": 0.6,
+          "max_probability": 0.7,
+          "count": 7109,
+          "mean_predicted": 0.6467381714,
+          "mean_observed": 0.387536925
+        },
+        {
+          "min_probability": 0.7,
+          "max_probability": 0.8,
+          "count": 5372,
+          "mean_predicted": 0.7485047099,
+          "mean_observed": 0.4208860759
+        },
+        {
+          "min_probability": 0.8,
+          "max_probability": 0.9,
+          "count": 4533,
+          "mean_predicted": 0.847137458,
+          "mean_observed": 0.476285021
+        },
+        {
+          "min_probability": 0.9,
+          "max_probability": 1.0,
+          "count": 4009,
+          "mean_predicted": 0.9506336522,
+          "mean_observed": 0.5350461462
+        }
+      ]
+    },
+    "arrival_and_onward_cancellation": {
+      "brier": 0.1159411273,
+      "ece": 0.0723907732,
+      "mean_predicted": 0.1869525479,
+      "mean_observed": 0.1301242211,
+      "bins": [
+        {
+          "min_probability": 0.0,
+          "max_probability": 0.1,
+          "count": 169413,
+          "mean_predicted": 0.0448702152,
+          "mean_observed": 0.0620967694
+        },
+        {
+          "min_probability": 0.1,
+          "max_probability": 0.2,
+          "count": 89081,
+          "mean_predicted": 0.1439872714,
+          "mean_observed": 0.1050280082
+        },
+        {
+          "min_probability": 0.2,
+          "max_probability": 0.3,
+          "count": 43586,
+          "mean_predicted": 0.2444135856,
+          "mean_observed": 0.1491992842
+        },
+        {
+          "min_probability": 0.3,
+          "max_probability": 0.4,
+          "count": 23321,
+          "mean_predicted": 0.3457275412,
+          "mean_observed": 0.2027357317
+        },
+        {
+          "min_probability": 0.4,
+          "max_probability": 0.5,
+          "count": 14845,
+          "mean_predicted": 0.4472565469,
+          "mean_observed": 0.2677669249
+        },
+        {
+          "min_probability": 0.5,
+          "max_probability": 0.6,
+          "count": 11055,
+          "mean_predicted": 0.5468701295,
+          "mean_observed": 0.3131614654
+        },
+        {
+          "min_probability": 0.6,
+          "max_probability": 0.7,
+          "count": 8389,
+          "mean_predicted": 0.6467535378,
+          "mean_observed": 0.3703659554
+        },
+        {
+          "min_probability": 0.7,
+          "max_probability": 0.8,
+          "count": 6114,
+          "mean_predicted": 0.7485166374,
+          "mean_observed": 0.4120052339
+        },
+        {
+          "min_probability": 0.8,
+          "max_probability": 0.9,
+          "count": 4971,
+          "mean_predicted": 0.8478577259,
+          "mean_observed": 0.4759605713
+        },
+        {
+          "min_probability": 0.9,
+          "max_probability": 1.0,
+          "count": 4282,
+          "mean_predicted": 0.9509789145,
+          "mean_observed": 0.5296590378
+        }
+      ]
+    },
+    "independent_arrival_and_departure": {
+      "brier": 0.104724678,
+      "ece": 0.0397316579,
+      "mean_predicted": 0.1504995349,
+      "mean_observed": 0.1301242211,
+      "bins": [
+        {
+          "min_probability": 0.0,
+          "max_probability": 0.1,
+          "count": 184025,
+          "mean_predicted": 0.0449348393,
+          "mean_observed": 0.064659693
+        },
+        {
+          "min_probability": 0.1,
+          "max_probability": 0.2,
+          "count": 94420,
+          "mean_predicted": 0.1440107589,
+          "mean_observed": 0.115314552
+        },
+        {
+          "min_probability": 0.2,
+          "max_probability": 0.3,
+          "count": 45543,
+          "mean_predicted": 0.2442300715,
+          "mean_observed": 0.1755483828
+        },
+        {
+          "min_probability": 0.3,
+          "max_probability": 0.4,
+          "count": 22340,
+          "mean_predicted": 0.3447393063,
+          "mean_observed": 0.2561324978
+        },
+        {
+          "min_probability": 0.4,
+          "max_probability": 0.5,
+          "count": 12607,
+          "mean_predicted": 0.4458450979,
+          "mean_observed": 0.3507575157
+        },
+        {
+          "min_probability": 0.5,
+          "max_probability": 0.6,
+          "count": 7930,
+          "mean_predicted": 0.5452420674,
+          "mean_observed": 0.4134930643
+        },
+        {
+          "min_probability": 0.6,
+          "max_probability": 0.7,
+          "count": 4449,
+          "mean_predicted": 0.6452923595,
+          "mean_observed": 0.5030343898
+        },
+        {
+          "min_probability": 0.7,
+          "max_probability": 0.8,
+          "count": 2398,
+          "mean_predicted": 0.7444130248,
+          "mean_observed": 0.58882402
+        },
+        {
+          "min_probability": 0.8,
+          "max_probability": 0.9,
+          "count": 1111,
+          "mean_predicted": 0.842534902,
+          "mean_observed": 0.6777677768
+        },
+        {
+          "min_probability": 0.9,
+          "max_probability": 1.0,
+          "count": 234,
+          "mean_predicted": 0.9325853566,
+          "mean_observed": 0.8376068376
+        }
+      ]
+    }
+  },
+  "paired_95pct_brier_improvement_over": {
+    "arrival_only": [
+      0.0078652927,
+      0.0099458516
+    ],
+    "arrival_and_onward_cancellation": [
+      0.0103314977,
+      0.0120159065
+    ]
+  },
+  "ranking": {
+    "groups_with_multiple_scorable_departures_to_same_next_stop": 66613,
+    "policies": {
+      "scheduled_gap": {
+        "top_choice_holds": 60065,
+        "top_choice_hold_rate": 0.9017008692,
+        "mean_planned_gap_minutes": 25.9494
+      },
+      "arrival_only": {
+        "top_choice_holds": 60019,
+        "top_choice_hold_rate": 0.9010103133,
+        "mean_planned_gap_minutes": 24.6768
+      },
+      "arrival_and_onward_cancellation": {
+        "top_choice_holds": 60511,
+        "top_choice_hold_rate": 0.908396259,
+        "mean_planned_gap_minutes": 23.0092
+      },
+      "independent_arrival_and_departure": {
+        "top_choice_holds": 60513,
+        "top_choice_hold_rate": 0.9084262832,
+        "mean_planned_gap_minutes": 22.6951
+      }
+    }
+  },
+  "evaluation_lookup": {
+    "distribution_keys_exported": 384833,
+    "bytes": 665968640,
+    "lookup_sha256": "d24862f00ff3322f2cfda533f376984345f59dc7621c2de2b9240fa3f9e06a67",
+    "pair_cohort_sha256": "a8fe6a9ce9f9388319cffb1d13f8ee7b7b3d212ef8f8d7acc56fa9c7a33f946a"
+  }
+}

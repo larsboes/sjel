@@ -1,0 +1,13 @@
+# bat — https://github.com/sharkdp/bat
+# Read by `bat` itself, by the `cat` aliases in the personal shell config, and by MANPAGER.
+# Ghostty has no theme set on this machine, so Catppuccin Mocha is a guess; change the one
+# line below to any name in `bat --list-themes` if it clashes with your terminal.
+--theme="Catppuccin Mocha"
+
+# Same decorations `less` would show for a source file: line numbers, git change bars, a
+# filename header. Piping drops all of them automatically, so `bat f | grep x` stays clean.
+--style="numbers,changes,header"
+
+# Paging follows the terminal: a short file prints, a long one opens in `less`. `-p` on the
+# command line overrides this per invocation.
+--paging=auto

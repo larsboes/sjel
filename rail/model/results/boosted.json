@@ -1,0 +1,806 @@
+{
+  "holdout_month": "2026-10",
+  "sample_fraction_of_feature_keys": 0.01,
+  "eligible_uncancelled_events": 256672,
+  "scored_events": 256643,
+  "scored_with_boosted_blend": 248206,
+  "empirical_baseline": {
+    "events": 256643,
+    "mae_minutes": 2.7599233176046103,
+    "brier": 0.12509109918483885,
+    "ece": 0.057585262522997324,
+    "bins": [
+      {
+        "min_probability": 0.0,
+        "max_probability": 0.1,
+        "count": 113019,
+        "mean_predicted": 0.0051283809942082375,
+        "mean_observed": 0.0678116068979552
+      },
+      {
+        "min_probability": 0.1,
+        "max_probability": 0.2,
+        "count": 59762,
+        "mean_predicted": 0.129029160307584,
+        "mean_observed": 0.13265954954653458
+      },
+      {
+        "min_probability": 0.2,
+        "max_probability": 0.3,
+        "count": 32920,
+        "mean_predicted": 0.2430598444303139,
+        "mean_observed": 0.20467800729040098
+      },
+      {
+        "min_probability": 0.3,
+        "max_probability": 0.4,
+        "count": 18360,
+        "mean_predicted": 0.34929198176774456,
+        "mean_observed": 0.27652505446623094
+      },
+      {
+        "min_probability": 0.4,
+        "max_probability": 0.5,
+        "count": 9733,
+        "mean_predicted": 0.4361994888741234,
+        "mean_observed": 0.33227165313880613
+      },
+      {
+        "min_probability": 0.5,
+        "max_probability": 0.6,
+        "count": 10635,
+        "mean_predicted": 0.5294467899878688,
+        "mean_observed": 0.39586271744240714
+      },
+      {
+        "min_probability": 0.6,
+        "max_probability": 0.7,
+        "count": 5682,
+        "mean_predicted": 0.641917767999865,
+        "mean_observed": 0.47043294614572334
+      },
+      {
+        "min_probability": 0.7,
+        "max_probability": 0.8,
+        "count": 3261,
+        "mean_predicted": 0.7461578722865111,
+        "mean_observed": 0.5461514872738423
+      },
+      {
+        "min_probability": 0.8,
+        "max_probability": 0.9,
+        "count": 2361,
+        "mean_predicted": 0.8568782134372869,
+        "mean_observed": 0.6188055908513341
+      },
+      {
+        "min_probability": 0.9,
+        "max_probability": 1.0,
+        "count": 910,
+        "mean_predicted": 0.9902039095761849,
+        "mean_observed": 0.7076923076923077
+      }
+    ]
+  },
+  "boosted_blend": {
+    "events": 256643,
+    "mae_minutes": 2.73535611725237,
+    "brier": 0.11777346716820669,
+    "ece": 0.025475042714309375,
+    "bins": [
+      {
+        "min_probability": 0.0,
+        "max_probability": 0.1,
+        "count": 126297,
+        "mean_predicted": 0.03856648687722224,
+        "mean_observed": 0.0625509711236213
+      },
+      {
+        "min_probability": 0.1,
+        "max_probability": 0.2,
+        "count": 53181,
+        "mean_predicted": 0.14478836435392953,
+        "mean_observed": 0.14663131569545515
+      },
+      {
+        "min_probability": 0.2,
+        "max_probability": 0.3,
+        "count": 30982,
+        "mean_predicted": 0.24558171531022482,
+        "mean_observed": 0.225743980375702
+      },
+      {
+        "min_probability": 0.3,
+        "max_probability": 0.4,
+        "count": 19189,
+        "mean_predicted": 0.3460187854059357,
+        "mean_observed": 0.31017770597738287
+      },
+      {
+        "min_probability": 0.4,
+        "max_probability": 0.5,
+        "count": 11887,
+        "mean_predicted": 0.44578089702190193,
+        "mean_observed": 0.3883233784806932
+      },
+      {
+        "min_probability": 0.5,
+        "max_probability": 0.6,
+        "count": 7210,
+        "mean_predicted": 0.5446478021245159,
+        "mean_observed": 0.47545076282940363
+      },
+      {
+        "min_probability": 0.6,
+        "max_probability": 0.7,
+        "count": 4098,
+        "mean_predicted": 0.6451388974732489,
+        "mean_observed": 0.5480722303562714
+      },
+      {
+        "min_probability": 0.7,
+        "max_probability": 0.8,
+        "count": 2268,
+        "mean_predicted": 0.7451776968978064,
+        "mean_observed": 0.6353615520282186
+      },
+      {
+        "min_probability": 0.8,
+        "max_probability": 0.9,
+        "count": 1260,
+        "mean_predicted": 0.8426207271441045,
+        "mean_observed": 0.6626984126984127
+      },
+      {
+        "min_probability": 0.9,
+        "max_probability": 1.0,
+        "count": 271,
+        "mean_predicted": 0.9335546031114434,
+        "mean_observed": 0.7380073800738007
+      }
+    ]
+  },
+  "slices": {
+    "arrival": {
+      "empirical_baseline": {
+        "events": 128205,
+        "mae_minutes": 2.7692133692133694,
+        "brier": 0.12386998957699703,
+        "ece": 0.057602190570763684,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 56819,
+            "mean_predicted": 0.00513159982983471,
+            "mean_observed": 0.0667206392227952
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 29919,
+            "mean_predicted": 0.12884169248644917,
+            "mean_observed": 0.13292556569404057
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 16170,
+            "mean_predicted": 0.2434356807029117,
+            "mean_observed": 0.20111317254174396
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 9206,
+            "mean_predicted": 0.3493147479930862,
+            "mean_observed": 0.2769932652617858
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 4759,
+            "mean_predicted": 0.4360350686324607,
+            "mean_observed": 0.3303214961126287
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 5191,
+            "mean_predicted": 0.5298691823679349,
+            "mean_observed": 0.39587748025428626
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 2852,
+            "mean_predicted": 0.6422998347434421,
+            "mean_observed": 0.46248246844319774
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 1653,
+            "mean_predicted": 0.7457906067085619,
+            "mean_observed": 0.5547489413188142
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 1208,
+            "mean_predicted": 0.8576996836664689,
+            "mean_observed": 0.6291390728476821
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 428,
+            "mean_predicted": 0.9924188005310783,
+            "mean_observed": 0.735981308411215
+          }
+        ]
+      },
+      "boosted_blend": {
+        "events": 128205,
+        "mae_minutes": 2.7388791388791387,
+        "brier": 0.11675891844428914,
+        "ece": 0.025424122955421326,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 64042,
+            "mean_predicted": 0.03824906317242317,
+            "mean_observed": 0.06199056868929765
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 26067,
+            "mean_predicted": 0.14463919717983045,
+            "mean_observed": 0.14715924348793494
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 15404,
+            "mean_predicted": 0.24599911234055677,
+            "mean_observed": 0.22623993767852507
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 9478,
+            "mean_predicted": 0.3461639121473363,
+            "mean_observed": 0.3072378138847858
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 5661,
+            "mean_predicted": 0.4447927400975274,
+            "mean_observed": 0.39215686274509803
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 3585,
+            "mean_predicted": 0.5447123938245785,
+            "mean_observed": 0.4769874476987448
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 2041,
+            "mean_predicted": 0.6453875388209014,
+            "mean_observed": 0.5482606565409113
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 1206,
+            "mean_predicted": 0.7456638341905429,
+            "mean_observed": 0.6334991708126037
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 593,
+            "mean_predicted": 0.8413599747970623,
+            "mean_observed": 0.6610455311973018
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 128,
+            "mean_predicted": 0.9284812880721703,
+            "mean_observed": 0.78125
+          }
+        ]
+      }
+    },
+    "departure": {
+      "empirical_baseline": {
+        "events": 128438,
+        "mae_minutes": 2.7506501191236237,
+        "brier": 0.1263099935718177,
+        "ece": 0.05756836518448291,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 56200,
+            "mean_predicted": 0.005125126705570204,
+            "mean_observed": 0.06891459074733096
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 29843,
+            "mean_predicted": 0.1292171055456472,
+            "mean_observed": 0.13239285594611802
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 16750,
+            "mean_predicted": 0.24269702218972677,
+            "mean_observed": 0.20811940298507461
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 9154,
+            "mean_predicted": 0.3492690862171753,
+            "mean_observed": 0.27605418396329473
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 4974,
+            "mean_predicted": 0.4363568020888537,
+            "mean_observed": 0.3341375150784077
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 5444,
+            "mean_predicted": 0.5290440275255401,
+            "mean_observed": 0.3958486407053637
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 2830,
+            "mean_predicted": 0.6415327311261712,
+            "mean_observed": 0.4784452296819788
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 1608,
+            "mean_predicted": 0.7465354158190449,
+            "mean_observed": 0.5373134328358209
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 1153,
+            "mean_predicted": 0.856017557724501,
+            "mean_observed": 0.6079791847354726
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 482,
+            "mean_predicted": 0.9882371599315926,
+            "mean_observed": 0.6825726141078838
+          }
+        ]
+      },
+      "boosted_blend": {
+        "events": 128438,
+        "mae_minutes": 2.731839486756256,
+        "brier": 0.11878617539435092,
+        "ece": 0.02552587009941653,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 62255,
+            "mean_predicted": 0.03889302207765148,
+            "mean_observed": 0.06312745964179584
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 27114,
+            "mean_predicted": 0.14493177147671465,
+            "mean_observed": 0.1461237736962455
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 15578,
+            "mean_predicted": 0.24516898043699412,
+            "mean_observed": 0.2252535627166517
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 9711,
+            "mean_predicted": 0.3458771407498842,
+            "mean_observed": 0.3130470600350118
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 6226,
+            "mean_predicted": 0.44667938021317616,
+            "mean_observed": 0.38483777706392547
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 3625,
+            "mean_predicted": 0.5445839231604426,
+            "mean_observed": 0.47393103448275864
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 2057,
+            "mean_predicted": 0.644892190137056,
+            "mean_observed": 0.5478852698104035
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 1062,
+            "mean_predicted": 0.7446256426840266,
+            "mean_observed": 0.6374764595103578
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 667,
+            "mean_predicted": 0.8437416059174092,
+            "mean_observed": 0.664167916041979
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 143,
+            "mean_predicted": 0.9380957522375056,
+            "mean_observed": 0.6993006993006993
+          }
+        ]
+      }
+    },
+    "long_distance": {
+      "empirical_baseline": {
+        "events": 4229,
+        "mae_minutes": 10.532040671553558,
+        "brier": 0.22284753073655528,
+        "ece": 0.08642583509710872,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 319,
+            "mean_predicted": 0.009634717463031952,
+            "mean_observed": 0.15987460815047022
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 407,
+            "mean_predicted": 0.1344596792330505,
+            "mean_observed": 0.17444717444717445
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 428,
+            "mean_predicted": 0.24724580283085773,
+            "mean_observed": 0.24299065420560748
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 417,
+            "mean_predicted": 0.34954527595348156,
+            "mean_observed": 0.3980815347721823
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 368,
+            "mean_predicted": 0.4384788160318346,
+            "mean_observed": 0.46467391304347827
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 592,
+            "mean_predicted": 0.5342465063529233,
+            "mean_observed": 0.5067567567567568
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 474,
+            "mean_predicted": 0.6469894960725543,
+            "mean_observed": 0.5232067510548524
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 451,
+            "mean_predicted": 0.7500566517110967,
+            "mean_observed": 0.5986696230598669
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 471,
+            "mean_predicted": 0.8468684941470592,
+            "mean_observed": 0.6751592356687898
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 302,
+            "mean_predicted": 0.9850835700021541,
+            "mean_observed": 0.8344370860927153
+          }
+        ]
+      },
+      "boosted_blend": {
+        "events": 4229,
+        "mae_minutes": 10.882241664696146,
+        "brier": 0.21458962371540843,
+        "ece": 0.05512669362415049,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 245,
+            "mean_predicted": 0.057470644051772615,
+            "mean_observed": 0.13877551020408163
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 427,
+            "mean_predicted": 0.1458019049118005,
+            "mean_observed": 0.17330210772833723
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 456,
+            "mean_predicted": 0.24940615926424536,
+            "mean_observed": 0.25877192982456143
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 446,
+            "mean_predicted": 0.34846868669409065,
+            "mean_observed": 0.36995515695067266
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 483,
+            "mean_predicted": 0.4511510281572346,
+            "mean_observed": 0.4451345755693582
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 574,
+            "mean_predicted": 0.5495883835753469,
+            "mean_observed": 0.5104529616724739
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 504,
+            "mean_predicted": 0.6512861705122112,
+            "mean_observed": 0.5615079365079365
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 500,
+            "mean_predicted": 0.7490181264497588,
+            "mean_observed": 0.642
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 484,
+            "mean_predicted": 0.8436815066013925,
+            "mean_observed": 0.7355371900826446
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 110,
+            "mean_predicted": 0.9376902753301326,
+            "mean_observed": 0.8363636363636363
+          }
+        ]
+      }
+    },
+    "regional": {
+      "empirical_baseline": {
+        "events": 252414,
+        "mae_minutes": 2.6297075439555653,
+        "brier": 0.12345326630301702,
+        "ece": 0.057338810463442406,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 112700,
+            "mean_predicted": 0.005115625702872349,
+            "mean_observed": 0.06755102040816327
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 59355,
+            "mean_predicted": 0.128991922986336,
+            "mean_observed": 0.1323730098559515
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 32492,
+            "mean_predicted": 0.2430047050053641,
+            "mean_observed": 0.20417333497476303
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 17943,
+            "mean_predicted": 0.34928609514480524,
+            "mean_observed": 0.2737000501588363
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 9365,
+            "mean_predicted": 0.4361099221475851,
+            "mean_observed": 0.3270688734650294
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 10043,
+            "mean_predicted": 0.5291638633635424,
+            "mean_observed": 0.38932589863586575
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 5208,
+            "mean_predicted": 0.641456170629199,
+            "mean_observed": 0.4656298003072197
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 2810,
+            "mean_predicted": 0.7455321251261919,
+            "mean_observed": 0.5377224199288256
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 1890,
+            "mean_predicted": 0.8593726990381859,
+            "mean_observed": 0.6047619047619047
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 608,
+            "mean_predicted": 0.9927472361409182,
+            "mean_observed": 0.6447368421052632
+          }
+        ]
+      },
+      "boosted_blend": {
+        "events": 252414,
+        "mae_minutes": 2.5988613943759065,
+        "brier": 0.11615138786183661,
+        "ece": 0.025088022511476724,
+        "bins": [
+          {
+            "min_probability": 0.0,
+            "max_probability": 0.1,
+            "count": 126052,
+            "mean_predicted": 0.03852974395757188,
+            "mean_observed": 0.062402817884682514
+          },
+          {
+            "min_probability": 0.1,
+            "max_probability": 0.2,
+            "count": 52754,
+            "mean_predicted": 0.14478016058135862,
+            "mean_observed": 0.14641543769192858
+          },
+          {
+            "min_probability": 0.2,
+            "max_probability": 0.3,
+            "count": 30526,
+            "mean_predicted": 0.24552458543919628,
+            "mean_observed": 0.22525060604075214
+          },
+          {
+            "min_probability": 0.3,
+            "max_probability": 0.4,
+            "count": 18743,
+            "mean_predicted": 0.34596048865650897,
+            "mean_observed": 0.30875526863362324
+          },
+          {
+            "min_probability": 0.4,
+            "max_probability": 0.5,
+            "count": 11404,
+            "mean_predicted": 0.44555345284982534,
+            "mean_observed": 0.38591722202735884
+          },
+          {
+            "min_probability": 0.5,
+            "max_probability": 0.6,
+            "count": 6636,
+            "mean_predicted": 0.5442204522521871,
+            "mean_observed": 0.47242314647377937
+          },
+          {
+            "min_probability": 0.6,
+            "max_probability": 0.7,
+            "count": 3594,
+            "mean_predicted": 0.644276842489489,
+            "mean_observed": 0.5461880912632164
+          },
+          {
+            "min_probability": 0.7,
+            "max_probability": 0.8,
+            "count": 1768,
+            "mean_predicted": 0.7440916025675048,
+            "mean_observed": 0.6334841628959276
+          },
+          {
+            "min_probability": 0.8,
+            "max_probability": 0.9,
+            "count": 776,
+            "mean_predicted": 0.8419591069671338,
+            "mean_observed": 0.6172680412371134
+          },
+          {
+            "min_probability": 0.9,
+            "max_probability": 1.0,
+            "count": 161,
+            "mean_predicted": 0.93072898855209,
+            "mean_observed": 0.6708074534161491
+          }
+        ]
+      }
+    }
+  },
+  "training": {
+    "history_month": "2026-08",
+    "target_month": "2026-09",
+    "train_events": 1106097,
+    "boost_rounds": 120,
+    "model_sha256": "1c9b399d342500428f1f3015524cf422770ddce7ee45c18b99d05c845273b89f",
+    "encoders_sha256": "4d57128174263a25b35845f01b656478bae4ba34381b8a4b7d1236c08eb04880",
+    "history_sha256": "95b3e2e27ece25829530f461bb3c5e93fb413c5b40a71b428841bec8713f2019"
+  }
+}

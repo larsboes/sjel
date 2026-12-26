@@ -1,0 +1,94 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["yt-dlp"]
+# ///
+"""Download public Instagram reels logged out, as MP4 files with audio.
+
+The highest resolution wins; H.264 breaks a tie. A VP9 file may not play in QuickTime.
+
+No cookies and no account: Instagram cannot link a download to a login.
+Each download needs ProtonVPN connected; without it the run stops with exit code 1.
+Files go to $SJEL_REELS_DIR (default ~/Movies/Reels) as instagram-<id>.mp4, the name Sjel for Mac uses, so either path stops at an existing file.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import yt_dlp
+
+DEFAULT_DIR = Path.home() / "Movies/Reels"
+# Every download needs this VPN connection (`scutil --nc list` shows the name).
+DOWNLOAD_VPN = "ProtonVPN"
+
+
+def vpn_connected():
+    try:
+        done = subprocess.run(["/usr/sbin/scutil", "--nc", "status", DOWNLOAD_VPN],
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and done.stdout.splitlines()[:1] == ["Connected"]
+
+
+class Silent:
+    """yt-dlp logger that drops its messages; main() prints one line per URL."""
+
+    def debug(self, message):
+        pass
+
+    info = warning = error = debug
+
+
+def options(folder):
+    return {
+        "cookiefile": None,
+        "cookiesfrombrowser": None,
+        "format_sort": ["res", "vcodec:h264", "acodec:aac"],
+        "noprogress": True,
+        "merge_output_format": "mp4",
+        "outtmpl": str(folder / "instagram-%(id)s.%(ext)s"),
+        "download_archive": str(folder / ".downloaded.txt"),
+        "quiet": True,
+        "no_warnings": True,
+        "logger": Silent(),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("urls", nargs="+", help="reel URLs, tracking parameters are ignored")
+    args = parser.parse_args()
+    folder = Path(os.environ.get("SJEL_REELS_DIR", DEFAULT_DIR)).expanduser()
+    folder.mkdir(parents=True, exist_ok=True)
+
+    failed = 0
+    with yt_dlp.YoutubeDL(options(folder)) as ydl:
+        for url in args.urls:
+            # Checked per URL: the VPN can drop during a batch.
+            if not vpn_connected():
+                print(f"STOP {url}: {DOWNLOAD_VPN} is not connected. Connect it, then run again.",
+                      file=sys.stderr)
+                return 1
+            try:
+                info = ydl.extract_info(url.split("?")[0], download=True)
+            except yt_dlp.utils.DownloadError as error:
+                reason = str(error).removeprefix("ERROR: ").split(". ")[0]
+                print(f"FAIL {url}: {reason}. The reel may be private or need a login.",
+                      file=sys.stderr)
+                failed += 1
+                continue
+            if info is None:
+                print(f"SKIP {url}: already in {folder / '.downloaded.txt'}", file=sys.stderr)
+                saved = folder / f"instagram-{url.split('?')[0].rstrip('/').rsplit('/', 1)[-1]}.mp4"
+                if saved.is_file():
+                    print(saved)
+                continue
+            print(ydl.prepare_filename(info, outtmpl=options(folder)["outtmpl"]).rsplit(".", 1)[0] + ".mp4")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

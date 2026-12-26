@@ -1,7 +1,0 @@
-# Periodic caller of comms' POST /sources/scan.
-kind     = "process"
-name     = "feed-sweep"
-command  = ["target/release/sjel-cli", "feed-sweep"]
-build    = ["cargo", "build", "--locked", "--release", "-p", "sjel-cli", "--bin", "sjel-cli"]
-schedule = "6h"
-requires = ["comms"]

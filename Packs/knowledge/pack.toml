@@ -1,7 +1,0 @@
-# See schemas/pack.toml.example for the field reference.
-name        = "knowledge"
-description = "Public web research and AI Studio clip handoffs, learning-vault notes, the wiki layer, and clean web capture."
-skills      = ["obsidian", "defuddle", "web-research"]
-license     = "MIT"
-personal    = ["config/knowledge.toml", "config/obsidian-access.toml"]
-links       = ["knowledge-base"]

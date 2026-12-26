@@ -1,0 +1,79 @@
+#!/bin/bash
+set -eu
+
+usage() {
+    printf '%s\n' 'Usage: ./home COMMAND [ARGUMENTS] [--apply]
+  homes
+  rooms HOME
+  accessories HOME
+  scenes HOME
+  scene HOME SCENE
+  export-scene-shortcut HOME SCENE  # unsigned .shortcut data as JSON/base64
+  export-link-shortcut HTTP_URL
+  export-ha-summary-shortcut SENSOR_ENTITY
+  export-save-reel-shortcut SJEL_BUNDLE SJEL_TEAM
+  export-save-quote-shortcut SJEL_BUNDLE SJEL_TEAM
+  read HOME CHARACTERISTIC
+  run HOME SCENE
+  write HOME CHARACTERISTIC JSON_VALUE
+  create-room HOME NAME
+  create-scene HOME NAME
+  rename-room HOME ROOM NAME
+  rename-accessory HOME ACCESSORY NAME
+  rename-scene HOME SCENE NAME
+  move-accessory HOME ACCESSORY ROOM
+  set-scene-action HOME SCENE CHARACTERISTIC JSON_VALUE
+  remove-scene-action HOME SCENE ACTION
+  remove-scene HOME SCENE
+  remove-room HOME ROOM
+  automations HOME
+  automation HOME AUTOMATION
+  enable-automation HOME AUTOMATION true|false
+  link-scene HOME AUTOMATION SCENE
+  unlink-scene HOME AUTOMATION SCENE
+
+Use the UUIDs returned by the list commands. Mutating commands preview
+without --apply. Requires the signed Catalyst app. Link, HA summary and
+Sjel share-sheet exports do not need Apple Home access.'
+}
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    usage
+    exit 0
+fi
+if [ "$#" -eq 0 ]; then
+    usage >&2
+    exit 2
+fi
+
+root=$(cd "$(dirname "$0")" && pwd)
+app="$root/.build/signed/Build/Products/Debug-maccatalyst/AppleHomeProbe.app"
+if [ ! -d "$app" ]; then
+    printf '%s\n' 'No signed build found; see README.md.' >&2
+    exit 1
+fi
+
+if [ "$1" = export-scene-shortcut ]; then
+    if [ "$#" -ne 3 ] || ! ids=$(python3 "$root/shortcut_scene_ids.py" "$2" "$3"); then
+        printf '%s\n' '{"ok":false,"error":"Expected a live Home and scene and a matching Home app cache."}'
+        exit 1
+    fi
+    read -r model_home model_scene <<< "$ids"
+    set -- "$@" "$model_home" "$model_scene"
+fi
+
+umask 077
+reply=$(mktemp -d "${TMPDIR:-/tmp}/apple-home-cli.XXXXXX")
+trap 'rm -f "$reply/out" "$reply/err"; rmdir "$reply"' EXIT
+: > "$reply/out"
+: > "$reply/err"
+if ! /usr/bin/open -g -j -n -W --stdout "$reply/out" --stderr "$reply/err" "$app" --args --home-cli "$@"; then
+    printf '%s\n' 'Could not launch the signed Apple Home app.' >&2
+    exit 1
+fi
+if ! status=$(/usr/bin/plutil -extract ok raw -o - "$reply/out" 2>/dev/null); then
+    printf '%s\n' 'The app returned no valid reply. Check the signed build and Home permission.' >&2
+    exit 1
+fi
+printf '%s\n' "$(<"$reply/out")"
+[ "$status" = true ]

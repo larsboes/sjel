@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Keep the CI entry point; package discovery lives in sjel-cli.
-set -u
-_here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
-. "$_here/lib/paths.sh"
-. "$_here/lib/sjel-cli.sh"
-sjel_cli_exec discover-ui-packages "$@"

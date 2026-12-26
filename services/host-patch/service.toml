@@ -1,5 +1,0 @@
-# Daily upgrade and security audit of host toolchains.
-kind     = "process"
-name     = "host-patch"
-command  = ["tools/host-patch.sh"]
-schedule = "24h"

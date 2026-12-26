@@ -1,0 +1,36 @@
+{
+	"name": "workers",
+	"license": "AGPL-3.0-only",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"dev:karaoke": "npm run dev -w @workers/karaoke",
+		"decks": "npm run decks -w @workers/karaoke",
+		"check": "npm run check --workspaces --if-present",
+		"test": "npm run test --workspaces --if-present",
+		"build": "npm run build --workspaces --if-present",
+		"deploy:karaoke": "npm run deploy -w @workers/karaoke",
+		"verify": "node scripts/verify.mjs"
+	},
+	"allowScripts": {
+		"esbuild@0.28.2": true,
+		"workerd@1.20261208.1": true
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-cloudflare": "^9.1.0",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/ts-content-mapper": "^0.2.1",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
+		"@types/node": "^26.6.12",
+		"svelte": "^5.57.1",
+		"svelte-check": "^4.8.1",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.5",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.176.2"
+	}
+}
