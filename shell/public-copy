@@ -7,12 +7,14 @@ The copy comes from the last commit and has no Git history. It holds only the pa
 without those under `never`. Read a new folder before you add it there.
 A link to a file that is not in the copy, or to a private repository, becomes plain text.
 README-public.md becomes the README, with the tool list of README.md.
+A copy of every tool also gets public-check.yml as its GitHub workflow.
 Then it looks for your private values (check-personal) and for secrets (gitleaks), and exits 1 when it finds one.
 """
 
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -91,6 +93,11 @@ def main(target, tools):
     readme = (ROOT / "README-public.md").read_text(encoding="utf-8")
     readme = readme.replace("<!-- tools -->", tool_list(target))
     (target / "README.md").write_text(readme, encoding="utf-8")
+    if not tools:
+        workflow = target / ".github/workflows/check.yml"
+        workflow.parent.mkdir(parents=True)
+        shutil.copyfile(SHELL / "public-check.yml", workflow)
+        count += 1
     changed = sum(
         unlink(f, settings["private_links"]) for f in sorted(target.rglob("*.md"))
     )

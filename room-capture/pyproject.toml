@@ -7,4 +7,5 @@ requires-python = ">=3.12,<3.14"
 dependencies = ["msplat==1.1.4", "numpy", "pillow"]
 
 [tool.uv]
+exclude-newer = "1 day"  # The lockfile records this. Without it, --locked fails on a computer without the same setting.
 package = false

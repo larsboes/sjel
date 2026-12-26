@@ -1,0 +1,85 @@
+# The check of the public repository. shell/public-copy writes it to .github/workflows/check.yml.
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Secrets, format and spelling
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Secrets
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          file="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL -o "$file" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $file" | sha256sum --check
+          tar -xzf "$file" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --no-banner
+      - name: Python lint and format
+        if: always()
+        run: |
+          uvx ruff@0.17.8 check .
+          uvx ruff@0.17.8 format --check .
+      - name: Shell scripts
+        if: always()
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck shell/verify-all
+      - name: Spelling
+        if: always()
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+
+  tests:
+    name: Tests of the command-line tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # Not here: the apps and room-capture need macOS, and vault-backup needs root on Linux.
+      - name: Run every suite, then name the ones that failed
+        run: |
+          failed=()
+          suite() {
+            local folder="$1"
+            shift
+            echo "::group::$folder"
+            uv run --locked --directory "$folder" "$@" || failed+=("$folder")
+            echo "::endgroup::"
+          }
+          suite security python run_tests.py
+          suite rail pytest -q
+          suite mail-triage python -m unittest discover -s tests
+          for folder in finance feed-triage reels music travel discord item-records records-export people-contacts rail/model; do
+            suite "$folder" python -m unittest discover -s .
+          done
+          echo "::group::drive-publish"
+          uv run --no-project --python 3.13 python -m unittest discover -s drive-publish || failed+=(drive-publish)
+          echo "::endgroup::"
+          if ((${#failed[@]})); then
+            echo "::error::Failed: ${failed[*]}"
+            exit 1
+          fi

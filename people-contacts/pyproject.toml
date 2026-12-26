@@ -5,3 +5,6 @@ description = "Sync phone numbers, emails, and birthdays from vault person notes
 license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 dependencies = []
+
+[tool.uv]
+exclude-newer = "1 day"  # The lockfile records this. Without it, --locked fails on a computer without the same setting.

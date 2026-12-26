@@ -8,3 +8,6 @@ dependencies = []
 
 [project.scripts]
 feed-triage = "feed_triage:main"
+
+[tool.uv]
+exclude-newer = "1 day"  # The lockfile records this. Without it, --locked fails on a computer without the same setting.

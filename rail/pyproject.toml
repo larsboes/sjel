@@ -18,3 +18,6 @@ dev = ["pytest>=8"]
 [tool.pytest.ini_options]
 # rail/model is its own uv project with its own gate line.
 norecursedirs = ["model", ".venv"]
+
+[tool.uv]
+exclude-newer = "1 day"  # The lockfile records this. Without it, --locked fails on a computer without the same setting.

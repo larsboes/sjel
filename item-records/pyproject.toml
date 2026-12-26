@@ -5,3 +5,6 @@ description = "Preview, create and compare the JSON records of the gear"
 license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 dependencies = ["pyyaml"]
+
+[tool.uv]
+exclude-newer = "1 day"  # The lockfile records this. Without it, --locked fails on a computer without the same setting.
