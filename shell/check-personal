@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Find your own private values in files that you want to publish.
+"""Find your own private values. This repository is public, so each push publishes.
 
-Usage: shell/check-personal [path ...]     default: all tracked files outside docs/ and agents/overlay/.
+Usage: shell/check-personal [path ...]     default: all tracked files.
+       shell/check-personal --staged       the files of the next commit. shell/hooks/pre-commit runs it
+       shell/check-personal --push         each new commit with its message and mail addresses. shell/hooks/pre-push
+                                           runs it with the lines that Git gives a pre-push hook
 A full path names a folder outside Git.
+
+--staged and --push stop when ~/.config/sjel holds no value to look for.
 
 It takes the values from ~/.config/sjel: mail addresses and names from gitconfig, hosts, users, web and Drive
 addresses, homelab entries and mail senders. It prints the place and the settings file, never the value.
@@ -17,8 +22,8 @@ import sys
 from urllib.parse import urlsplit
 
 LOCAL = Path.home() / ".config/sjel"
-PRIVATE = (":!docs", ":!agents/overlay")
 SHORTEST = 6
+NOREPLY = "@users.noreply.github.com"
 # A public word such as a station name is no finding, so only these parts of the files count.
 SENDER = re.compile(r"\S+@\S+\.\w+")
 
@@ -68,7 +73,7 @@ def private_values():
 
 def tracked(paths):
     listed = subprocess.run(
-        ["git", "ls-files", "-z", "--", *(paths or [".", *PRIVATE])],
+        ["git", "ls-files", "-z", "--", *(paths or ["."])],
         capture_output=True,
         text=True,
         check=True,
@@ -76,8 +81,91 @@ def tracked(paths):
     return [Path(f) for f in listed.split("\0") if f and Path(f).is_file()]
 
 
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, check=True).stdout
+
+
+def names(output):
+    return [n for n in output.decode().split("\0") if n]
+
+
+def staged():
+    """The files of the next commit, as Git will store them."""
+    changed = (
+        "diff",
+        "--cached",
+        "--name-only",
+        "-z",
+        "--diff-filter=d",
+        "--no-renames",
+    )
+    top = git("rev-parse", "--show-toplevel").decode().strip()
+    for name in names(git("-C", top, *changed, "--", ".")):
+        # A submodule is a commit of another repository and has no content here.
+        kind = git("-C", top, "ls-files", "-s", "--", name)[:6]
+        yield name, b"" if kind == b"160000" else git("show", f":{name}")
+
+
+def pushed(lines):
+    """Each file, message and mail address of the commits that no remote has yet."""
+    for line in lines:
+        _, commit, _, _ = line.split()
+        if not commit.strip("0"):
+            continue  # This push deletes a branch.
+        for new in git("rev-list", commit, "--not", "--remotes").decode().split():
+            short = new[:8]
+            yield f"{short} message", git("log", "-1", "--format=%an%n%cn%n%B", new)
+            people = git("log", "-1", "--format=%ae%n%ce", new).decode().split()
+            if not all(p.endswith(NOREPLY) for p in people):
+                yield f"{short} author", None
+            changed = git(
+                *("diff-tree", "--root", "-m", "-r", "--no-commit-id", "--name-only"),
+                *("-z", "--diff-filter=d", "--no-renames", new),
+            )
+            for name in dict.fromkeys(names(changed)):
+                kind = git("ls-tree", "--full-tree", new, "--", name)[:6]
+                data = b"" if kind == b"160000" else git("show", f"{new}:{name}")
+                yield f"{short} {name}", data
+
+
+def search(files, values):
+    """Prints each place of a value. Returns the number of places and of files."""
+    hits = count = 0
+    for name, data in files:
+        count += 1
+        if data is None:
+            print(f"{name}: a mail address that is not {NOREPLY}")
+            hits += 1
+            continue
+        for value, source in values.items():
+            if value in name:
+                print(f"a file name: {source}")
+                hits += 1
+        try:
+            content = data.decode()
+        except UnicodeDecodeError:
+            continue
+        for value, source in values.items():
+            start = content.find(value)
+            while start >= 0:
+                print(f"{name}:{content.count(chr(10), 0, start) + 1}: {source}")
+                hits += 1
+                start = content.find(value, start + len(value))
+    return hits, count
+
+
 def main(paths):
-    # A folder outside Git, such as a public copy, counts with all its files.
+    values = private_values()
+    if paths in (["--staged"], ["--push"]):
+        if len(values) < 2:
+            print("error: ~/.config/sjel holds no private values", file=sys.stderr)
+            return 2
+        files = staged() if paths == ["--staged"] else pushed(sys.stdin)
+        hits, count = search(files, values)
+        if hits:
+            print(f"Stopped: {hits} private values in {count} files.", file=sys.stderr)
+        return 1 if hits else 0
+    # A folder outside Git, such as an export, counts with all its files.
     if len(paths) == 1 and Path(paths[0]).is_absolute():
         files = sorted(p for p in Path(paths[0]).rglob("*") if p.is_file())
     else:
@@ -85,25 +173,16 @@ def main(paths):
     if not files:
         print("error: no file there", file=sys.stderr)
         return 2
-    values = private_values()
-    hits = 0
-    for file in files:
-        try:
-            content = file.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        for value, source in values.items():
-            start = content.find(value)
-            while start >= 0:
-                print(f"{file}:{content.count(chr(10), 0, start) + 1}: {source}")
-                hits += 1
-                start = content.find(value, start + len(value))
-    print(f"{hits} found. Searched {len(files)} files for {len(values)} values.")
+    hits, count = search(((str(f), f.read_bytes()) for f in files), values)
+    print(f"{hits} found. Searched {count} files for {len(values)} values.")
     return 1 if hits else 0
 
 
 if __name__ == "__main__":
-    if any(a.startswith("-") for a in sys.argv[1:]):
+    if any(a.startswith("-") for a in sys.argv[1:]) and sys.argv[1:] not in (
+        ["--staged"],
+        ["--push"],
+    ):
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))

@@ -185,13 +185,13 @@ struct RoomScanView: View {
                             if phase == .scanning, recordsPhotos {
                                 Text("For a sharp 3D view: go slowly, film each wall from two heights, overlap the views.")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SjelText.secondary)
                             }
                         }
                         .multilineTextAlignment(.center)
                         .padding(12)
                         .frame(maxWidth: .infinity)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
 
                         controls
                     }
@@ -343,9 +343,9 @@ struct RoomScanView: View {
             if let latest = capturedRooms.last {
                 MiniRoomFootprintPreview(room: latest.room)
                     .frame(height: 110)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous)
                             .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
                     )
             }
@@ -378,7 +378,7 @@ struct RoomScanView: View {
 
                     Text(entry.summary)
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SjelText.secondary)
 
                     if activeLabelEditID == entry.id || capturedRooms.count == 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -404,7 +404,7 @@ struct RoomScanView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
     }
 
     private func handleLiveUpdate(walls: Int, doors: Int, windows: Int, objects: Int) {

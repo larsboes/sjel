@@ -78,7 +78,7 @@ private struct Answer: Decodable {
         let custom: Custom?
     }
     struct Day: Decodable {
-        let date, title, notes: String?
+        let id, date, title, notes: String?
         let items: [Item]
     }
     struct Item: Decodable {
@@ -135,7 +135,7 @@ private extension Answer.View {
                 legs.append(leg)
             }
             let notes = items.filter { $0.kind == "note" }.compactMap { [$0.title?.filled, $0.notes?.filled].compactMap { $0 }.joined(separator: ": ").filled }
-            days.append(TripPlan.Day(date: date, title: day.title?.filled, stops: stops, wakesAt: nights[index].wakes, sleepsAt: nights[index].sleeps, notes: notes))
+            days.append(TripPlan.Day(date: date, title: day.title?.filled, stops: stops, wakesAt: nights[index].wakes, sleepsAt: nights[index].sleeps, notes: notes, dayID: day.id))
         }
         // An imported trip keeps its booked legs as tables in the text.
         let text = ([plan.notes] + plan.days.map(\.notes)).compactMap { $0 }
@@ -200,7 +200,7 @@ private extension Answer.View {
             unique = "\(base) (\(number))"
         }
         return TripPlan.Stop(name: unique, summary: item.notes?.filled ?? (item.location?.filled == name ? nil : item.location?.filled),
-                             kind: place?.kind, latitude: place?.lat, longitude: place?.lon, time: time, order: order)
+                             kind: place?.kind, latitude: place?.lat, longitude: place?.lon, time: time, order: order, itemID: item.id)
     }
 
     func leg(_ item: Answer.Item, time: TripTime, day: Date, zone: TimeZone, position: Date, dayEnds: Date, stay: String?) -> TripLeg {

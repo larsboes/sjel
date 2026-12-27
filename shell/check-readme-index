@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exit 1 when a top-level folder has no README.md or the root README.md does not link to it.
+# Exit 1 when a top-level folder, except a hidden one, has no README.md or the root README.md does not link to it.
 # A folder that holds only per-platform subfolders (ios/, mac/) passes when the root README
 # links to a README inside it.
 set -uo pipefail
@@ -16,6 +16,6 @@ while IFS= read -r dir; do
         echo "no README.md: $dir/"
         missing=1
     fi
-done < <(git -c core.quotePath=false ls-files | cut -d/ -f1 -s | sort -u)
+done < <(git -c core.quotePath=false ls-files | cut -d/ -f1 -s | rg -v '^\.' | sort -u)
 
 exit "$missing"

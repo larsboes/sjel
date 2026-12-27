@@ -4,7 +4,8 @@
     shell/time-limit SECONDS NAME COMMAND [ARGUMENT...]
 
 At the limit it names the check and exits with 124. It also ends the command when it gets a signal, or when the process
-that started it or the gate (SJEL_GATE_PROCESS) is gone. `verify-all` and `build-slot` use it.
+that started it or the gate (SJEL_GATE_PROCESS) is gone. A guard process ends the command when this process itself is
+killed. `verify-all` and `build-slot` use it.
 """
 
 from __future__ import annotations
@@ -60,6 +61,30 @@ def end(child: subprocess.Popen) -> None:
     child.wait()
 
 
+def start_guard(child: subprocess.Popen) -> int:
+    """Starts a process that ends the command when this one is killed. Returns the pipe that tells it to stop.
+
+    An aborted agent command gets SIGKILL for its whole process group. No handler runs then, and the command has a group
+    of its own, so it would keep running. The guard is in another session and sees that the pipe closes.
+    """
+    reader, writer = os.pipe()
+    if os.fork():
+        os.close(reader)
+        return writer
+    try:
+        os.setsid()
+        os.dup2(reader, 0)
+        nothing = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(nothing, 1)
+        os.dup2(nothing, 2)
+        # Without this the guard holds the writer itself, and the locks and output of the caller.
+        os.closerange(3, 256)
+        if not os.read(0, 1):
+            end(child)
+    finally:
+        os._exit(0)
+
+
 def is_gone(process: int) -> bool:
     try:
         os.kill(process, 0)
@@ -82,19 +107,24 @@ def main(argv: list[str]) -> int:
         signal.signal(number, lambda got, _: received.append(got))
     deadline = time.monotonic() + limit
     child = subprocess.Popen(command, process_group=0)
-    while True:
-        try:
-            status = child.wait(timeout=0.5)
-            return status if status >= 0 else 128 - status
-        except subprocess.TimeoutExpired:
-            pass
-        if received or os.getppid() != parent or is_gone(gate):
-            end(child)
-            return 128 + (received[0] if received else signal.SIGHUP)
-        if time.monotonic() >= deadline:
-            end(child)
-            print(f"TIME LIMIT: {name} was ended after {limit} s.", file=sys.stderr)
-            return LIMIT_STATUS
+    guard = start_guard(child)
+    try:
+        while True:
+            try:
+                status = child.wait(timeout=0.5)
+                return status if status >= 0 else 128 - status
+            except subprocess.TimeoutExpired:
+                pass
+            if received or os.getppid() != parent or is_gone(gate):
+                end(child)
+                return 128 + (received[0] if received else signal.SIGHUP)
+            if time.monotonic() >= deadline:
+                end(child)
+                print(f"TIME LIMIT: {name} was ended after {limit} s.", file=sys.stderr)
+                return LIMIT_STATUS
+    finally:
+        os.write(guard, b"x")
+        os.wait()
 
 
 if __name__ == "__main__":

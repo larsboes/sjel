@@ -55,7 +55,7 @@ class Affected(unittest.TestCase):
 
     def test_prose_and_unrelated_tools_reach_nothing(self):
         self.assertEqual(
-            reach("docs/README.md", "ios/Sjel/README.md", "rail/rail.py"), set()
+            reach("docs/Vision.md", "ios/Sjel/README.md", "rail/rail.py"), set()
         )
 
     def test_a_folder_with_the_same_start_is_another_folder(self):

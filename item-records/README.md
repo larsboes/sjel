@@ -1,6 +1,6 @@
 # Item records
 
-The web app owns Gear. Since `v2026.12.24`, the native apps
+The web app owns Gear (private notes). Since `v2026.12.24`, the native apps
 read and write its records. This tool only handles the earlier trial in
 `~/Library/Mobile Documents/iCloud~io~github~larsboes~sjel/Documents/Gear/`.
 It does not compare the notes with the live app.

@@ -1,0 +1,9 @@
+{
+  "change": {
+    "base_revision": 4,
+    "summary": "Move Harbour Museum to Friday",
+    "change_id": "00000000-0000-4000-8000-0000000000c1",
+    "operations": [{ "type": "move_item", "item_id": "stop-0-0", "day_id": "note-1" }]
+  },
+  "restore": { "base_revision": 5, "revision": 4, "change_id": "00000000-0000-4000-8000-0000000000c2" }
+}

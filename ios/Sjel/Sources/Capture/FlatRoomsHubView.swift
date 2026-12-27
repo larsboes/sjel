@@ -45,7 +45,7 @@ struct FlatRoomsHubView: View {
                 } else if scans.isEmpty {
                     Text("No saved scans yet for \(flat).")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SjelText.secondary)
                 } else {
                     ForEach(scans) { scan in
                         NavigationLink {
@@ -62,7 +62,7 @@ struct FlatRoomsHubView: View {
                                             .font(.subheadline.weight(.semibold))
                                         if scan.hasWorldMap {
                                             Text("AR Map")
-                                                .font(.caption2.weight(.semibold))
+                                                .font(.caption.weight(.semibold))
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 1)
                                                 .background(Color.accentColor.opacity(0.18), in: Capsule())
@@ -71,7 +71,7 @@ struct FlatRoomsHubView: View {
                                     }
                                     Text(scan.subtitle)
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(SjelText.secondary)
                                 }
                             }
                             .padding(.vertical, 2)
@@ -130,9 +130,9 @@ struct SavedRoomDetailView: View {
                 if let plan = scan.floorPlan {
                     PhoneFloorPlanCanvas(plan: plan)
                         .frame(height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous)
                                 .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
                         )
 
@@ -187,8 +187,8 @@ struct SavedRoomDetailView: View {
             Text(value)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(SjelText.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
@@ -236,7 +236,7 @@ struct SavedRoomDetailView: View {
                     .foregroundStyle(color)
                 Text(fit.note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SjelText.secondary)
             }
         }
         .padding(14)
@@ -245,7 +245,7 @@ struct SavedRoomDetailView: View {
 
     private func dimField(_ label: String, value: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(SjelText.secondary)
             TextField(label, value: value, format: .number)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
@@ -294,7 +294,7 @@ private struct PhoneFloorPlanCanvas: View {
                 if cm >= 70 {
                     let mid = CGPoint(x: (pt(seg.x1, seg.z1).x + pt(seg.x2, seg.z2).x) / 2,
                                       y: (pt(seg.x1, seg.z1).y + pt(seg.x2, seg.z2).y) / 2 - 8)
-                    context.draw(Text("\(cm)cm").font(.system(size: 8).monospacedDigit()).foregroundStyle(.secondary), at: mid, anchor: .center)
+                    context.draw(Text("\(cm)cm").font(.system(size: 8).monospacedDigit()).foregroundStyle(SjelText.secondary), at: mid, anchor: .center)
                 }
             }
 

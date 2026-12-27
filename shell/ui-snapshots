@@ -1,0 +1,106 @@
+#!/usr/bin/env -S uv run --no-python-downloads --with pillow --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Build a single PNG contact sheet from a folder of simulator screenshots.
+
+Usage:
+    shell/ui-snapshots <input-dir> [--output <sheet.png>] [--columns 3] [--tile-width 420]
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageOps
+
+
+def build_sheet(
+    images: list[Path],
+    output: Path,
+    columns: int = 3,
+    tile_width: int = 420,
+    padding: int = 24,
+    label_height: int = 34,
+) -> Path:
+    if not images:
+        raise ValueError("No PNG images found.")
+
+    cols = max(1, min(columns, len(images)))
+    rows = math.ceil(len(images) / cols)
+
+    tiles: list[tuple[str, Image.Image]] = []
+    max_h = 0
+    for path in images:
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+            ratio = tile_width / max(1, rgb.width)
+            resized = rgb.resize(
+                (tile_width, max(1, int(rgb.height * ratio))), Image.Resampling.LANCZOS
+            )
+            tiles.append((path.stem, resized))
+            max_h = max(max_h, resized.height)
+
+    sheet_w = padding + cols * (tile_width + padding)
+    sheet_h = padding + rows * (max_h + label_height + padding)
+    sheet = Image.new("RGB", (sheet_w, sheet_h), (24, 24, 27))
+    draw = ImageDraw.Draw(sheet)
+
+    for idx, (label, tile) in enumerate(tiles):
+        r, c = divmod(idx, cols)
+        x = padding + c * (tile_width + padding)
+        y = padding + r * (max_h + label_height + padding)
+        framed = ImageOps.expand(tile, border=1, fill=(72, 72, 78))
+        sheet.paste(framed, (x, y))
+        draw.text((x + 2, y + tile.height + 10), label, fill=(228, 228, 231))
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(output)
+    return output
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Combine simulator screenshots into a review contact sheet."
+    )
+    parser.add_argument(
+        "input_dir", type=Path, help="Directory containing PNG screenshots"
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output PNG path (defaults to <input_dir>/sheet.png)",
+    )
+    parser.add_argument("--columns", type=int, default=3, help="Grid columns")
+    parser.add_argument(
+        "--tile-width", type=int, default=420, help="Tile width in pixels"
+    )
+    args = parser.parse_args(argv)
+
+    if not args.input_dir.is_dir():
+        print(f"error: directory not found: {args.input_dir}", file=sys.stderr)
+        return 1
+
+    images = sorted(p for p in args.input_dir.glob("*.png") if p.name != "sheet.png")
+    output = args.output or (args.input_dir / "sheet.png")
+    if args.output is not None:
+        images = [p for p in images if p.resolve() != output.resolve()]
+
+    if not images:
+        print(f"error: no PNG screenshots in {args.input_dir}", file=sys.stderr)
+        return 1
+
+    result = build_sheet(
+        images, output, columns=args.columns, tile_width=args.tile_width
+    )
+    print(result)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

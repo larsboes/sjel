@@ -214,6 +214,11 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(app.buttons["soundscape.library.open"].appears(within: 10), "The sleep link must open the player")
         XCTAssertTrue(app.buttons["soundscape.sleep.edit"].appears(within: 5), "The sleep link must show the sleep plan, whatever sound is selected")
         capture("Sleep page")
+        let history = app.buttons["soundscape.sleep.history"].firstMatch
+        XCTAssertTrue(history.appears(within: 5))
+        for _ in 0..<3 where !history.isHittable { app.swipeUp() }
+        history.tap()
+        XCTAssertTrue(app.navigationBars["Sleep History"].appears(within: 5))
     }
 
     func testAppHandlesLinksWhileASheetIsOpen() throws {
@@ -319,6 +324,31 @@ final class SjelIOSUITests: XCTestCase {
         capture("trip-map")
     }
 
+    func testAStopMovesToAnotherDayAndBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "transit", "--sample-trip", "running"]
+        app.launch()
+        let market = app.staticTexts["Fish Market"].firstMatch
+        XCTAssertTrue(market.appears(within: 10))
+        for _ in 0..<6 where !market.isHittable { app.swipeUp(velocity: .slow) }
+        market.press(forDuration: 1.2)
+        let move = app.buttons["Move to"].firstMatch
+        XCTAssertTrue(move.appears(within: 5))
+        move.tap()
+        let island = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Island'")).firstMatch
+        XCTAssertTrue(island.appears(within: 5))
+        capture("trip-move")
+        island.tap()
+        let undo = app.buttons["sjel.trip.undo"].firstMatch
+        XCTAssertTrue(undo.appears(within: 10))
+        XCTAssertFalse(app.buttons["Directions to Fish Market"].exists)
+        for _ in 0..<6 where !undo.isHittable { app.swipeDown(velocity: .slow) }
+        capture("trip-moved")
+        undo.tap()
+        XCTAssertTrue(app.buttons["Directions to Fish Market"].firstMatch.appears(within: 10))
+        XCTAssertFalse(undo.exists)
+    }
+
     func testTravelShowsTheHomelabTripAlsoWithoutAConnection() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--open-tab", "transit", "--sample-trip", "running"]
@@ -362,6 +392,15 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Arrived"].exists, "The train has not left yet")
         XCTAssertTrue(app.staticTexts["+5 min · Gl. 4"].appears(within: 5))
         capture("Travel while tracking")
+        let wake = app.buttons["Wake me before arrival"].firstMatch
+        XCTAssertTrue(wake.appears(within: 5))
+        for _ in 0..<3 where !wake.isHittable { app.swipeUp() }
+        wake.tap()
+        XCTAssertTrue(app.navigationBars["Headphone Alarm"].appears(within: 5))
+        let legs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'alarm.leg.'"))
+        XCTAssertEqual(legs.count, 1)
+        XCTAssertTrue(app.staticTexts["soundscape.alarm.noTimer"].exists)
+        capture("Tracked leg before confirming the alarm")
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
         app.launch()
@@ -375,6 +414,27 @@ final class SjelIOSUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Travel"].appears(within: 10))
         XCTAssertFalse(stop.appears(within: 2), "A stopped trip must stay stopped")
+    }
+
+    func testEditAnExistingCheckIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-check-in", "--open-tab", "reflect"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Reflect"].appears(within: 10))
+        let actions = app.buttons["Check-in actions"].firstMatch
+        XCTAssertTrue(actions.appears(within: 8))
+        for _ in 0..<4 where !actions.isHittable { app.swipeUp() }
+        actions.tap()
+        app.buttons["Edit Check-in"].firstMatch.tap()
+        let editor = app.navigationBars["Edit Check-In"]
+        XCTAssertTrue(editor.appears(within: 5))
+        app.buttons["Calm"].firstMatch.tap()
+        capture("Edit check-in")
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.disappears(within: 5))
+        XCTAssertTrue(app.staticTexts["You felt Calm"].firstMatch.appears(within: 5))
+        XCTAssertTrue(app.staticTexts["Sample walk"].firstMatch.exists)
+        capture("Reflect after correction")
     }
 
     func testVaultAndReflectPagesForReview() {
@@ -590,6 +650,16 @@ final class SjelIOSUITests: XCTestCase {
         app.buttons["sjel.ios.settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].appears(within: 5))
         capture("Settings")
+        for (id, title) in [("calendars", "Calendars"), ("adaptivity", "Today")] {
+            let link = app.buttons["sjel.settings.\(id)"].firstMatch
+            XCTAssertEqual(link.label, title)
+            link.tap()
+            let bar = app.navigationBars[title]
+            XCTAssertTrue(bar.appears(within: 5))
+            capture("Settings \(title)")
+            bar.buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].appears(within: 5))
+        }
         for control in ["appearance", "vault", "health", "reminders", "homelabAlerts"] {
             let element = app.descendants(matching: .any)["sjel.settings.\(control)"].firstMatch
             for _ in 0..<4 where !element.exists { app.swipeUp() }

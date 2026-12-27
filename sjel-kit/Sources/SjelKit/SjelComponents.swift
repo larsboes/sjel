@@ -1,18 +1,9 @@
 import SwiftUI
 
-/// How translucent Mac cards draw their edge.
-/// `.gradient` avoids `.glassEffect(.clear)` inside the content layer.
-public enum SjelCardEdge: Sendable {
-    case clearGlass
-    case gradient
-}
-
 extension EnvironmentValues {
     /// The fill opacity of every `SjelCard`. The default is opaque. A window with a translucent
     /// background can lower it, but must set 1 for Reduce Transparency and Increase Contrast.
     @Entry public var sjelCardOpacity: Double = 1
-    /// The edge style used for translucent cards on the Mac window.
-    @Entry public var sjelCardEdge: SjelCardEdge = .gradient
     /// Set by `sjelBackdrop(hour:minute:)`. A card on the backdrop looks like a tile.
     @Entry var isOnSjelBackdrop = false
 }
@@ -53,8 +44,12 @@ private struct SjelSurfaceModifier: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.sjelCardOpacity) private var opacity
-    @Environment(\.sjelCardEdge) private var cardEdge
     @Environment(\.isOnSjelBackdrop) private var isOnBackdrop
+    #if os(macOS)
+    @Environment(\.appearsActive) private var isActive
+    #else
+    private var isActive: Bool { true }
+    #endif
     let kind: Kind
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -67,24 +62,25 @@ private struct SjelSurfaceModifier: ViewModifier {
 
     @ViewBuilder private func card(_ content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous)
-        if opacity < 1, cardEdge == .gradient {
+        if opacity < 1 {
             let dark = scheme == .dark
             content
                 .background(SjelSurface.card.opacity(opacity), in: shape)
                 .overlay(shape.strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(dark ? 0.22 : 0.92), .white.opacity(dark ? 0.05 : 0.30)],
+                        colors: [.white.opacity(dark ? (isActive ? 0.22 : 0.14) : (isActive ? 0.92 : 0.65)),
+                                 .white.opacity(dark ? 0.05 : (isActive ? 0.30 : 0.18))],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
                     lineWidth: dark ? 0.75 : 1
                 ))
+                .containerShape(shape)
         } else {
             content
-                .background(SjelSurface.card.opacity(opacity), in: shape)
-                .overlay(shape.strokeBorder(opacity < 1 ? AnyShapeStyle(.clear) : AnyShapeStyle(SjelSurface.border), lineWidth: 1))
-                // On a translucent window, clear glass draws the edge.
-                .glassEffect(opacity < 1 ? .clear : .identity, in: shape)
+                .background(SjelSurface.card, in: shape)
+                .overlay(shape.strokeBorder(SjelSurface.border, lineWidth: 1))
+                .containerShape(shape)
         }
     }
 
@@ -109,31 +105,53 @@ extension View {
     public func sjelCardSurface() -> some View { modifier(SjelSurfaceModifier(kind: .card)) }
 }
 
-/// `SjelBackdrop` as a view. With Reduce Transparency or Increase Contrast it is the plain canvas.
+/// `SjelBackdrop` as a view. With Reduce Transparency, Increase Contrast, reduced resource usage, or `.off` mode it is the plain canvas.
 public struct SjelBackdropView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.systemPrefersReducedResourceUsage) private var reducedResources
     let backdrop: SjelBackdrop
     let time: (hour: Int, minute: Int)?
+    let mode: SjelBackdropMode
+    let sunriseHour: Double
+    let sunsetHour: Double
 
     public init(_ backdrop: SjelBackdrop) {
         self.backdrop = backdrop
         self.time = nil
+        self.mode = .clock
+        self.sunriseHour = 5
+        self.sunsetHour = 17
     }
 
-    public init(hour: Int, minute: Int) {
+    public init(
+        hour: Int,
+        minute: Int,
+        mode: SjelBackdropMode = .clock,
+        sunriseHour: Double = 5,
+        sunsetHour: Double = 17
+    ) {
         self.backdrop = SjelBackdrop(hour: hour)
         self.time = (hour, minute)
+        self.mode = mode
+        self.sunriseHour = sunriseHour
+        self.sunsetHour = sunsetHour
     }
 
     public var body: some View {
         ZStack {
             Rectangle().fill(SjelSurface.canvas)
-            if !reduceTransparency, contrast != .increased {
+            if mode != .off, !reduceTransparency, contrast != .increased, !reducedResources {
                 let colors = if let time {
-                    SjelBackdrop.interpolatedColors(scheme, hour: time.hour, minute: time.minute)
+                    SjelBackdrop.interpolatedColors(
+                        scheme,
+                        hour: time.hour,
+                        minute: time.minute,
+                        sunriseHour: mode == .solar ? sunriseHour : 5,
+                        sunsetHour: mode == .solar ? sunsetHour : 17
+                    )
                 } else {
                     backdrop.colors(scheme)
                 }
@@ -147,11 +165,154 @@ public struct SjelBackdropView: View {
     }
 }
 
+private struct PageBackdrop: ViewModifier {
+    @Environment(SjelPreferencesStore.self) private var preferences: SjelPreferencesStore?
+    let hour: Int
+    let minute: Int
+    let date: Date
+
+    func body(content: Content) -> some View {
+        let mode = preferences?.value.backdropMode ?? .clock
+        let solar = mode == .solar ? SjelBackdrop.solarHours(for: date) : nil
+        content.environment(\.isOnSjelBackdrop, mode != .off)
+            .background {
+                SjelBackdropView(hour: hour, minute: minute, mode: mode,
+                                 sunriseHour: solar?.sunrise ?? 5, sunsetHour: solar?.sunset ?? 17)
+            }
+    }
+}
+
+/// One day's summary sample for `SjelRhythmRibbon`.
+public struct SjelRhythmSample: Identifiable, Sendable, Equatable {
+    public let id: String
+    /// Sleep duration normalized to 0...1 (e.g., `hours / targetHours`).
+    public let sleep: Double?
+    /// Mood valence normalized to 0...1.
+    public let mood: Double?
+    /// Focus minutes normalized to 0...1.
+    public let focus: Double?
+
+    public init(id: String, sleep: Double? = nil, mood: Double? = nil, focus: Double? = nil) {
+        self.id = id
+        self.sleep = sleep.map { min(max($0, 0), 1) }
+        self.mood = mood.map { min(max($0, 0), 1) }
+        self.focus = focus.map { min(max($0, 0), 1) }
+    }
+}
+
+/// Compact generative Canvas strip weaving recent sleep, mood, and focus rhythm into one calm glance.
+public struct SjelRhythmRibbon: View {
+    @Environment(\.colorScheme) private var scheme
+    let samples: [SjelRhythmSample]
+    let accent: Color
+
+    public init(samples: [SjelRhythmSample], accent: Color = .accentColor) {
+        self.samples = samples
+        self.accent = accent
+    }
+
+    public var body: some View {
+        Canvas { context, size in
+            guard !samples.isEmpty else { return }
+            let count = samples.count
+            let gap: CGFloat = 4
+            let barWidth = max((size.width - gap * CGFloat(count - 1)) / CGFloat(count), 3)
+            let isDark = scheme == .dark
+
+            for (index, sample) in samples.enumerated() {
+                let x = CGFloat(index) * (barWidth + gap)
+                let trackRect = CGRect(x: x, y: 0, width: barWidth, height: size.height)
+                context.fill(
+                    Path(roundedRect: trackRect, cornerRadius: barWidth * 0.4),
+                    with: .color((isDark ? Color.white : Color.black).opacity(isDark ? 0.08 : 0.06))
+                )
+                if let sleep = sample.sleep {
+                    let h = max(size.height * CGFloat(sleep), 4)
+                    let rect = CGRect(x: x, y: size.height - h, width: barWidth, height: h)
+                    context.fill(
+                        Path(roundedRect: rect, cornerRadius: barWidth * 0.4),
+                        with: .color(accent.opacity(isDark ? 0.55 : 0.45))
+                    )
+                }
+                if let focus = sample.focus, focus > 0 {
+                    let h = max(size.height * 0.25 * CGFloat(focus), 3)
+                    let rect = CGRect(x: x, y: size.height - h, width: barWidth, height: h)
+                    context.fill(
+                        Path(roundedRect: rect, cornerRadius: barWidth * 0.4),
+                        with: .color(accent.opacity(0.95))
+                    )
+                }
+                if let mood = sample.mood {
+                    let dotRadius = min(barWidth * 0.35, 3.5)
+                    let y = size.height * (1 - CGFloat(mood))
+                    let clampedY = min(max(y, dotRadius + 1), size.height - dotRadius - 1)
+                    let dotRect = CGRect(
+                        x: x + barWidth * 0.5 - dotRadius,
+                        y: clampedY - dotRadius,
+                        width: dotRadius * 2,
+                        height: dotRadius * 2
+                    )
+                    context.fill(Path(ellipseIn: dotRect), with: .color(.primary.opacity(0.85)))
+                }
+            }
+        }
+        .frame(height: 28)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Recent rhythm")
+        .accessibilityValue("\(samples.count) days")
+    }
+}
+
+/// Calm procedural wave visual for an active Soundscape session.
+/// Stops animating when paused, under Reduce Motion, or when the system prefers reduced resource usage.
+public struct SjelSoundscapePulse: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.systemPrefersReducedResourceUsage) private var reducedResources
+    let isPlaying: Bool
+    let accent: Color
+
+    public init(isPlaying: Bool, accent: Color = .accentColor) {
+        self.isPlaying = isPlaying
+        self.accent = accent
+    }
+
+    public var body: some View {
+        let shouldAnimate = isPlaying && !reduceMotion && !reducedResources
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !shouldAnimate)) { context in
+            let phase = shouldAnimate ? context.date.timeIntervalSinceReferenceDate * 0.9 : 0
+            Canvas { ctx, size in
+                let midY = size.height * 0.5
+                let amplitude = isPlaying ? size.height * 0.28 : size.height * 0.08
+                for layer in 0..<2 {
+                    var path = Path()
+                    let offset = Double(layer) * 1.1
+                    let steps = 36
+                    for i in 0...steps {
+                        let t = Double(i) / Double(steps)
+                        let x = size.width * CGFloat(t)
+                        let envelope = sin(t * .pi)
+                        let y = midY + CGFloat(sin(t * .pi * 2.5 + phase + offset) * envelope) * amplitude
+                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                        else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(
+                        path,
+                        with: .color(accent.opacity(layer == 0 ? 0.75 : 0.35)),
+                        style: StrokeStyle(lineWidth: layer == 0 ? 2 : 1.5, lineCap: .round)
+                    )
+                }
+            }
+        }
+        .frame(height: 28)
+        .accessibilityHidden(true)
+    }
+}
+
 extension View {
     /// The page background of the iPhone app. Each `SjelCard` on it becomes a tile, so the page needs no other change.
     /// Pass `minute` to blend smoothly between adjacent palettes.
-    public func sjelBackdrop(hour: Int, minute: Int = 0) -> some View {
-        environment(\.isOnSjelBackdrop, true).background { SjelBackdropView(hour: hour, minute: minute) }
+    public func sjelBackdrop(hour: Int, minute: Int = 0, date: Date = .now) -> some View {
+        modifier(PageBackdrop(hour: hour, minute: minute, date: date))
     }
 
     /// The surface of a tile that sits on `SjelBackdropView`. An open tile shows its content in place.

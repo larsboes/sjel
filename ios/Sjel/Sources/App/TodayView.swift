@@ -7,6 +7,7 @@ import SwiftUI
 /// `TodayBoard` decides what each place says.
 struct TodayView: View {
     @Environment(Vault.self) private var vault
+    @Environment(SjelPreferencesStore.self) private var preferences: SjelPreferencesStore?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -25,6 +26,9 @@ struct TodayView: View {
     @Binding var completedMode: SoundscapeMode?
     @Binding var picking: Bool
     @Binding var page: TodayListView.Page?
+    var sleepNeed = MomentComposer.sleepNeedHours
+    var cards: [CardSpec] = []
+    var onCardAction: (CardSpec.ActionRef, CardSpec) -> Void = { _, _ in }
     let open: (SjelRoute) -> Void
     let present: (AppSheet) -> Void
     let refresh: () async -> Void
@@ -40,9 +44,16 @@ struct TodayView: View {
             let now = TodayClock.now(context.date), board = board(now)
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: SjelSpacing.m) {
+                    let density = preferences?.value.density ?? .comfortable
+                    VStack(alignment: .leading, spacing: density.cardSpacing) {
                         if vault.root != nil { stateLine(board) }
                         lead(board, now: now)
+                        adaptiveBrief(board)
+                        ForEach(cards) { card in
+                            SjelCardSpecView(card: card) { action in
+                                onCardAction(action, card)
+                            }
+                        }
                         if board.lead.moment?.kind != .event { calendarTile(board, now: now) }
                         TodayPair(isOpen: area == .homelab || area == .tasks) {
                             homelabTile(board)
@@ -53,7 +64,7 @@ struct TodayView: View {
                             inboxTile
                         }
                     }
-                    .padding(.horizontal, SjelSpacing.l)
+                    .padding(.horizontal, density.cardPadding)
                     .padding(.vertical, SjelSpacing.s)
                     .animation(reduceMotion ? nil : .smooth, value: board)
                 }
@@ -63,10 +74,8 @@ struct TodayView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { TaskTickBar(ticks: ticks) }
-            .sjelBackdrop(
-                hour: Calendar.current.component(.hour, from: now),
-                minute: Calendar.current.component(.minute, from: now)
-            )
+            .sjelBackdrop(hour: Calendar.current.component(.hour, from: now),
+                          minute: Calendar.current.component(.minute, from: now), date: now)
             .navigationTitle("Today")
             .navigationDestination(item: $page) { page in
                 TodayListView(page: page, board: board, now: now, ticks: ticks, answers: answers, refresh: refresh)
@@ -124,6 +133,22 @@ struct TodayView: View {
                  action: LeadAction(title: "Open Travel") { open(.transit) })
         } else {
             hero(caption: "Today", symbol: "sun.max", title: board.lead.title, detail: board.lead.detail)
+        }
+    }
+
+    /// One quiet line highlighting what genuinely needs attention right now. Silent when all is calm.
+    @ViewBuilder private func adaptiveBrief(_ board: TodayBoard) -> some View {
+        let urgent = board.needs.count { $0.urgent }
+        let due = board.tasks.count { $0.due == .today || $0.due == .overdue }
+        let needs = board.needsTrust == .current && board.lead.moment?.kind != .decisions && urgent > 0
+        let tasks = board.tasksTrust == .current && board.lead.moment?.kind != .tasks && due > 0
+        let parts = [needs ? "\(urgent) urgent" : nil, tasks ? "\(due) due" : nil].compactMap { $0 }
+        if !parts.isEmpty {
+            Text(parts.joined(separator: " · "))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(SjelText.secondary)
+                .padding(.horizontal, SjelSpacing.xs)
+                .accessibilityIdentifier("sjel.today.brief")
         }
     }
 
@@ -384,7 +409,7 @@ struct TodayView: View {
                     // The value above can already say the last night.
                     TodayItem(title: value == slept ? week ?? "This week" : slept, detail: value == slept ? nil : week)
                     let nights = nights(at: now)
-                    if nights.count > 1 { TodayNights(hours: nights) }
+                    if nights.count > 1 { TodayNights(hours: nights, need: sleepNeed) }
                 }
                 .padding(.bottom, SjelSpacing.xs)
             }

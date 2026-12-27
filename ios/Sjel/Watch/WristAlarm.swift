@@ -123,7 +123,8 @@ final class WristAlarm: NSObject {
         link.activate()
     }
 
-    func sendSoundscapeCommand(_ command: String) {
+    @discardableResult
+    func sendSoundscapeCommand(_ command: String) -> Bool {
         link.sendSoundscapeCommand(command)
     }
 
@@ -487,15 +488,16 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         return true
     }
 
-    func sendSoundscapeCommand(_ command: String) {
+    func sendSoundscapeCommand(_ command: String) -> Bool {
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else { return false }
         let message = [WristLink.commandKey: command]
         if session.isReachable {
             session.sendMessage(message, replyHandler: nil) { _ in session.transferUserInfo(message) }
         } else {
             session.transferUserInfo(message)
         }
+        return true
     }
 
     func sendWake(_ reason: WakeReason) {

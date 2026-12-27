@@ -178,30 +178,71 @@ function needRevision(base: number, revision: number): void {
 		throw new RequestError(409, 'This trip was changed somewhere else in the meantime. Nothing was saved.');
 }
 
-function store(db: Database, id: string, revision: number, plan: Plan, summary: string): void {
-	db.query('insert into trip_plans (trip_id, revision, plan, summary, saved_at) values (?, ?, ?, ?, ?)').run(
+function hasChangeID(db: Database, id: string, changeID: string | undefined): boolean {
+	if (!changeID) return false;
+	return db.query('select 1 from trip_plans where trip_id = ? and change_id = ?').get(id, changeID) !== null;
+}
+
+function store(
+	db: Database,
+	id: string,
+	revision: number,
+	plan: Plan,
+	summary: string,
+	changeID: string | null = null
+): void {
+	db.query('insert into trip_plans (trip_id, revision, plan, summary, saved_at, change_id) values (?, ?, ?, ?, ?, ?)').run(
 		id,
 		revision,
 		JSON.stringify(plan),
 		summary,
-		new Date().toISOString()
+		new Date().toISOString(),
+		changeID
 	);
+}
+
+export type TripRevisionSummary = {
+	revision: number;
+	summary: string;
+	saved_at: string;
+	change_id: string | null;
+};
+
+/** Metadata list of saved revisions for conflict display and idempotency checks. Contains no full plan payload. */
+export function listRevisions(db: Database, id: string): TripRevisionSummary[] {
+	if (isDeleted(db, id)) throw new RequestError(404, 'This trip is deleted. The list of trips can bring it back.');
+	const rows = db
+		.query<TripRevisionSummary, [string]>(
+			'select revision, summary, saved_at, change_id from trip_plans where trip_id = ? order by revision desc'
+		)
+		.all(id);
+	if (!rows.length && !tripRecord(db, id)) throw new RequestError(404, 'There is no such trip.');
+	return rows;
 }
 
 export function changeTrip(db: Database, id: string, change: Change): TripView {
 	return db
 		.transaction(() => {
+			if (hasChangeID(db, id, change.change_id)) return readTrip(db, id);
 			const plan = previewChange(db, id, change);
-			store(db, id, change.base_revision + 1, plan, change.summary);
+			store(db, id, change.base_revision + 1, plan, change.summary, change.change_id ?? null);
 			return readTrip(db, id);
 		})
 		.immediate();
 }
 
 /** Brings an earlier revision back as a new one, so the undone state is kept too. */
-export function restoreTrip(db: Database, id: string, base: number, revision: number, summary = `Back to revision ${revision}`): TripView {
+export function restoreTrip(
+	db: Database,
+	id: string,
+	base: number,
+	revision: number,
+	summary = `Back to revision ${revision}`,
+	changeID?: string
+): TripView {
 	return db
 		.transaction(() => {
+			if (hasChangeID(db, id, changeID)) return readTrip(db, id);
 			needUnlocked(db, id);
 			needRevision(base, current(db, id).revision);
 			const row = db
@@ -210,7 +251,7 @@ export function restoreTrip(db: Database, id: string, base: number, revision: nu
 			const record = revision === 0 ? tripRecord(db, id) : null;
 			const plan = row ? readPlan(row.plan) : record && planOf(db, record, true);
 			if (!plan) throw new RequestError(404, 'There is no such revision.');
-			store(db, id, base + 1, plan, summary);
+			store(db, id, base + 1, plan, summary, changeID ?? null);
 			return readTrip(db, id);
 		})
 		.immediate();

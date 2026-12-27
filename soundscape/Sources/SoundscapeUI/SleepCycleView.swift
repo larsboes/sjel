@@ -29,6 +29,7 @@ struct SleepPlanPanel: View {
     @Bindable var night: SleepCycleController
     let nap: NapOptions
     let edit: () -> Void
+    @State private var showsHistory = false
 
     private struct CalendarOptions: Equatable {
         let enabled: Bool
@@ -59,12 +60,19 @@ struct SleepPlanPanel: View {
                             .font(.subheadline).foregroundStyle(SjelText.secondary)
                     }
                 }
-                Text("Plan").font(.headline).accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text("Plan").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Sleep history", systemImage: "chart.bar.xaxis") { showsHistory = true }
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("soundscape.sleep.history")
+                }
                 SjelCard {
                     planRows(now: context.date)
                 }
             }
         }
+        .sheet(isPresented: $showsHistory) { SleepHistorySheet(night: night) }
         .task(id: CalendarOptions(enabled: night.useCalendar, critical: night.criticalWakeTonight,
                                   readyMinutes: night.readyMinutes, wakeHour: night.wakeHour, wakeMinute: night.wakeMinute)) {
             guard night.phase == .idle || night.phase == .morning else { return }

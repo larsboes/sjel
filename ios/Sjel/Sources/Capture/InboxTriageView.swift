@@ -131,7 +131,7 @@ private struct InboxRow: View {
                 Text(item.title).font(.headline).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
                 Text(item.badge)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(.fill.tertiary, in: Capsule())
@@ -211,7 +211,7 @@ private struct InboxNoteDetailSheet: View {
                             .background(.fill.tertiary, in: Capsule())
                         Text(item.modified.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SjelText.secondary)
                     }
 
                     if item.collectsCaptures {
@@ -281,11 +281,11 @@ private struct InboxNoteDetailSheet: View {
                     .controlSize(.small)
                 Text("Suggesting title & destination…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SjelText.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
         } else if let suggestion {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -294,10 +294,10 @@ private struct InboxNoteDetailSheet: View {
                         systemImage: "sparkles"
                     )
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SjelText.secondary)
                     Spacer()
                     Label(suggestion.destinationFolder, systemImage: "folder")
-                        .font(.caption2.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(.tint.opacity(0.14), in: Capsule())
@@ -310,13 +310,13 @@ private struct InboxNoteDetailSheet: View {
                 if suggestion.summary != suggestion.title {
                     Text(suggestion.summary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SjelText.secondary)
                 }
 
                 if !suggestion.tags.isEmpty {
                     Text(suggestion.tags.map { "#\($0)" }.joined(separator: " "))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(SjelText.secondary)
                 }
 
                 HStack(spacing: 8) {
@@ -346,7 +346,7 @@ private struct InboxNoteDetailSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
         }
     }
 

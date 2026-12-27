@@ -1,4 +1,4 @@
-# The check of the public repository. shell/public-copy writes it to .github/workflows/check.yml.
+# Runs on GitHub's own runners. This repository is public, so it must never get a homelab runner.
 name: Check
 on:
   push:

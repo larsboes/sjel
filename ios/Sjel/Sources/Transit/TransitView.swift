@@ -10,6 +10,7 @@ struct TransitView: View {
     let reload: () async -> Void
     let onOpenBike: () -> Void
     var onOpenPlaces: (() -> Void)? = nil
+    var onOpenArrivalAlarm: ((BookedLeg) -> Void)? = nil
     @State private var originText = TransitConfig.current.places.first?.label ?? ""
     @State private var destinationText = TransitConfig.current.places.dropFirst().first?.label ?? ""
     @State private var useArriveBy = false
@@ -36,7 +37,7 @@ struct TransitView: View {
     private func tripView(_ trip: LoadedTrip) -> some View {
         TripView(trip: trip, status: tracker.status, trackedLegID: tracker.tracked?.leg?.id,
                  openTicket: { openTicketPDF(relativePath: $0) },
-                 track: { leg in Task { await tracker.track(leg) } })
+                 track: { leg in Task { await tracker.track(leg) } }, trips: trips)
     }
 
     var body: some View {
@@ -226,7 +227,7 @@ struct TransitView: View {
                     }
                     .padding(.horizontal, SjelSpacing.m)
                     .frame(minHeight: 44)
-                    .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
 
                     HStack(spacing: 6) {
                         Image(systemName: "mappin.circle.fill")
@@ -238,7 +239,7 @@ struct TransitView: View {
                     }
                     .padding(.horizontal, SjelSpacing.m)
                     .frame(minHeight: 44)
-                    .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
                 }
 
                 Button {
@@ -247,7 +248,7 @@ struct TransitView: View {
                     Image(systemName: "arrow.up.arrow.down")
                         .font(.caption.weight(.semibold))
                         .frame(width: 44, height: 96)
-                        .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(SjelSurface.inset, in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Swap origin and destination")
@@ -368,11 +369,9 @@ struct TransitView: View {
                     Text("Transfers \(trip.route.transferConfidencePct)% safe").font(.subheadline)
                 }
             }
-            if let status = tracker.status, status.zugbindungLifted {
+            if let status = tracker.status, let hint = status.zugbindungHint {
                 Label {
-                    Text(status.cancelled
-                        ? "The train is cancelled. Look for another one in DB Navigator."
-                        : "You may be allowed to take another train (Zugbindung aufgehoben). The delay at the destination counts: 20 min, or 60 min on an international trip. Check it in DB Navigator.")
+                    Text(status.cancelled ? "The train is cancelled. Look for another one in DB Navigator." : "\(hint) Check it in DB Navigator.")
                 } icon: {
                     Image(systemName: "arrow.triangle.swap").foregroundStyle(.orange)
                 }
@@ -401,6 +400,12 @@ struct TransitView: View {
         }
         if let ticket = trip.leg?.ticketPDFRelativePath {
             Button("Open Ticket", systemImage: "doc.text") { openTicketPDF(relativePath: ticket) }.buttonStyle(.glass)
+        }
+        if let onOpenArrivalAlarm, let leg = trip.leg, tracker.status?.cancelled != true,
+           HeadphoneAlarmView.wakeMinutes(for: leg) != nil {
+            Button("Wake me", systemImage: "bell.and.waves.left.and.right") { onOpenArrivalAlarm(leg) }
+                .buttonStyle(.glass)
+                .accessibilityLabel("Wake me before arrival")
         }
         Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh(trip) } }.buttonStyle(.glass).disabled(loading)
         Button("Stop") { Task { await tracker.end() } }.buttonStyle(.glass)

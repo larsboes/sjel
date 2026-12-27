@@ -5,9 +5,9 @@ import Synchronization
 /// A stand-in for the web app's offline trip in tests, with one invented trip around the current time.
 public final class SampleTripServer: Sendable {
     public enum Line: Sendable { case answers(status: Int, Data), down }
-    private let state: Mutex<(line: Line, requests: Int)>
+    private let state: Mutex<(line: Line, requests: Int, before: [Int: Data], changes: [[String: Any]])>
 
-    public init(_ line: Line) { state = Mutex((line, 0)) }
+    public init(_ line: Line) { state = Mutex((line, 0, [:], [])) }
     public func set(_ line: Line) { state.withLock { $0.line = line } }
     public var requests: Int { state.withLock { $0.requests } }
 
@@ -15,8 +15,49 @@ public final class SampleTripServer: Sendable {
         try state.withLock { state in
             state.requests += 1
             guard case .answers(let status, let data) = state.line else { throw URLError(.notConnectedToInternet) }
+            if status == 200, let path = request.url?.pathComponents.last, ["changes", "restore", "revisions"].contains(path) {
+                return try change(&state, data, request, path)
+            }
             return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
+    }
+
+    /// Moves a stop, brings a revision back, or lists the changes. The rules are those of `web/src/lib/server/trips/service.ts`.
+    private func change(_ state: inout (line: Line, requests: Int, before: [Int: Data], changes: [[String: Any]]), _ data: Data, _ request: URLRequest, _ path: String) throws -> (Data, URLResponse) {
+        func answer(_ status: Int, _ value: Any) throws -> (Data, URLResponse) {
+            (try JSONSerialization.data(withJSONObject: value), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        guard path != "revisions" else { return try answer(200, Array(state.changes.reversed())) }
+        var copy = try JSONSerialization.jsonObject(with: data) as! [String: Any], trip = copy["trip"] as! [String: Any]
+        let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as! [String: Any], revision = trip["revision"] as! Int
+        guard body["base_revision"] as? Int == revision else { return try answer(409, ["error": "This trip was changed somewhere else in the meantime."]) }
+        state.before[revision] = data
+        if path == "restore", let old = (body["revision"] as? Int).flatMap({ state.before[$0] }) {
+            copy = try JSONSerialization.jsonObject(with: old) as! [String: Any]
+            trip = copy["trip"] as! [String: Any]
+        } else if let move = (body["operations"] as? [[String: Any]])?.first {
+            var plan = trip["plan"] as! [String: Any], days = plan["days"] as! [[String: Any]], moved: [String: Any]?
+            for index in days.indices {
+                var items = days[index]["items"] as! [[String: Any]]
+                if let place = items.firstIndex(where: { $0["id"] as? String == move["item_id"] as? String }) { moved = items.remove(at: place) }
+                days[index]["items"] = items
+            }
+            guard let moved, let day = days.firstIndex(where: { $0["id"] as? String == move["day_id"] as? String }) else {
+                return try answer(422, ["error": "This item is not in the trip any more."])
+            }
+            days[day]["items"] = days[day]["items"] as! [[String: Any]] + [moved]
+            plan["days"] = days
+            trip["plan"] = plan
+        }
+        trip["revision"] = revision + 1
+        copy["trip"] = trip
+        state.line = .answers(status: 200, try JSONSerialization.data(withJSONObject: copy))
+        state.changes.append(["revision": revision + 1, "summary": body["summary"] as? String ?? "Undo", "saved_at": "2030-05-01T12:05:00.123Z", "change_id": body["change_id"] ?? NSNull()])
+        return try answer(200, trip)
+    }
+
+    public func editor(folder: URL = .temporaryDirectory.appending(path: "trips-\(UUID().uuidString)")) -> TripEditor {
+        TripEditor(server: URL(string: "https://sjel.example")!, folder: folder, send: send)
     }
 
     public func store(folder: URL = .temporaryDirectory.appending(path: "trips-\(UUID().uuidString)")) -> SavedAnswer<TripCopy> {

@@ -34,13 +34,23 @@ enum WindowGlass: String, CaseIterable, Identifiable {
 
 /// The colours of the iPhone's backdrop as a thin film on the window, so that the glass above has something behind it.
 private struct WindowTint: View {
+    @Environment(SjelPreferencesStore.self) private var preferences: SjelPreferencesStore?
     let strength: Double
 
     var body: some View {
-        if strength > 0 {
+        let mode = preferences?.value.backdropMode ?? .clock
+        if strength > 0, mode != .off {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let components = Calendar.current.dateComponents([.hour, .minute], from: context.date)
-                SjelBackdropView(hour: components.hour ?? 12, minute: components.minute ?? 0).opacity(strength)
+                let solar = SjelBackdrop.solarHours(for: context.date)
+                SjelBackdropView(
+                    hour: components.hour ?? 12,
+                    minute: components.minute ?? 0,
+                    mode: mode,
+                    sunriseHour: solar.sunrise,
+                    sunsetHour: solar.sunset
+                )
+                .opacity(strength)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -113,7 +123,16 @@ extension View {
 
     /// Makes `Color.accentColor` the accent of Sjel. SwiftUI on macOS 27 gives the system blue, although the app names its
     /// accent asset. `tint` would fill plain buttons. An accent chosen in System Settings stays.
-    func sjelAccent() -> some View {
-        accentColor(UserDefaults.standard.object(forKey: "AppleAccentColor") == nil ? Color("AccentColor") : nil)
+    func sjelAccent() -> some View { modifier(WindowAccent()) }
+}
+
+private struct WindowAccent: ViewModifier {
+    @Environment(SjelPreferencesStore.self) private var preferences: SjelPreferencesStore?
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let preset = preferences?.value.accentPreset ?? .teal
+        let accent = preset == .teal ? Color("AccentColor") : preset.color(for: scheme)
+        return content.accentColor(UserDefaults.standard.object(forKey: "AppleAccentColor") == nil ? accent : nil)
     }
 }

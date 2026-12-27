@@ -15,6 +15,31 @@ struct MacHomelabView: View {
     }
 }
 
+/// Shared local `CardSpec` inbox and audited action registry for Mac Today.
+@MainActor
+enum MacCardInbox {
+    static let store = CardSpecStore(directory: CardSpecStore.defaultDirectory())
+    static let actions: SjelActionRegistry = {
+        let registry = SjelActionRegistry(auditURL: CardSpecStore.defaultDirectory().appending(path: "actions.jsonl"))
+        registry.register(SjelAction(id: "card.answer", title: "Answer card", systemImage: "checkmark.circle", risk: .localWrite)) { targetID, payload in
+            guard let cardID = targetID else { return .success(nil) }
+            let response = CardSpecResponse(
+                cardID: cardID,
+                actionID: payload["actionID"] ?? "card.answer",
+                value: payload["value"],
+                source: "mac.today"
+            )
+            do {
+                try store.writeResponse(response)
+                return .success(response.value ?? response.actionID)
+            } catch {
+                return .failure(error)
+            }
+        }
+        return registry
+    }()
+}
+
 extension SjelWindow {
     /// The page of the selected tool.
     @ViewBuilder var detail: some View {
@@ -39,7 +64,9 @@ extension SjelWindow {
                     tool = .appsInventory
                 },
                 onOpenWeeklySweep: { showWeeklySweep = true },
-                onPopOutSoundscape: onPopOutSoundscape
+                onPopOutSoundscape: onPopOutSoundscape,
+                cardStore: MacCardInbox.store,
+                actions: MacCardInbox.actions
             )
             .navigationTitle("Today")
         case .photoReview:

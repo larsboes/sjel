@@ -15,7 +15,7 @@ struct AppSheetView: View {
         case .homelab:
             page("Done") { HomelabPage(services: services) }
         case .settings:
-            SettingsView(soundscape: services.soundscape, health: services.health, onChooseVault: services.chooseVault)
+            SettingsView(soundscape: services.soundscape, health: services.health, preferences: services.preferences, onChooseVault: services.chooseVault)
         case .note(let dictate):
             page("Cancel", onClose: {
                 services.noteRecording.cancel()

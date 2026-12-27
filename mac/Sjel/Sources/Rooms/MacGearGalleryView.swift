@@ -35,9 +35,10 @@ enum MacGearCatalog {
 
 /// The items of the web app as cards. One selected item shows its details. Several show the move bar.
 struct MacGearGalleryView: View {
-    @State private var model = GearModel(SjelPaths.records, read: SjelPaths.gear)
+    @MainActor private static var loadState = CachedLoadState()
+    @State private var model = RoomsCache.gear
+    @State private var loadState = Self.loadState
     @State private var filter = GearFilter()
-    @FocusState private var searchFocused: Bool
     @AppStorage("gearGrouping") private var grouping = GearGrouping.room
     @State private var selection: Set<String> = []
     /// The start of a ⇧-click range.
@@ -98,13 +99,24 @@ struct MacGearGalleryView: View {
         }
         .background(SjelSurface.canvas)
         .toolbar {
-            Button("Reload Gear", systemImage: "arrow.clockwise") { Task { await model.load() } }
-                .help("Get the newest items from the web app")
+            Button("Reload Gear", systemImage: "arrow.clockwise") {
+                Task {
+                    await model.load()
+                    loadState.markLoaded()
+                    Self.loadState = loadState
+                }
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .help(loadState.refreshHelp("Get the newest items from the web app"))
         }
         .sheet(item: $editItem) { item in
             GearDetailsSheet(item, all: items) { try await model.change(item, $0.changes(to: item)) }
         }
-        .task { await model.load() }
+        .task {
+            await model.load()
+            loadState.markLoaded()
+            Self.loadState = loadState
+        }
         .onChange(of: ItemRebuildModel.shared.storedCount) { Task { await model.load() } }
         // A hidden item must not move with the visible ones.
         .onChange(of: filter) {
@@ -116,18 +128,7 @@ struct MacGearGalleryView: View {
     private func filterBar(shown: Int) -> some View {
         VStack(alignment: .leading, spacing: SjelSpacing.m) {
             HStack(spacing: SjelSpacing.m) {
-                TextField("Search gear", text: $filter.search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 280)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier("sjel.gear.searchField")
-                    .background {
-                        Button("Search Gear") { searchFocused = true }
-                            .keyboardShortcut("f", modifiers: .command)
-                            .opacity(0)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+                SjelFilterField(prompt: "Search gear", text: $filter.search, maxWidth: 280, identifier: "sjel.gear.searchField")
 
                 GearStatusPicker($filter.status)
                     .labelsHidden()

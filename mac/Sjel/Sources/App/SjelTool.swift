@@ -76,12 +76,12 @@ enum SjelTool: String, Hashable, CaseIterable {
                          help: "Jobs and nodes of the homelab, loaded when you open it",
                          palette: .init(subtitle: "Queue jobs and nodes"))
         case .agents:
-            SjelToolInfo(name: "agents", title: "AI Agents", symbol: "person.2.badge.gearshape", group: .system, route: .mac(.agents),
+            SjelToolInfo(name: "agents", title: "AI Agents", symbol: "terminal", group: .system, route: .mac(.agents),
                          palette: .init(subtitle: "Prompt drift and skills per coding agent"))
         case .systemPermissions:
             // The Sjel menu already has Settings.
             SjelToolInfo(name: "permissions", title: "Settings", symbol: "gearshape", group: nil, shortcut: SjelShortcut(","), route: .today,
-                         palette: .init(subtitle: "Permissions and the installed app"), leftOut: [.menu])
+                         palette: .init(subtitle: "Appearance, Today, calendars, keys, permissions and the installed app"), leftOut: [.menu])
         }
     }
 

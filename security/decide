@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""List every open security decision in one place, and settle one.
+
+  security/decide                                  what is open, the most urgent first
+  security/decide accept <id> … --reason "<why>"   advisories that do not reach us. They return after --days
+  security/decide answer <id> confirm|renew        an answer that the list offers
+  security/decide seen <id> …                      read, nothing to do
+  security/decide --json                           the same list for a program
+
+Each change is a preview until you add --apply. An item without `accept` or `answer` names the command that looks into it.
+The list joins the scan (decisions.json), the notices of the autopilot (autopilot.json) and the fixes that need you.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import autopilot  # noqa: E402
+from remediate import answer_decision  # noqa: E402
+from report import read_json  # noqa: E402
+from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
+from triage import add_decision_rule  # noqa: E402
+
+RANK = {"urgent": 0, "action": 1}
+
+
+def item(key, urgency, title, why, **more):
+    short = hashlib.sha256(key.encode()).hexdigest()[:6]
+    return {"id": short, "urgency": urgency, "title": title, "why": why, **more}
+
+
+def open_items(folder):
+    """The items that Needs You on the Mac counts."""
+    scan, notices = (
+        read_json(folder / "decisions.json"),
+        read_json(folder / "autopilot.json"),
+    )
+    found = []
+    for i in scan.get("action_items", []):
+        key = i.get("id") or f"{i.get('kind')}:{i['target']}:{i['title']}"
+        found.append(
+            item(
+                f"scan:{key}",
+                "urgent" if i.get("hard_gate") else "action",
+                i["title"],
+                i.get("why", ""),
+                command=i.get("action_command", ""),
+                answers=[a["id"] for a in i.get("answers", [])],
+                source=i,
+            )
+        )
+    for project in scan.get("projects") or []:
+        for u in project.get("updates", []):
+            if u.get("route") == "you":
+                urgency = "urgent" if u.get("severity") == "critical" else "action"
+                title = f"{project['name']}: {u['package']} {u.get('current')} → {u.get('latest')}"
+                key = f"update:{project['name']}:{u['package']}:{u.get('latest')}"
+                found.append(
+                    item(
+                        key,
+                        urgency,
+                        title,
+                        u.get("reason", ""),
+                        command=f"security/review resolve {u.get('vuln') or u['package']}",
+                    )
+                )
+    for e in notices.get("events", []):
+        is_ready = e["kind"] == "prepared"
+        if is_ready or (not e["seen"] and e["severity"] != "info"):
+            found.append(
+                item(
+                    f"notice:{e['key']}",
+                    e["severity"] if e["severity"] in RANK else "action",
+                    e["title"],
+                    e.get("detail", ""),
+                    event=e,
+                    command=f"python3 security/autopilot.py land --key {e.get('prepared', '')}"
+                    if is_ready
+                    else "",
+                )
+            )
+    return sorted(found, key=lambda i: RANK[i["urgency"]])
+
+
+def ways(i):
+    """The commands that settle this item, or that look into it."""
+    event = i.get("event", {})
+    own = [f"answer {i['id']} {a}" for a in i.get("answers", [])]
+    if event.get("advisory"):
+        own.append(f'accept {i["id"]} --reason "…"')
+    if event and event["kind"] != "prepared":
+        own.append(f"seen {i['id']}")
+    return [f"security/decide {w}" for w in own] + [c for c in [i.get("command")] if c]
+
+
+def show(items, scanned):
+    for i in items:
+        print(f"{i['id']}  {'!' if i['urgency'] == 'urgent' else ' '} {i['title']}")
+        for line in [i["why"]] * bool(i["why"]) + [f"→ {w}" for w in ways(i)]:
+            print(f"          {line}")
+    print(
+        f"{len(items) or 'Nothing'} open. Last scan: {scanned or 'never. Run security/review'}"
+    )
+
+
+def settle(args, i, answer, folder):
+    if args.action == "accept":
+        event = i.get("event", {})
+        if not event.get("advisory"):
+            raise ValueError(
+                f"{i['id']} is no advisory. {i.get('command') or 'Use seen.'}"
+            )
+        rule = add_decision_rule(
+            event["project"],
+            args.reason or "",
+            package=event["package"],
+            vuln=event["advisory"],
+            days=args.days,
+            apply=args.apply,
+        )
+        return rule["summary"]
+    if args.action == "answer":
+        source = i.get("source", {})
+        done = answer_decision(
+            folder,
+            source.get("id", ""),
+            source.get("evidence", ""),
+            answer,
+            apply=args.apply,
+        )
+        if done["outcome"] not in ("ready", "applied"):
+            raise ValueError(
+                done.get("problem", "The list has no such answer. Run a scan.")
+            )
+        return done["summary"]
+    event = i.get("event")
+    if not event or event["kind"] == "prepared":
+        raise ValueError(f"{i['id']} needs a decision, not a look.")
+    if args.apply:
+        with autopilot.edit_state() as state:
+            state.setdefault("acked_keys", {})[event["key"]] = event["time"]
+            autopilot.write_output(state, folder)
+    return f"Seen: {event['title']}"
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("action", nargs="?", choices=["accept", "answer", "seen"])
+    parser.add_argument("ids", nargs="*", metavar="id")
+    parser.add_argument("--reason")
+    parser.add_argument("--days", type=int, default=60)
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--security-dir", type=Path, default=DEFAULT_SECURITY_DIR)
+    args = parser.parse_args()
+    items = open_items(args.security_dir)
+    if not args.action:
+        if args.json:
+            hidden = ("event", "source")
+            rows = [
+                {k: v for k, v in i.items() if k not in hidden} | {"ways": ways(i)}
+                for i in items
+            ]
+            print(json.dumps(rows, indent=2, ensure_ascii=False))
+        else:
+            show(
+                items,
+                read_json(args.security_dir / "decisions.json").get("scanned", ""),
+            )
+        return 0
+    answer = args.ids.pop() if args.action == "answer" and len(args.ids) == 2 else ""
+    known = {i["id"]: i for i in items}
+    missing = [i for i in args.ids if i not in known]
+    if missing or not args.ids:
+        print(
+            f"No open item {' '.join(missing)}. Run security/decide.", file=sys.stderr
+        )
+        return 1
+    try:
+        # All of them once without a change, so that a mistake in the last one does not leave half of them done.
+        apply, args.apply = args.apply, False
+        done = [settle(args, known[i], answer, args.security_dir) for i in args.ids]
+        if apply:
+            args.apply = True
+            done = [settle(args, known[i], answer, args.security_dir) for i in args.ids]
+            if args.action == "accept":
+                autopilot.recheck_watch(args.security_dir)
+    except ValueError as problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
+    print("\n".join(done))
+    if not apply:
+        print("Preview. Add --apply to make the change.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

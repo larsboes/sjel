@@ -4,7 +4,7 @@ Shows open decisions, security updates, projects and tools in the browser, on th
 It also stores items, places, people and trips from the vault, and plans trips.
 
 It runs on one homelab node behind Tailscale. The rules between the app and the node are in
-Homelab web.
+Homelab web (private notes).
 
 ## Develop
 
@@ -80,11 +80,11 @@ Home, Day and Week use Berlin time. They include every readable Google calendar,
 Use **Calendars** to hide sources in this browser. **Show all** restores the default. Only opaque exclusion keys persist.
 Copies of one invitation share a row when their Google iCalUID and interval match. The link opens the first visible copy.
 A failed calendar is marked unavailable, not empty. Edit in Google Calendar. Visible views read again every minute.
-The web app reads the node’s Google Calendar service
+The web app reads the node’s Google Calendar service (`docs/operations.md` in the homelab repository)
 through `SJEL_CALENDAR_SOCKET`. Google authorization belongs to that service. Calendar data never goes in SQLite or the offline copy.
 `GET /api/calendar?start=YYYY-MM-DD&days=7` also accepts one day. Schema 1 distinguishes `ok`, `disconnected` and `unavailable`.
 Check `calendars[].available` before treating an empty day as free. A null list means primary-only access.
-Reconnect the existing reader to enable all calendars.
+Reconnect the existing reader (same file, “Connect the calendar”) to enable all calendars.
 Run `SJEL_DEMO_CALENDAR=1 bun test/serve.ts <demo folder>` for invented events in the current and other weeks.
 
 The read-only `SJEL_STATUS_DIR` holds the node status and backup markers. Home hides service states after five minutes.
@@ -171,6 +171,9 @@ On a narrow screen the first click opens the page.
 - **Names:** `GET /api/trips` answers `{"trips": [{"id", "title", "editable"}]}`, for a tool that adds to a shortlist.
 - **Change:** `POST /api/trips/<id>/changes` takes typed operations and the revision that they were made for. A stale
   revision gets status 409, and nothing is stored. Each change adds a row to `trip_plans`. Undo adds an earlier plan as a new revision.
+- **Change ID:** `changes` and `restore` take an optional `change_id`, unique for each trip. A repeated ID stores nothing and answers with the trip as it is now,
+  which can be a later revision. The change itself always is revision `base_revision + 1`.
+- **Revisions:** `GET /api/trips/<id>/revisions` lists `revision`, `summary`, `saved_at` and `change_id`, the newest first.
 - **Create:** `POST /api/trips` takes an optional `id` (a UUID in lower case) and optional `operations`, and stores one
   revision. An ID that was used before gets status 409, also when that trip is deleted.
 - **Delete:** `DELETE /api/trips/<id>` hides a trip that was made in the app. `POST /api/trips/<id>/undelete` brings it back whole.
@@ -563,7 +566,7 @@ From the Mac, [move-trips](move-trips) builds the bundle, compares it with the a
   So does a stored trip without a note, until `accept_missing` has their exact number.
 - **To the vault:** the notes are the truth again. Every plan stays stored.
 - **To the app again:** for each trip in `note_newer`, the note becomes a new revision. The app's own state stays as the revision
-  before it. No page lists revisions, so bring it back with `POST /api/trips/<id>/restore` and `{ base_revision, revision }`.
+  before it. No page lists revisions, so find it in the list of [revisions](#trips) and bring it back with `POST /api/trips/<id>/restore` and `{ base_revision, revision }`.
 - **Backup:** before each move, the app stores a checked copy in `backups/` and names it in the answer.
 
 ## Export the trips

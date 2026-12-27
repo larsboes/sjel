@@ -133,7 +133,7 @@ finish. A repository with such an error keeps its rows from the previous scan
 (`keep_previous_rows` in `scan.py`), so a timeout never looks like a clean result.
 
 The triage rules, the four-lens tool audit and the steps to resolve a finding are in
-`agents/skills/security-audit/SKILL.md`.
+`~/Developer/sjel-private/agents/skills/security-audit/SKILL.md`.
 
 ## Technology list
 
@@ -215,6 +215,21 @@ uv run security/remediate.py security-pin --path <dir> --package <p> --fix <vers
 uv run security/remediate.py history                                  # applied changes
 uv run security/remediate.py rollback --id <id>                       # undo one applied change
 ```
+
+### Decide
+
+`security/decide` lists everything that Needs You counts, from the scan, the autopilot and the open fixes, with the command for each choice:
+
+```bash
+security/decide                                          # the list. --json for a program
+security/decide accept <id> <id> --reason "<why>" --apply  # an advisory that does not reach us. It returns after --days
+security/decide answer <id> confirm --apply              # an answer that the list offers
+security/decide seen <id> --apply                        # read, nothing to do
+```
+
+`accept` writes the same rule as `remediate.py suppress`. The rule hides the advisory in the scan and in the notices of the autopilot,
+also when GitHub reports it under its GHSA number. A malicious package, a known exploited one and a secret cannot be accepted.
+A notice disappears when its advisory is fixed or settled. `autopilot.py watch` checks that without a scan.
 
 ### Answers
 

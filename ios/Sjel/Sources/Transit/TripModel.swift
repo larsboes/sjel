@@ -3,7 +3,7 @@ import SjelKit
 
 /// How the iPhone fills the shared `TripModel`.
 extension TripModel {
-    convenience init() { self.init(store: Vault.trips) }
+    convenience init() { self.init(store: Vault.trips, editor: Vault.tripEditor) }
 
     /// Reads this iPhone and the vault. The saved trip shows before the vault answers.
     func load(vault: Vault) async {
@@ -21,18 +21,28 @@ extension Vault {
     /// The trip of the web app, with its copy on this iPhone. Nil without the homelab's address.
     nonisolated static let trips: SavedAnswer<TripCopy>? = {
         #if DEBUG
-        if let sample = TripFixture.store() { return sample }
+        if let sample = TripFixture.sample { return sample.server.store(folder: sample.folder) }
         #endif
-        return webApp.map { app in
-            SavedAnswer<TripCopy>(server: app, folder: .applicationSupportDirectory.appending(path: "Trips/\(app.host() ?? "app")-\(app.port ?? 443)"))
-        }
+        return webApp.map { SavedAnswer<TripCopy>(server: $0, folder: tripFolder($0)) }
     }()
+
+    /// Changes the trip of the web app.
+    nonisolated static let tripEditor: TripEditor? = {
+        #if DEBUG
+        if let sample = TripFixture.sample { return sample.server.editor(folder: sample.folder) }
+        #endif
+        return webApp.map { TripEditor(server: $0, folder: tripFolder($0)) }
+    }()
+
+    private nonisolated static func tripFolder(_ app: URL) -> URL {
+        .applicationSupportDirectory.appending(path: "Trips/\(app.host() ?? "app")-\(app.port ?? 443)")
+    }
 }
 
 #if DEBUG
 /// An invented homelab trip for UI tests and screenshots, with `--ui-testing --sample-trip <state>`.
 enum TripFixture {
-    static func store() -> SavedAnswer<TripCopy>? {
+    static let sample: (server: SampleTripServer, folder: URL)? = {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("--ui-testing"), let index = args.firstIndex(of: "--sample-trip"), args.indices.contains(index + 1) else { return nil }
         let folder = URL.temporaryDirectory.appending(path: "sjel-ui-trip"), now = Date.now
@@ -50,7 +60,7 @@ enum TripFixture {
             try? SampleTripServer.trip(savedAt: now.addingTimeInterval(-24 * 3600)).write(to: folder.appending(path: "trip.json"))
         default: server = SampleTripServer(.answers(status: 200, SampleTripServer.trip()))
         }
-        return server.store(folder: folder)
-    }
+        return (server, folder)
+    }()
 }
 #endif

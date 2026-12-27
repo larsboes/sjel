@@ -41,7 +41,7 @@ public struct SleepSession: Equatable, Sendable {
 }
 
 /// The night rule of Sjel's health capability (archived Sjel, `crates/health/src/export.rs`:
-/// https://github.com/larsboes/sjel-archive/blob/4d313984efd3f6aba1361827d5eeb0561bd1b2be/crates/health/src/export.rs,
+/// https://github.com/larsboes/sjel/blob/4d313984efd3f6aba1361827d5eeb0561bd1b2be/crates/health/src/export.rs,
 /// `fold_sleep`): split each source at a 2-hour gap, give each session to the night its midpoint
 /// falls in (a night starts 4 h before midnight and lasts 16 h), and keep the session with the most
 /// sleep. A Watch and an iPhone that both log the same night are therefore never counted twice.

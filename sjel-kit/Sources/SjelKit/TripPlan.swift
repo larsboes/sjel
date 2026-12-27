@@ -15,8 +15,10 @@ public struct TripPlan: Equatable, Sendable {
         public let time: TripTime
         /// The place among the stops and legs of its day, as the plan lists them. Nil for a stop from a note.
         let order: Int?
+        /// Names the stop in a change. Nil for a stop that no change can move: one from a note, a stay or a pinned place.
+        public let itemID: String?
 
-        init(name: String, summary: String?, kind: String?, latitude: Double?, longitude: Double?, time: TripTime = TripTime(), order: Int? = nil) {
+        init(name: String, summary: String?, kind: String?, latitude: Double?, longitude: Double?, time: TripTime = TripTime(), order: Int? = nil, itemID: String? = nil) {
             self.name = name
             self.summary = summary
             self.kind = kind
@@ -24,6 +26,7 @@ public struct TripPlan: Equatable, Sendable {
             self.longitude = longitude
             self.time = time
             self.order = order
+            self.itemID = itemID
         }
 
         public var hasCoordinates: Bool { latitude != nil && longitude != nil }
@@ -38,14 +41,17 @@ public struct TripPlan: Equatable, Sendable {
         public let wakesAt: Stop?
         public let sleepsAt: Stop?
         public let notes: [String]
+        /// Names the day in a change. Nil for a day from a note.
+        public let dayID: String?
 
-        init(date: Date, title: String?, stops: [Stop], wakesAt: Stop? = nil, sleepsAt: Stop? = nil, notes: [String] = []) {
+        init(date: Date, title: String?, stops: [Stop], wakesAt: Stop? = nil, sleepsAt: Stop? = nil, notes: [String] = [], dayID: String? = nil) {
             self.date = date
             self.title = title
             self.stops = stops
             self.wakesAt = wakesAt
             self.sleepsAt = sleepsAt
             self.notes = notes
+            self.dayID = dayID
         }
 
         /// Both stays, or the one that holds before and after this day.
@@ -104,8 +110,15 @@ public struct TripPlan: Equatable, Sendable {
 
     private static func summary(_ trip: TripNote, _ index: NoteIndex) -> Summary {
         let path = index.relativePath(trip.url)
-        return Summary(title: trip.note["title"] ?? trip.url.deletingPathExtension().lastPathComponent, start: trip.start, end: trip.end,
+        let name = trip.note["title"] ?? trip.url.deletingPathExtension().lastPathComponent
+        return Summary(title: withoutDate(name), start: trip.start, end: trip.end,
                        relativePath: path, tripID: trip.note["sjel_id"] ?? recordID(path), cover: cover(trip, index))
+    }
+
+    /// "Berlin — 2026-10-25" is "Berlin". A list shows the date beside the title.
+    static func withoutDate(_ title: String) -> String {
+        let short = title.replacing(/\s*[—–-]\s*\d{4}-\d{2}-\d{2}$/, with: "")
+        return short.isEmpty ? title : short
     }
 
     private static func cover(_ trip: TripNote, _ index: NoteIndex) -> URL? {

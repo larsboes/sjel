@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import reading_jobs as jobs
+import search_pdfs as search
 
 
 class ReadingJobs(unittest.TestCase):
@@ -79,6 +80,48 @@ class ReadingJobs(unittest.TestCase):
 
     def entry(self):
         return next(p for p in self.cache.iterdir() if len(p.name) == 64)
+
+    def test_search_run_skips_exclusions_resumes_and_expires(self):
+        (self.base / ".obsidian").mkdir()
+        settings = self.base / ".obsidian/app.json"
+        settings.write_text('{"userIgnoreFilters":["Areas/Ignore/"]}')
+        for name in (
+            "Areas/Ignore/x",
+            "Areas/Identity/x",
+            "Areas/_private/x",
+            "Areas/Secrets/x",
+            "Archive/x",
+            "Projects/.hidden/x",
+            "Resources/Library/ok",
+            "Projects/y",
+        ):
+            path = self.base / (name + ".PDF")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"synthetic")
+        (self.base / "Areas/link").symlink_to(self.base / "Projects")
+        (self.base / "Projects/link.pdf").symlink_to(self.path)
+        self.assertEqual([p.stem for p in search.files(self.base)], ["y", "ok"])
+        with patch.object(search, "idle_on_power", side_effect=[True, False]):
+            self.assertEqual(
+                search.run(self.base, self.cache, time.monotonic() + 60), 2
+            )
+        self.assertEqual(self.extracts, 1)
+        with patch.object(search, "idle_on_power", return_value=True):
+            self.assertEqual(
+                search.run(self.base, self.cache, time.monotonic() + 60), 0
+            )
+        self.assertEqual(self.extracts, 2)
+        folder = self.entry()
+        marker = json.loads((folder / jobs.SEARCH).read_bytes())
+        self.assertEqual(
+            marker["reading"], jobs.digest((folder / "reading.json").read_bytes())
+        )
+        self.assertNotIn(str(self.base), str(marker))
+        self.assertEqual(jobs.expire(self.cache, time.time() + jobs.LIFETIME + 1), 2)
+        self.assertEqual(list(self.cache.iterdir()), [])
+        settings.write_text('{"userIgnoreFilters":["/pattern/"]}')
+        with self.assertRaises(jobs.Refused):
+            list(search.files(self.base))
 
     def test_explicit_scope_and_cache_hits(self):
         self.assertEqual(self.call("run", "--page", 2, self.path), 0)

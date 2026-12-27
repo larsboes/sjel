@@ -2,12 +2,18 @@ import EventKit
 import SjelKit
 import SwiftUI
 
+@MainActor private enum CalendarReviewCache {
+    static var last: CalendarReview?
+    static var loadState = CachedLoadState()
+}
+
 struct CalendarReviewView: View {
     private enum Mode: String, CaseIterable {
         case calendars = "Calendars", duplicates = "Duplicates", moves = "Move Preview", obsidian = "Obsidian Preview"
     }
 
-    @State private var review: CalendarReview?
+    @State private var review: CalendarReview? = EKEventStore.authorizationStatus(for: .event) == .fullAccess ? CalendarReviewCache.last : nil
+    @State private var loadState = CalendarReviewCache.loadState
     @State private var loading = false
     @State private var error: String?
     @State private var mode: Mode = .calendars
@@ -21,7 +27,7 @@ struct CalendarReviewView: View {
             if let error {
                 ContentUnavailableView("Can’t Read Calendars", systemImage: "exclamationmark.triangle",
                                        description: Text(error))
-            } else if let review, !loading {
+            } else if let review {
                 if review.groups.isEmpty {
                     ContentUnavailableView("No Connected Calendars", systemImage: "calendar",
                                            description: Text("Check the accounts enabled in Apple Calendar, then refresh."))
@@ -76,11 +82,15 @@ struct CalendarReviewView: View {
                 Button(review == nil ? "Scan Calendars" : "Refresh", systemImage: "arrow.clockwise") { load() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(loading)
+                    .help(loadState.refreshHelp("Read Apple Calendar again"))
             }
         }
         .task {
-            if review == nil && !loading && EKEventStore.authorizationStatus(for: .event) == .fullAccess {
-                load()
+            if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
+                if !loading { load() }
+            } else {
+                review = nil
+                CalendarReviewCache.last = nil
             }
         }
         .sheet(isPresented: $showingExportComparison) { CalendarExportComparisonView() }
@@ -376,18 +386,23 @@ struct CalendarReviewView: View {
     }
 
     private func load() {
-        review = nil
-        error = nil
         loading = true
+        error = nil
         sourceID = nil
         targetID = nil
         Task {
             defer { loading = false }
             do {
-                review = try await Task.detached(priority: .userInitiated) {
+                let loaded = try await Task.detached(priority: .userInitiated) {
                     try await CalendarReviewReader.read()
                 }.value
+                review = loaded
+                CalendarReviewCache.last = loaded
+                loadState.markLoaded()
+                CalendarReviewCache.loadState = loadState
             } catch {
+                review = nil
+                CalendarReviewCache.last = nil
                 self.error = error.localizedDescription
             }
         }

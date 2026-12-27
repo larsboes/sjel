@@ -30,6 +30,13 @@ enum SjelNavigationTests {
         #expect(SjelTool.allCases.filter { $0.info.group == nil } == [.today, .systemPermissions], "every other tool is in the sidebar")
     }
 
+    @Test static func settingsIsSearchableByContent() {
+        let info = SjelTool.systemPermissions.info
+        for query in ["appearance", "today", "calendars", "keys", "permissions", "installed app"] {
+            #expect(CommandPaletteView.fuzzyScore(query: query, title: info.title, subtitle: info.palette.subtitle) > 0, "\(query)")
+        }
+    }
+
     @Test static func noShortcutIsUsedTwice() {
         let labels = SjelShortcut.all.map(\.label)
         #expect(Set(labels).count == labels.count, "\(labels.sorted())")

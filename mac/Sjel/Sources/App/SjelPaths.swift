@@ -20,6 +20,8 @@ enum SjelPaths {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// The private agent settings and notes, checked out next to Sjel.
+    static let privateRoot = repoRoot.deletingLastPathComponent().appending(path: "sjel-private", directoryHint: .isDirectory)
     static let macProject = repoRoot.appending(path: "mac/Sjel", directoryHint: .isDirectory)
     static let mobileProject = repoRoot.appending(path: "ios/Sjel", directoryHint: .isDirectory)
 
@@ -59,8 +61,11 @@ enum SjelPaths {
         RecordStore(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Records/\(app.host() ?? "app")-\(app.port ?? 443)"))
     }
     /// The running or next trip of the web app, with its copy on this Mac.
-    static let trips = webApp.map { app in
-        SavedAnswer<TripCopy>(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Trips/\(app.host() ?? "app")-\(app.port ?? 443)"))
+    static let trips = webApp.map { SavedAnswer<TripCopy>(server: $0, folder: tripFolder($0)) }
+    /// Changes that trip.
+    static let tripEditor = webApp.map { TripEditor(server: $0, folder: tripFolder($0)) }
+    private static func tripFolder(_ app: URL) -> URL {
+        .applicationSupportDirectory.appending(path: "Sjel/Trips/\(app.host() ?? "app")-\(app.port ?? 443)")
     }
     /// The jobs of the homelab. Their copy names projects, so it stays in the app's own folder.
     static let queue: SavedAnswer<HomelabQueue>? = homelabAnswer()
@@ -72,6 +77,7 @@ enum SjelPaths {
         }
     }
     /// The page of a trip, where it can be changed. The app has no editor for trips yet.
+    static var tripsPage: URL? { webApp?.appending(path: "trips") }
     static func tripPage(_ id: String) -> URL? { webApp?.appending(path: "trips/\(id)") }
 
     /// The items with their photos and 3D scans from the vault.
@@ -105,11 +111,11 @@ enum SjelPaths {
 // Here and not in Subprocess.swift, because `storage-report` compiles that file without the app's paths.
 extension Subprocess {
     /// Runs a script of this repository with the system Python, off the main actor.
-    static func python(_ arguments: [String], environment: [String: String],
+    static func python(_ arguments: [String], environment: [String: String]? = nil, input: Data? = nil,
                        priority: TaskPriority = .userInitiated) async throws -> Output {
         let repo = SjelPaths.repoRoot
         return try await Task.detached(priority: priority) {
-            try run("/usr/bin/python3", arguments: arguments, in: repo, environment: environment)
+            try run("/usr/bin/python3", arguments: arguments, in: repo, environment: environment, input: input)
         }.value
     }
 }

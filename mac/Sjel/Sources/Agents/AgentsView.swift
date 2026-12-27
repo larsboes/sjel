@@ -53,12 +53,12 @@ final class AgentSetup {
     private(set) var profile: ProfileReview?
     var profileDraft = ""
 
-    private static let agentsDir = SjelPaths.repoRoot.appending(path: "agents", directoryHint: .isDirectory)
-    /// The public agent tools, checked out next to Sjel. The private overlay stays in Sjel.
+    private static let agentsDir = SjelPaths.privateRoot.appending(path: "agents", directoryHint: .isDirectory)
+    /// The public agent tools, checked out next to Sjel. The private overlay is in `sjel-private`.
     private static let promptTool = SjelPaths.repoRoot.deletingLastPathComponent()
         .appending(path: "agent-config/prompt/prompt")
     static let promptSource = agentsDir.appending(path: "overlay/prompt", directoryHint: .isDirectory)
-    static let proposals = SjelPaths.repoRoot.appending(path: "docs/Workstreams/Agent prompt.md")
+    static let proposals = SjelPaths.privateRoot.appending(path: "docs/Workstreams/Agent prompt.md")
 
     /// A Finder or Dock launch gets a minimal PATH; the checks look up the agent CLIs on it.
     private static let environment: [String: String] = {
@@ -143,6 +143,7 @@ final class AgentSetup {
         do {
             let output = try await Self.run(Self.promptTool, ["profile", "--json"] + arguments)
             let review = try JSONDecoder().decode(ProfileReview.self, from: output.stdout)
+            if arguments.isEmpty && profileChanged { return }
             profile = review
             profileDraft = review.text
         } catch {
@@ -156,7 +157,10 @@ final class AgentSetup {
 }
 
 struct AgentsView: View {
-    @State private var setup = AgentSetup()
+    private static let sharedSetup = AgentSetup()
+    @MainActor private static var loadState = CachedLoadState()
+    @State private var setup = sharedSetup
+    @State private var loadState = Self.loadState
     @State private var openDiff: String?
     @State private var copiedWeb = false
 
@@ -179,18 +183,26 @@ struct AgentsView: View {
             .frame(maxWidth: 900, alignment: .leading)
         }
         .task {
+            guard !setup.isRunning else { return }
             await setup.refresh()
-            await setup.loadProfile()
+            if !setup.profileChanged { await setup.loadProfile() }
+            loadState.markLoaded()
+            Self.loadState = loadState
         }
         .toolbar {
             ToolbarItem {
                 Button {
-                    Task { await setup.refresh() }
+                    Task {
+                        await setup.refresh()
+                        loadState.markLoaded()
+                        Self.loadState = loadState
+                    }
                 } label: {
                     Label("Check Again", systemImage: "arrow.clockwise")
                 }
+                .keyboardShortcut("r", modifiers: .command)
                 .disabled(setup.isRunning)
-                .help("Run agents/check-setup again")
+                .help(loadState.refreshHelp("Run agents/check-setup again"))
             }
         }
     }

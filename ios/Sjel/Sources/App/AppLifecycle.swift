@@ -31,6 +31,7 @@ struct AppLifecycle: ViewModifier {
             services.refreshRelevance()
         }
         .task(id: services.tripTracker.tracked?.leg?.id) { await services.tripTracker.keepCurrent() }
+        .onChange(of: services.preferences.value) { if services.knowsTrips { services.publishWidgetSnapshots() } }
         .onChange(of: services.tripTracker.status) { if services.knowsTrips { services.publishWidgetSnapshots() } }
         // Each time the app comes to the front, Today reads the booked legs again. The homelab loads at most
         // every few minutes, and Today shows it only when a node needs you.
@@ -46,6 +47,7 @@ struct AppLifecycle: ViewModifier {
                 await services.refreshHomelabAndFeedIfOld()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed).receive(on: RunLoop.main)) { _ in services.readDeviceCalendar() }
         .onChange(of: services.today.feed?.savedAt) { old, _ in
             // The first value is only the copy that the widgets have too.
             if old != nil || services.today.problem == nil { SjelWidgetStore.reloadNow() }

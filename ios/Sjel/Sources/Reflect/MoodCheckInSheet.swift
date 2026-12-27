@@ -14,21 +14,47 @@ struct MoodCheckInSheet: View {
     @Environment(Vault.self) var vault
     @Bindable var store: ReflectStore
     private let initialMood: MoodLevel?
+    private let editing: MoodEntry?
+    private let inset = ConcentricRectangle(corners: .concentric(minimum: .fixed(SjelRadius.inset)), isUniform: true)
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
 
     /// Kept until the check-in is saved or cancelled, because a link can replace the open sheet.
-    @AppStorage("checkIn.draftNote") private var note = ""
+    @AppStorage("checkIn.draftNote") private var draftNote = ""
+    @State private var editDraft = CheckInDraft()
+    @State private var editNote = ""
+    @State private var saving = false
+    @State private var saveFailed = false
 
-    init(store: ReflectStore, initialMood: MoodLevel? = nil) {
+    init(store: ReflectStore, initialMood: MoodLevel? = nil, editing: MoodEntry? = nil) {
         self.store = store
         self.initialMood = initialMood
+        self.editing = editing
+        if let editing {
+            _editDraft = State(initialValue: CheckInDraft(
+                mood: editing.mood,
+                emotions: Set(editing.emotions),
+                triggers: Set(editing.triggers)
+            ))
+            _editNote = State(initialValue: editing.note)
+        }
     }
 
-    private var mood: MoodLevel { store.checkInDraft.mood ?? .good }
+    private var activeDraft: Binding<CheckInDraft> {
+        editing != nil ? $editDraft : $store.checkInDraft
+    }
+
+    private var activeNote: Binding<String> {
+        editing != nil ? $editNote : $draftNote
+    }
+
+    private var mood: MoodLevel { activeDraft.wrappedValue.mood ?? .good }
 
     private func close() {
-        store.checkInDraft = CheckInDraft()
-        note = ""
+        if editing == nil {
+            store.checkInDraft = CheckInDraft()
+            draftNote = ""
+        }
         dismiss()
     }
 
@@ -39,22 +65,24 @@ struct MoodCheckInSheet: View {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        Text("No vault selected. Check-ins will stay local until you pick a vault in the Library.")
+                        Text(editing == nil ? "No vault selected. New check-ins stay on this device until you choose a vault."
+                             : "Only check-ins still on this device can change without a vault.")
                             .font(.caption)
                             .foregroundStyle(.primary)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.35), lineWidth: 1))
+                    .background(Color.orange.opacity(0.14), in: inset)
+                    .overlay(inset.stroke(Color.orange.opacity(0.35), lineWidth: 1))
                 }
 
-                SjelGroup("How are you feeling now?") {
-                    HStack(spacing: 6) {
+                SjelGroup(editing == nil ? "How are you feeling now?" : "How did you feel?") {
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 6))
+                    layout {
                         ForEach(MoodLevel.allCases) { level in
                             let selected = mood == level
                             Button {
-                                withAnimation(.spring(response: 0.25)) { store.checkInDraft.mood = level }
+                                withAnimation(.spring(response: 0.25)) { activeDraft.wrappedValue.mood = level }
                             } label: {
                                 VStack(spacing: 4) {
                                     Image(systemName: level.systemImage)
@@ -66,11 +94,10 @@ struct MoodCheckInSheet: View {
                                 .padding(.vertical, 10)
                                 .background(
                                     selected ? level.accentColor.adaptive.opacity(0.32) : Color.primary.opacity(0.06),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    in: inset
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(selected ? level.accentColor.adaptive : .clear, lineWidth: 1.5)
+                                    inset.stroke(selected ? level.accentColor.adaptive : .clear, lineWidth: 1.5)
                                 )
                                 .foregroundStyle(.primary)
                             }
@@ -84,8 +111,8 @@ struct MoodCheckInSheet: View {
                 chipSection(
                     title: "Emotions",
                     options: ReflectDefaults.emotions,
-                    selection: $store.checkInDraft.emotions,
-                    customText: $store.checkInDraft.customEmotion,
+                    selection: activeDraft.emotions,
+                    customText: activeDraft.customEmotion,
                     placeholder: "Add emotion…",
                     accent: mood.accentColor.adaptive
                 )
@@ -93,21 +120,23 @@ struct MoodCheckInSheet: View {
                 chipSection(
                     title: "Triggers & Context",
                     options: ReflectDefaults.triggers,
-                    selection: $store.checkInDraft.triggers,
-                    customText: $store.checkInDraft.customTrigger,
+                    selection: activeDraft.triggers,
+                    customText: activeDraft.customTrigger,
                     placeholder: "Add trigger…",
                     accent: mood.accentColor.adaptive
                 )
 
                 SjelGroup("Note (optional)") {
-                    TextField("Anything worth remembering…", text: $note, axis: .vertical)
+                    TextField("Anything worth remembering…", text: activeNote, axis: .vertical)
                         .lineLimit(3...6)
                         .accessibilityIdentifier("checkIn.note")
                         .padding(.vertical, SjelSpacing.s)
                 }
             }
-            .navigationTitle("Check-In")
-            .onAppear { if let initialMood { store.checkInDraft.mood = initialMood } }
+            .navigationTitle(editing == nil ? "Check-In" : "Edit Check-In")
+            .onAppear {
+                if editing == nil, let initialMood { store.checkInDraft.mood = initialMood }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -115,19 +144,36 @@ struct MoodCheckInSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        store.logMood(
-                            vault: vault,
-                            mood: mood,
-                            emotions: Array(store.checkInDraft.emotions).sorted(),
-                            triggers: Array(store.checkInDraft.triggers).sorted(),
-                            note: note
-                        )
-                        close()
+                        saving = true
+                        Task { await save() }
                     }
                     .fontWeight(.semibold)
                 }
             }
+            .alert("Check-in not saved", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(store.lastError ?? "Try again.")
+            }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
+    }
+
+    private func save() async {
+        defer { saving = false }
+        let emotions = activeDraft.wrappedValue.emotions.sorted()
+        let triggers = activeDraft.wrappedValue.triggers.sorted()
+        let note = activeNote.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved: Bool
+        if let editing {
+            let updated = MoodEntry(id: editing.id, date: editing.date, mood: mood,
+                                    emotions: emotions, triggers: triggers, note: note)
+            saved = await store.updateEntry(editing, with: updated, vault: vault)
+        } else {
+            saved = await store.logMood(vault: vault, mood: mood, emotions: emotions, triggers: triggers, note: note)
+        }
+        if saved { close() } else { saveFailed = true }
     }
 
     private func chipSection(

@@ -92,18 +92,19 @@ class GateTests(unittest.TestCase):
         (self.root / "shell").mkdir(parents=True)
         for name in ("verify-all", "affected", "build-slot", "gate-log", "time-limit"):
             shutil.copy(SHELL / name, self.root / "shell" / name)
-        for name in ("shell/check-docs", "shell/check-readme-index"):
-            self.script(self.root / name, "")
-        self.script(self.root / "agents/check-setup", "")
+        self.script(self.root / "shell/check-readme-index", "")
         self.script(self.root / "web/smoke", "")
-        self.script(self.root / "agents/pi/test_gmail_mcp.py", "")
         for name in ("mac/Sjel/build.sh", "ios/Sjel/deploy.sh"):
             self.script(
                 self.root / name,
                 'echo "swift slot=$SJEL_BUILD_SLOT" >>"$CALLS"; eval "$DURING_SWIFT"',
             )
         self.script(self.root / "shell/record-contract", 'echo contract >>"$CALLS"')
-        for name in ("mac/Sjel/google-calendar", "mac/Sjel/storage-report"):
+        for name in (
+            "mac/Sjel/apple-data",
+            "mac/Sjel/google-calendar",
+            "mac/Sjel/storage-report",
+        ):
             self.script(self.root / name, "")
         for name in ("apple-home-probe", "gatherings/node_modules", "rail"):
             (self.root / name).mkdir(parents=True)

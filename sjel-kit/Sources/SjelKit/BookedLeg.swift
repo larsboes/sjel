@@ -209,6 +209,16 @@ public struct BookedLegLiveStatus: Sendable, Equatable {
     /// False when no live source answered; the values are then the schedule.
     public var isLive: Bool = true
 
+    /// Honest hint for Zugbindung rules using `ConnectionStatus`.
+    /// Says "maybe" while only departure delay is known.
+    public var zugbindungHint: String? {
+        ConnectionStatus.zugbindungHint(
+            expectedDestinationDelayMin: nil,
+            departureDelayMin: delayMin,
+            cancelled: cancelled
+        )
+    }
+
     public init(
         code: String,
         delayMin: Int,

@@ -163,7 +163,7 @@ struct VanMoofView: View {
                 .disabled(bike.busy)
             } else {
                 Text("Mode unavailable. Refresh to check for a supported electronic shifter.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SjelText.secondary)
             }
         } header: {
             Text("Gear shifting")
@@ -190,13 +190,13 @@ struct VanMoofView: View {
                 .disabled(selected || bike.busy || !settings.supportsAssistWrites || settings.assist?.locked != false)
             }
             if settings.assist?.locked == true {
-                Text("Locked by the bike’s firmware.").foregroundStyle(.secondary)
+                Text("Locked by the bike’s firmware.").foregroundStyle(SjelText.secondary)
             } else if !settings.supportsAssistWrites {
-                Text("This connection does not support changing the assist cutoff.").foregroundStyle(.secondary)
+                Text("This connection does not support changing the assist cutoff.").foregroundStyle(SjelText.secondary)
             } else if settings.assist == nil {
-                Text("Current profile not confirmed. Refresh from the bike.").foregroundStyle(.secondary)
+                Text("Current profile not confirmed. Refresh from the bike.").foregroundStyle(SjelText.secondary)
             } else if settings.assist?.active == nil {
-                Text("The bike reports a legacy profile. Choose a factory profile to replace it.").foregroundStyle(.secondary)
+                Text("The bike reports a legacy profile. Choose a factory profile to replace it.").foregroundStyle(SjelText.secondary)
             }
         } header: {
             Text("Motor assist cutoff")
@@ -237,7 +237,7 @@ struct VanMoofView: View {
                 }
                 if let progress = bike.progress { ProgressView(value: progress) { Text("Sending bell… Stay near the bike.") } }
             } else {
-                Text("This connection does not expose custom audio upload.").foregroundStyle(.secondary)
+                Text("This connection does not expose custom audio upload.").foregroundStyle(SjelText.secondary)
             }
             if let message = audio.message { Text(message).font(.footnote) }
         } header: {

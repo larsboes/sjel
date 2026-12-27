@@ -87,12 +87,12 @@ struct LearningDeckSheet: View {
                                         if isMastered {
                                             Image(systemName: "checkmark.circle.fill")
                                                 .font(.caption)
-                                                .foregroundStyle(Color(red: 0.52, green: 0.90, blue: 0.70).adaptive)
+                                                .foregroundStyle(ReflectPalette.mastered.adaptive)
                                         }
                                         if isFav {
                                             Image(systemName: "heart.fill")
                                                 .font(.caption)
-                                                .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.55).adaptive)
+                                                .foregroundStyle(ReflectPalette.favorite.adaptive)
                                         }
                                     }
                                     Text(card.title)

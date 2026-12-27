@@ -1,0 +1,129 @@
+# Sjel agent rules
+
+Use the [vision](docs/Vision.md) to choose between options and to rank open work. Ask only when it does not decide.
+Read [Design](docs/Design.md) before you change or design a screen. Save new wishes about the look there.
+
+Obsidian owns prose and documents. Sjel owns the tooling and the structured data listed in its README. For migrations, follow
+[Data ownership and retiring old systems](README.md#data-ownership-and-retiring-old-systems).
+Workstreams, tasks, experiments and research are in the private repository `~/Developer/sjel-private/docs`. Read its `README.md` for the current focus.
+Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
+build and dependencies independent.
+
+## Keep the Mac cool
+
+- **Only build or test before a release or when the owner asks for it.** Do not start `build.sh`, `deploy.sh`, `swift test`, or `verify-all` automatically after edits.
+- When asked to test, run the smallest test that checks the change. App tests cannot pause to cool down.
+- Keep the [thermal limits](shell/README.md#build-load) on. Never use `SJEL_FAST=1` without explicit approval for that run.
+- `build.sh`, `deploy.sh` and `verify-all` take the build slot automatically. Run other heavy commands through `shell/build-slot <command>`, including `swift test` and [room training](room-capture/README.md#limits).
+- If asked to stop, stop this run and verify that its child processes exited. Leave other sessions alone.
+- Keep the required release checks before a release. Do not run them unprompted during development.
+
+## Clean-code gate
+
+The global prompt's Code changes and Verify sections apply. Sjel adds these, before you call a change done:
+
+1. **No shared layer across tools.** Keep a helper in the affected tool or in the feature package that owns the contract. Similar code in independent tools does not justify a repo-wide utility package or shared build layer. The sole exception is the root [`Package.swift`](Package.swift), which runs the six non-Soundscape Swift package test suites in one build graph so `SjelKit` compiles once; individual `Package.swift` files stay independent for XcodeGen and standalone builds.
+2. **Generated copies follow their source.** If a platform needs generated copies, update them from the source and check that they agree. Keep compatibility code only for an explicit migration.
+3. **Keep the diff about the job.** Do not rename for style or split a file only to reach a line count.
+4. **Verify when asked or before a release.** Only run builds, tests, or `shell/verify-all` before a release or when the owner explicitly asks. When you do run them, add a focused regression check for bugs where practical, distinguish a passing build from a live check, and use temp roots (never real user state). Always state what you did not run or verify.
+5. **Repo gate before a release (or when asked).** `bash shell/verify-all` runs every tool's tests plus `ruff` (lint and format check), `typos`, `shellcheck`, the offline doc link check, and `shell/check-readme-index` (configs: `ruff.toml`, `_typos.toml`) and exits 0 when all pass. Use `--changed` when checking a batch of edits; use `--all` after an Xcode or macOS update. A new test suite goes into `shell/verify-all` in the same change. The gate also runs `uvx ruff format --check`, so format each Python file you change with `uvx ruff format <file>`.
+6. **Close the loop in the notes** (`~/Developer/sjel-private/docs`). Tick the task items and workstream `next:` lines that your change completes, with the commit. Add the follow-ups you flagged. Do not tick an item that you did not verify.
+
+## Improvement sweep
+
+When you finish a task, or the owner asks "anything to improve?", check these items and
+report the findings with a recommendation (see "Decide or ask" in the global prompt):
+
+| Check | Command or place |
+|---|---|
+| Repo gate | Use `shell/gate-log` to review the nightly `--all` run. Follow the [clean-code gate](#clean-code-gate) for this change. |
+| uv locks match the release cooldown (`exclude-newer` in `~/.config/uv/uv.toml`) | `uv lock --check` in each folder with a `uv.lock`; fix with `uv lock` |
+| npm updates | `npm outdated` in `gatherings/` and each `obsidian/` plugin; majors need a decision |
+| Stale tasks | open items the code already does (`~/Developer/sjel-private/check` catches closed notes with open items) |
+| Profile review | `~/Developer/agent-config/prompt/prompt profile`; when a review is due, ask the owner to check **About Me** in Sjel → AI Agents |
+| Leftover old names | `rg -i smiverk`; rename only internal names, not the compatibility identifiers in the [README](README.md) |
+
+**Suggest improvements without being asked.** At the end of a batch, name the one to three that would help most in daily use, best first, each with its
+cost in one line. Start the first one when it is local, reversible and fits the vision. Save the others in the owning note. Do not repeat a rejected one.
+
+## Work in parallel
+
+The session that talks to the owner is the lead. It works alone by default. It may start workers without asking when the gain is clear.
+
+**Split the work** only for a large change with at least two independent pieces in different files. Do everything else yourself.
+
+- Research across many files, and the review of a risky change: a read-only subagent, without a worktree. The lead saves the findings.
+- Code: at most three workers at once. Name the files that each worker owns in its prompt.
+- All sessions share the [build slot](#keep-the-mac-cool).
+
+**Use one worktree and one branch per code change**, also when you work alone. Other sessions use the main checkout.
+Only a change to prose or a single small file may go directly to `main`. The notes in `sjel-private` always do.
+
+| Worker | Start |
+|---|---|
+| Claude subagent | `shell/lane start <name>`, then name the folder in its prompt. Use `isolation: "worktree"` only for a change without Swift. |
+| Pi | `handoff start` from the `pi-handoff` skill |
+| Antigravity or a second Claude Code | `shell/lane start <name>`, write the task to `.build/task.md` there, then start it in auto mode in a Rex pane in that folder |
+| The session itself | `shell/lane start <name>` |
+
+**A worker** commits to its branch. It leaves builds and tests alone unless asked or preparing a release. It reports the branch,
+what it changed, and the follow-ups. It does not merge, push, install, release or edit the notes.
+
+**The lead** merges finished branches as one batch:
+
+1. Read each diff. Compare it with the task and look for removed behavior.
+2. Rebase the first branch onto `main` and each next branch onto the one before it.
+3. Run `bash shell/verify-all --changed` only before a release or when the owner asks for it.
+4. In the main checkout, run `git merge --ff-only <last branch>`. If Git refuses because of another session's files, stop and tell the owner.
+5. Push. Update the notes in `~/Developer/sjel-private/docs`, then commit and push them there. Run `shell/lane done <folder>` for each lane.
+
+Ask the owner only when a conflict needs a product decision.
+
+A new worktree compiles everything once, so the few lanes are used again. Do not move or delete a lane: the builds depend on its path.
+When all lanes are in use, finish one first. `shell/lane` lists them.
+
+## Release the apps
+
+Sjel for Mac, iPhone and Watch change only through a release. Do not install them after a change. Finished work waits on `main`.
+Run a release only when the owner asks for one in this conversation.
+
+| Command | Result |
+|---|---|
+| `shell/release --pending` | lists the app changes on `main` since the last release |
+| `shell/release --check` | runs every suite again and both builds, without a tag or an install |
+| `shell/release` | checks the pushed `main`, tags it, and installs that commit on the iPhone, the Watch and the Mac |
+| `shell/release --mac` or `--phone` | the same for one side |
+
+The tag is `v` and the date, such as `v2026.12.23`. A second release on that day ends in `.2`. The release command pushes its tag; do not create one by hand.
+`build.sh --install` and `deploy.sh` refuse a checkout that is not a clean tagged release. Use `--unreleased` only when the
+owner approves that install.
+
+Before the merge, check a UI change with a snapshot test or the simulator. Add what only a device can show to
+`docs/Tasks/Live checks.md` of the private notes. After a release, open the changed views in the running app.
+
+Never install during a Sjel night. Both install scripts refuse while a night or nap
+runs on that device ([night guard](soundscape/README.md#night-guard)). Use `--allow-during-night` only when the owner
+approves that install.
+
+## This repository is public
+
+Each push to `larsboes/sjel` publishes at once, with every commit, message and mail address in it.
+
+- Write no fact about a person, a home, an account or a device here. It goes into `~/.config/sjel`, `sjel-private` or the vault.
+- The [hooks](shell/README.md#private-values) stop known private values and secrets. They cannot see a personal fact in a sentence, so read the diff before you push.
+- Never use `--no-verify`. If a hook stops you, remove the value from the commit itself. A later commit does not unpublish it.
+- Commit with the GitHub `noreply` address. The push hook refuses any other.
+- Push only `main`, a branch for a pull request, or the tag that `shell/release` makes. Never use `git push --tags`, `--all` or `--mirror`.
+- Never add a self-hosted runner. A pull request from a stranger could run code on it.
+- The history before 2026-12-27 is in the archived private repository `larsboes/sjel-personal`. Never add it as a remote here.
+
+## Install what you change
+
+Everything except the apps installs without asking, once the change is on `main` and `shell/verify-all --changed` passes:
+
+| Changed | Command | Check |
+|---|---|---|
+| Agent prompt (`~/Developer/sjel-private/agents/overlay/prompt/`) | `~/Developer/agent-config/prompt/prompt apply` | `~/Developer/sjel-private/agents/check-setup` exits 0 |
+| Agent overlay (`~/Developer/sjel-private/agents/overlay/install.json`) | `~/Developer/agent-config/install` | `~/Developer/sjel-private/agents/check-setup` exits 0 |
+| Obsidian plugin (`~/Developer/obsidian-config`) | the command in [obsidian/README.md](obsidian/README.md) | reload the plugin in Obsidian and open its view |
+| A tool with a LaunchAgent | the reload command in its README | `launchctl print gui/$(id -u)/<label>` |

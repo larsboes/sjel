@@ -5,11 +5,8 @@
 #
 #   agent-env load            print `export NAME=value` lines; ~/.zprofile evals them
 #   agent-env list            print the names
-#   agent-env import <file>   store each NAME=value line of a dotenv file, then list the names
-#   agent-env remove <NAME>   delete one variable
 #
-# `import` passes each value to `security` as an argument, so it is visible to `ps` while that
-# command runs. Run it once, by hand, then move the dotenv file to the Trash.
+# `keys` in this folder saves and removes them. `import` and `remove` here call it.
 set -euo pipefail
 
 service="${SJEL_AGENT_ENV_SERVICE:-sjel-agent-env}"
@@ -18,12 +15,6 @@ names_file="${SJEL_AGENT_ENV_NAMES:-$HOME/.config/sjel/agent-env-names}"
 names() {
   [[ -f "$names_file" ]] || return 0
   grep -E '^[A-Za-z_][A-Za-z0-9_]*$' "$names_file" || true
-}
-
-save_names() {
-  mkdir -p "$(dirname "$names_file")"
-  sort -u >"$names_file.tmp"
-  mv "$names_file.tmp" "$names_file"
 }
 
 case "${1:-}" in
@@ -39,32 +30,11 @@ case "${1:-}" in
   list)
     names
     ;;
-  import)
-    file="${2:?usage: agent-env import <dotenv file>}"
-    imported=()
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      line="${line#"${line%%[![:space:]]*}"}"
-      [[ -z "$line" || "$line" == \#* ]] && continue
-      line="${line#export }"
-      name="${line%%=*}"
-      [[ "$line" == *=* && "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "agent-env: skipped a line without NAME=value" >&2; continue; }
-      value="${line#*=}"
-      if [[ "$value" == \"*\" || "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; fi
-      security add-generic-password -U -s "$service" -a "$name" -w "$value"
-      imported+=("$name")
-    done <"$file"
-    { names; printf '%s\n' ${imported[@]+"${imported[@]}"}; } | save_names
-    echo "Imported ${#imported[@]} variables into the keychain (service $service):"
-    names
-    echo "Check a new shell, then move $file to the Trash."
-    ;;
-  remove)
-    name="${2:?usage: agent-env remove <NAME>}"
-    security delete-generic-password -s "$service" -a "$name" >/dev/null
-    names | { grep -vx "$name" || true; } | save_names
+  import | remove)
+    exec "$(dirname "$0")/keys" "$@"
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

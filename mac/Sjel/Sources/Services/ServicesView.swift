@@ -199,10 +199,12 @@ struct ServicesView: View {
         var id: String { rawValue }
     }
 
-    @State private var store = LocalServicesStore()
+    private static let sharedStore = LocalServicesStore()
+    @MainActor private static var loadState = CachedLoadState()
+    @State private var store = sharedStore
+    @State private var loadState = Self.loadState
     @State private var filter: Filter = .all
     @State private var search = ""
-    @FocusState private var searchFocused: Bool
     @State private var showMacOSPorts = false
     @State private var pendingStop: (title: String, action: StopAction)?
 
@@ -431,18 +433,24 @@ struct ServicesView: View {
         .task {
             if store.snapshot == nil {
                 await store.refresh()
+                loadState.markLoaded()
+                Self.loadState = loadState
             }
         }
         .toolbar {
             ToolbarItem {
                 Button {
-                    Task { await store.refresh() }
+                    Task {
+                        await store.refresh()
+                        loadState.markLoaded()
+                        Self.loadState = loadState
+                    }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(store.isLoading)
-                .help("Scan listening ports and services now (⌘R)")
+                .help(loadState.refreshHelp("Scan listening ports and services now"))
                 .accessibilityIdentifier("sjel.services.refresh")
             }
         }
@@ -539,30 +547,7 @@ struct ServicesView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(SjelText.secondary)
-                    .accessibilityHidden(true)
-                TextField("Filter ports or services…", text: $search)
-                    .textFieldStyle(.plain)
-                    .focused($searchFocused)
-                    .background {
-                        Button("") { searchFocused = true }
-                            .keyboardShortcut("f", modifiers: .command)
-                            .opacity(0)
-                            .allowsHitTesting(false)
-                    }
-                if !search.isEmpty {
-                    Button { search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(SjelText.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear filter")
-                }
-            }
-            .padding(.horizontal, SjelSpacing.s)
-            .padding(.vertical, 5)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
-            .frame(maxWidth: 230)
+            SjelFilterField(prompt: "Filter ports or services…", text: $search)
         }
     }
 

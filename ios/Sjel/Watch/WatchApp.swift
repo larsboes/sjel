@@ -136,7 +136,7 @@ struct WristView: View {
                 .buttonStyle(.glassProminent)
                 .tint(nightAccent)
 
-                HStack(spacing: 4) {
+                WristButtonRow {
                     watchModeButton("Focus", raw: "focus")
                     watchModeButton("Study", raw: "study")
                     watchModeButton("Relax", raw: "relax")
@@ -165,12 +165,12 @@ struct WristView: View {
                 confirmation
                 GlassEffectContainer(spacing: 4) {
                     VStack(spacing: 4) {
-                        HStack(spacing: 4) {
+                        WristButtonRow {
                             watchMoodButton("Great", raw: "awesome")
                             watchMoodButton("Good", raw: "good")
                             watchMoodButton("Okay", raw: "okay")
                         }
-                        HStack(spacing: 4) {
+                        WristButtonRow {
                             watchMoodButton("Low", raw: "bad")
                             watchMoodButton("Rough", raw: "terrible")
                         }
@@ -229,18 +229,18 @@ struct WristView: View {
             alarm.sendSoundscapeCommand("mode:\(raw)")
             showConfirmation("\(title) sent")
         }
-        .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+        .font(.caption2.weight(isActive ? .semibold : .medium))
         .buttonStyle(.glass)
         .tint(isActive ? nightAccent : nil)
     }
 
     private func watchMoodButton(_ title: String, raw: String) -> some View {
         Button(title) {
-            WKInterfaceDevice.current().play(.success)
-            alarm.sendSoundscapeCommand("mood:\(raw)")
-            showConfirmation("Logged \(title)")
+            let sent = alarm.sendSoundscapeCommand("mood:\(raw)")
+            WKInterfaceDevice.current().play(sent ? .click : .failure)
+            showConfirmation(sent ? "\(title) sent or queued" : "Not sent. Try again.")
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.caption2.weight(.medium))
         .buttonStyle(.glass)
         .tint(dawnAccent)
     }

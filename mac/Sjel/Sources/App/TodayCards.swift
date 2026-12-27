@@ -53,8 +53,8 @@ extension View {
 /// The one panel type on Today: a quiet title that opens the section, then one line per item.
 struct TodayPanel<Actions: View, Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.sjelCardOpacity) private var opacity
-    @Environment(\.sjelCardEdge) private var cardEdge
     @Environment(\.todayPanelFills) private var fills
     @Environment(\.todayPanelHighlighted) private var isHighlighted
     private let title: String?
@@ -104,25 +104,27 @@ struct TodayPanel<Actions: View, Content: View>: View {
         .padding(.horizontal, SjelSpacing.l)
         .padding(.vertical, SjelSpacing.m)
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
-        if opacity < 1, cardEdge == .gradient {
+        if opacity < 1 {
             let dark = scheme == .dark
+            let highlightOpacity = appearsActive ? 0.14 : 0.06
             panel
-                .background(isHighlighted ? Color.accentColor.opacity(0.14) : .clear, in: shape)
+                .background(isHighlighted ? Color.accentColor.opacity(highlightOpacity) : .clear, in: shape)
                 .background(SjelSurface.card.opacity(opacity), in: shape)
                 .overlay(shape.strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(dark ? 0.22 : 0.92), .white.opacity(dark ? 0.05 : 0.30)],
+                        colors: [.white.opacity(dark ? (appearsActive ? 0.22 : 0.14) : (appearsActive ? 0.92 : 0.65)),
+                                 .white.opacity(dark ? 0.05 : (appearsActive ? 0.30 : 0.18))],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
                     lineWidth: dark ? 0.75 : 1
                 ))
         } else {
+            let highlightOpacity = appearsActive ? 0.14 : 0.06
             panel
-                .background(isHighlighted ? Color.accentColor.opacity(0.14) : .clear, in: shape)
-                .background(SjelSurface.card.opacity(opacity), in: shape)
-                // Clear glass gives the bright edge of a desktop widget. A solid card needs none.
-                .glassEffect(opacity < 1 ? .clear : .identity, in: shape)
+                .background(isHighlighted ? Color.accentColor.opacity(highlightOpacity) : .clear, in: shape)
+                .background(SjelSurface.card, in: shape)
+                .overlay(shape.strokeBorder(SjelSurface.border, lineWidth: 1))
         }
     }
 

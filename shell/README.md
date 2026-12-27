@@ -8,9 +8,9 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`home/`](home) | Dotfiles: zsh, git, Ghostty, atuin, bat. | `shell/link --check` |
 | [`link`](link) | Links each file in `home/` into the home folder. Changes nothing for a conflict. | `python3 -m unittest shell/test_link.py` |
 | [`agent-env`](agent-env) | Keeps the agents' environment variables in the macOS keychain. `~/.zprofile` runs `agent-env load`. | `python3 -m unittest shell/test_agent_env.py` |
+| [`keys`](keys) | Saves, replaces and removes [API keys](#api-keys) in the macOS keychain. Never shows a value. | `python3 -m unittest shell/test_keys.py` |
 | [`private-values`](private-values) | Copies [all settings](#private-values) to iCloud Drive, and back on a new Mac. On by default. | `python3 -m unittest shell/test_private_values.py` |
-| [`check-personal`](check-personal) | Finds your own private values in files before you publish them. Prints the place, never the value. | `python3 -m unittest shell/test_public_copy.py` |
-| [`public-copy`](public-copy) | Writes a copy of the tools without the private parts, to read before you publish. It never pushes. Settings: `public.json`. | The same test. It also checks each copy |
+| [`check-personal`](check-personal) | Finds your own private values in files, commits and pushes. Prints the place, never the value. The [hooks](#private-values) run it. | `python3 -m unittest shell/test_check_personal.py` |
 | [`Brewfile`](Brewfile) | The Homebrew installs on this Mac. | `brew bundle check --file shell/Brewfile` |
 | [`schedules/`](schedules) | Opt-in LaunchAgents for rail, security, feed triage, the [night queue](https://github.com/larsboes/agent-config/blob/main/night-queue/README.md) [reading cache expiry](../vault-intake/README.md#run-a-local-reading-batch) and the web app's [overview files](../web/README.md#run-on-a-node) and [backup copy](../web/README.md#backup). Select the last three by name. `schedules/install.sh [label …]` loads them. `--uninstall` removes them. | `launchctl print gui/$(id -u)/<label>` |
 | [`verify-all`](verify-all) | The repo gate: each tool's tests, then ruff, typos, shellcheck, doc links and the README index. A check whose files passed before is [not repeated](#build-load). `--all` runs everything and adds the Swift packages, the record contract and the Apple apps. Checks run at the same time, except the two Xcode builds. A file that changes during the run fails it. | exits 0 |
@@ -21,15 +21,18 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
-| [`release`](release) | Checks the pushed `main`, tags it and installs it on the Mac, iPhone and Watch. Only when the owner asks. `--pending` lists what waits. | `python3 -m unittest shell/test_release.py` |
+| [`release`](release) | Checks the pushed `main`, tags it and installs it on the Mac, iPhone and Watch. Only [when the owner asks](../AGENTS.md#release-the-apps). `--pending` lists what waits. | `python3 -m unittest shell/test_release.py` |
 | [`background`](background) | Runs a long command apart from the session that starts it ([background tasks](#background-tasks)). | `python3 -m unittest shell/test_background.py` |
 | [`check-readme-index`](check-readme-index) | Fails when a top-level folder has no README or the root README does not link to it. | exits 0 |
 | [`audit-sjel-ui.sh`](audit-sjel-ui.sh) | Takes background screenshots of Sjel's main screens through Interceptor. | — |
+| [`ui-sheet`](ui-sheet) | Stitches screenshots into one labelled comparison sheet using ImageMagick (`magick montage`). | `shell/ui-sheet -o /tmp/sheet.png --columns 2 <folder>` (excludes the output on reruns) |
 
 ## Build load
 
 Several sessions work on this Mac at the same time. These rules keep their builds from slowing it down:
 
+- **Updates from the Mac app.** `release` puts Homebrew before the system tools on `PATH` and adds Cargo.
+  The system Python on some Macs lacks the `process_group` option that `time-limit` needs.
 - **One at a time.** `build.sh`, `deploy.sh` and the Swift suites of `verify-all` wait in [`build-slot`](build-slot). The waiting command names the one that runs.
   A gate without a Swift suite to run never waits for the build slot.
 - **Light checks take turns.** `verify-all` locks `light` before the file snapshot and releases it before waiting for the build slot.
@@ -53,7 +56,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **What a check reads.** `CHECKS` in [`affected`](affected) lists it for each check. A check without a list runs every time.
   A check with a list runs in a sandbox that refuses all other files of the repository. So a gap in its list fails the check with `Operation not permitted`.
   `UNCONFINED` names the checks that cannot run in one. Only a complete run shows a gap in their list. A package that you change by hand in `node_modules` is not noticed.
-- **Not forever.** [`time-limit`](time-limit) ends a check that hangs, and the summary names it. The limits are `LIMIT` and `LIMITS` in `affected`.
+- **Not forever.** [`time-limit`](time-limit) ends a check that hangs, and the summary names it. It also ends the check when the command that started it is aborted or killed. The limits are `LIMIT` and `LIMITS` in `affected`.
   A test run that you start yourself has one in the slot: `TEST_LIMITS` in `build-slot`. A check also ends when its gate ends.
 - **Not in vain.** When a check has failed, `verify-all` builds no further Swift suite.
 - **On record.** [`gate-log`](gate-log) shows unstable and slow checks from `gates.jsonl`. A check that passes in a second run after a failure with the
@@ -110,8 +113,8 @@ shell/queue archive FILE     # the packages for the guest, after a change of a l
 - **Input:** only tracked files of the folders that the job file `modules/dispatch/jobs/sjel.toml` in the homelab repository lists.
   A check that needs another folder needs it there first. So does a new binary file.
 - **Packages:** after a change of `web/package.json`, `web/bun.lock` or a `uv.lock` that the job file lists, each job fails with
-  `dependency archive does not match <file>`. Build the archive again, put its digest into the job file and install it on each node. The homelab repository has the
-  steps.
+  `dependency archive does not match <file>`. Build the archive again, put its digest into the job file and install it on each node. The
+  steps are in `docs/development.md` of the homelab repository.
 
 ## Background tasks
 
@@ -137,7 +140,22 @@ Use `night-queue` for a heavy job that should wait until the Mac is not in use.
 
 Use Apple Passwords for website and app logins, passkeys and verification codes.
 [iCloud Passwords & Keychain](https://support.apple.com/en-us/109016) syncs these across approved devices.
-Keep command-line secrets in the local Keychain through [`agent-env`](agent-env). Keep secret values out of dotfiles.
+Keep command-line secrets in the local Keychain through [`keys`](#api-keys). Keep secret values out of dotfiles.
+
+### API keys
+
+`shell/keys list` shows each key, whether it is saved and since when. **Sjel › Settings… → Keys** is the same list with buttons.
+
+```sh
+shell/keys set discord-bot   # a key of a tool. It asks for the value
+shell/keys set EXAMPLE_KEY   # an environment variable of each new terminal
+shell/keys remove EXAMPLE_KEY
+```
+
+- [`keys.json`](keys.json) lists the keys of the tools. For a new tool with a key, add one entry there.
+- A variable reaches every program of a new terminal, also each agent. Save only keys there that an agent may use.
+- `keys` cannot show a value, but the keychain does not hide it from other programs of this user: `security` reads these entries without a question.
+- The password of the vault backup cannot change here, because it opens every existing backup.
 
 [Keychain sync requires an explicit opt-in](https://support.apple.com/guide/security/secure-keychain-syncing-sec0a319b35f/web).
 [Apple’s OpenSSH implementation](https://github.com/apple-oss-distributions/OpenSSH/blob/main/openssh/keychain.m)
@@ -228,6 +246,10 @@ Do not put a password or a key in these files. The copy refuses a file whose nam
 | `services.json` | Names and descriptions of your own background programs in Services | [example](../security/services.example.json) |
 | `web-url` | Address of the web app | One line |
 
+**Git stops a private value before it is public.** Turn the [hooks](hooks) on once per clone: `git config core.hooksPath shell/hooks`.
+Each commit is checked for secrets and for the values above. A push publishes at once, so it checks every new commit, its message and its mail
+addresses. The hooks find only values that are in these files. They cannot see another personal fact.
+
 The vault path is no private value: every tool uses the iCloud vault named `Vault`, or `SJEL_VAULT`. A LaunchAgent does not inherit the shell, so
 `schedules/install.sh` writes the path of `SJEL_VAULT` into it.
 
@@ -237,11 +259,11 @@ The vault path is no private value: every tool uses the iCloud vault named `Vaul
 2. Link the dotfiles: `shell/link`. Resolve each conflict it prints, then run it again.
 3. Create the [private values](#private-values) in `~/.config/sjel`, or run `shell/private-values restore` when iCloud Drive is ready.
 4. [Connect the SSH host definitions](#normal-ssh-connections) after provisioning this Mac’s keys.
-5. Store the agent variables: `shell/agent-env import <dotenv file>`, then move the file to
+5. Store the agent variables: `shell/keys import <dotenv file>`, then move the file to
    the Trash.
 6. Set up the agents: clone [agent-config](https://github.com/larsboes/agent-config) to
    `~/Developer/agent-config` and follow its README. Install with
-   `./install --private ~/Developer/sjel/agents/overlay`. Then run `agents/check-setup` in Sjel.
+   `./install --private ~/Developer/sjel-private/agents/overlay`. Then run `agents/check-setup` in `~/Developer/sjel-private`.
 7. Set up the Obsidian plugins: clone [obsidian-config](https://github.com/larsboes/obsidian-config) to
    `~/Developer/obsidian-config`. Install with the command in [obsidian/README.md](../obsidian/README.md).
 8. Run the gate: `bash shell/verify-all`.

@@ -35,6 +35,12 @@ struct TripPlanTests {
         "Atlas/Events/Trips/Sample/Packing.md": "---\ntype: reference\n---\n[[Sample]]",
     ]
 
+    @Test func aListTitleLeavesOutTheDate() {
+        #expect(TripPlan.withoutDate("Harbour — 2026-10-25") == "Harbour")
+        #expect(TripPlan.withoutDate("Fair 2026 Harbour") == "Fair 2026 Harbour")
+        #expect(TripPlan.withoutDate("2026-10-25") == "2026-10-25")
+    }
+
     @Test func readsStopsInTheOrderTheDayLinksThem() throws {
         try withVault(sample) { root in
             let trip = try #require(TripPlan.current(root: root, now: date(13), calendar: calendar))

@@ -51,7 +51,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect to your VanMoof S3 or X3 to read and change bike settings.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>$(SJEL_DISPLAY_NAME) moves the sleep alarm earlier when your first event of the morning needs it.</string>
+	<string>$(SJEL_DISPLAY_NAME) shows your next events on Today and in its widgets, and moves the sleep alarm earlier when your first event needs it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan rooms and items, and photograph items and documents for your vault.</string>
 	<key>NSHealthShareUsageDescription</key>
@@ -63,7 +63,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Headphone Alarm wakes you near your destination while the phone is locked.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Headphone Alarm watches for your destination, and Transit finds the nearest station.</string>
+	<string>Headphone Alarm watches for your destination, and Transit finds the nearest station and when to leave for your train.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate quick notes or record a custom VanMoof bell.</string>
 	<key>NSSupportsLiveActivities</key>

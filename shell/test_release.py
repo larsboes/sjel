@@ -4,6 +4,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,8 @@ class ReleaseTests(unittest.TestCase):
         self.steps, self.failing = [], ""
 
         def step(root, *command):
+            if command[1] == "shell/verify-all":
+                self.gate_path = os.environ["PATH"].split(os.pathsep)
             self.steps.append(" ".join(command[1:]))
             return not self.failing or self.failing not in self.steps[-1]
 
@@ -66,7 +69,11 @@ class ReleaseTests(unittest.TestCase):
 
     def run_release(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            patch.dict(os.environ),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             status = release.main(list(argv))
         return status, out.getvalue(), err.getvalue()
 
@@ -101,6 +108,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("Nothing was tagged", err)
         self.assertEqual((len(self.steps), self.tags()), (1, []))
+
+    def test_the_app_gate_finds_homebrew_before_system_python_and_sees_cargo(self):
+        with patch.dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"):
+            self.assertEqual(self.run_release("--build")[0], 0)
+        for folder in ("/opt/homebrew/bin", "/usr/local/bin"):
+            self.assertLess(
+                self.gate_path.index(folder), self.gate_path.index("/usr/bin")
+            )
+        self.assertIn(str(Path.home() / ".cargo/bin"), self.gate_path)
 
     def test_a_build_for_the_app_stays_in_the_checkout(self):
         self.assertEqual(self.run_release("--build")[0], 0)

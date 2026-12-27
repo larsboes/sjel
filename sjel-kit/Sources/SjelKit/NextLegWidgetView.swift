@@ -155,7 +155,7 @@ public struct NextLegWidgetView: View {
                 if let seat = leg.seat { Label(seat, systemImage: "carseat.right").lineLimit(1) }
                 if let stay = leg.stay { Label(stay, systemImage: "bed.double").lineLimit(1) }
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.secondary)
             if let age = age(leg) { oldNote(age) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

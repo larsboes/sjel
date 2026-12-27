@@ -130,7 +130,7 @@ final class ReflectStore {
         let previousFingerprint = lastSyncedFingerprint
         let previousRoot = lastSyncedRoot
         let writesBefore = vaultWrites
-        let shownEntries = Set(entries.map(\.id)), shownCards = Set(learningCards.map(\.id))
+        let shownEntries = entries, shownCards = Set(learningCards.map(\.id))
         let store = sharedStore
         syncTask?.cancel()
         return Task.detached(priority: .utility) { [weak self] in
@@ -141,7 +141,7 @@ final class ReflectStore {
             if !pendingWidgetEntries.isEmpty {
                 for pending in pendingWidgetEntries {
                     do {
-                        if try Self.writeMoodToVault(pending, root: vaultRoot) {
+                        if try Self.writeMoodToVault(pending, root: vaultRoot, pendingIn: store) {
                             newlyDeliveredEntries.append(pending)
                         }
                         delivered.insert(pending.id)
@@ -196,16 +196,18 @@ final class ReflectStore {
                 combined = ReflectDefaults.starterCards
             }
 
-            let sortedEntries = (!vaultEntries.isEmpty ? vaultEntries : snapEntries)
-                .sorted { $0.date > $1.date }
+            var incoming = vaultEntries.isEmpty ? snapEntries : vaultEntries
+            let knownIDs = Set(incoming.map(\.id))
+            incoming += pendingWidgetEntries.filter { !delivered.contains($0.id) && !knownIDs.contains($0.id) }
+            let sortedEntries = incoming.sorted { $0.date > $1.date }
             let pinnedIndex = ((snapPinned % combined.count) + combined.count) % combined.count
 
             // Synchronize progress & update reflect-state.json off @MainActor.
             var progressError: String?
             do {
                 try store.update { cache in
-                    let known = Set((snapEntries + sortedEntries).map(\.id))
-                    cache.recentEntries = Array((cache.recentEntries.filter { !known.contains($0.id) } + sortedEntries).prefix(200))
+                    let merged = Self.mergeMoods(sortedEntries, since: snapEntries, current: cache.recentEntries)
+                    cache.recentEntries = Array(merged.prefix(200))
                     let added = Self.added(in: cache.learningCards, since: shownCards, to: combined)
                     cache.learningCards = added + combined
                     cache.pinnedCardIndex = added.isEmpty ? pinnedIndex : 0
@@ -218,9 +220,7 @@ final class ReflectStore {
 
             await MainActor.run {
                 guard let self else { return }
-                // What the owner added since the start is not in the lists that were read.
-                let known = shownEntries.union(sortedEntries.map(\.id))
-                self.entries = (self.entries.filter { !known.contains($0.id) } + sortedEntries).sorted { $0.date > $1.date }
+                self.entries = Self.mergeMoods(sortedEntries, since: shownEntries, current: self.entries)
                 let added = Self.added(in: self.learningCards, since: shownCards, to: combined)
                 self.learningCards = added + combined
                 self.currentCardIndex = added.isEmpty ? pinnedIndex : 0
@@ -435,6 +435,17 @@ final class ReflectStore {
 
     // MARK: - Mood Logging & Queries
 
+    /// A sync may read the vault before an edit finishes. Keep only the local changes since it started.
+    nonisolated static func mergeMoods(_ incoming: [MoodEntry], since before: [MoodEntry], current: [MoodEntry]) -> [MoodEntry] {
+        guard before != current else { return incoming }
+        let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let changed = current.filter { old[$0.id] != $0 }
+        let deleted = Set(old.keys).subtracting(current.map(\.id))
+        let local = deleted.union(changed.map(\.id))
+        return (changed + incoming.filter { !local.contains($0.id) }).sorted { $0.date > $1.date }
+    }
+
+    @discardableResult
     func logMood(
         vault: Vault,
         mood: MoodLevel,
@@ -442,7 +453,7 @@ final class ReflectStore {
         triggers: [String],
         note: String,
         date: Date = Date()
-    ) {
+    ) async -> Bool {
         let entry = MoodEntry(
             date: date,
             mood: mood,
@@ -450,31 +461,52 @@ final class ReflectStore {
             triggers: triggers,
             note: note.trimmingCharacters(in: .whitespacesAndNewlines)
         )
+        guard await add(entry, to: vault) else { return false }
         Task {
             await StateOfMindSync.save(mood: mood, emotions: emotions, triggers: triggers, date: date)
         }
-        add(entry, to: vault)
+        return true
     }
 
     /// `logMood` without Health. Tests use it, because Health asks for access and the prompt stays open in the simulator.
-    func add(_ entry: MoodEntry, to vault: Vault) {
-        entries.insert(entry, at: 0)
-        // Queued until the vault has it, so a check-in survives when iOS ends the app before the write.
-        updateLearningCache { cache in
-            cache.recentEntries = Array(([entry] + cache.recentEntries).prefix(200))
-            cache.pendingWidgetEntries.append(entry)
+    @discardableResult
+    func add(_ entry: MoodEntry, to vault: Vault) async -> Bool {
+        // Queue before closing the sheet. iOS may end the app before the vault write.
+        do {
+            try sharedStore.update { cache in
+                cache.recentEntries = Array(([entry] + cache.recentEntries).prefix(200))
+                cache.pendingWidgetEntries.append(entry)
+            }
+        } catch {
+            lastError = error.localizedDescription
+            guard let root = vault.root else { return false }
+            // A damaged widget cache must not prevent a vault save or be overwritten.
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try Self.writeMoodToVault(entry, root: root)
+                }.value
+                vaultWrites += 1
+                if vault.root == root { entries.insert(entry, at: 0) }
+                return true
+            } catch {
+                lastError = error.localizedDescription
+                return false
+            }
         }
-        guard let root = vault.root else { return }
+        entries.insert(entry, at: 0)
         vaultWrites += 1
+        lastError = nil
+        guard let root = vault.root else { return true }
         let store = sharedStore
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                try Self.deliver(entry, root: root, store: store)
+                try Self.deliver(entry, root: root, store: store, queued: true)
                 await MainActor.run { self?.lastError = nil }
             } catch {
                 await MainActor.run { self?.lastError = error.localizedDescription }
             }
         }
+        return true
     }
 
     func entries(on day: Date) -> [MoodEntry] {
@@ -484,23 +516,62 @@ final class ReflectStore {
             .sorted { $0.date > $1.date }
     }
 
-    /// Removes a check-in from memory, shared cache, pending queue, and the monthly mood note in the vault.
-    func deleteEntry(_ entry: MoodEntry, vault: Vault) {
-        entries.removeAll { $0.id == entry.id }
-        updateLearningCache { cache in
-            cache.recentEntries.removeAll { $0.id == entry.id }
-            cache.pendingWidgetEntries.removeAll { $0.id == entry.id }
+    /// Only publish a correction after the coordinated vault write succeeds.
+    @discardableResult
+    func updateEntry(_ original: MoodEntry, with replacement: MoodEntry?, vault: Vault) async -> Bool {
+        guard replacement.map({ $0.id == original.id && $0.date == original.date }) ?? true,
+              entries.contains(where: { $0.id == original.id }) else {
+            lastError = "Refresh Reflect and open this check-in again."
+            return false
         }
-        guard let root = vault.root else { return }
-        vaultWrites += 1
-        Task.detached(priority: .userInitiated) { [weak self] in
-            do {
-                try Self.removeMoodFromVault(id: entry.id, date: entry.date, root: root)
-                await MainActor.run { self?.lastError = nil }
-            } catch {
-                await MainActor.run { self?.lastError = error.localizedDescription }
+
+        func apply(to rows: inout [MoodEntry]) {
+            if let index = rows.firstIndex(where: { $0.id == original.id }) {
+                if let replacement { rows[index] = replacement }
+                else { rows.remove(at: index) }
             }
         }
+        guard let root = vault.root else {
+            do {
+                try sharedStore.update { cache in
+                    guard let pending = cache.pendingWidgetEntries.first(where: { $0.id == original.id }),
+                          Self.moodLine(for: pending) == Self.moodLine(for: original) else {
+                        throw ScanError("Choose the vault before changing a synced check-in.")
+                    }
+                    apply(to: &cache.pendingWidgetEntries)
+                    apply(to: &cache.recentEntries)
+                }
+                apply(to: &entries)
+                vaultWrites += 1
+                lastError = nil
+                return true
+            } catch {
+                lastError = error.localizedDescription
+                return false
+            }
+        }
+        guard !sharedStore.load().pendingWidgetEntries.contains(where: { $0.id == original.id }) else {
+            lastError = "Sync the check-in before changing it."
+            return false
+        }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try Self.changeMood(original, to: replacement, root: root)
+            }.value
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+
+        vaultWrites += 1
+        lastError = nil
+        if vault.root == root { apply(to: &entries) }
+        updateLearningCache { apply(to: &$0.recentEntries) }
+        return true
+    }
+
+    func deleteEntry(_ entry: MoodEntry, vault: Vault) async {
+        await updateEntry(entry, with: nil, vault: vault)
     }
 
     func latestEntry(on day: Date = Date()) -> MoodEntry? {
@@ -601,39 +672,15 @@ final class ReflectStore {
     // MARK: - Vault Markdown I/O (Mood)
 
     /// Writes a queued check-in and takes it off the queue. A failure leaves it there for the next sync.
-    nonisolated static func deliver(_ entry: MoodEntry, root: URL, store: ReflectSharedStore) throws {
-        try writeMoodToVault(entry, root: root)
+    nonisolated static func deliver(_ entry: MoodEntry, root: URL, store: ReflectSharedStore, queued: Bool = false) throws {
+        try writeMoodToVault(entry, root: root, pendingIn: queued ? store : nil)
         _ = try store.update { $0.pendingWidgetEntries.removeAll { $0.id == entry.id } }
     }
 
     nonisolated private static let moodWriteLock = NSLock()
 
-    nonisolated private static func removeMoodFromVault(id: String, date: Date, root: URL) throws {
-        moodWriteLock.lock()
-        defer { moodWriteLock.unlock() }
-        let month = VaultDateFormatters.yearMonth.string(from: date)
-        let relPath = "Journal/Mood/\(month).md"
-        try Vault.withAccess(root: root) { accessibleRoot in
-            let fileURL = accessibleRoot.appendingPathComponent(relPath)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-            let existing = try String(contentsOf: fileURL, encoding: .utf8)
-            let marker = "<!-- id:\(id) -->"
-            guard existing.contains(marker) else { return }
-            let lines = existing.split(separator: "\n", omittingEmptySubsequences: false)
-                .filter { !$0.contains(marker) }
-            try lines.joined(separator: "\n").write(to: fileURL, atomically: true, encoding: .utf8)
-        }
-    }
-
-    /// Returns false when the vault already has this check-in.
-    @discardableResult
-    nonisolated private static func writeMoodToVault(_ entry: MoodEntry, root: URL) throws -> Bool {
-        // A check-in and a sync can deliver the same entry. The second one must see the first.
-        moodWriteLock.lock()
-        defer { moodWriteLock.unlock() }
-        let month = VaultDateFormatters.yearMonth.string(from: entry.date)
+    nonisolated private static func moodLine(for entry: MoodEntry) -> String {
         let stamp = VaultDateFormatters.dateTime.string(from: entry.date)
-
         var parts = ["**\(stamp)** · `\(entry.mood.title)`"]
         if !entry.emotions.isEmpty {
             parts.append("emotions: \(entry.emotions.joined(separator: ", "))")
@@ -642,10 +689,49 @@ final class ReflectStore {
             parts.append("triggers: \(entry.triggers.joined(separator: ", "))")
         }
         if !entry.note.isEmpty {
-            let singleLineNote = entry.note.replacingOccurrences(of: "\n", with: " ")
+            let singleLineNote = entry.note.components(separatedBy: .newlines).joined(separator: " ")
             parts.append("note: \(singleLineNote)")
         }
-        let line = "- \(parts.joined(separator: " | ")) <!-- id:\(entry.id) -->"
+        return "- \(parts.joined(separator: " | ")) <!-- id:\(entry.id) -->"
+    }
+
+    nonisolated private static func changeMood(_ original: MoodEntry, to replacement: MoodEntry?, root: URL) throws {
+        moodWriteLock.lock()
+        defer { moodWriteLock.unlock() }
+        let month = VaultDateFormatters.yearMonth.string(from: original.date)
+        let formatter = VaultDateFormatters.dateTime
+        let expected = parseMoodLine(moodLine(for: original), formatter: formatter)
+        let marker = "<!-- id:\(original.id) -->"
+        try Vault.withAccess(root: root) { accessibleRoot in
+            let url = accessibleRoot.appendingPathComponent("Journal/Mood/\(month).md")
+            try VaultFiles.coordinatedWrite(to: url) { target in
+                let existing = try String(contentsOf: target, encoding: .utf8)
+                var lines = existing.components(separatedBy: "\n")
+                let matches = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces).hasSuffix(marker) }
+                guard matches.count == 1, let index = matches.first, let expected,
+                      lines[index].hasPrefix("- **"),
+                      parseMoodLine(lines[index], formatter: formatter, requireKnownFields: true) == expected else {
+                    throw ScanError("The check-in changed or is missing. Refresh Reflect and open it again.")
+                }
+                if let replacement {
+                    lines[index] = moodLine(for: replacement)
+                } else {
+                    lines.remove(at: index)
+                }
+                try lines.joined(separator: "\n").write(to: target, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+
+    /// Returns false for a duplicate or a stale delivery after the queue was drained.
+    @discardableResult
+    nonisolated private static func writeMoodToVault(_ entry: MoodEntry, root: URL, pendingIn store: ReflectSharedStore? = nil) throws -> Bool {
+        // A check-in and a sync can deliver the same entry. The second one must see the first.
+        moodWriteLock.lock()
+        defer { moodWriteLock.unlock() }
+        let month = VaultDateFormatters.yearMonth.string(from: entry.date)
+        if let store, !store.load().pendingWidgetEntries.contains(where: { $0.id == entry.id }) { return false }
+        let line = moodLine(for: entry)
 
         let relPath = "Journal/Mood/\(month).md"
         let alreadyLogged = try Vault.withAccess(root: root) { accessibleRoot in
@@ -653,8 +739,8 @@ final class ReflectStore {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let fileURL = accessibleRoot.appendingPathComponent(relPath)
             guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
-            let existing = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
-            return existing.contains("id:\(entry.id)")
+            let existing = try String(contentsOf: fileURL, encoding: .utf8)
+            return existing.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasSuffix("<!-- id:\(entry.id) -->") }
         }
         if alreadyLogged { return false }
 
@@ -716,10 +802,10 @@ final class ReflectStore {
         }) ?? []
     }
 
-    nonisolated static func parseMoodLine(_ line: String, formatter: DateFormatter) -> MoodEntry? {
+    nonisolated static func parseMoodLine(_ line: String, formatter: DateFormatter, requireKnownFields: Bool = false) -> MoodEntry? {
         var working = String(line.dropFirst(2))
         var id = UUID().uuidString
-        if let idRange = working.range(of: "<!-- id:") {
+        if let idRange = working.range(of: "<!-- id:", options: .backwards) {
             let tail = working[idRange.upperBound...]
             if let end = tail.range(of: "-->") {
                 id = String(tail[..<end.lowerBound]).trimmingCharacters(in: .whitespaces)
@@ -727,6 +813,9 @@ final class ReflectStore {
             working = String(working[..<idRange.lowerBound]).trimmingCharacters(in: .whitespaces)
         }
 
+        let noteRange = working.range(of: " | note:")
+        let note = noteRange.map { String(working[$0.upperBound...]).trimmingCharacters(in: .whitespaces) } ?? ""
+        if let noteRange { working.removeSubrange(noteRange.lowerBound...) }
         let segments = working.components(separatedBy: " | ")
         guard let head = segments.first else { return nil }
 
@@ -741,22 +830,23 @@ final class ReflectStore {
               let secondTick = head.range(of: "`", range: firstTick.upperBound..<head.endIndex) else {
             return nil
         }
+        if requireKnownFields, !head[secondTick.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty { return nil }
         let moodStr = String(head[firstTick.upperBound..<secondTick.lowerBound])
         guard let mood = MoodLevel.from(label: moodStr) else { return nil }
 
         var emotions: [String] = []
         var triggers: [String] = []
-        var note = ""
 
-        for seg in segments.dropFirst() {
+        for rawSegment in segments.dropFirst() {
+            let seg = rawSegment.trimmingCharacters(in: .whitespaces)
             if seg.hasPrefix("emotions:") {
                 let raw = seg.dropFirst("emotions:".count)
                 emotions = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             } else if seg.hasPrefix("triggers:") {
                 let raw = seg.dropFirst("triggers:".count)
                 triggers = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            } else if seg.hasPrefix("note:") {
-                note = String(seg.dropFirst("note:".count)).trimmingCharacters(in: .whitespaces)
+            } else if requireKnownFields {
+                return nil
             }
         }
 

@@ -18,4 +18,4 @@ The Karaoke Worker and its shared packages. Read the app's own `AGENTS.md` befor
 
 ## Where the plan lives
 
-In `docs/Gatherings/`. Hearth's plan moved with its code to [cloudflare-workers](https://github.com/larsboes/cloudflare-workers).
+In `docs/Gatherings/` (private notes). Hearth's plan moved with its code to [cloudflare-workers](https://github.com/larsboes/cloudflare-workers).
