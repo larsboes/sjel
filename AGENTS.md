@@ -90,9 +90,13 @@ Run a release only when the owner asks for one in this conversation.
 | Command | Result |
 |---|---|
 | `shell/release --pending` | lists the app changes on `main` since the last release |
-| `shell/release --check` | runs every suite again and both builds, without a tag or an install |
+| `shell/release --check` | repeats every suite, also the ones that passed today, and both builds, without a tag or an install |
 | `shell/release` | checks the pushed `main`, tags it, and installs that commit on the iPhone, the Watch and the Mac |
 | `shell/release --mac` or `--phone` | the same for one side |
+
+**Use plain `shell/release`.** It reuses each result of the last day whose files did not change, and runs only the page tests that the change can reach.
+Do not run `--check` or `verify-all --all` first: the nightly run already repeats everything. Use them only when the owner asks for a complete run,
+or after an Xcode or macOS update.
 
 The tag is `v` and the date, such as `v2026.12.23`. A second release on that day ends in `.2`. The release command pushes its tag; do not create one by hand.
 `build.sh --install` and `deploy.sh` refuse a checkout that is not a clean tagged release. Use `--unreleased` only when the
