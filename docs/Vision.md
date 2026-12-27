@@ -2,15 +2,15 @@
 type: reference
 status: active
 summary: "What Sjel is for, and how to tell whether a change fits."
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Vision
 
-Approved by the owner on 2026-12-23, updated at their request on 2026-12-24. Only the owner changes it.
+Approved by the owner on 2026-12-23, updated at their request on 2026-12-24 and 2026-12-27. Only the owner changes it.
 
 Sjel exists so that its owner's information, devices and media work for them, in apps shaped around one person.
-It is private now. Parts of it may become public later, and they stay just as personal.
+The code is public, and each push publishes it. It stays just as personal. Notes, plans and personal values stay private.
 It owns one thing: the tools and structured data around the owner's life. The homelab keeps the records and runs the work. The Swift apps are where the owner sees and uses it.
 
 ## Knowledge in the vault, records in Sjel
@@ -63,9 +63,9 @@ It owns one thing: the tools and structured data around the owner's life. The ho
 - Help during the day and while travelling comes before more views on the Mac.
 - An update never interrupts the owner: no surprise install, no relaunch, nothing during a night.
 
-## Public parts
+## Public code
 
-- A public part stays built around its owner. Others may read it, fork it and send changes.
+- The code stays built around its owner. Others may read it, fork it and send changes.
 - A change from someone else is welcome when it fits this page, or arrives finished and only needs a merge.
 
 ## Not this
