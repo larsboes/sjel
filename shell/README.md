@@ -47,7 +47,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Below 70 °C.** While the chip is warmer than `PAUSE_DEGREES`, the compilers of the running command stop until it reaches `RESUME_DEGREES`. When another app keeps the chip warm, `FEW` compilers go on.
   `macmon` measures the average temperature, so one core can be warmer. Without `macmon` there is no pause. The simulator, tests and installs never stop.
-  So `xcodebuild … test` starts only when the chip is at `RESUME_DEGREES`, or after `START_SECONDS`. `deploy.py` starts the simulator before that.
+  So `xcodebuild … test` starts only when the chip is at `RESUME_DEGREES`, when it stops cooling (`SETTLED_SECONDS`), or after `START_SECONDS`. `deploy.py` starts the simulator before that.
   `log.jsonl` has the highest temperature of each command (`degrees`) and the seconds in a pause (`paused`).
   The simulator is a separate service and does not follow this level. Do not use the background level (`taskpolicy -b`): on 2026-12-23 a clean build
   of `rooms` took 125 s with it, 14 s at the utility level and 11 s at full priority. It also used three times the processor time.

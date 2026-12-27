@@ -54,8 +54,11 @@ STEADY_SECONDS = 5
 FEW = 2
 # On 2026-12-25 two compilers beside a photo analysis of macOS stayed at 62 to 66 degrees.
 FEW_DEGREES = 66
-# A test cannot pause and adds up to 14 degrees, so it does not start warmer than this before START_SECONDS.
+# A test cannot pause and adds up to 14 degrees, so it starts warmer than this only when waiting no longer helps.
 START_DEGREES = 55
+# Above START_DEGREES, a chip that has not cooled by one more degree for this long will not get much cooler.
+# On 2026-12-27 it lost 8 to 10 degrees in the first second after a load, and then 2 degrees in 35 seconds.
+SETTLED_SECONDS = 20
 
 
 # A command that runs a finished build does not compile, so Cooler skips it.
@@ -149,10 +152,12 @@ class Cooling:
         self.lowest = float("inf")
         self.since = 0.0
 
-    def is_steady(self, warmth: float, now: float) -> bool:
+    def is_steady(
+        self, warmth: float, now: float, seconds: float = STEADY_SECONDS
+    ) -> bool:
         if warmth <= self.lowest - 1:
             self.lowest, self.since = warmth, now
-        return now - self.since >= STEADY_SECONDS
+        return now - self.since >= seconds
 
 
 def meter() -> str | None:
@@ -174,8 +179,10 @@ def wait_for_a_cool_start(command: list[str]) -> None:
         except (OSError, subprocess.TimeoutExpired):
             return  # Without a reading, tests go on.
         warmth = degrees(line) or 0
-        steady = cooling.is_steady(warmth, time.monotonic())
-        if warmth <= RESUME_DEGREES or (steady and warmth <= START_DEGREES):
+        needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
+        if warmth <= RESUME_DEGREES or cooling.is_steady(
+            warmth, time.monotonic(), needed
+        ):
             return
         time.sleep(1)
 

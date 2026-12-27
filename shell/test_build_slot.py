@@ -370,6 +370,39 @@ done
             )
             self.assertEqual(len(asked), 3)
 
+    def seconds_until_a_cool_start(self, warmth):
+        """How long a test run waits when the chip has warmth(second)."""
+        clock = [0]
+
+        def read(*_, **__):
+            line = json.dumps({"temp": {"cpu_temp_avg": warmth(clock[0])}})
+            return subprocess.CompletedProcess([], 0, stdout=line)
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with (
+            mock.patch.object(build_slot, "meter", return_value="macmon"),
+            mock.patch.object(build_slot.subprocess, "run", read),
+            mock.patch.object(build_slot.time, "sleep", sleep),
+            mock.patch.object(build_slot.time, "monotonic", lambda: clock[0]),
+        ):
+            build_slot.wait_for_a_cool_start(["xcodebuild", "test"])
+        return clock[0]
+
+    def test_a_test_run_waits_only_while_the_chip_gets_cooler(self):
+        warm = build_slot.START_DEGREES + 5
+        wait = self.seconds_until_a_cool_start
+        self.assertEqual(wait(lambda _: build_slot.RESUME_DEGREES), 0)
+        self.assertEqual(
+            wait(lambda _: build_slot.START_DEGREES), build_slot.STEADY_SECONDS
+        )
+        self.assertEqual(wait(lambda _: warm), build_slot.SETTLED_SECONDS)
+        # One degree less every 10 seconds still helps, up to the longest wait.
+        self.assertEqual(
+            wait(lambda now: warm + 20 - now // 10), build_slot.START_SECONDS
+        )
+
     def test_fast_ignores_heat_and_the_limit_of_processes(self):
         path = self.fake_heat([2])
         run = self.start("echo [$SJEL_JOBS] > jobs", PATH=path, SJEL_JOBS="3")
