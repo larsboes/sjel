@@ -23,6 +23,7 @@ struct AgentStatus: Decodable, Identifiable, Hashable {
         case "claude": "Claude Code"
         case "pi": "Pi"
         case "agy": "Antigravity"
+        case "codex": "Codex"
         default: agent
         }
     }
