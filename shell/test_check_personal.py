@@ -99,6 +99,8 @@ class CheckPersonalTest(unittest.TestCase):
 
     def test_the_push_hook_reads_every_new_commit(self):
         git = self.repository()
+        settings = self.root / "home/.config/sjel/gitconfig"
+        settings.write_text("[user]\n\temail = someone@mail.example\n")
         start = git("rev-parse", "HEAD").stdout.strip()
 
         def refused(expected):
@@ -115,10 +117,19 @@ class CheckPersonalTest(unittest.TestCase):
         git("commit", "-qm", "y")
         refused("a.md:1: ssh-hosts")
         git("commit", "-qm", "for secret-box.example", "--allow-empty")
-        refused("message:3: ssh-hosts")
+        refused("message:1: ssh-hosts")
         mail = {"GIT_AUTHOR_EMAIL": "a@mail.example"}
         git("commit", "-qm", "x", "--allow-empty", **mail)
         refused("author: a mail address")
+        name = {"GIT_AUTHOR_NAME": "secret-box.example"}
+        git("commit", "-qm", "x", "--allow-empty", **name)
+        refused("author:1: ssh-hosts")
+        git("commit", "-qm", "ask someone@mail.example", "--allow-empty")
+        refused("message:1: gitconfig")
+        # Your own address is public as the author, but not in a message or a file.
+        own = {"GIT_AUTHOR_EMAIL": "Someone@mail.example"}
+        git("commit", "-qm", "x", "--allow-empty", **own)
+        self.assertEqual(git("push", "-q", "origin", "main").returncode, 0)
         git("commit", "-qm", "x", "--allow-empty")
         self.assertEqual(git("push", "-q", "origin", "main").returncode, 0)
 

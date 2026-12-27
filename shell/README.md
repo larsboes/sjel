@@ -247,8 +247,8 @@ Do not put a password or a key in these files. The copy refuses a file whose nam
 | `web-url` | Address of the web app | One line |
 
 **Git stops a private value before it is public.** Turn the [hooks](hooks) on once per clone: `git config core.hooksPath shell/hooks`.
-Each commit is checked for secrets and for the values above. A push publishes at once, so it checks every new commit, its message and its mail
-addresses. The hooks find only values that are in these files. They cannot see another personal fact.
+Each commit is checked for secrets and for the values above. A push publishes at once, so it checks every new commit, its message and its
+author. Your own name and address from `gitconfig` may be public as the author, but not in a file or a message. The hooks find only values that are in these files. They cannot see another personal fact.
 
 The vault path is no private value: every tool uses the iCloud vault named `Vault`, or `SJEL_VAULT`. A LaunchAgent does not inherit the shell, so
 `schedules/install.sh` writes the path of `SJEL_VAULT` into it.

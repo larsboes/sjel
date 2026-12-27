@@ -106,17 +106,24 @@ def staged():
         yield name, b"" if kind == b"160000" else git("show", f":{name}")
 
 
-def pushed(lines):
-    """Each file, message and mail address of the commits that no remote has yet."""
-    for line in lines:
-        _, commit, _, _ = line.split()
+def pushed(refs):
+    """Each file, message and author of the commits that no remote has yet.
+
+    The name and address in ~/.config/sjel/gitconfig may be public as the author of a commit,
+    but not in a file or a message."""
+    own = {v.lower() for v in lines("gitconfig", {"name", "email"})}
+    for ref in refs:
+        _, commit, _, _ = ref.split()
         if not commit.strip("0"):
             continue  # This push deletes a branch.
         for new in git("rev-list", commit, "--not", "--remotes").decode().split():
             short = new[:8]
-            yield f"{short} message", git("log", "-1", "--format=%an%n%cn%n%B", new)
-            people = git("log", "-1", "--format=%ae%n%ce", new).decode().split()
-            if not all(p.endswith(NOREPLY) for p in people):
+            yield f"{short} message", git("log", "-1", "--format=%B", new)
+            people = git("log", "-1", "--format=%an%n%cn", new).decode().splitlines()
+            others = [p for p in people if p.lower() not in own]
+            yield f"{short} author", "\n".join(others).encode()
+            mail = git("log", "-1", "--format=%ae%n%ce", new).decode().split()
+            if not all(m.endswith(NOREPLY) or m.lower() in own for m in mail):
                 yield f"{short} author", None
             changed = git(
                 *("diff-tree", "--root", "-m", "-r", "--no-commit-id", "--name-only"),
@@ -134,7 +141,7 @@ def search(files, values):
     for name, data in files:
         count += 1
         if data is None:
-            print(f"{name}: a mail address that is not {NOREPLY}")
+            print(f"{name}: a mail address that is not yours and not {NOREPLY}")
             hits += 1
             continue
         for value, source in values.items():

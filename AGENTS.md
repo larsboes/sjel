@@ -116,7 +116,7 @@ Each push to `larsboes/sjel` publishes at once, with every commit, message and m
 - Write no fact about a person, a home, an account or a device here. It goes into `~/.config/sjel`, `sjel-private` or the vault.
 - The [hooks](shell/README.md#private-values) stop known private values and secrets. They cannot see a personal fact in a sentence, so read the diff before you push.
 - Never use `--no-verify`. If a hook stops you, remove the value from the commit itself. A later commit does not unpublish it.
-- Commit with the GitHub `noreply` address. The push hook refuses any other.
+- Commit with the name and address that Git is set to. The push hook refuses the address of anyone else. Do not propose another address.
 - Push only `main`, a branch for a pull request, or the tag that `shell/release` makes. Never use `git push --tags`, `--all` or `--mirror`.
 - Never add a self-hosted runner. A pull request from a stranger could run code on it.
 - The history before 2026-12-27 is in the archived private repository `larsboes/sjel-personal`. Never add it as a remote here.
