@@ -31,10 +31,22 @@ struct TodayListView: View {
     let ticks: TaskTicks
     let answers: DecisionAnswers
     let refresh: () async -> Void
+    @State private var canAskForCalendar = DeviceCalendar.shared.canAsk
 
     var body: some View {
         List {
             Section { rows } footer: { footer }
+            if page == .calendar, canAskForCalendar {
+                Section {
+                    Button("Use This iPhone’s Calendars", systemImage: "calendar.badge.checkmark") {
+                        Task {
+                            await DeviceCalendar.shared.ask()
+                            canAskForCalendar = DeviceCalendar.shared.canAsk
+                            await refresh()
+                        }
+                    }
+                } footer: { Text("Shows every account in Calendar, also without a connection.") }
+            }
             if let web = page.web, let app = Vault.webApp {
                 Section { Button(web.title, systemImage: "safari") { openURL(app.appending(path: web.path)) } }
             }

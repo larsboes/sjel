@@ -186,9 +186,10 @@ struct TodayDayRow: View {
 struct TodayNights: View {
     /// The oldest first.
     let hours: [Double]
+    let need: Double
 
     var body: some View {
-        let need = MomentComposer.sleepNeedHours, top = max(hours.max() ?? 0, need) + 0.5
+        let top = max(hours.max() ?? 0, need) + 0.5
         GeometryReader { proxy in
             ZStack(alignment: .bottomLeading) {
                 HStack(alignment: .bottom, spacing: 4) {

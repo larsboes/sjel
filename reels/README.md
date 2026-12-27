@@ -35,7 +35,7 @@ Runs on the system Python (3.9), standard library only. Test with
 an account. A reel that needs a login fails with one line on stderr and exit code 1.
 `.downloaded.txt` in the folder lists the reels already saved, so a second run skips them
 and prints the path of the saved file. `watch-video` from agent-config uses this command for Instagram links
-(`agents/overlay/watch-video.json`).
+(`~/Developer/sjel-private/agents/overlay/watch-video.json`).
 Files are named `instagram-<id>.mp4`, the same name **Media → Video** in
 [Sjel for Mac](../mac/Sjel/README.md#media) gives a reel, so neither path saves a second copy.
 
@@ -50,7 +50,7 @@ Each download first checks that the VPN connection named in `DOWNLOAD_VPN` in `d
 connected, and the run stops if it isn't. The VPN changes only the IP address. Instagram may ask
 VPN addresses for a login more often; if a reel fails that way, switch the VPN server.
 The folder is not in iCloud Photos on purpose: the `ui-ux-design` skill extracts frames from it
-(decision 2026-12-13, Decisions).
+(decision 2026-12-13, Decisions (private notes)).
 
 Not adopted yet, logged out only if ever used: [Instaloader](https://instaloader.github.io/)
 for whole profiles and stories, [gallery-dl](https://github.com/mikf/gallery-dl) for bulk

@@ -1,6 +1,8 @@
+import ImageIO
 import RoomsKit
 import RoomsUI
 import SjelKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import Sjel
 
@@ -267,6 +269,36 @@ final class ItemCaptureTests: XCTestCase {
     @MainActor
     private func fails(_ save: () async throws -> SavedCapture, line: UInt = #line) async {
         do { _ = try await save(); XCTFail("the save must fail", line: line) } catch {}
+    }
+
+    @MainActor
+    func testItemPhotoKeepsOrientationButNotLocation() async throws {
+        func properties(_ url: URL) throws -> [CFString: Any] {
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+            return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        }
+
+        let photo = root.appending(path: "portrait.jpg")
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithURL(photo as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        let gps: [CFString: Any] = [
+            kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N",
+            kCGImagePropertyGPSLongitude: 34.5, kCGImagePropertyGPSLongitudeRef: "E",
+        ]
+        let metadata: [CFString: Any] = [kCGImagePropertyGPSDictionary: gps, kCGImagePropertyOrientation: 6]
+        let pixels = try XCTUnwrap(image().cgImage?.cropping(to: CGRect(x: 0, y: 0, width: 8, height: 5)))
+        CGImageDestinationAddImage(writer, pixels, metadata as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        let original = try properties(photo)
+        XCTAssertNotNil(original[kCGImagePropertyGPSDictionary])
+        XCTAssertEqual(original[kCGImagePropertyOrientation] as? Int, 6)
+
+        let files = try vault().files, gear = await gear(SampleRecordServer())
+        let saved = try await files.saveItem(lamp, photos: [photo], gear: gear)
+        let copy = try properties(root.appending(path: XCTUnwrap(saved.files.first)))
+        XCTAssertNil(copy[kCGImagePropertyGPSDictionary])
+        XCTAssertEqual(copy[kCGImagePropertyOrientation] as? Int, 6)
+        XCTAssertEqual(copy[kCGImagePropertyPixelWidth] as? Int, pixels.width)
+        XCTAssertEqual(copy[kCGImagePropertyPixelHeight] as? Int, pixels.height)
     }
 
     @MainActor

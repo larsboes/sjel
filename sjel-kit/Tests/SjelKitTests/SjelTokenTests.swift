@@ -66,7 +66,25 @@ struct SjelTokenTests {
                 #expect(ratio(text, surface) >= 7)
                 #expect(ratio(SjelText.secondary.resolved(scheme, contrast: .standard), surface) >= 4.5)
                 #expect(ratio(accent, surface) >= 4.5)
+                for preset in SjelAccentPreset.allCases {
+                    #expect(ratio(preset.color(for: scheme).resolve(in: EnvironmentValues()), surface) >= 4.5)
+                }
             }
+        }
+    }
+
+    @Test("Seasonal stops follow daylight and blend through midnight")
+    func solarStops() {
+        let calendar = Calendar(identifier: .gregorian)
+        let summer = SjelBackdrop.solarHours(for: Date(timeIntervalSince1970: 172 * 86400), calendar: calendar)
+        let winter = SjelBackdrop.solarHours(for: Date(timeIntervalSince1970: 355 * 86400), calendar: calendar)
+        #expect(summer.sunrise < winter.sunrise)
+        #expect(summer.sunset > winter.sunset)
+        for scheme in [ColorScheme.light, .dark] {
+            for (hour, expected) in [(7, SjelBackdrop.morning), (12, .day), (17, .evening), (21, .night)] {
+                #expect(SjelBackdrop.interpolatedColors(scheme, hour: hour, minute: 0, sunriseHour: 7, sunsetHour: 17) == expected.colors(scheme))
+            }
+            #expect(SjelBackdrop.interpolatedColors(scheme, hour: 0, minute: 0) == SjelBackdrop.interpolatedColors(scheme, hour: 24, minute: 0))
         }
     }
 

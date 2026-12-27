@@ -16,7 +16,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 sjel="$(cd "$here/.." && pwd)"
-skill="$sjel/agents/skills/security-audit"
+skill="$(dirname "$sjel")/sjel-private/agents/skills/security-audit"
 vault="${SJEL_VAULT:-$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault}"
 report="Areas/Digital/Security"
 today="$(date +%F)"

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "github-homelab",
+    "title": "GitHub, homelab repository",
+    "used_by": "The Mac app, to propose Minecraft changes",
+    "service": "io.github.larsboes.sjel.github",
+    "account": "homelab",
+    "get_it": "https://github.com/settings/personal-access-tokens"
+  },
+  {
+    "id": "discord-bot",
+    "title": "Discord bot",
+    "used_by": "discord/",
+    "service": "smiverk-discord",
+    "account": "Server-Help",
+    "get_it": "https://discord.com/developers/applications"
+  },
+  {
+    "id": "fints-product",
+    "title": "FinTS product ID",
+    "used_by": "finance/",
+    "service": "sjel-fints-product-id",
+    "account": "sjel"
+  },
+  {
+    "id": "fints-ing",
+    "title": "ING banking",
+    "used_by": "finance/",
+    "service": "sjel-fints-ing",
+    "account_name": "ING login name"
+  },
+  {
+    "id": "vault-backup",
+    "title": "Vault backup",
+    "used_by": "vault-backup/",
+    "service": "local.sjel.vault-backup.restic",
+    "account": "$USER",
+    "locked": "It opens every existing backup. A new value would make them unreadable."
+  }
+]

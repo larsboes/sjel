@@ -2,7 +2,7 @@
 
 Copies room and item captures from the iPhone to this Mac and trains a Gaussian splat of a room.
 The splat lands in the coordinates of the saved RoomPlan model, so it lines up with the scanned walls.
-The background is in Room and item 3D capture.
+The background is in Room and item 3D capture (private notes).
 
 ## Setup
 

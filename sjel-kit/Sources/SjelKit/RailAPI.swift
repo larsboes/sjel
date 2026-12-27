@@ -32,7 +32,7 @@ public enum RailAPI {
     }
 
     /// The station with its position. An airport code in brackets does not help the search.
-    static func stationPoint(named name: String) async throws -> RoutePoint? {
+    public static func stationPoint(named name: String) async throws -> RoutePoint? {
         let query = name.replacing(/\s*\([A-Z]{3}\)$/, with: "")
         let data = try await fetch("v1/geocode", ["text": query, "type": "STOP"])
         guard let first = try JSONDecoder().decode([Place].self, from: data).first, let latitude = first.lat, let longitude = first.lon else { return nil }

@@ -104,6 +104,8 @@ public struct MomentContext: Sendable {
     public var decisionsProblem: String?
     public var nextEvent: Timed?
     public var nextDeparture: Timed?
+    /// When to leave for `nextDeparture`. Nil while the way to the station is not known.
+    public var leaveBy: LeaveByAdvice?
     /// The leg you travel on now, nil when none is under way.
     public var tripUnderWay: Trip?
     public var tasks: Tasks?
@@ -114,6 +116,8 @@ public struct MomentContext: Sendable {
     /// Nil when no sleep data is known. The adaptive moments then stay off.
     public var rest: Rest?
     public var homelab: Homelab?
+    /// The owner's thresholds and quiet rules from the settings.
+    public var preferences: SjelPreferences
 
     public init(
         now: Date,
@@ -123,20 +127,24 @@ public struct MomentContext: Sendable {
         decisionsProblem: String? = nil,
         nextEvent: Timed? = nil,
         nextDeparture: Timed? = nil,
+        leaveBy: LeaveByAdvice? = nil,
         tripUnderWay: Trip? = nil,
         tasks: Tasks? = nil,
         playing: String? = nil,
         missingAccess: [String] = [],
         rest: Rest? = nil,
-        homelab: Homelab? = nil
+        homelab: Homelab? = nil,
+        preferences: SjelPreferences = SjelPreferences()
     ) {
         self.now = now
+        self.preferences = preferences
         self.calendar = calendar
         self.place = place
         self.decisions = decisions
         self.decisionsProblem = decisionsProblem
         self.nextEvent = nextEvent
         self.nextDeparture = nextDeparture
+        self.leaveBy = leaveBy
         self.tripUnderWay = tripUnderWay
         self.tasks = tasks
         self.playing = playing
@@ -232,25 +240,38 @@ public enum MomentComposer {
     public static let tripScore = 170
 
     public static func compose(_ context: MomentContext) -> [Moment] {
+        compose(context, preferences: context.preferences)
+    }
+
+    /// Composes with `preferences` instead of those of the context, and with the moments of `providers`.
+    public static func compose(
+        _ context: MomentContext,
+        preferences: SjelPreferences,
+        providers: [any MomentProvider] = []
+    ) -> [Moment] {
+        let prefs = preferences.clamped()
         var moments: [Moment] = []
         let now = context.now
 
-        let rest = Self.restState(context)
-        let early = earlyStart(context, rest: rest)
+        let rest = Self.restState(context, preferences: prefs)
+        let early = earlyStart(context, rest: rest, preferences: prefs)
         if let early { moments.append(early.moment) }
 
         if let departure = context.nextDeparture, early == nil {
             let minutes = minutesUntil(departure.start, from: now)
             if minutes >= 0, minutes <= 12 * 60 {
-                let soon = minutes <= departureLeadMinutes
+                // A departure whose time changed since needs a new way.
+                let leaveBy = context.leaveBy.flatMap { $0.departure == departure.start ? $0 : nil }
+                let left = leaveBy.map { max(0, minutesUntil($0.leaveBy, from: now)) } ?? minutes
+                let soon = left <= prefs.departureLeadMinutes
                 moments.append(Moment(
                     kind: .departure,
                     prominence: soon ? .lead : .card,
-                    title: soon ? "Departs in \(durationText(minutes))" : "Next departure at \(clock(departure.start, context))",
-                    detail: [departure.title, departure.detail].compactMap(\.self).joined(separator: " · "),
+                    title: leaveBy.map { $0.headline(now: now, calendar: context.calendar) } ?? (soon ? "Departs in \(durationText(minutes))" : "Next departure at \(clock(departure.start, context))"),
+                    detail: [leaveBy.map { "Departs \(clock(departure.start, context)) · \($0.detail())" }, departure.title, departure.detail].compactMap(\.self).joined(separator: " · "),
                     route: .transit,
                     action: nil,
-                    score: soon ? 200 - minutes : 40
+                    score: soon ? 200 - left : 40
                 ))
             }
         }
@@ -306,8 +327,8 @@ public enum MomentComposer {
         if let event = context.nextEvent {
             let minutes = minutesUntil(event.start, from: now)
             let today = context.calendar.isDate(event.start, inSameDayAs: now)
-            if minutes >= 0, today || minutes <= eventLeadMinutes {
-                let soon = minutes <= eventLeadMinutes
+            if minutes >= 0, today || minutes <= prefs.eventLeadMinutes {
+                let soon = minutes <= prefs.eventLeadMinutes
                 moments.append(Moment(
                     kind: .event,
                     prominence: soon ? .lead : .card,
@@ -347,14 +368,14 @@ public enum MomentComposer {
             ))
         }
 
-        if let recovery = recovery(context, rest: rest) { moments.append(recovery) }
-        if let week = week(context, rest: rest) { moments.append(week) }
+        if let recovery = recovery(context, rest: rest, preferences: prefs) { moments.append(recovery) }
+        if let week = week(context, rest: rest, preferences: prefs) { moments.append(week) }
 
         // One listening moment at most: wind-down in the evening, else what plays, else a focus offer,
         // else (at the Mac) the idle player.
         let hour = context.calendar.component(.hour, from: now)
         let minuteOfDay = hour * 60 + context.calendar.component(.minute, from: now)
-        let windDown = windDownMinute(rest: rest, early: early)
+        let windDown = windDownMinute(rest: rest, early: early, preferences: prefs)
         if minuteOfDay >= windDown || hour < 4 {
             let reason: String? = if early != nil { "Early start tomorrow" }
                 else if rest.shortNight { "After a short night, sleep early" }
@@ -372,7 +393,7 @@ public enum MomentComposer {
         } else if let playing = context.playing {
             moments.append(Moment(kind: .playing, prominence: .quiet, title: playing, detail: "Playing",
                                   route: .soundscape, action: nil, score: 10))
-        } else if context.place == .atMac, let focus = focus(context, rest: rest, hour: hour) {
+        } else if context.place == .atMac, let focus = focus(context, rest: rest, hour: hour, preferences: prefs) {
             moments.append(focus)
         } else if context.place == .atMac {
             // The player stays in reach on the Mac, as one quiet line.
@@ -390,6 +411,20 @@ public enum MomentComposer {
                 action: nil,
                 score: 5
             ))
+        }
+
+        for provider in providers {
+            moments.append(contentsOf: provider.moments(in: context, preferences: prefs))
+        }
+
+        // Mute only quiet, non-urgent moments explicitly opted out by the owner.
+        let neverMuted: Set<Moment.Kind> = [.decisions, .decisionsUnknown, .homelab, .trip, .access]
+        if !prefs.mutedQuietAreas.isEmpty {
+            moments.removeAll { moment in
+                moment.prominence == .quiet
+                    && !neverMuted.contains(moment.kind)
+                    && prefs.mutedQuietAreas.contains(moment.kind.rawValue)
+            }
         }
 
         // One lead at most: the highest-scored lead candidate keeps it, the others become cards.
@@ -410,28 +445,32 @@ public enum MomentComposer {
         var lastNightHours: Double?
     }
 
-    static func restState(_ context: MomentContext) -> RestState {
+    static func restState(_ context: MomentContext, preferences: SjelPreferences = .init()) -> RestState {
         guard let rest = context.rest else { return RestState() }
         return RestState(
-            shortNight: rest.lastNightHours.map { $0 < sleepNeedHours - shortNightMarginHours } ?? false,
-            debt: rest.weekAverageHours.map { $0 < sleepNeedHours - debtMarginHours } ?? false,
+            shortNight: rest.lastNightHours.map { $0 < preferences.sleepNeedHours - preferences.shortNightMarginHours } ?? false,
+            debt: rest.weekAverageHours.map { $0 < preferences.sleepNeedHours - preferences.debtMarginHours } ?? false,
             lastNightHours: rest.lastNightHours
         )
     }
 
     /// Minutes after midnight when the wind-down moment starts: earlier after a short night, with
     /// sleep debt, or before an early start.
-    static func windDownMinute(rest: RestState, early: (moment: Moment, bedBy: Int)?) -> Int {
-        var start = windDownHour * 60 - (rest.shortNight ? 60 : rest.debt ? 30 : 0)
+    static func windDownMinute(
+        rest: RestState,
+        early: (moment: Moment, bedBy: Int)?,
+        preferences: SjelPreferences = .init()
+    ) -> Int {
+        var start = preferences.windDownHour * 60 - (rest.shortNight ? 60 : rest.debt ? 30 : 0)
         if let early { start = min(start, early.bedBy - 30) }
-        return max(start, eveningHour * 60)
+        return max(start, preferences.eveningHour * 60)
     }
 
-    static func recovery(_ context: MomentContext, rest: RestState) -> Moment? {
+    static func recovery(_ context: MomentContext, rest: RestState, preferences: SjelPreferences = .init()) -> Moment? {
         guard rest.shortNight, let hours = rest.lastNightHours else { return nil }
         let minute = context.calendar.component(.hour, from: context.now) * 60 + context.calendar.component(.minute, from: context.now)
-        guard minute >= 5 * 60, minute < eveningHour * 60 + 60 else { return nil }
-        let windDown = clock(minuteOfDay: windDownMinute(rest: rest, early: nil), context)
+        guard minute >= 5 * 60, minute < preferences.eveningHour * 60 + 60 else { return nil }
+        let windDown = clock(minuteOfDay: windDownMinute(rest: rest, early: nil, preferences: preferences), context)
         let detail: String
         var action: Moment.Action?
         if minute < napStartMinute {
@@ -447,16 +486,20 @@ public enum MomentComposer {
     }
 
     /// The evening before a departure tomorrow morning. Suggests times; it never arms an alarm.
-    static func earlyStart(_ context: MomentContext, rest: RestState) -> (moment: Moment, bedBy: Int)? {
+    static func earlyStart(
+        _ context: MomentContext,
+        rest: RestState,
+        preferences: SjelPreferences = .init()
+    ) -> (moment: Moment, bedBy: Int)? {
         guard let departure = context.nextDeparture else { return nil }
         let cal = context.calendar
         guard let tomorrow = cal.date(byAdding: .day, value: 1, to: context.now),
               cal.isDate(departure.start, inSameDayAs: tomorrow),
-              cal.component(.hour, from: departure.start) < earlyDepartureHour,
-              cal.component(.hour, from: context.now) >= eveningHour else { return nil }
-        let ready = context.rest?.readyMinutes ?? 60
+              cal.component(.hour, from: departure.start) < preferences.earlyDepartureHour,
+              cal.component(.hour, from: context.now) >= preferences.eveningHour else { return nil }
+        let ready = context.rest?.readyMinutes ?? preferences.readyMinutes
         let wake = departure.start.addingTimeInterval(-Double(ready) * 60)
-        let bed = wake.addingTimeInterval(-sleepNeedHours * 3600)
+        let bed = wake.addingTimeInterval(-preferences.sleepNeedHours * 3600)
         let bedMinute = cal.component(.hour, from: bed) * 60 + cal.component(.minute, from: bed)
         // A bedtime after midnight belongs to the next day; keep the minute count rising.
         let bedBy = bedMinute < 12 * 60 ? bedMinute + 24 * 60 : bedMinute
@@ -473,16 +516,21 @@ public enum MomentComposer {
     }
 
     /// A focus block sized to the gap before the next event, shorter after a short night.
-    static func focus(_ context: MomentContext, rest: RestState, hour: Int) -> Moment? {
+    static func focus(
+        _ context: MomentContext,
+        rest: RestState,
+        hour: Int,
+        preferences: SjelPreferences = .init()
+    ) -> Moment? {
         // Unknown sleep keeps the earlier 25-minute default.
         let block = context.rest == nil || rest.shortNight ? shortFocusMinutes : longFocusMinutes
         if let event = context.nextEvent, context.calendar.isDate(event.start, inSameDayAs: context.now),
            gapFocusHours.contains(hour) {
-            let gap = minutesUntil(event.start, from: context.now) - focusBufferMinutes
+            let gap = minutesUntil(event.start, from: context.now) - preferences.focusBufferMinutes
             guard gap >= shortFocusMinutes else { return nil }
             let length = min(block, gap)
             let count = max(1, gap / length)
-            let end = event.start.addingTimeInterval(-Double(focusBufferMinutes) * 60)
+            let end = event.start.addingTimeInterval(-Double(preferences.focusBufferMinutes) * 60)
             return Moment(
                 kind: .focus, prominence: .card, title: "Focus until \(clock(end, context))",
                 detail: "Free until \(event.title) · \(count == 1 ? "\(length) min" : "\(count) × \(length) min")",
@@ -495,12 +543,12 @@ public enum MomentComposer {
     }
 
     /// Sunday from `eveningHour` and Monday morning: the week in one card and one suggestion.
-    static func week(_ context: MomentContext, rest: RestState) -> Moment? {
+    static func week(_ context: MomentContext, rest: RestState, preferences: SjelPreferences = .init()) -> Moment? {
         guard let facts = context.rest, let average = facts.weekAverageHours else { return nil }
         let cal = context.calendar
         let weekday = cal.component(.weekday, from: context.now)
         let hour = cal.component(.hour, from: context.now)
-        guard (weekday == 1 && hour >= eveningHour) || (weekday == 2 && hour < 12) else { return nil }
+        guard (weekday == 1 && hour >= preferences.eveningHour) || (weekday == 2 && hour < 12) else { return nil }
         var parts: [String] = []
         if let previous = facts.previousWeekAverageHours {
             let delta = Int(((average - previous) * 60).rounded())

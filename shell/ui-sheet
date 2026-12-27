@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Combine UI screenshots into one labelled comparison sheet using ImageMagick.
+
+Usage:
+    shell/ui-sheet -o sheet.png shot-light.png shot-dark.png shot-large.png shot-offline.png
+    shell/ui-sheet -o sheet.png --columns 2 ./captures/
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def collect_images(inputs: list[str]) -> list[Path]:
+    found: list[Path] = []
+    for raw in inputs:
+        path = Path(raw)
+        if path.is_dir():
+            found.extend(
+                sorted(
+                    p
+                    for p in path.iterdir()
+                    if p.suffix.lower() in IMAGE_SUFFIXES and p.is_file()
+                )
+            )
+        elif path.is_file():
+            found.append(path)
+        else:
+            raise FileNotFoundError(f"Input not found: {raw}")
+    return found
+
+
+def build_command(
+    output: Path, images: list[Path], columns: int, width: int, gap: int
+) -> list[str]:
+    magick = shutil.which("magick")
+    if not magick:
+        raise RuntimeError("ImageMagick ('magick') is required but not found on PATH.")
+    # Homebrew ImageMagick may have no default font registered.
+    font = Path("/System/Library/Fonts/Supplemental/Arial.ttf")
+    if not font.is_file():
+        font = "DejaVu-Sans"
+    cmd = [
+        magick,
+        "montage",
+        "-background",
+        "#1A1A1C",
+        "-fill",
+        "#F5F5F7",
+        "-font",
+        str(font),
+        "-pointsize",
+        str(min(20, max(8, int(width / (0.62 * max(len(p.stem) for p in images)))))),
+        "-geometry",
+        f"{width}x+{gap}+{gap}",
+        "-tile",
+        f"{columns}x",
+    ]
+    for image in images:
+        cmd.extend(["-label", image.stem.replace("%", "%%"), str(image.absolute())])
+    cmd.append(str(output.absolute()))
+    return cmd
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build a labelled UI screenshot comparison sheet."
+    )
+    parser.add_argument(
+        "-o", "--output", required=True, help="Output image path (e.g. sheet.png)."
+    )
+    parser.add_argument(
+        "--columns",
+        type=int,
+        default=4,
+        help="Number of columns in the grid (default: 4).",
+    )
+    parser.add_argument(
+        "--width",
+        type=int,
+        default=420,
+        help="Target width in pixels per screenshot (default: 420).",
+    )
+    parser.add_argument(
+        "--gap",
+        type=int,
+        default=16,
+        help="Spacing in pixels around each screenshot (default: 16).",
+    )
+    parser.add_argument(
+        "inputs",
+        nargs="+",
+        help="Image files or folders containing PNG/JPG/WebP captures.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.columns < 1 or args.width < 1 or args.gap < 0:
+        print(
+            "error: --columns and --width must be >= 1 and --gap must be >= 0",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        output = Path(args.output)
+        images = [
+            p for p in collect_images(args.inputs) if p.resolve() != output.resolve()
+        ]
+        if not images:
+            print("error: no image files found in inputs", file=sys.stderr)
+            return 2
+        output.parent.mkdir(parents=True, exist_ok=True)
+        cmd = build_command(output, images, args.columns, args.width, args.gap)
+        result = subprocess.run(cmd, check=False)
+        return result.returncode
+    except (OSError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

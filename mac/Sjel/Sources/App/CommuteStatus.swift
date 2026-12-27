@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import SjelKit
 
 struct UpcomingEventLeaveBy: Sendable, Equatable {
     let title: String
@@ -126,15 +127,15 @@ struct CommuteSnapshot: Sendable, Equatable {
     }
 
     /// Keep the first appointment and the first journey distinct. Never request permission on launch.
-    /// Timed events from now until `end`, or nil without full Calendar access.
+    /// Timed events from now until `end` that the owner did not decline, or nil without full Calendar access.
     /// Today passes the end of tomorrow, so the next event shows overnight too.
     static func upcomingEvents(until end: Date) -> [UpcomingEventLeaveBy]? {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
         let store = EKEventStore()
-        let now = Date()
+        let choice = CalendarChoice.load(), now = Date()
         let pred = store.predicateForEvents(withStart: now, end: end, calendars: nil)
         let events = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.status != .canceled && $0.startDate > now }
+            .filter { !$0.isAllDay && $0.startDate > now && choice.shows($0) }
             .sorted { $0.startDate < $1.startDate }
 
         return events.map { ev in
@@ -150,6 +151,16 @@ struct CommuteSnapshot: Sendable, Equatable {
                 p95Headline: nil
             )
         }
+    }
+
+    /// The titles of today's all-day events. Empty without access.
+    static func allDayEvents(calendar: Calendar = .current) -> [String] {
+        let start = calendar.startOfDay(for: .now)
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
+        let store = EKEventStore(), choice = CalendarChoice.load()
+        let titles = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
+            .filter { $0.isAllDay && choice.shows($0) }.compactMap(\.title)
+        return Set(titles).sorted()
     }
 
     /// Runs `rail reliable --from Home --to <location> --arrive-by HH:MM --confidence 95 --json`.

@@ -57,7 +57,11 @@ READS = {
     # The sample record that Swift and Python both read, and the searches that the web tests too.
     "rooms": ["item-records", "web/test/phone"],
     # The example answers that the web app and SjelKit both test.
-    "sjel-kit": ["web/test/offline-trip-v1.json", "web/test/phone"],
+    "sjel-kit": [
+        "web/test/offline-trip-v1.json",
+        "web/test/trip-change-v1.json",
+        "web/test/phone",
+    ],
 }
 # What each light check of verify-all reads: folders and files, prose included. `.git` allows the commit, which does not
 # count as content. Leave out a check that reads the whole repository, the setup of this Mac or a file that Git ignores:
@@ -85,8 +89,6 @@ CHECKS = {
     },
     "rail": ["rail", "shell/schedules"],
     "rail/model": ["rail"],
-    "agents/skills": ["agents"],
-    "agents/project": ["agents"],
     "vault-intake/inventory": ["vault-intake"],
     "vault-intake/reading": ["vault-intake"],
     "vault-intake/notability": ["vault-intake"],
@@ -127,12 +129,18 @@ CHECKS = {
     "shell/lane": ["shell/test_lane.py", "shell/lane", ".git"],
     "shell/clear-builds": ["shell/test_clear_builds.py", "shell/clear-builds"],
     "shell/background": ["shell/test_background.py", "shell/background"],
-    "shell/agent-env": ["shell/test_agent_env.py", "shell/agent-env"],
+    "shell/agent-env": [
+        "shell/test_agent_env.py",
+        "shell/agent-env",
+        "shell/keys",
+        "shell/keys.json",
+    ],
+    "shell/keys": ["shell/test_keys.py", "shell/keys", "shell/keys.json"],
     "shell/private-values": ["shell/test_private_values.py", "shell/private-values"],
-    "shell/public-copy": [
-        "shell/test_public_copy.py",
-        "shell/public-copy",
+    "shell/check-personal": [
+        "shell/test_check_personal.py",
         "shell/check-personal",
+        "shell/hooks",
     ],
 }
 # These start a sandbox themselves, which macOS does not allow inside another one. Only a complete run shows a gap in

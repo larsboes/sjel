@@ -201,7 +201,7 @@ security add-generic-password -s sjel-fints-product-id -a sjel -w
 security add-generic-password -s sjel-fints-ing -a <ing-login-name> -w
 ```
 
-The first item holds the FinTS product ID. The second holds the ING online-banking password. Its account is the login name, so `--login` is optional.
+The first item holds the FinTS product ID (private notes). The second holds the ING online-banking password. Its account is the login name, so `--login` is optional.
 
 ```sh
 uv run finance/fints_fetch.py --bank ing --from 2026-10-01 --to 2026-12-18 --out ~/Downloads/fints

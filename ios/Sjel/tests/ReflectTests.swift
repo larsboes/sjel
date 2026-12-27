@@ -196,7 +196,7 @@ final class ReflectTests: XCTestCase {
         let started = ContinuousClock.now
         store.toggleFavorite(second)
         let entry = MoodEntry(date: Date(), mood: .good, emotions: [], triggers: [], note: "during the sync")
-        store.add(entry, to: vault)
+        await store.add(entry, to: vault)
         store.addLearningCard(vault: vault, kind: .vocab, title: "Saudade", snippet: "longing")
         XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(300))
 
@@ -236,6 +236,110 @@ final class ReflectTests: XCTestCase {
         XCTAssertTrue(text.contains("09:30 Mood: Good"))
     }
 
+    @MainActor func testPendingMoodCanBeEditedAndDeletedWithoutAVault() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shared = ReflectSharedStore(fileURL: folder.appendingPathComponent("reflect-state.json"))
+        let store = ReflectStore(sharedStore: shared)
+        let vault = Vault()
+        guard vault.root == nil else { return XCTFail("Expected a simulator without a vault") }
+        let first = MoodEntry(date: Date(timeIntervalSince1970: 1_800_000_023.5), mood: .good)
+        let saved = await store.add(first, to: vault)
+        XCTAssertTrue(saved)
+        let edit = MoodEntry(id: first.id, date: first.date, mood: .okay)
+        let changed = await store.updateEntry(first, with: edit, vault: vault)
+        XCTAssertTrue(changed)
+        XCTAssertEqual(shared.load().pendingWidgetEntries.first?.mood, .okay)
+        await store.deleteEntry(edit, vault: vault)
+        XCTAssertTrue(shared.load().pendingWidgetEntries.isEmpty)
+        XCTAssertTrue(shared.load().recentEntries.isEmpty)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    @MainActor func testSlowSyncMergesNewRowsWithoutUndoingEditsOrDeletes() {
+        let old = MoodEntry(mood: .okay)
+        let edited = MoodEntry(id: old.id, date: old.date, mood: .good)
+        let deleted = MoodEntry(mood: .bad)
+        let incoming = MoodEntry(mood: .awesome)
+        let merged = ReflectStore.mergeMoods([old, deleted, incoming], since: [old, deleted], current: [edited])
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertTrue(merged.contains(edited))
+        XCTAssertTrue(merged.contains(incoming))
+    }
+
+    @MainActor func testCorrectionAfterSyncAndLegacyFormattingWithBrokenCache() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = folder.appendingPathComponent("Vault")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = folder.appendingPathComponent("reflect-state.json")
+        try Data("invalid".utf8).write(to: cache)
+        let store = ReflectStore(sharedStore: ReflectSharedStore(fileURL: cache))
+        setenv("SJEL_VAULT", root.path, 1)
+        let vault = Vault()
+        unsetenv("SJEL_VAULT")
+        let first = MoodEntry(date: Date(timeIntervalSince1970: 1_800_000_023.5), mood: .okay, emotions: ["tired,sad"])
+        let saved = await store.add(first, to: vault)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try Data(contentsOf: cache), Data("invalid".utf8))
+        let month = VaultDateFormatters.yearMonth.string(from: first.date)
+        let url = root.appendingPathComponent("Journal/Mood/\(month).md")
+        let legacy = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "`Okay`", with: "`okey`")
+        try legacy.write(to: url, atomically: true, encoding: .utf8)
+        await store.syncAndWait(vault: vault)
+        XCTAssertNotEqual(store.entries.first?.date, first.date)
+        let corrected = MoodEntry(id: first.id, date: first.date, mood: .good, emotions: first.emotions)
+        let edited = await store.updateEntry(first, with: corrected, vault: vault)
+        XCTAssertTrue(edited)
+        await store.syncAndWait(vault: vault)
+        let reloaded = try XCTUnwrap(store.entries.first)
+        XCTAssertEqual(reloaded.mood, .good)
+        try (String(contentsOf: url, encoding: .utf8) + "  ").write(to: url, atomically: true, encoding: .utf8)
+        await store.deleteEntry(reloaded, vault: vault)
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains(first.id))
+    }
+
+    @MainActor func testCorrectionPreservesDraftAndRefusesStaleOrMissingCheckIns() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = folder.appendingPathComponent("Vault")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shared = ReflectSharedStore(fileURL: folder.appendingPathComponent("reflect-state.json"))
+        let store = ReflectStore(sharedStore: shared)
+        setenv("SJEL_VAULT", root.path, 1)
+        let vault = Vault()
+        unsetenv("SJEL_VAULT")
+        let first = MoodEntry(mood: .good, note: "original")
+        try ReflectStore.deliver(first, root: root, store: shared)
+        try ReflectStore.deliver(MoodEntry(mood: .bad, note: "neighbour"), root: root, store: shared)
+        await store.syncAndWait(vault: vault)
+        let original = try XCTUnwrap(store.entries.first { $0.id == first.id })
+        let updated = MoodEntry(id: original.id, date: original.date, mood: .awesome,
+                                emotions: ["Calm"], triggers: ["Sleep"], note: "edited | still my note")
+        store.checkInDraft.mood = .okay
+        let saved = await store.updateEntry(original, with: updated, vault: vault)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(store.checkInDraft.mood, .okay)
+        XCTAssertTrue(shared.load().recentEntries.contains(updated))
+        await store.syncAndWait(vault: vault)
+        XCTAssertTrue(store.entries.contains(updated))
+        let month = VaultDateFormatters.yearMonth.string(from: original.date)
+        let url = root.appendingPathComponent("Journal/Mood/\(month).md")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("neighbour"))
+        XCTAssertEqual(text.components(separatedBy: "id:\(original.id)").count, 2)
+        let extra = text.replacingOccurrences(of: " | note: edited", with: " | personal: keep | note: edited")
+        for changed in [text.replacingOccurrences(of: "edited", with: "external"), extra, text + "\n" + text, "missing"] {
+            try changed.write(to: url, atomically: true, encoding: .utf8)
+            let accepted = await store.updateEntry(updated, with: original, vault: vault)
+            XCTAssertFalse(accepted)
+            XCTAssertNotNil(store.lastError)
+            XCTAssertTrue(store.entries.contains(updated))
+            XCTAssertTrue(shared.load().recentEntries.contains(updated))
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), changed)
+        }
+    }
+
     @MainActor func testDeleteEntryRemovesFromMemoryAndVault() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("SjelDeleteMoodTest-\(UUID().uuidString)", isDirectory: true)
@@ -254,12 +358,12 @@ final class ReflectTests: XCTestCase {
         await store.syncAndWait(vault: vault)
         XCTAssertTrue(store.entries.contains { $0.id == entry.id })
 
-        store.deleteEntry(entry, vault: vault)
+        await store.deleteEntry(entry, vault: vault)
+        try ReflectStore.deliver(entry, root: root, store: shared, queued: true)
         XCTAssertFalse(store.entries.contains { $0.id == entry.id })
         XCTAssertFalse(shared.load().recentEntries.contains { $0.id == entry.id })
         XCTAssertFalse(shared.load().pendingWidgetEntries.contains { $0.id == entry.id })
 
-        try await Task.sleep(for: .milliseconds(300))
         let notes = try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Journal/Mood"), includingPropertiesForKeys: nil)
         let text = try String(contentsOf: XCTUnwrap(notes.first), encoding: .utf8)
         XCTAssertFalse(text.contains("id:\(entry.id)"))

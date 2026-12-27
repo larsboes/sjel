@@ -63,7 +63,7 @@ extension TripPlan {
     func text(_ date: Date, _ style: Date.FormatStyle) -> String { TripTime.style(style, calendar.timeZone).format(date) }
 }
 
-/// The trip: what is next, then one day at a time. It is read-only. A time that the plan does not know is not shown.
+/// The trip: what is next, then one day at a time. Hold a stop to move it to another day. A time that the plan does not know is not shown.
 struct TripView: View {
     let trip: LoadedTrip
     /// Live data for the tracked leg, when there is any.
@@ -71,6 +71,7 @@ struct TripView: View {
     var trackedLegID: String?
     let openTicket: (String) -> Void
     let track: (BookedLeg) -> Void
+    let trips: TripModel
 
     @Environment(Vault.self) private var vault
     @State private var selection: Date?
@@ -87,6 +88,7 @@ struct TripView: View {
         VStack(spacing: SjelSpacing.m) {
             if let leg = trip.legs.next(live: live) { nextCard(leg) }
             header
+            TripEditNotice(trips: trips)
             dayStrip
             if let day { dayCard(day) }
             if let packing = trip.packing { TripPackingGroup(packing) }
@@ -131,6 +133,10 @@ struct TripView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: SjelSpacing.xl) { facts(leg, live: live) }
                 VStack(alignment: .leading, spacing: SjelSpacing.s) { facts(leg, live: live) }
+            }
+            if let change = trip.legs.connection(after: leg, live: live) {
+                Label(change.summary, systemImage: "arrow.triangle.swap").font(.subheadline)
+                    .foregroundStyle(change.verdict == .comfortable ? AnyShapeStyle(.primary) : AnyShapeStyle(.orange))
             }
             if leg.mode == .train, live?.isLive == true { Link("Rail data: Transitous", destination: RailAPI.sources).font(.caption) }
             if let booked = leg.booked {
@@ -246,6 +252,9 @@ struct TripView: View {
                     SjelRow(leg.to.map { "\(leg.title) to \($0)" } ?? leg.title, detail: leg.timeText, systemImage: leg.systemImage) { EmptyView() }
                 case .stop(let stop, let number):
                     placeRow(stop.name, facts: [stop.time.text(), stop.summary], point: stop.point, systemImage: "\(min(number, 50)).circle")
+                        .contentShape(Rectangle())
+                        .contextMenu { TripStopMenu(stop: stop, day: day, trips: trips) }
+                        .accessibilityIdentifier("sjel.trip.stop.\(number)")
                 case .stay(let stay):
                     placeRow(stay.name, facts: [stay.summary], point: stay.point, systemImage: "bed.double")
                 case .station(let point):

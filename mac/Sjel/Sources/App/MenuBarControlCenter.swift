@@ -150,7 +150,7 @@ struct MenuBarControlCenter: View {
 
     private var settingsMenu: some View {
         Menu("Settings, Updates and Quit", systemImage: "slider.horizontal.3") {
-            Button("Permissions…", systemImage: "lock.shield") { onOpenTool(.systemPermissions) }
+            Button("Settings…", systemImage: "gearshape") { onOpenTool(.systemPermissions) }
             Button("Check Updates & Sync Health", systemImage: "arrow.triangle.2.circlepath") {
                 updater.checkForUpdates(force: true)
                 onSyncHealth()

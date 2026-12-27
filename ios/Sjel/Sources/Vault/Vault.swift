@@ -150,6 +150,17 @@ final class Vault {
 
         writeFixtureTrip(in: base)
         #if DEBUG
+        // A sample check-in from an earlier launch would suppress Today's evening prompt.
+        let folder = base.appending(path: "Journal/Mood")
+        try? fm.removeItem(at: folder)
+        if ProcessInfo.processInfo.arguments.contains("--ui-check-in") {
+            let now = Date.now
+            let month = VaultDateFormatters.yearMonth.string(from: now)
+            let stamp = VaultDateFormatters.dateTime.string(from: now)
+            let row = "- **\(stamp)** · `Good` | note: Sample walk <!-- id:ui-walk -->\n"
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? row.write(to: folder.appending(path: "\(month).md"), atomically: true, encoding: .utf8)
+        }
         for (path, text) in TodayFixture.taskNotes {
             let url = base.appending(path: path)
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

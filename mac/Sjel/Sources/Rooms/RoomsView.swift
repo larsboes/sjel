@@ -5,6 +5,14 @@ import SjelKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+@MainActor enum RoomsCache {
+    static var selectedFlat: URL?
+    static var catalog: RoomCatalog?
+    static var selected: String?
+    static let gear = GearModel(SjelPaths.records, read: SjelPaths.gear)
+    static var loadState = CachedLoadState()
+}
+
 struct RoomsView: View {
     private enum InspectorTab: String, CaseIterable, Identifiable {
         case room = "Furniture"
@@ -48,14 +56,15 @@ struct RoomsView: View {
     ]
 
     @State private var flats: [RoomCatalog.FlatOption] = []
-    @State private var selectedFlat: URL?
-    @State private var catalog: RoomCatalog?
-    @State private var selected: String?
+    @State private var selectedFlat: URL? = RoomsCache.selectedFlat
+    @State private var catalog: RoomCatalog? = RoomsCache.catalog
+    @State private var selected: String? = RoomsCache.selected
     @State private var picking = false
     @State private var loading = false
+    @State private var loadState = RoomsCache.loadState
     @State private var downloadingICloud = false
     @State private var error: String?
-    @State private var gear = GearModel(SjelPaths.records, read: SjelPaths.gear)
+    @State private var gear = RoomsCache.gear
     private var items: [GearItem] { gear.items }
     @State private var undoAction: (label: String, perform: () -> Void)?
 
@@ -183,9 +192,6 @@ struct RoomsView: View {
                     }
                     .accessibilityLabel("Flat")
                     .accessibilityIdentifier("sjel.rooms.flatPicker")
-                    .onChange(of: selectedFlat) { _, next in
-                        if let next { load(next) }
-                    }
                 }
                 if let catalog, !catalog.scans.isEmpty {
                     Picker("Scan", selection: $selected) {
@@ -196,7 +202,8 @@ struct RoomsView: View {
                     }
                     .accessibilityLabel("Scan")
                     .accessibilityIdentifier("sjel.rooms.scanPicker")
-                    .onChange(of: selected) { _, _ in
+                    .onChange(of: selected) { _, next in
+                        RoomsCache.selected = next
                         resetSelectionState()
                     }
                 }
@@ -206,17 +213,23 @@ struct RoomsView: View {
                 Button("Choose Scans Folder…", systemImage: "folder") { picking = true }
                 if let catalog {
                     Button("Refresh", systemImage: "arrow.clockwise") { load(catalog.folder) }
+                        .keyboardShortcut("r", modifiers: .command)
+                        .help(loadState.refreshHelp("Refresh scans"))
                 }
             }
         }
         .disabled(loading)
         .task {
-            let discovered = await Self.discoverFlatsAsync()
-            flats = discovered
-            if catalog == nil, let first = discovered.first {
+            flats = await Self.discoverFlatsAsync()
+            guard !Task.isCancelled else { return }
+            if let folder = catalog?.folder {
+                load(folder)
+            } else if let first = flats.first {
                 selectedFlat = first.scansFolder
-                load(first.scansFolder)
             }
+        }
+        .onChange(of: selectedFlat) { _, next in
+            if let next { load(next) }
         }
         .onChange(of: ItemRebuildModel.shared.storedCount) {
             Task { await gear.load() }
@@ -499,7 +512,7 @@ struct RoomsView: View {
                 Spacer()
                 if let area = diff.areaDeltaSqM, abs(area) >= 0.1 {
                     Text(String(format: "%+.1f m²", area))
-                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(SjelText.secondary)
                 }
             }
@@ -511,12 +524,12 @@ struct RoomsView: View {
                 HStack(spacing: 8) {
                     if !diff.addedObjects.isEmpty {
                         Text("+\(diff.addedObjects.count) added")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(.green)
                     }
                     if !diff.removedObjects.isEmpty {
                         Text("-\(diff.removedObjects.count) removed")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(.orange)
                     }
                     if diff.wallDelta != 0 {
@@ -636,7 +649,7 @@ struct RoomsView: View {
                     HStack(spacing: 8) {
                         SjelStatusPill(text: previewBox.status.rawValue.capitalized, tint: statusColor)
                         Text("\(Int(previewBox.yawDegrees.rounded()))°")
-                            .font(.caption2.monospacedDigit())
+                            .font(.caption.monospacedDigit())
                             .foregroundStyle(SjelText.secondary)
                         Spacer()
                         Button {
@@ -669,7 +682,7 @@ struct RoomsView: View {
                     VStack(spacing: 4) {
                         HStack(spacing: 6) {
                             Text("X")
-                                .font(.caption2.monospacedDigit())
+                                .font(.caption.monospacedDigit())
                                 .foregroundStyle(SjelText.secondary)
                                 .frame(width: 14)
                             Slider(value: $placementOffsetX, in: -maxX...maxX)
@@ -677,7 +690,7 @@ struct RoomsView: View {
                         }
                         HStack(spacing: 6) {
                             Text("Z")
-                                .font(.caption2.monospacedDigit())
+                                .font(.caption.monospacedDigit())
                                 .foregroundStyle(SjelText.secondary)
                                 .frame(width: 14)
                             Slider(value: $placementOffsetZ, in: -maxZ...maxZ)
@@ -732,7 +745,7 @@ struct RoomsView: View {
                     Text(piece.label)
                         .font(.caption.weight(.medium))
                     Text("\(piece.widthCM)×\(piece.depthCM) cm · \(Int(piece.yawDegrees))°")
-                        .font(.caption2.monospacedDigit())
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(SjelText.secondary)
                     Spacer()
                     Button {
@@ -792,7 +805,7 @@ struct RoomsView: View {
     private func dimensionField(_ label: String, value: Binding<Int>) -> some View {
         HStack(spacing: 3) {
             Text(label)
-                .font(.caption2.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(SjelText.secondary)
             TextField(label, value: value, format: .number)
                 .textFieldStyle(.roundedBorder)
@@ -962,7 +975,7 @@ struct RoomsView: View {
                 }
                 Text("\(object.widthCM)×\(object.depthCM)×\(object.heightCM) cm · \(object.confidence)"
                      + (RoomObjectMatcher.fittings.contains(object.category) ? " · fitting" : ""))
-                    .font(.caption2.monospacedDigit())
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(SjelText.secondary)
             }
             Spacer()
@@ -1209,9 +1222,14 @@ struct RoomsView: View {
             do {
                 let result = try await Self.readCatalogAsync(folder)
                 catalog = result
+                RoomsCache.catalog = result
+                RoomsCache.selectedFlat = folder
+                loadState.markLoaded()
+                RoomsCache.loadState = loadState
                 await gear.load()
                 if !result.scans.contains(where: { $0.id == selected }) {
                     selected = result.scans.first?.id
+                    RoomsCache.selected = selected
                     resetSelectionState()
                 }
             } catch {

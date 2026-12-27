@@ -50,6 +50,12 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
             (self.title, self.start, self.end, self.allDay) = (title, start, end, allDay)
         }
         enum CodingKeys: String, CodingKey { case title, start, end, allDay = "all_day" }
+
+        /// All-day events first, then by time. An event that lies in two calendars counts once.
+        static func inOrder(_ events: [Event]) -> [Event] {
+            events.sorted { ($0.allDay ? 0 : 1, $0.start, $0.title) < ($1.allDay ? 0 : 1, $1.start, $1.title) }
+                .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+        }
     }
 
     public struct Task: Codable, Sendable, Equatable, Identifiable {

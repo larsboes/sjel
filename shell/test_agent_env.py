@@ -11,15 +11,15 @@ SCRIPT = Path(__file__).with_name("agent-env")
 
 STUB = textwrap.dedent("""\
     #!/usr/bin/env python3
-    import json, sys
+    import json, shlex, sys
     from pathlib import Path
     store = Path(__file__).with_name("store.json")
     data = json.loads(store.read_text()) if store.exists() else {}
-    args = sys.argv[1:]
-    opt = {args[i]: args[i + 1] for i in range(1, len(args) - 1) if args[i] in ("-s", "-a", "-w")}
+    args = shlex.split(sys.stdin.read()) if sys.argv[1] == "-i" else sys.argv[1:]
+    opt = {args[i]: args[i + 1] for i in range(1, len(args) - 1) if args[i] in ("-s", "-a", "-X")}
     key = opt["-s"] + "/" + opt["-a"]
     if args[0] == "add-generic-password":
-        data[key] = opt["-w"]
+        data[key] = bytes.fromhex(opt["-X"]).decode()
     elif args[0] == "find-generic-password":
         if key not in data:
             sys.exit(44)
@@ -39,6 +39,7 @@ class AgentEnvTests(unittest.TestCase):
         self.env = dict(
             os.environ,
             PATH=f"{self.tmp}:{os.environ['PATH']}",
+            SJEL_KEYS_SECURITY=str(stub),
             SJEL_AGENT_ENV_SERVICE="test-service",
             SJEL_AGENT_ENV_NAMES=str(self.tmp / "names"),
         )

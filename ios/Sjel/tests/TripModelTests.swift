@@ -77,6 +77,18 @@ final class TripModelTests: XCTestCase {
         XCTAssertTrue(trips.legs.isEmpty)
     }
 
+    func testWakeBeforeArrivalUsesTheBookedModeAndSkipsExpiredTimers() {
+        let now = Date.now
+        for mode in LegMode.allCases {
+            let leg = BookedLeg(id: "test", mode: mode, tripName: "Example", noteRelativePath: nil,
+                                code: "A", origin: "North", destination: "South", departs: now,
+                                arrives: now.addingTimeInterval(3600), coachSeat: nil)
+            let minutes = mode == .flight ? 30 : 50
+            XCTAssertEqual(HeadphoneAlarmView.wakeMinutes(for: leg, now: now), minutes)
+            XCTAssertNil(HeadphoneAlarmView.wakeMinutes(for: leg, now: now.addingTimeInterval(Double(minutes * 60))))
+        }
+    }
+
     /// Draws each widget size. With `SJEL_SNAPSHOT_DIR`, the pictures go there.
     func testTheWidgetDrawsInEachSize() throws {
         let now = Date.now

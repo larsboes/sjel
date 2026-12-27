@@ -218,9 +218,14 @@ const MAX_OPERATIONS = 200;
 const change: Shape<Change> = strict({
 	base_revision: between(0, Number.MAX_SAFE_INTEGER),
 	summary: upTo(500, filled),
-	operations: limited(typed<Operation>(operations), MAX_OPERATIONS)
+	operations: limited(typed<Operation>(operations), MAX_OPERATIONS),
+	change_id: optional<string | undefined>(upTo(100, filled), undefined)
 });
-const restore = strict({ base_revision: between(0, Number.MAX_SAFE_INTEGER), revision: between(0, Number.MAX_SAFE_INTEGER) });
+const restore = strict({
+	base_revision: between(0, Number.MAX_SAFE_INTEGER),
+	revision: between(0, Number.MAX_SAFE_INTEGER),
+	change_id: optional<string | undefined>(upTo(100, filled), undefined)
+});
 const create = strict({
 	title: upTo(200, filled),
 	start: nullable(date),

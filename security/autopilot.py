@@ -69,6 +69,7 @@ from projects_overview import (
     worktree_check_setup,
 )
 import prepare
+from triage import load_decision_memory, match_decision_rule
 from report import (
     counted,
     failure_reason,
@@ -1323,7 +1324,7 @@ def dependabot_alerts(slug: str) -> list[dict[str, str]] | None:
             "--paginate",
             f"repos/{slug}/dependabot/alerts?state=open&per_page=100",
             "--jq",
-            ".[] | [.security_advisory.ghsa_id, .dependency.package.name, .security_advisory.severity] | @tsv",
+            ".[] | [.security_advisory.ghsa_id, .dependency.package.name, .security_advisory.severity, .security_advisory.cve_id] | @tsv",
         ],
         capture_output=True,
         text=True,
@@ -1333,9 +1334,11 @@ def dependabot_alerts(slug: str) -> list[dict[str, str]] | None:
     if res.returncode != 0:
         return None  # alerts disabled, no access, or offline
     rows = [
-        line.split("\t") for line in res.stdout.splitlines() if line.count("\t") == 2
+        line.split("\t") for line in res.stdout.splitlines() if line.count("\t") == 3
     ]
-    return [{"ghsa": r[0], "package": r[1], "severity": r[2]} for r in rows]
+    return [
+        {"ghsa": r[0], "package": r[1], "severity": r[2], "cve": r[3]} for r in rows
+    ]
 
 
 def _reports_like_watch(p: dict[str, Any]) -> bool:
@@ -1345,15 +1348,37 @@ def _reports_like_watch(p: dict[str, Any]) -> bool:
     )
 
 
-def run_watch(overview: dict[str, Any], *, offline: bool) -> list[dict]:
+def run_watch(
+    overview: dict[str, Any], *, offline: bool, checked: set[str] | None = None
+) -> list[dict]:
+    """Advisories in projects that Sjel only reports on. A rule of the scan's decision memory hides them here too.
+
+    `checked` receives the key prefixes with a complete answer. An older event under one of them is resolved.
+    """
     events: list[dict] = []
+    rules = load_decision_memory()
+    checked = set() if checked is None else checked
+
+    def is_settled(name: str, package: str, *advisories: str) -> bool:
+        return any(
+            match_decision_rule({"target": name, "package": package, "vuln": v}, rules)
+            for v in advisories
+            if v
+        )
+
     for p in overview.get("projects", []):
         if not _reports_like_watch(p) or p.get("is_subproject"):
             continue
         name = p["name"]
+        scanned = set()
+        if p.get("policy") == "watch":
+            checked.add(f"watch-vuln:{name}:")
         # An `auto` guest project gets its fixes and their events from run_auto.
         for u in p.get("updates", []) if p.get("policy") == "watch" else []:
             if u.get("kind") != "security" or u.get("snoozed"):
+                continue
+            scanned.add(u.get("vuln"))
+            if is_settled(name, u["package"], u.get("vuln", "")):
                 continue
             sev = "urgent" if u.get("severity") == "critical" else "action"
             fix = (
@@ -1370,6 +1395,7 @@ def run_watch(overview: dict[str, Any], *, offline: bool) -> list[dict]:
                     fix,
                     name,
                 )
+                | {"package": u["package"], "advisory": u.get("vuln", "")}
             )
         repo = Path(p["path"])
         up_sha, lockfiles = _upstream_lockfile_changes(repo, offline)
@@ -1385,7 +1411,15 @@ def run_watch(overview: dict[str, Any], *, offline: bool) -> list[dict]:
                 )
             )
         if not offline:
-            for a in dependabot_alerts(_github_slug(repo)) or []:
+            alerts = dependabot_alerts(_github_slug(repo))
+            if alerts is not None:
+                checked.add(f"watch-dependabot:{name}:")
+            for a in alerts or []:
+                # The scan already reports this advisory by its CVE number.
+                if a["cve"] in scanned or is_settled(
+                    name, a["package"], a["cve"], a["ghsa"]
+                ):
+                    continue
                 events.append(
                     event(
                         f"watch-dependabot:{name}:{a['ghsa']}",
@@ -1395,6 +1429,7 @@ def run_watch(overview: dict[str, Any], *, offline: bool) -> list[dict]:
                         a["ghsa"],
                         name,
                     )
+                    | {"package": a["package"], "advisory": a["cve"] or a["ghsa"]}
                 )
     return events
 
@@ -2411,12 +2446,14 @@ def merge_events(
     expire_auto: bool = True,
     known_projects: set[str] | None = None,
     ran_stages: set[str] | None = None,
+    checked: set[str] | None = None,
 ) -> list[dict]:
     """Record events, return only those not reported before. Old events expire after EVENT_DAYS.
 
     An event with a DAILY_KEYS key returns again on each later day. A failed stage is resolved
     when it is one of `ran_stages` and `new` does not name it.
     With `expire_auto` (the auto step ran), auto state events missing from `new` are resolved.
+    So are events under a `checked` prefix: the advisory is fixed or settled.
     Events for repositories that are no longer locally cloned are pruned immediately.
     """
     reported: dict[str, str] = state.setdefault("reported", {})
@@ -2438,8 +2475,15 @@ def merge_events(
             and e["key"].split(":")[1] in (ran_stages or ())
             and e["key"] not in current
         )
+        or (e["key"].startswith(tuple(checked or ())) and e["key"] not in current)
     }
-    state["events"] = [e for e in state.get("events", []) if e["key"] not in stale]
+    # A notice from before a field existed gets it, such as the advisory that `decide accept` needs.
+    latest = {e["key"]: e for e in new}
+    state["events"] = [
+        {**latest.get(e["key"], {}), **e}
+        for e in state.get("events", [])
+        if e["key"] not in stale
+    ]
     for key in stale:
         reported.pop(key, None)
     fresh = []
@@ -2721,7 +2765,10 @@ def _run_stages(
     events += stage(
         "prepare", lambda: prepare.run_prepare(overview, apply=can_change), []
     )
-    events += stage("watch", lambda: run_watch(overview, offline=offline), [])
+    checked: set[str] = set()
+    events += stage(
+        "watch", lambda: run_watch(overview, offline=offline, checked=checked), []
+    )
     events += stage("upstream", lambda: run_upstream(overview, offline=offline), [])
     events += stage("tools", lambda: run_global_tools(apply=can_change), [])
     events += stage("eol", lambda: run_toolchain_eol(overview, offline=offline), [])
@@ -2788,6 +2835,7 @@ def _run_stages(
             expire_auto=auto_ran,
             known_projects=known_projects,
             ran_stages=set(progress.stage_seconds),
+            checked=checked,
         )
         state["last_run"] = now
         state["last_stage_seconds"] = progress.stage_seconds
@@ -2795,6 +2843,16 @@ def _run_stages(
         payload = write_output(state, out_dir)
     notify(fresh)
     return {**payload, "new_events": len(fresh)}
+
+
+def recheck_watch(out_dir: Path) -> dict[str, Any]:
+    """Read the watched projects again after a new rule, without a scan and without a change to a project."""
+    overview = build_projects_overview(check_updates=True, security_dir=out_dir)
+    checked: set[str] = set()
+    events = run_watch(overview, offline=False, checked=checked)
+    with edit_state() as state:
+        merge_events(state, events, _now(), expire_auto=False, checked=checked)
+        return write_output(state, out_dir)
 
 
 # --- scheduling ---------------------------------------------------------------------------
@@ -3001,6 +3059,10 @@ def main() -> None:
     )
     p_run.add_argument("--out", type=Path, default=DEFAULT_SECURITY_DIR)
     sub.add_parser("status", help="Print autopilot.json")
+    p_watch = sub.add_parser(
+        "watch", help="Read the advisories of the watched projects again"
+    )
+    p_watch.add_argument("--out", type=Path, default=DEFAULT_SECURITY_DIR)
     p_ack = sub.add_parser("ack", help="Mark one event or all events as seen")
     p_ack.add_argument("--key", dest="event", help="Event key. Without it, all events.")
     p_ack.add_argument("--time", help="With --key: the time of the event that was seen")
@@ -3057,6 +3119,10 @@ def main() -> None:
                 state.pop("acked_keys", None)
             unseen = write_output(state, args.out)["unseen"]
         print(json.dumps({"unseen": unseen}))
+        return
+
+    if args.cmd == "watch":
+        print(json.dumps({"unseen": recheck_watch(args.out)["unseen"]}))
         return
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)

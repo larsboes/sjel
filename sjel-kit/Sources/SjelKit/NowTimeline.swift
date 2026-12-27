@@ -11,9 +11,12 @@ public struct NowInput: Codable, Sendable, Equatable {
     /// The sleep facts count only on the day that they were saved.
     public var rest: MomentContext.Rest?
     public var restDay: Date?
+    /// Nil in a file of an older app, which means the defaults.
+    public var preferences: SjelPreferences?
 
-    public init(journeys: [TodayBoard.Journey] = [], knowsTrips: Bool = false, rest: MomentContext.Rest? = nil, restDay: Date? = nil) {
-        (self.journeys, self.knowsTrips, self.rest, self.restDay) = (journeys, knowsTrips, rest, restDay)
+    public init(journeys: [TodayBoard.Journey] = [], knowsTrips: Bool = false, rest: MomentContext.Rest? = nil, restDay: Date? = nil,
+                preferences: SjelPreferences? = nil) {
+        (self.journeys, self.knowsTrips, self.rest, self.restDay, self.preferences) = (journeys, knowsTrips, rest, restDay, preferences)
     }
 
     public static func load(customDirectory: URL? = nil) -> NowInput {
@@ -101,34 +104,35 @@ public enum NowTimeline {
     private static let maxEntries = 40
 
     /// One entry now, and one at each time when the widget must say something else.
-    public static func moments(_ input: NowInput, feed: TodayFeed?, problem: HomelabFailure? = nil, hasServer: Bool = true,
+    public static func moments(_ input: NowInput, events device: [TodayFeed.Event]? = nil, feed: TodayFeed?, problem: HomelabFailure? = nil, hasServer: Bool = true,
                                now: Date = .now, calendar: Calendar = .current) -> [NowMoment] {
-        let events = feed?.calendar.items ?? []
+        let events = device ?? feed?.calendar.items ?? [], preferences = input.preferences ?? SjelPreferences()
         var changes = events.flatMap { [$0.start.addingTimeInterval(-NowMoment.countdown), $0.start.addingTimeInterval(1), $0.end] }
         changes += input.journeys.flatMap {
-            [$0.departs.addingTimeInterval(-12 * 3600), $0.departs.addingTimeInterval(-Double(MomentComposer.departureLeadMinutes) * 60),
+            [$0.departs.addingTimeInterval(-12 * 3600), $0.departs.addingTimeInterval(-Double(preferences.departureLeadMinutes) * 60),
              $0.departs.addingTimeInterval(1), $0.arrives]
         }
         if let feed { changes.append(feed.savedAt.addingTimeInterval(currentFor + 1)) }
         // The evening, midnight and the morning change what leads.
-        for hour in [0, 4, MomentComposer.eveningHour, MomentComposer.windDownHour] {
+        for hour in [0, 4, preferences.eveningHour, preferences.windDownHour] {
             if let next = calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) { changes.append(next) }
         }
         let dates = Set(changes.filter { $0 > now && $0 <= now.addingTimeInterval(day) }).sorted().prefix(maxEntries - 1)
-        return ([now] + dates).map { moment(input, feed: feed, problem: problem, hasServer: hasServer, at: $0, calendar: calendar) }
+        return ([now] + dates).map { moment(input, events: device, feed: feed, problem: problem, hasServer: hasServer, at: $0, calendar: calendar) }
     }
 
-    static func moment(_ input: NowInput, feed: TodayFeed?, problem: HomelabFailure?, hasServer: Bool, at now: Date, calendar: Calendar) -> NowMoment {
+    static func moment(_ input: NowInput, events device: [TodayFeed.Event]?, feed: TodayFeed?, problem: HomelabFailure?, hasServer: Bool, at now: Date, calendar: Calendar) -> NowMoment {
         let journeys = input.journeys.filter { $0.arrives > now }
         let next = journeys.first { $0.departs > now }, current = journeys.first { $0.departs <= now }
         let context = MomentContext(
             now: now, calendar: calendar, place: .away,
             nextDeparture: next.map { .init(title: "\($0.origin) → \($0.destination)", start: $0.departs, detail: $0.code) },
             tripUnderWay: current.map { .init(title: "\($0.origin) → \($0.destination)", arrives: $0.arrives, detail: $0.code) },
-            rest: input.restDay.map { calendar.isDate($0, inSameDayAs: now) } == true ? input.rest : nil
+            rest: input.restDay.map { calendar.isDate($0, inSameDayAs: now) } == true ? input.rest : nil,
+            preferences: input.preferences ?? SjelPreferences()
         )
         // A failed request matters only when no answer is saved. An old one shows its age.
-        let board = TodayBoard(context: context, journeys: journeys, knowsTrips: input.knowsTrips, feed: feed, problem: feed == nil ? problem : nil,
+        let board = TodayBoard(context: context, journeys: journeys, events: device, knowsTrips: input.knowsTrips, feed: feed, problem: feed == nil ? problem : nil,
                                hasServer: hasServer, currentFor: currentFor)
         let lead = board.lead, kind = lead.moment?.kind
         var result = NowMoment(date: now, kind: "Today", title: lead.title, detail: lead.detail, symbol: lead.isUnknown ? "questionmark.circle" : "checkmark.circle",
@@ -195,7 +199,7 @@ public enum NowTimeline {
     }
 
     /// Loads the homelab's part unless a widget or the app did so just now, and works out the entries.
-    public static func load(store: SavedAnswer<TodayFeed>?, input: NowInput = .load(), now: Date = .now) async -> [NowMoment] {
+    public static func load(store: SavedAnswer<TodayFeed>?, input: NowInput = .load(), events: [TodayFeed.Event]? = nil, now: Date = .now) async -> [NowMoment] {
         var feed = await store?.saved(), problem: HomelabFailure?
         if let store, now.timeIntervalSince(feed?.savedAt ?? .distantPast) > sharedFor {
             do throws(HomelabFailure) { feed = try await store.refresh() } catch {
@@ -204,6 +208,6 @@ public enum NowTimeline {
                 feed = await store.saved()
             }
         }
-        return moments(input, feed: feed, problem: problem, hasServer: store != nil, now: now)
+        return moments(input, events: events, feed: feed, problem: problem, hasServer: store != nil, now: now)
     }
 }

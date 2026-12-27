@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Manage the API keys of Sjel's tools and of the terminal in the macOS keychain.
+
+  keys list [--json]                 what is saved, without a value
+  keys set <id> [--account NAME]     save or replace a key. It asks for the value, or reads it from a pipe
+  keys set <VARIABLE>                the same for an environment variable of new terminals and their agents
+  keys remove <id or VARIABLE>       delete it from the keychain
+  keys import <file>                 save each NAME=value line of a file
+
+keys.json lists the keys of the tools. No command prints a value, and none reads one back.
+The value goes to `security` through a pipe, so that `ps` never shows it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SECURITY = os.environ.get("SJEL_KEYS_SECURITY", "/usr/bin/security")
+CATALOGUE = Path(__file__).with_name("keys.json")
+SERVICE = os.environ.get("SJEL_AGENT_ENV_SERVICE", "sjel-agent-env")
+NAMES = Path(
+    os.environ.get("SJEL_AGENT_ENV_NAMES")
+    or Path.home() / ".config/sjel/agent-env-names"
+)
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# `security` cuts a line at 4096 bytes and prints the rest in its error. The value is in hex there.
+MAX_BYTES = 1500
+
+
+class KeyProblem(Exception):
+    pass
+
+
+def variables() -> list[str]:
+    lines = NAMES.read_text().splitlines() if NAMES.exists() else []
+    return sorted({x for x in lines if VARIABLE.fullmatch(x)})
+
+
+def save_variables(names: set[str]) -> None:
+    NAMES.parent.mkdir(parents=True, exist_ok=True)
+    temporary = NAMES.with_name(NAMES.name + ".tmp")
+    temporary.write_text("".join(f"{n}\n" for n in sorted(names)))
+    temporary.replace(NAMES)
+
+
+def entry(key: str) -> dict:
+    for item in json.loads(CATALOGUE.read_text()):
+        if item["id"] == key:
+            return {**item, "account": os.path.expandvars(item.get("account", ""))}
+    if not VARIABLE.fullmatch(key):
+        raise KeyProblem(f"No key is named {key}. See: keys list")
+    return {"id": key, "title": key, "service": SERVICE, "account": key} | {
+        "variable": True
+    }
+
+
+def saved_on(item: dict) -> str | None:
+    """The day of the last change, "" when unknown, None when nothing is saved. Without -w, `security` gives no value."""
+    account = ["-a", item["account"]] if item["account"] else []
+    found = subprocess.run(
+        [SECURITY, "find-generic-password", "-s", item["service"], *account],
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    if found.returncode:
+        return None
+    day = re.search(r'"mdat"<timedate>=.*?"(\d{4})(\d\d)(\d\d)', found.stdout)
+    return "-".join(day.groups()) if day else ""
+
+
+def rows() -> list[dict]:
+    items = [entry(i["id"]) for i in json.loads(CATALOGUE.read_text())]
+    items += [entry(name) for name in variables()]
+    return [
+        {
+            "id": i["id"],
+            "title": i["title"],
+            "used_by": i.get("used_by", ""),
+            "is_variable": i.get("variable", False),
+            "account_name": i.get("account_name"),
+            "get_it": i.get("get_it"),
+            "locked": i.get("locked"),
+            "saved": day is not None,
+            "saved_on": day or None,
+        }
+        for i in items
+        for day in [saved_on(i)]
+    ]
+
+
+def check_lock(item: dict) -> None:
+    if item.get("locked") and saved_on(item) is not None:
+        raise KeyProblem(f"{item['title']} cannot change here. {item['locked']}")
+
+
+def store(item: dict, value: str) -> None:
+    value = value.strip()
+    if not value or not value.isprintable() or len(value.encode()) > MAX_BYTES:
+        raise KeyProblem(f"The value must be one line of up to {MAX_BYTES} bytes.")
+    if not re.fullmatch(r"[\w.@+-]+", item["account"]):
+        raise KeyProblem(
+            f"Give --account, the {item.get('account_name', 'account name')}."
+        )
+    command = f'add-generic-password -U -s "{item["service"]}" -a "{item["account"]}" -X {value.encode().hex()}\n'
+    done = subprocess.run(
+        [SECURITY, "-i"], input=command, capture_output=True, text=True
+    )
+    # Its messages can repeat the line with the value, so they are never shown.
+    if done.returncode or saved_on(item) is None:
+        raise KeyProblem("The keychain did not save it. Is it unlocked?")
+    if item.get("variable"):
+        save_variables({*variables(), item["id"]})
+
+
+def remove(item: dict) -> None:
+    check_lock(item)
+    if saved_on(item) is not None:
+        account = ["-a", item["account"]] if item["account"] else []
+        done = subprocess.run(
+            [SECURITY, "delete-generic-password", "-s", item["service"], *account],
+            capture_output=True,
+        )
+        if done.returncode:
+            raise KeyProblem("The keychain did not delete it.")
+    if item.get("variable"):
+        save_variables({*variables()} - {item["id"]})
+
+
+def import_file(path: Path) -> int:
+    found = {}
+    for number, raw in enumerate(path.read_text().splitlines(), 1):
+        line = raw.strip().removeprefix("export ")
+        if not line or line.startswith("#"):
+            continue
+        name, equals, value = line.partition("=")
+        if not equals or not VARIABLE.fullmatch(name):
+            print(f"Skipped line {number}: it is not NAME=value.", file=sys.stderr)
+            continue
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        found[name] = value
+    for name, value in found.items():
+        store(entry(name), value)
+    return len(found)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list").add_argument("--json", action="store_true")
+    setter = commands.add_parser("set")
+    setter.add_argument("id")
+    setter.add_argument("--account")
+    commands.add_parser("remove").add_argument("id")
+    commands.add_parser("import").add_argument("file", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "list":
+            found = rows()
+            if args.json:
+                print(json.dumps(found))
+            for i in [] if args.json else found:
+                state = f"saved {i['saved_on'] or ''}" if i["saved"] else "missing"
+                user = i["used_by"] or "terminal and agents"
+                print(f"{i['id']:<24} {state:<18} {user}")
+        elif args.command == "set":
+            item = entry(args.id)
+            check_lock(item)
+            if args.account:
+                item["account"] = args.account
+            if sys.stdin.isatty():
+                value = getpass.getpass(f"{item['title']}: ")
+            else:
+                value = sys.stdin.read()
+            store(item, value)
+            print(f"Saved {item['title']}.")
+        elif args.command == "remove":
+            item = entry(args.id)
+            remove(item)
+            print(f"Removed {item['title']}.")
+        else:
+            print(f"Saved {import_file(args.file)} variables. Check a new terminal,")
+            print(f"then move {args.file} to the Trash.")
+    except (KeyProblem, OSError) as problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

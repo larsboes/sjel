@@ -16,6 +16,7 @@ private let settingsSceneID = "settings"
     @State private var soundscape: SoundscapePlayer
     @State private var sleep: SleepCycleController
     @State private var sync: SjelSync
+    @State private var preferences: SjelPreferencesStore
     @State private var sony = SonyHeadphonesController()
     @State private var updater: AppUpdateChecker
     @State private var learning = MacLearningStore()
@@ -36,8 +37,16 @@ private let settingsSceneID = "settings"
         player.registerForIntents()
         let sleep = SleepCycleController(nightMarker: NightMarkerStore())
         _sleep = State(initialValue: sleep)
+        let preferences = SjelPreferencesStore()
+        _preferences = State(initialValue: preferences)
+        let preferencesDomain = SyncDomain(
+            key: SjelPreferences.syncKey,
+            merge: .latest,
+            read: { preferences.readCanonical() },
+            apply: { preferences.applyCanonical($0) }
+        )
         let sync = SjelSync(transport: SyncFolderTransport(root: { SjelPaths.vault }),
-                            domains: SoundscapeSyncDomains.all(player: player, night: sleep),
+                            domains: SoundscapeSyncDomains.all(player: player, night: sleep) + [preferencesDomain],
                             live: { SoundscapeSyncDomains.live(player: player, night: sleep) })
         sync.start()
         _sync = State(initialValue: sync)
@@ -85,6 +94,7 @@ private let settingsSceneID = "settings"
                 securityDriftCount: securityDriftCount
             )
             .sjelAccent()
+            .environment(preferences)
             .onAppear {
                 registerGlobalHotkeysIfNeeded()
                 syncHealthFromVault()
@@ -141,6 +151,7 @@ private let settingsSceneID = "settings"
             )
             .background { WorkspaceWindowRegistration(sceneID: workspaceSceneID, register: appDelegate.register) }
             .environment(sync)
+            .environment(preferences)
             .onAppear {
                 registerGlobalHotkeysIfNeeded()
                 syncHealthFromVault()
@@ -216,6 +227,7 @@ private let settingsSceneID = "settings"
         Window("Soundscape", id: soundscapePopoutSceneID) {
             SoundscapePopoutHUD(player: soundscape, night: sleep, alwaysOnTop: $popoutAlwaysOnTop)
                 .sjelAccent()
+                .environment(preferences)
                 .environment(sync)
                 .background { WorkspaceWindowRegistration(sceneID: soundscapePopoutSceneID, register: appDelegate.register) }
                 .onAppear {
@@ -233,9 +245,10 @@ private let settingsSceneID = "settings"
         }
 
         Settings {
-            SystemPermissionsView(openSonyHeadphones: { openTool(.sonyHeadphones) })
+            MacSettingsView(preferences: preferences, openSonyHeadphones: { openTool(.sonyHeadphones) })
                 .frame(width: 620, height: 720)
                 .glassWindow()
+                .environment(preferences)
                 .background { WorkspaceWindowRegistration(sceneID: settingsSceneID, register: appDelegate.register) }
                 .onAppear { NSApp.setActivationPolicy(.regular) }
         }
@@ -613,6 +626,7 @@ struct SjelWindow: View {
 
     private func sidebarRow(_ tool: SjelTool) -> some View {
         Label(tool.info.title, systemImage: tool.info.symbol)
+            .modifier(SelectedRowText())
             .badge(sidebarBadge(tool))
             .tag(tool)
             .modifier(OptionalHelp(text: tool.info.help))
@@ -627,6 +641,15 @@ struct SjelWindow: View {
         case .homelab: count(homelabAlertCount)
         default: nil
         }
+    }
+}
+
+/// The dark accent is light, so the system's white text is hard to read on a selected row. Without the focus, the row is grey
+/// and keeps the text of the system.
+private struct SelectedRowText: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+    func body(content: Content) -> some View {
+        if prominence == .increased { content.foregroundStyle(SjelText.onAccent) } else { content }
     }
 }
 

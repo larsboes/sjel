@@ -11,6 +11,7 @@ struct ReflectView: View {
 
     @State private var selectedDay = Calendar.current.startOfDay(for: Date())
     @State private var showingCheckIn = false
+    @State private var editingEntry: MoodEntry?
     @State private var preselectedMood: MoodLevel?
     @State private var subTab: SubTab = .journal
 
@@ -127,6 +128,14 @@ struct ReflectView: View {
                 switch subTab {
                 case .journal:
                     weekStrip
+                    if !cachedWeekMoods.isEmpty {
+                        SjelRhythmRibbon(samples: weekDays.map { day in
+                            SjelRhythmSample(id: day.formatted(.iso8601.year().month().day()),
+                                             mood: cachedWeekMoods[day].map { Double($0.score - 1) / 4 })
+                        })
+                        .padding(.horizontal, 4)
+                        .accessibilityHidden(true) // The week strip already names each day and mood.
+                    }
                     heroMoodOrbCard
                     if let latest = latestToday, latest.mood == .bad || latest.mood == .terrible {
                         breathingNudgeCard
@@ -171,6 +180,10 @@ struct ReflectView: View {
             MoodCheckInSheet(store: store, initialMood: preselectedMood)
                 .environment(vault)
         }
+        .sheet(item: $editingEntry) { entry in
+            MoodCheckInSheet(store: store, editing: entry)
+                .environment(vault)
+        }
         .sheet(isPresented: $showingDeckBrowser) {
             LearningDeckSheet(
                 store: store,
@@ -211,7 +224,7 @@ struct ReflectView: View {
                 } label: {
                     VStack(spacing: 5) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.caption2.weight(.medium))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                         Text(day.formatted(.dateTime.day()))
                             .font(.subheadline.weight(isSelected ? .bold : .medium))
@@ -237,7 +250,7 @@ struct ReflectView: View {
 
     private var heroMoodOrbCard: some View {
         let activeMood = dayEntries.first?.mood
-        let accent = activeMood?.accentColor.adaptive ?? Color(red: 0.56, green: 0.80, blue: 0.82).adaptive
+        let accent = activeMood?.accentColor.adaptive ?? ReflectPalette.calmTeal.adaptive
 
         return VStack(spacing: 14) {
             ZStack {
@@ -282,7 +295,7 @@ struct ReflectView: View {
                         showingCheckIn = true
                     } label: {
                         Text(mood.title)
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -427,7 +440,7 @@ struct ReflectView: View {
                 Spacer()
 
                 Text("\(safeFilteredIndex + 1) / \(max(1, filteredCards.count))")
-                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(SjelText.secondary)
 
                 Button {
@@ -437,7 +450,7 @@ struct ReflectView: View {
                 } label: {
                     Image(systemName: isFav ? "heart.fill" : "heart")
                         .font(.subheadline)
-                        .foregroundStyle(isFav ? Color(red: 0.95, green: 0.45, blue: 0.55).adaptive : Color.secondary)
+                        .foregroundStyle(isFav ? ReflectPalette.favorite.adaptive : Color.secondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -548,9 +561,9 @@ struct ReflectView: View {
                     HStack(spacing: 6) {
                         ForEach(ReviewCardRating.allCases) { rating in
                             let pillColor: Color = switch rating {
-                            case .again: Color(red: 0.90, green: 0.52, blue: 0.48).adaptive
+                            case .again: ReflectPalette.again.adaptive
                             case .good: accent
-                            case .easy: Color(red: 0.52, green: 0.90, blue: 0.70).adaptive
+                            case .easy: ReflectPalette.mastered.adaptive
                             }
                             Button {
                                 store.reviewCard(card, rating: rating)
@@ -569,14 +582,14 @@ struct ReflectView: View {
                         }
                     } label: {
                         Label(isMastered ? "Mastered" : "Got it", systemImage: isMastered ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isMastered ? AnyShapeStyle(Color(red: 0.52, green: 0.90, blue: 0.70).adaptive)
+                            .foregroundStyle(isMastered ? AnyShapeStyle(ReflectPalette.mastered.adaptive)
                                              : AnyShapeStyle(SjelText.secondary))
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 } else {
                     Text(card.sourcePath ?? "Starter deck")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(SjelText.secondary)
                         .lineLimit(1)
                 }
@@ -727,8 +740,11 @@ struct ReflectView: View {
                                     .foregroundStyle(SjelText.secondary)
                                 Spacer()
                                 Menu {
+                                    Button("Edit Check-in", systemImage: "pencil") {
+                                        editingEntry = entry
+                                    }
                                     Button("Delete Check-in", systemImage: "trash", role: .destructive) {
-                                        store.deleteEntry(entry, vault: vault)
+                                        Task { await store.deleteEntry(entry, vault: vault) }
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis")

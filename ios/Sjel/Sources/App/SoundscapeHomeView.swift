@@ -79,6 +79,11 @@ struct SoundscapeHomeView: View {
                 .accessibilityLabel(soundscape.isPlaying ? "Pause" : "Play")
             }
 
+            if soundscape.isPlaying {
+                SjelSoundscapePulse(isPlaying: true, accent: soundscape.mode.accentColor)
+                    .transition(.opacity)
+            }
+
             if suggestion.mode != soundscape.mode && sleep.phase == .idle {
                 Button {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
@@ -103,7 +108,7 @@ struct SoundscapeHomeView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: SjelRadius.card))
             }
 
             PlaybackProblem(player: soundscape)
@@ -135,7 +140,7 @@ struct SoundscapeHomeView: View {
         } label: {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous)
                         .fill(soundscape.routeStatus.isHeadphones ? Color.green.opacity(0.18) : Color.orange.opacity(0.18))
                         .frame(width: 40, height: 40)
                     Image(systemName: "headphones")

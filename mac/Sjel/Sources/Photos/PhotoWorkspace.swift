@@ -52,6 +52,7 @@ struct PhotoWorkspace: View {
 }
 
 private struct TripJournalWorkspace: View {
+    private static var savedPlans: [URL: [TripVaultNote]] = [:]
     private enum Sheet: String, Identifiable {
         case sources, shortlist
         var id: Self { self }
@@ -59,8 +60,15 @@ private struct TripJournalWorkspace: View {
 
     let vault: URL
     @AppStorage("smiverk.photos.lastTrip") private var lastTrip = ""
-    @State private var plans: [TripVaultNote] = []
-    @State private var loading = true
+    @State private var plans: [TripVaultNote]
+    @State private var loading: Bool
+
+    init(vault: URL) {
+        self.vault = vault
+        let cached = Self.savedPlans[vault] ?? []
+        _plans = State(initialValue: cached)
+        _loading = State(initialValue: cached.isEmpty)
+    }
     @State private var trip: TripVaultNote?
     @State private var draft = TripPhotoDraft()
     @State private var error: String?
@@ -113,7 +121,8 @@ private struct TripJournalWorkspace: View {
                 Button("Refresh Trip Plans") { Task { await reload() } }
             } else {
                 HStack {
-                    TextField("Search trip plans", text: $search, prompt: Text("Search trip plans"))
+                    SjelFilterField(prompt: "Search trip plans", text: $search, maxWidth: 320)
+                    Spacer(minLength: 0)
                     Button("Refresh Trip Plans", systemImage: "arrow.clockwise") { Task { await reload() } }
                         .labelStyle(.iconOnly)
                 }
@@ -204,7 +213,7 @@ private struct TripJournalWorkspace: View {
     }
 
     private func reload(resume: Bool = false) async {
-        loading = true
+        if plans.isEmpty { loading = true }
         error = nil
         let root = vault
         defer { loading = false }
@@ -212,7 +221,8 @@ private struct TripJournalWorkspace: View {
             let result = try await Task.detached { try TripVaultNotes.plans(in: root) }.value
             guard !Task.isCancelled else { return }
             plans = result
-            if resume, let plan = plans.first(where: { $0.id == lastTrip }) { choose(plan) }
+            Self.savedPlans[root] = result
+            if resume, trip == nil, let plan = plans.first(where: { $0.id == lastTrip }) { choose(plan) }
         } catch {
             self.error = "Couldn’t read trip plans: \(error.localizedDescription)"
         }
@@ -282,7 +292,7 @@ private struct TripSourcesPicker: View {
             else {
                 if let message { Text(message).font(.callout).foregroundStyle(SjelText.secondary) }
                 if !albums.isEmpty {
-                    TextField("Search albums", text: $search, prompt: Text("Search albums"))
+                    SjelFilterField(prompt: "Search albums", text: $search, maxWidth: nil)
                 }
                 let missing = selected.subtracting(albums.map(\.id))
                 List {

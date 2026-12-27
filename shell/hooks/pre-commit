@@ -1,0 +1,5 @@
+#!/bin/bash
+# Stops a commit that holds a secret or a private value. Setup: shell/README.md, "Private values".
+set -euo pipefail
+gitleaks protect --staged --redact --no-banner -l error
+exec "$(git rev-parse --show-toplevel)/shell/check-personal" --staged

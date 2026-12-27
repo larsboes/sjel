@@ -30,13 +30,14 @@ class TimeLimitTests(unittest.TestCase):
         )
         self.script.chmod(0o755)
 
-    def start(self, seconds, command, **env):
+    def start(self, seconds, command, own_group=False, **env):
         process = subprocess.Popen(
             [self.script, str(seconds), "mac/Sjel", "bash", "-c", command],
             cwd=self.work,
             env=os.environ | env,
             stderr=subprocess.PIPE,
             text=True,
+            process_group=0 if own_group else None,
         )
         self.addCleanup(process.communicate)
         return process
@@ -77,6 +78,24 @@ class TimeLimitTests(unittest.TestCase):
         process.terminate()
         self.assertEqual(process.wait(timeout=20), 128 + signal.SIGTERM)
         self.assert_gone(family)
+
+    def test_a_killed_process_group_leaves_nothing(self):
+        process = self.start(60, FAMILY, own_group=True)
+        family = self.family()
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=20)
+        end = time.monotonic() + 20
+        while time.monotonic() < end and any(map(self.is_running, family)):
+            time.sleep(0.05)
+        self.assert_gone(family)
+
+    @staticmethod
+    def is_running(process):
+        try:
+            os.kill(process, 0)
+        except ProcessLookupError:
+            return False
+        return True
 
     def test_the_end_of_the_gate_ends_every_process(self):
         gate = subprocess.Popen(["sleep", "60"])

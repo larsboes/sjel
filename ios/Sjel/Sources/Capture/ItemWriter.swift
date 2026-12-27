@@ -4,6 +4,7 @@ import RoomsKit
 import RoomsUI
 import SjelKit
 import UIKit
+import UniformTypeIdentifiers
 
 /// What a save wrote.
 struct SavedCapture: Equatable, Sendable {
@@ -71,11 +72,7 @@ extension VaultFiles {
                 let file = work.appendingPathComponent("\(index)", isDirectory: true).appendingPathComponent("\(name) \(day).jpg")
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try autoreleasepool {
-                    // A new JPEG leaves the place where the photo was taken out of the vault.
-                    guard let jpeg = try UIImage(data: Data(contentsOf: photo))?.jpegData(compressionQuality: 0.85) else {
-                        throw ScanError("Photo \(index + 1) could not be read.")
-                    }
-                    try jpeg.write(to: file)
+                    try Self.writeStrippedJPEG(from: photo, to: file, number: index + 1)
                 }
                 sources.append((file, "Photos"))
             }
@@ -93,6 +90,23 @@ extension VaultFiles {
             }
             return stored
         }
+    }
+
+    /// Encode the pixels, not the source metadata. Only orientation belongs in the vault copy.
+    private static func writeStrippedJPEG(from photo: URL, to file: URL, number: Int) throws {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(photo as CFURL, options),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, options) else {
+            throw ScanError("Photo \(number) could not be read.")
+        }
+        let writeError = ScanError("Photo \(number) could not be written. Check the available storage.")
+        guard let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw writeError }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        var output: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.85]
+        output[kCGImagePropertyOrientation] = properties?[kCGImagePropertyOrientation]
+        CGImageDestinationAddImage(destination, image, output as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw writeError }
     }
 
     /// Stores the pages as one PDF where the vault keeps unsorted documents.

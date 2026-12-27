@@ -20,6 +20,18 @@ struct LoadOrder {
     }
 }
 
+@MainActor private enum AppInventoryCache {
+    static var snapshot = AppInventorySnapshot()
+    static var storageReport: StorageReport?
+    static var projectsOverview: ProjectsOverviewSnapshot?
+    static var autopilot: AutopilotStatus?
+    static var stack: TechnologyStack?
+    static var starMap: StarMap?
+    static var starsDate: Date?
+    static var queueLoaded = false
+    static var loadState = CachedLoadState()
+}
+
 struct AppInventoryView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case actionQueue = "Needs You"
@@ -124,12 +136,11 @@ struct AppInventoryView: View {
 
     @Binding var tab: Tab
     var updater: AppUpdateChecker? = nil
-    @State var snapshot = AppInventorySnapshot()
-    @State var storageReport: StorageReport?
+    @State var snapshot = AppInventoryCache.snapshot
+    @State var storageReport: StorageReport? = AppInventoryCache.storageReport
     @State var storageLoading = false
     @State var loading = false
     @State var search = ""
-    @FocusState private var searchFocused: Bool
     @State var copiedBrewUpgrade = false
     @State var copiedCommand: String?
     /// The agent that `security/review` starts. Picking one from a menu makes it the default.
@@ -154,20 +165,21 @@ struct AppInventoryView: View {
     @State var driftExpanded = false
     @State var selectedBrewPackages: Set<String> = []
     @State var driftScheduleInstalled = false
-    @State var projectsOverview: ProjectsOverviewSnapshot?
-    @State var autopilot: AutopilotStatus?
+    @State var projectsOverview: ProjectsOverviewSnapshot? = AppInventoryCache.projectsOverview
+    @State var autopilot: AutopilotStatus? = AppInventoryCache.autopilot
     @State var autopilotRunning = false
+    @State private var isWindowVisible = true
     /// The run's current step. Also set while a scheduled run started by launchd is in progress.
     @State var autopilotProgress: AutopilotProgress?
     @State var autopilotClickedAt: Date?
     @State var projectsLoading = false
     @State private var queuedProjectRefresh: Bool?
-    @State var stack: TechnologyStack?
+    @State var stack: TechnologyStack? = AppInventoryCache.stack
     @State var stackMode: StackMode = .list
     @State var stackLoading = false
     @State var stackError: String?
-    @State var starMap: StarMap?
-    @State var starsDate: Date?
+    @State var starMap: StarMap? = AppInventoryCache.starMap
+    @State var starsDate: Date? = AppInventoryCache.starsDate
     @State var starsLoading = false
     @State var starsError: String?
     @State var starFilter: StarFilter = .all
@@ -182,7 +194,8 @@ struct AppInventoryView: View {
     @State var showReportOnly = false
     @State var autopilotExpanded = false
     @State var showAllEvents = false
-    @State var queueLoaded = false
+    @State var queueLoaded = AppInventoryCache.queueLoaded
+    @State private var loadState = AppInventoryCache.loadState
     /// The step the walk-through shows; nil lists every decision.
     @State var walkIndex: Int?
     /// The grouped verdict entries that are open.
@@ -229,6 +242,17 @@ struct AppInventoryView: View {
             await reloadQueue()
             driftScheduleInstalled = await SecurityRemediationRunner.driftScheduleInstalled()
         }
+        .onDisappear {
+            AppInventoryCache.snapshot = snapshot
+            AppInventoryCache.storageReport = storageReport
+            AppInventoryCache.projectsOverview = projectsOverview
+            AppInventoryCache.autopilot = autopilot
+            AppInventoryCache.stack = stack
+            AppInventoryCache.starMap = starMap
+            AppInventoryCache.starsDate = starsDate
+            AppInventoryCache.queueLoaded = queueLoaded
+            AppInventoryCache.loadState = loadState
+        }
         .onChange(of: inspected.map(isHidden) ?? false) { _, hidden in
             if hidden { inspected = nil }
         }
@@ -237,16 +261,17 @@ struct AppInventoryView: View {
         }
         .task(id: tab) {
             if tab == .security, snapshot.security?.hasEvidence != true { await loadFindings() }
-            if tab == .stack, stack == nil { await loadStack() }
+            if tab == .stack { await loadStack() }
         }
         .task(id: usesStarData) {
             if usesStarData { await loadStars() }
         }
         .task(id: needsInventory) {
-            if needsInventory && snapshot.apps.isEmpty { await refresh() }
+            if needsInventory { await refresh() }
         }
         // Poll fast during a run this view started, slowly otherwise to notice a scheduled run.
-        .task(id: autopilotRunning) {
+        .task(id: "\(autopilotRunning)-\(isWindowVisible)") {
+            guard isWindowVisible || autopilotRunning else { return }
             while !Task.isCancelled {
                 let progress = await Task.detached(priority: .utility) { AutopilotProgress.load() }.value
                 let scheduledRunEnded = autopilotProgress != nil && progress == nil && !autopilotRunning
@@ -254,8 +279,11 @@ struct AppInventoryView: View {
                     withAnimation(.smooth) { autopilotProgress = progress }
                 }
                 if scheduledRunEnded { await reloadQueue() }
-                try? await Task.sleep(for: .seconds(autopilotRunning || progress != nil ? 1 : 20))
+                try? await Task.sleep(for: .seconds(autopilotRunning || progress != nil ? 1 : 45))
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in
+            isWindowVisible = NSApp.windows.contains { $0.canBecomeMain && $0.occlusionState.contains(.visible) }
         }
         .sheet(item: $pendingRemediation) { action in
             SecurityRemediationPreviewSheet(action: action) { message, followUpScope in
@@ -331,28 +359,24 @@ struct AppInventoryView: View {
             Spacer()
 
             if tab != .actionQueue {
-                TextField("Filter…", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minWidth: isCompact ? 60 : 90, maxWidth: 190)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier("sjel.apps.filterField")
-                    .background {
-                        Button("") { searchFocused = true }
-                            .keyboardShortcut("f", modifiers: .command)
-                            .opacity(0)
-                            .allowsHitTesting(false)
-                    }
+                SjelFilterField(prompt: "Filter…", text: $search, maxWidth: 190, minWidth: isCompact ? 60 : 90,
+                                identifier: "sjel.apps.filterField")
             }
 
             Button {
-                if needsInventory { Task { await refresh() } }
-                if tab == .stack { Task { if usesStarData { await loadStars(refresh: true) } else { await loadStack() } } }
-                Task { await reloadQueue() }
+                Task {
+                    if needsInventory { await refresh() }
+                    if tab == .stack { if usesStarData { await loadStars(refresh: true) } else { await loadStack() } }
+                    await reloadQueue()
+                    loadState.markLoaded()
+                    AppInventoryCache.loadState = loadState
+                }
             } label: {
                 let label = Label(loading ? "Refreshing…" : "Refresh", systemImage: "arrow.clockwise")
                 if isCompact { label.labelStyle(.iconOnly) } else { label }
             }
-            .help("Refresh")
+            .keyboardShortcut("r", modifiers: .command)
+            .help(loadState.refreshHelp("Refresh"))
             .fixedSize()
             .disabled(loading || projectsLoading || stackLoading || starsLoading || securityScanning || autopilotRunning)
             .accessibilityIdentifier("sjel.apps.refreshButton")

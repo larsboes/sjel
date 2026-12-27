@@ -238,7 +238,7 @@ recognition, then line OCR if needed. The iPhone document camera saves scans wit
 
 **Check the body, not just the footer.** A selectable page number can hide a scanned body
 from OCR. Document Review keeps lines, not table cells. Check amounts against their labels in
-the original. See the synthetic invoice comparison.
+the original. See the synthetic invoice comparison (private notes).
 Xberg is part of [Notability recovery](notability-recovery/README.md), not the Document Review path.
 
 1. Use the page picker to compare neighboring pages. **Suggested Cuts** jumps to an explicit

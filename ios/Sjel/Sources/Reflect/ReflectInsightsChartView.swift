@@ -80,7 +80,7 @@ struct ReflectInsightsChartView: View {
                 if let digestBanner {
                     Text(digestBanner)
                         .font(.caption)
-                        .foregroundStyle(Color(red: 0.48, green: 0.86, blue: 0.82).adaptive)
+                        .foregroundStyle(ReflectPalette.chartTeal.adaptive)
                 }
             }
         }
@@ -148,7 +148,7 @@ struct ReflectInsightsChartView: View {
                     x: .value("Count", item.count),
                     y: .value("Trigger", item.name)
                 )
-                .foregroundStyle(Color(red: 0.72, green: 0.78, blue: 0.90).adaptive.gradient)
+                .foregroundStyle(ReflectPalette.chartSlate.adaptive.gradient)
                 .cornerRadius(4)
                 .annotation(position: .trailing) {
                     Text("\(item.count)")

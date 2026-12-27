@@ -57,12 +57,12 @@ struct CaptureStorageView: View {
                             Text(capture.owner).font(.subheadline.weight(.semibold))
                             Text(capture.isComplete ? capture.stamp : "\(capture.stamp) · Incomplete")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SjelText.secondary)
                         }
                         Spacer()
                         Text(Self.size(capture.bytes))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SjelText.secondary)
                         Button(role: .destructive) { toDelete = capture } label: {
                             Image(systemName: "trash").font(.callout)
                         }

@@ -18,7 +18,7 @@ enum Subprocess {
 
     /// Blocking. Run off the main actor for commands that can take time.
     static func run(_ executable: String, arguments: [String], in directory: URL? = nil,
-                    environment: [String: String]? = nil, capture: Capture = .separate) throws -> Output {
+                    environment: [String: String]? = nil, input: Data? = nil, capture: Capture = .separate) throws -> Output {
         let files = FileManager.default
         let spool = files.temporaryDirectory.appending(path: "sjel-process-\(UUID())")
         try files.createDirectory(at: spool, withIntermediateDirectories: false,
@@ -41,7 +41,14 @@ enum Subprocess {
         if let stdout { process.standardOutput = stdout }
         if capture == .combined { process.standardOutput = stderr }
         process.standardError = stderr
+        // For a short input, which fits into the buffer of the pipe. The end tells the command that no more comes.
+        let stdin = input.map { _ in Pipe() }
+        if let stdin { process.standardInput = stdin }
         try process.run()
+        if let input, let stdin {
+            try stdin.fileHandleForWriting.write(contentsOf: input)
+            try stdin.fileHandleForWriting.close()
+        }
         process.waitUntilExit()
 
         let diagnostics = try Data(contentsOf: stderrURL)

@@ -8,6 +8,16 @@ import WidgetKit
 
 typealias VaultLearningCard = LearningCard
 
+/// Named semantic palette for Reflect views so RGB literals live in one place.
+enum ReflectPalette {
+    static let calmTeal = Color(red: 0.56, green: 0.80, blue: 0.82)
+    static let chartTeal = Color(red: 0.48, green: 0.86, blue: 0.82)
+    static let chartSlate = Color(red: 0.72, green: 0.78, blue: 0.90)
+    static let mastered = Color(red: 0.52, green: 0.90, blue: 0.70)
+    static let favorite = Color(red: 0.95, green: 0.45, blue: 0.55)
+    static let again = Color(red: 0.90, green: 0.52, blue: 0.48)
+}
+
 // MARK: - Mood & Check-In Models
 
 enum MoodLevel: String, Codable, CaseIterable, Identifiable, Sendable {

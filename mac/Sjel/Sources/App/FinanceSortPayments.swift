@@ -19,8 +19,8 @@ struct FinanceSortSection: View {
                 .fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
         }
         HStack(spacing: SjelSpacing.m) {
-            TextField("Search payments", text: $search, prompt: Text("Search payments")).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 320)
-                .accessibilityLabel("Search payments").accessibilityIdentifier("sjel.finance.searchPayments")
+            SjelFilterField(prompt: "Search payments", text: $search, maxWidth: 320, identifier: "sjel.finance.searchPayments")
+                .accessibilityLabel("Search payments")
             Toggle("All payments", isOn: $showsAll).toggleStyle(.switch).controlSize(.small).fixedSize()
                 .help("Also list the payments that have a category")
             Spacer(minLength: 0)

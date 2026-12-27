@@ -1,0 +1,33 @@
+#!/bin/bash
+# CLI for the calendars and contacts of this Mac; independent of the installed app. macOS asks for access in the name of the terminal app.
+set -euo pipefail
+invocation_dir="$PWD"
+cd "$(dirname "$0")"
+cache="$PWD/.build"
+mkdir -p "$cache"
+if [[ "${1:-}" == --test ]]; then
+    sandbox="$(mktemp -d "$cache/.apple-data-tests.XXXXXX")"
+    trap 'rm -f -- "$sandbox/tests"; rmdir -- "$sandbox"' EXIT
+    xcrun swiftc -swift-version 6 -parse-as-library Tools/AppleData/AppleData.swift Tests/AppleDataTests.swift -o "$sandbox/tests"
+    "$sandbox/tests"
+    exit
+fi
+sources=(Sources/Calendar/CalendarReview.swift Sources/Calendar/CalendarExportComparison.swift Sources/Calendar/CalendarReviewReader.swift
+    Tools/AppleData/AppleData.swift Tools/AppleData/Main.swift)
+binary="$cache/sjel-apple-data"
+if [[ -L "$binary" ]]; then printf '%s\n' 'Refusing a symlink at the CLI build path.' >&2; exit 1; fi
+rebuild=0
+if [[ ! -x "$binary" || apple-data -nt "$binary" ]]; then rebuild=1; fi
+for source in "${sources[@]}"; do
+    if [[ "$source" -nt "$binary" ]]; then rebuild=1; fi
+done
+if (( rebuild )); then
+    staging="$(mktemp -d "$cache/.apple-data-build.XXXXXX")"
+    trap 'rm -f -- "$staging/apple-data"; rmdir -- "$staging"' EXIT
+    xcrun swiftc -swift-version 6 -parse-as-library -O "${sources[@]}" -o "$staging/apple-data"
+    mv -f -- "$staging/apple-data" "$binary"
+    rmdir -- "$staging"
+    trap - EXIT
+fi
+cd "$invocation_dir"
+exec "$binary" "$@"

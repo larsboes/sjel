@@ -1,3 +1,5 @@
+import SjelKit
+import SwiftUI
 import Testing
 @testable import Sjel
 
@@ -13,6 +15,23 @@ struct AppearanceTests {
 
     @Test func solidWindowHasSolidCards() {
         #expect(CardOpacity.resolved(0.5, on: .solid, scheme: .dark) == 1)
+    }
+
+    @MainActor @Test func appearancePreview() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for scheme in [ColorScheme.light, .dark] {
+            let opacity = CardOpacity.resolved(CardOpacity.standard, on: .standard, scheme: scheme)
+            let form = Form { AppearanceSettingsSection() }
+                .formStyle(.grouped)
+                .defaultAppStorage(defaults)
+                .environment(\.sjelCardOpacity, opacity)
+                .frame(height: 720)
+            let image = try #require(TodaySnapshotTests.render(form, width: 620, scheme: scheme))
+            #expect(TodaySnapshotTests.colors(in: image) > 20)
+            try TodaySnapshotTests.save(image, as: "appearance-\(scheme)")
+        }
     }
 
     @Test func defaultsAreValid() {

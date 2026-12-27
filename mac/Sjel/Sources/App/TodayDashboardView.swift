@@ -19,6 +19,9 @@ struct TodayDashboardView: View {
     let onPopOutSoundscape: () -> Void
     var finance = FinanceOverviewStore.shared
     var trips = TripModel.shared
+    var cardStore: CardSpecStore? = nil
+    var actions: SjelActionRegistry? = nil
+    @State private var extensionCards: [CardSpec] = []
 
     @AppStorage("sjel.today.snoozedDay") private var snoozedDay = ""
     @AppStorage("sjel.today.snoozedIDs") private var snoozedIDsRaw = ""
@@ -46,6 +49,7 @@ struct TodayDashboardView: View {
     @State private var remindersAccess = TodayReminders.access
     /// nil until read, or when Sjel has no Calendar access.
     @State private var agenda: [UpcomingEventLeaveBy]?
+    @State private var allDay: [String] = []
     @State private var selectedTask: TodayTask.ID?
     @State private var dueEditing: TodayTask.ID?
     @State private var dueDraft = Date.now
@@ -53,8 +57,11 @@ struct TodayDashboardView: View {
     @State private var taskEditError: String?
     @State private var undoTarget = TaskUndoTarget()
     @FocusState private var tasksFocused: Bool
+    @State private var selectedCardID: String?
+    @FocusState private var dashboardFocused: Bool
     @Environment(\.undoManager) private var undoManager
     @Environment(SjelNavigator.self) private var navigator
+    @Environment(SjelPreferencesStore.self) private var preferences: SjelPreferencesStore?
     @State private var briefText = ""
     @State private var briefLoading = false
     @State private var briefTask: Task<Void, Never>?
@@ -101,15 +108,15 @@ struct TodayDashboardView: View {
     }
 
     var body: some View {
-        let moments = MomentComposer.compose(momentContext)
-        let limits = showAllTasks ? [Int.max] : Self.taskLimits
-        let smallest = page(moments, columns: columns, taskLimit: limits.last ?? 3)
-        // One window without scrolling, with as many tasks as fit. A small window or an opened list scrolls instead of cutting off.
+        let context = momentContext
+        let moments = MomentComposer.compose(context)
+        let limits = Self.taskLimits(open: context.tasks?.open ?? 0, expanded: showAllTasks)
+        // The same window can fit different numbers of tasks as the other cards change.
         return ViewThatFits(in: .vertical) {
             ForEach(limits, id: \.self) { limit in
                 page(moments, columns: columns, taskLimit: limit).frame(maxHeight: .infinity, alignment: .top)
             }
-            ScrollView { smallest }
+            ScrollView { page(moments, columns: columns, taskLimit: limits.last ?? 3) }
         }
         .onGeometryChange(for: Int.self) { TodayColumns.count(width: $0.size.width) } action: { columns = $0 }
         .accessibilityIdentifier("sjel.today.overview")
@@ -118,21 +125,16 @@ struct TodayDashboardView: View {
         .task(id: isWindowVisible) {
             guard isWindowVisible else { return }
             while !Task.isCancelled {
-                let batch = await Task.detached(priority: .utility) { MusicBatch.load() }.value
+                let (batch, tasks) = await Task.detached(priority: .utility) {
+                    (MusicBatch.load(), BackgroundTask.load())
+                }.value
                 guard !Task.isCancelled else { return }
                 let phase = batch?.phase(observedRun: musicPhase == .running)
                 if musicBatch != batch { musicBatch = batch }
                 if musicPhase != phase { musicPhase = phase }
-                try? await Task.sleep(for: .seconds(phase == .running ? 3 : 8), tolerance: .seconds(1))
-            }
-        }
-        .task(id: isWindowVisible) {
-            guard isWindowVisible else { return }
-            while !Task.isCancelled {
-                let tasks = await Task.detached(priority: .utility) { BackgroundTask.load() }.value
-                guard !Task.isCancelled else { return }
                 if backgroundTasks != tasks { backgroundTasks = tasks }
-                try? await Task.sleep(for: .seconds(8), tolerance: .seconds(1))
+                let active = phase == .running || !tasks.isEmpty
+                try? await Task.sleep(for: .seconds(active ? 3 : 30), tolerance: .seconds(active ? 1 : 5))
             }
         }
         .task(id: refreshID) { await loadOverview() }
@@ -148,6 +150,11 @@ struct TodayDashboardView: View {
         .task(id: refreshID) { await FinanceOverviewStore.shared.refreshIfOld() }
         .task(id: refreshID) { await loadPersonalDetails() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshID += 1 }
+        // The system reports a change only while a store lives. An account that syncs reports many in a row.
+        .task { _ = DeviceCalendar.shared }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed).debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
+            if loadedAt != nil { refreshID += 1 }
+        }
         // Granting Calendar access happens in System Settings. Read again when Sjel comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if loadedAt != nil, agenda == nil { refreshID += 1 }
@@ -172,15 +179,31 @@ struct TodayDashboardView: View {
         let lead = moments.first { $0.prominence == .lead && !Self.healthKinds.contains($0.kind) && $0.kind != .tasks }
         let cards = cards(moments.filter { $0.id != lead?.id }, primary: primary, taskLimit: taskLimit,
                           showsEvent: moments.contains { $0.kind == .event && $0.prominence != .quiet })
-        return VStack(alignment: .leading, spacing: SjelSpacing.m) {
+        let density = preferences?.value.density ?? .comfortable
+        return VStack(alignment: .leading, spacing: density.cardSpacing) {
             if let lead { momentCard(lead, isPrimary: primary == .moment(lead.kind), taskLimit: taskLimit, isLead: true).todayHighlight(true) }
             TodaySearchField()
-            HStack(alignment: .top, spacing: SjelSpacing.m) {
+            ForEach(extensionCards) { card in
+                SjelCardSpecView(card: card) { action in
+                    handleCardAction(action, for: card)
+                }
+            }
+            HStack(alignment: .top, spacing: density.cardSpacing) {
                 ForEach(Array(TodayColumns.fill(cards, columns: columns).enumerated()), id: \.offset) { _, column in
-                    VStack(spacing: SjelSpacing.m) {
+                    VStack(spacing: density.cardSpacing) {
                         ForEach(column) { card in
+                            let isSelected = selectedCardID == card.id
                             card.content.todayHighlight(card.isHighlighted)
                                 .environment(\.todayPanelFills, card.id == column.last?.id)
+                                .overlay {
+                                    if isSelected {
+                                        RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous)
+                                            .strokeBorder(Color.accentColor, lineWidth: 2)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                                .contentShape(RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
+                                .onTapGesture { selectedCardID = card.id }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -192,9 +215,67 @@ struct TodayDashboardView: View {
             if briefLoading || !briefText.isEmpty { onDeviceBriefCard }
         }
         .font(.body)
-        .padding(SjelSpacing.l)
+        .padding(density.cardPadding)
         .frame(maxWidth: 1400)
         .frame(maxWidth: .infinity)
+        .focusable()
+        .focused($dashboardFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.downArrow) { moveCardSelection(step: 1, in: cards) }
+        .onKeyPress(.upArrow) { moveCardSelection(step: -1, in: cards) }
+        .onKeyPress(.escape) {
+            selectedCardID = nil
+            return .handled
+        }
+        .onKeyPress(.return) { openSelectedCard() }
+        .onKeyPress(.space) { openSelectedCard() }
+        .task(id: refreshID) { reloadExtensionCards() }
+    }
+
+    private func reloadExtensionCards() {
+        guard let cardStore else { return }
+        let allowed = actions.map { Set($0.actions.map(\.id)) }
+        extensionCards = cardStore.loadCards(allowedActionIDs: allowed).filter { !$0.isResolved }
+    }
+
+    private func handleCardAction(_ action: CardSpec.ActionRef, for card: CardSpec) {
+        guard let actions else { return }
+        Task {
+            _ = await actions.execute(
+                id: action.actionID,
+                targetID: card.id,
+                payload: ["actionID": action.actionID, "value": action.value ?? ""],
+                source: "mac.today",
+                confirmed: true
+            )
+            reloadExtensionCards()
+        }
+    }
+
+    private func moveCardSelection(step: Int, in cards: [TodayCard]) -> KeyPress.Result {
+        guard !cards.isEmpty else { return .ignored }
+        let ids = cards.map(\.id)
+        if let current = selectedCardID, let idx = ids.firstIndex(of: current) {
+            let next = (idx + step + ids.count) % ids.count
+            selectedCardID = ids[next]
+        } else {
+            selectedCardID = step >= 0 ? ids.first : ids.last
+        }
+        return .handled
+    }
+
+    private func openSelectedCard() -> KeyPress.Result {
+        guard let selectedCardID else { return .ignored }
+        switch selectedCardID {
+        case "decisions": onOpenActions()
+        case "health": onOpenSleep()
+        case "music": onOpenMusicQueue()
+        case "finance": openFinance()
+        case "departure", "trip": onSelectTool(.trip)
+        case "playing", "focus", "windDown": onSelectTool(.soundscape)
+        default: break
+        }
+        return .handled
     }
 
     /// Every card below the lead, most relevant first. To add a card, add one entry here.
@@ -217,7 +298,9 @@ struct TodayDashboardView: View {
             cards.append(TodayCard("health", rows: 2, isHighlighted: isPrimary) { advice(health, isPrimary: isPrimary) })
         }
         let later = laterEvents(hidingHero: showsEvent)
-        if !later.isEmpty { cards.append(TodayCard("later", rows: 1 + later.count) { agendaCard(later) }) }
+        if !later.isEmpty || !allDay.isEmpty {
+            cards.append(TodayCard("later", rows: 1 + later.count + (allDay.isEmpty ? 0 : 1)) { agendaCard(later) })
+        }
         if let musicBatch, let musicPhase {
             cards.append(TodayCard("music", rows: 2) {
                 MusicBatchBanner(batch: musicBatch, phase: musicPhase, openQueue: onOpenMusicQueue)
@@ -242,8 +325,11 @@ struct TodayDashboardView: View {
         }
     }
 
-    /// How many tasks Today tries to show, most first.
-    private static let taskLimits = [12, 9, 6, 3]
+    /// Skip candidates that would show exactly the same rows as the next smaller page.
+    static func taskLimits(open: Int, expanded: Bool) -> [Int] {
+        if expanded { return [.max] }
+        return [12, 9, 6, 3].filter { $0 == 3 || open > $0 - 3 }
+    }
 
     /// Sleep, rest and recovery share the Health card.
     private static let healthKinds: Set<Moment.Kind> = [.recovery, .earlyStart, .week]
@@ -330,7 +416,8 @@ struct TodayDashboardView: View {
             },
             homelab: HomelabStore.shared.attention.map {
                 MomentContext.Homelab(nodesNeedingYou: $0.nodesNeedingYou, headline: $0.headline, critical: $0.critical)
-            }
+            },
+            preferences: preferences?.value ?? SjelPreferences()
         )
     }
 
@@ -1030,7 +1117,10 @@ struct TodayDashboardView: View {
     }
 
     private func agendaCard(_ rest: [UpcomingEventLeaveBy]) -> some View {
-        TodayPanel("Later", systemImage: "calendar", open: { onSelectTool(.calendarReview) }) {} content: {
+        TodayPanel(rest.isEmpty ? "Today" : "Later", systemImage: "calendar", open: { onSelectTool(.calendarReview) }) {} content: {
+            if !allDay.isEmpty {
+                Text(allDay.joined(separator: " · ")).foregroundStyle(SjelText.secondary).lineLimit(1).help(allDay.joined(separator: "\n"))
+            }
             ForEach(Array(rest.enumerated()), id: \.offset) { _, event in
                 HStack(alignment: .firstTextBaseline, spacing: SjelSpacing.s) {
                     Text(event.title).lineLimit(1)
@@ -1059,14 +1149,14 @@ struct TodayDashboardView: View {
             let endOfTomorrow = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: .now)) ?? .now
             let events = CommuteSnapshot.upcomingEvents(until: endOfTomorrow)
             let tasks = TodayTask.load(root: vaultRoot)
-            return (events, tasks)
+            return (events, CommuteSnapshot.allDayEvents(), tasks)
         }
         let loaded = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         await trips.load(root: vaultRoot)
         let snapshot = await queue
         guard !Task.isCancelled else { return }
         let events: [UpcomingEventLeaveBy]?
-        (events, openTasks) = loaded
+        (events, allDay, openTasks) = loaded
         showTrips()
         (securitySummary, reviewSession, queueFacts) = (snapshot.security, snapshot.reviewSession, snapshot.facts)
         agenda = events
@@ -1190,6 +1280,7 @@ struct TodayFixture {
     /// The shared trips instead of `trip`.
     var trips: TripModel?
     var agenda: [UpcomingEventLeaveBy] = []
+    var allDay: [String] = []
     var tasks: [TodayTask] = []
     var reminders: [TodayReminder] = []
     var musicBatch: MusicBatch?
@@ -1213,6 +1304,7 @@ extension TodayDashboardView {
         _queueFacts = State(initialValue: fixture.queueFacts)
         _nextLeg = State(initialValue: fixture.trip.map { TripLeg($0) } ?? fixture.trips?.legs.nextDeparture())
         _agenda = State(initialValue: fixture.agenda)
+        _allDay = State(initialValue: fixture.allDay)
         _nextAppointment = State(initialValue: fixture.agenda.first)
         _nextEventLeaveBy = State(initialValue: fixture.agenda.first { !$0.location.isEmpty })
         _openTasks = State(initialValue: fixture.tasks)

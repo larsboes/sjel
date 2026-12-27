@@ -1,5 +1,5 @@
 # Command-line tools that agents and Sjel use on this Mac. The "Shell tools" table in
-# agents/overlay/prompt/core.md tells agents which tool to use for which job.
+# the private user prompt (sjel-private) tells agents which tool to use for which job.
 #   brew bundle check --file ~/Developer/sjel/shell/Brewfile     # exit 0 when all are installed
 #   brew bundle install --file ~/Developer/sjel/shell/Brewfile   # install what is missing
 # Add an agent-facing tool here and to the table in the same change. The last three sections
@@ -66,7 +66,7 @@ brew "restic"              # vault-backup: encrypted homelab snapshots
 brew "rsync"               # vault-backup: local snapshots
 tap "scalablecapital/tap"
 brew "scalablecapital/tap/scalable-cli"   # finance scalable-fetch
-brew "gogcli"              # drive-publish, agents/pi/gmail-mcp
+brew "gogcli"              # drive-publish, the private Gmail server for Pi
 brew "imagemagick"         # vault-intake/notability-recovery
 brew "tesseract-lang"      # vault-intake/notability-recovery
 brew "poppler"

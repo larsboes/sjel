@@ -32,7 +32,7 @@ extension AppServices {
 
     /// Everything that Today shows.
     func board(at now: Date) -> TodayBoard {
-        TodayBoard(context: context(at: now), journeys: journeys(todayLegs), knowsTrips: knowsTrips, feed: answers.applied(to: ticks.applied(to: today.feed)), problem: today.problem, hasServer: today.hasServer, isStarting: today.isStarting, nodes: nodes)
+        TodayBoard(context: context(at: now), journeys: journeys(todayLegs), events: deviceEvents, knowsTrips: knowsTrips, feed: answers.applied(to: ticks.applied(to: today.feed)), problem: today.problem, hasServer: today.hasServer, isStarting: today.isStarting, nodes: nodes)
     }
 
     /// The phone's own facts. Playback is left out here: Today's sound tile shows it. `TodayBoard` adds the homelab's.
@@ -46,6 +46,7 @@ extension AppServices {
             nextDeparture: leg.map {
                 MomentContext.Timed(title: "\($0.origin) → \($0.destination)", start: $0.departs, detail: $0.code)
             },
+            leaveBy: leaveBy,
             tripUnderWay: current.map {
                 MomentContext.Trip(title: "\($0.origin) → \($0.destination)", arrives: $0.arrival(live: live),
                                    detail: [$0.code, $0.coachSeat].compactMap(\.self).joined(separator: " · "))
@@ -56,7 +57,8 @@ extension AppServices {
                                    groggyWakes: $0.groggyWakes, readyMinutes: sleep.readyMinutes)
             },
             // Without any answer the connection is the likely problem, not a node.
-            homelab: nodes.flatMap { $0.answered > 0 ? $0.attention : nil }
+            homelab: nodes.flatMap { $0.answered > 0 ? $0.attention : nil },
+            preferences: preferences.value
         )
     }
 
@@ -97,7 +99,7 @@ extension AppServices {
 
         let tripSnap = trips.snapshot(live: tripTracker.status, now: now)
         let nowInput = NowInput(journeys: journeys(trips.booked), knowsTrips: knowsTrips, rest: context(at: now).rest,
-                                restDay: Calendar.current.startOfDay(for: now))
+                                restDay: Calendar.current.startOfDay(for: now), preferences: preferences.value)
 
         Task.detached(priority: .utility) {
             todaySnap.save()

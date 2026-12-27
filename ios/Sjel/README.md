@@ -18,7 +18,7 @@ stay on the Mac.
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The
   phone gives it booked trips, sleep and homelab alerts, and Today adds the homelab's events, tasks and decisions.
 - **Capture (+)** on Today and in the Library: [Photo & Scan](#photo--scan), Note, Dictate, Import Ticket and Check-in.
-- **Settings** on Today: appearance, vault folder, Apple Health, reminders and homelab alerts.
+- **Settings** on Today: appearance, vault folder, calendars, Apple Health, reminders and homelab alerts.
 - **Inbox** files, archives or deletes notes, and each action has **Undo**. A deleted note goes to `.trash/` in the vault, below its old path.
   **Recently Deleted** brings it back. The note that collects the quick captures can only be read there.
 - **Tasks:** the circle beside a task on Today sets `status: done` in its note, with **Undo**. The list of the homelab learns it later from the
@@ -33,6 +33,14 @@ stay on the Mac.
   the Mac ([example](apps.example.json)). `deploy.py` puts the file into the app's Info.plist in base64, which is not
   encryption. After a change, install the app again. Without the file, the app builds and those views say what is missing.
 
+## Reflect and travel alarms
+
+- **Library → Reflect:** open a check-in’s menu to edit or delete it. A correction updates the mood log and widget cache.
+  It does not rewrite the original monthly journal entry or Apple Health sample. If a check-in changed elsewhere, refresh before editing again.
+- **Travel → Wake me** opens the headphone alarm for the tracked booking. Tap the leg to set the timer.
+  It uses scheduled arrival, not live delays. Check the output and wake time. An arrival watch needs a separate location choice.
+- **Sleep → Sleep history** opens the records directly from the plan.
+
 ## Today
 
 One thing leads: the next departure, event, urgent decision or rest moment. Below it each tile keeps its place and shows one value.
@@ -40,7 +48,8 @@ A tap opens a tile in place with its few items and the way to the full page. One
 When an event leads, its card holds the rest of the day and there is no calendar tile. [`TodayBoard`](../../sjel-kit/README.md#today) decides what each tile says.
 
 - **From the iPhone:** trips, sleep, inbox and check-in. They need no connection.
-- **From the homelab:** calendar, what needs you and tasks, through [`/api/today`](../../web/README.md#today-on-the-iphone).
+- **From the calendars of this iPhone:** the events, also without a connection. Without access, the calendar of the homelab counts. **Open Calendar** can ask for access.
+- **From the homelab:** what needs you and tasks, through [`/api/today`](../../web/README.md#today-on-the-iphone).
   The app shows its saved copy at once. It asks again when it becomes active, on pull to refresh, and every few minutes while Today is open.
 - **Old or unknown:** one line above the cards gives the age of old data, and names the places when others are current. A tile without data says "Unknown", never "Nothing".
 - **Without the homelab** the best thing that the iPhone knows leads, such as the next trip. One line says why, with **Try Again**.
@@ -113,12 +122,14 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
   and `tests/CaptureIntentsTests.swift`.
 
-- **Trip plan:** the running or next trip comes from the [web app](../../web/README.md#offline-copy), read-only. Sjel shows the copy on the iPhone
+- **Trip plan:** the running or next trip comes from the [web app](../../web/README.md#offline-copy). Hold a stop to move it to another day. Sjel shows the copy on the iPhone
   at once and loads it again when the app opens or when you pull down in Travel. A line shows the age when the copy is old or the homelab
   does not answer ([rules](../../sjel-kit/README.md#trip)). A time names its city when that clock differs from the one of the iPhone.
   A day shows its legs, stops and stays [in time order](../../sjel-kit/README.md#trip).
   Travel adds the way from stop to stop from [Transitous](https://transitous.org/api/), which receives the coordinates of the stops.
   **Past trips** opens the note in Obsidian.
+- **When to leave:** in the last hours before a booked train, Today counts to the time to leave. Apple Maps gets the current position and the station, and gives the time on the way.
+  Add the time at the station in **Settings → Today → Station buffer**. Sjel does not ask for the location here. Allow it once with the location button in Travel.
 - **The vault beside it:** the shared [`TripModel`](../../sjel-kit/README.md#trip) adds imported tickets, past trips and the cover photo. The old note of the homelab trip, known by its ID,
   adds no plan and no legs. It is no stand-in when the homelab is not reachable. Only a build without `~/.config/sjel/web-url` reads the plan
   from the notes: `date_start`, `date_end`, the day notes with their links and the places that name the trip.
@@ -235,9 +246,9 @@ Never install during an active night or nap.
 Python 3.12 or newer. With xcbeautify installed, a run in a terminal shows only warnings, errors
 and failed tests. Sjel for Mac gets the raw log, because it reads the `error:` lines.
 Devices get a Release build, because Debug runs the audio engine unoptimized
-(measurements). Tests use Debug.
+(measurements (private notes)). Tests use Debug.
 
-`shell/release` runs `deploy.sh` in the release checkout (rules). In any other checkout,
+`shell/release` runs `deploy.sh` in the release checkout ([rules](../../AGENTS.md#release-the-apps)). In any other checkout,
 an install or a link is refused. For `--link` and `--watch-only`, run the script in `~/.local/state/sjel/release/sjel/ios/Sjel`.
 The connection to the Watch often drops (`CoreDeviceError 4000`), so the script tries that install
 three times. If it still fails, unlock the Watch and run `bash deploy.sh --watch-only`, which skips the build.

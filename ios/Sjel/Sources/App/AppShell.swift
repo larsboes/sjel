@@ -9,6 +9,7 @@ import SwiftUI
 /// `AppNavigator` holds where the app is, `AppServices` what it runs.
 struct AppShell: View {
     @AppStorage("sjel.appearance") private var appearance: SjelAppearance = .system
+    @Environment(\.colorScheme) private var colorScheme
     @State private var services: AppServices
     @State private var navigator = AppNavigator()
 
@@ -27,7 +28,10 @@ struct AppShell: View {
     }
 
     var body: some View {
-        outside(tabs).modifier(AppLifecycle(services: services, navigator: navigator))
+        outside(tabs)
+            .accentColor(services.preferences.value.accentPreset.color(for: colorScheme))
+            .environment(services.preferences)
+            .modifier(AppLifecycle(services: services, navigator: navigator))
     }
 
     private var tabs: some View {
@@ -67,7 +71,7 @@ struct AppShell: View {
         }
         .sheet(item: $navigator.sheet) { sheet in
             AppSheetView(sheet: sheet, services: services, navigator: navigator)
-                .environment(services.vault).environment(services.hold)
+                .environment(services.vault).environment(services.hold).environment(services.preferences)
         }
         .fileImporter(isPresented: $navigator.pickingVault, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { services.chooseVault(url) }

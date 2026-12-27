@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// How the Mac fills the shared `TripModel`.
 extension TripModel {
     /// The one model of the app. Every screen, answer and widget reads it, so that none shows another plan.
-    static let shared = TripModel(store: SjelPaths.trips)
+    static let shared = TripModel(store: SjelPaths.trips, editor: SjelPaths.tripEditor)
 
     func load(root: URL = SjelPaths.vault) async {
         await load { readsPlan in
@@ -43,17 +43,26 @@ extension SjelTripSnapshot {
 /// How to get around on the running or next trip: its days, the way from stop to stop, live trains and the map.
 /// The homelab owns the plan. A past trip is only a link to its note.
 struct TripView: View {
+    private static var saved: (trip: LoadedTrip, selection: Date?, routes: DayRoutes, cover: CGImage?)?
     var trips = TripModel.shared
     @State private var isLoaded = false
     @State private var selection: Date?
     @State private var stop: String?
     @State private var refreshID = 0
     @State private var live: BookedLegLiveStatus?
-    @State private var routes = DayRoutes()
+    @State private var routes: DayRoutes
     @State private var usesShorterOrder = false
     @State private var cover: CGImage?
     /// The flights whose boarding pass is on this Mac.
     @State private var passLegIDs: Set<String> = []
+
+    init(trips: TripModel = .shared) {
+        self.trips = trips
+        let cached = Self.saved.flatMap { $0.trip == trips.trip ? $0 : nil }
+        _selection = State(initialValue: cached?.selection)
+        _routes = State(initialValue: cached?.routes ?? DayRoutes())
+        _cover = State(initialValue: cached?.cover)
+    }
 
     var body: some View {
         // Reading `trip` merges the tickets, so once is enough.
@@ -61,7 +70,7 @@ struct TripView: View {
         Group {
             if let trip {
                 HStack(spacing: 0) {
-                    TripPage(trip: trip, notice: trips.notice(), live: live, cover: cover, passLegIDs: passLegIDs, routes: routes, others: others(trip), past: trips.past,
+                    TripPage(trip: trip, notice: trips.notice(), live: live, cover: cover, passLegIDs: passLegIDs, routes: routes, others: others(trip), past: trips.past, trips: trips,
                              selection: $selection, stop: $stop, usesShorterOrder: $usesShorterOrder) { refreshID += 1 }
                         .frame(width: 580)
                     TripMap(plan: trip.plan, day: day, rows: day.map { rows(trip, $0) } ?? [], routes: routes, selection: $stop)
@@ -71,8 +80,10 @@ struct TripView: View {
             } else if isLoaded {
                 ScrollView {
                     VStack(spacing: SjelSpacing.m) {
-                        TodayPanel("No trip planned", systemImage: "suitcase") {} content: {
-                            Text(trips.notice() ?? (trips.usesHomelab ? "No trip runs or comes next. Plan one in Sjel’s web app."
+                        TodayPanel("No trip planned", systemImage: "suitcase") {
+                            if trips.usesHomelab, let page = SjelPaths.tripsPage { Link("Plan a Trip", destination: page).buttonStyle(.sjelLink) }
+                        } content: {
+                            Text(trips.notice() ?? (trips.usesHomelab ? "No trip runs or comes next."
                                 : "Add a trip note with date_start and date_end to the vault. Sjel then finds the way from stop to stop."))
                                 .foregroundStyle(SjelText.secondary)
                         }
@@ -121,6 +132,9 @@ struct TripView: View {
         }
         .task(id: trip?.cover) { cover = await Self.thumbnail(trip?.cover) }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshID += 1 }
+        .onDisappear {
+            Self.saved = trip.map { ($0, selection, routes, cover) }
+        }
     }
 
     /// Tickets for something else than the trip. Today can show one, so this page must have it too.
@@ -192,6 +206,7 @@ private struct PastTrips: View {
                         HStack {
                             TodayRow(trip.title)
                             Text(trip.start, format: .dateTime.month(.abbreviated).year()).font(.callout).foregroundStyle(SjelText.secondary)
+                            Image(systemName: "arrow.up.forward").font(.caption).foregroundStyle(SjelText.secondary).accessibilityHidden(true)
                         }
                     }
                     .buttonStyle(.plain)
@@ -229,6 +244,8 @@ struct TripPage: View {
     let routes: DayRoutes
     var others: [TripLeg] = []
     var past: [TripPlan.Summary] = []
+    /// Takes the changes. Nil shows the trip only.
+    var trips: TripModel?
     @Binding var selection: Date?
     @Binding var stop: String?
     @Binding var usesShorterOrder: Bool
@@ -246,11 +263,12 @@ struct TripPage: View {
             HStack(alignment: .top, spacing: SjelSpacing.m) {
                 dayList.frame(width: 160)
                 VStack(spacing: SjelSpacing.m) {
+                    if let trips { TripEditNotice(trips: trips) }
                     if let leg = trip.legs.next(live: live) {
-                        NextLegPanel(leg: leg, live: live, hasPass: leg.booked.map { passLegIDs.contains($0.id) } ?? false, passImported: passImported)
+                        NextLegPanel(leg: leg, live: live, change: trip.legs.connection(after: leg, live: live), hasPass: leg.booked.map { passLegIDs.contains($0.id) } ?? false, passImported: passImported)
                     }
                     if let day = trip.day(selection) {
-                        TripDayPanel(trip: trip, day: day, routes: routes, stop: $stop, usesShorterOrder: $usesShorterOrder)
+                        TripDayPanel(trip: trip, day: day, routes: routes, trips: trips, stop: $stop, usesShorterOrder: $usesShorterOrder)
                     }
                     if let packing = trip.packing { TripPackingGroup(packing) }
                     BookedLegs(legs: others)
@@ -324,6 +342,7 @@ struct TripPage: View {
 private struct NextLegPanel: View {
     let leg: TripLeg
     let live: BookedLegLiveStatus?
+    let change: ConnectionStatus?
     let hasPass: Bool
     let passImported: () -> Void
     @State private var choosesPass = false
@@ -343,6 +362,10 @@ private struct NextLegPanel: View {
                 }
                 if let status, status.isLive { fact("Status", status.headline, warns: status.cancelled || status.delayMin > 0) }
                 if let seat = leg.booked?.coachSeat { fact("Seat", seat) }
+            }
+            if let change {
+                Label(change.summary, systemImage: "arrow.triangle.swap")
+                    .foregroundStyle(change.verdict == .comfortable ? AnyShapeStyle(.primary) : AnyShapeStyle(.orange))
             }
             if leg.mode == .train, status?.isLive == true { Link("Rail data: Transitous", destination: RailAPI.sources).font(.callout) }
             if status?.isLive == false { Text("Schedule only. No live data right now.").foregroundStyle(SjelText.secondary) }
@@ -401,6 +424,7 @@ private struct TripDayPanel: View {
     let trip: LoadedTrip
     let day: TripPlan.Day
     let routes: DayRoutes
+    let trips: TripModel?
     @Binding var stop: String?
     @Binding var usesShorterOrder: Bool
 
@@ -415,6 +439,7 @@ private struct TripDayPanel: View {
                     line(leg.to.map { "\(leg.title) to \($0)" } ?? leg.title, detail: leg.timeText, systemImage: leg.systemImage)
                 case .stop(let stop, let number):
                     place(stop.name, facts: [stop.time.text(), stop.summary], point: stop.point, systemImage: "\(min(number, 50)).circle")
+                        .contextMenu { if let trips { TripStopMenu(stop: stop, day: day, trips: trips) } }
                 case .stay(let stay):
                     place(stay.name, facts: [stay.summary], point: stay.point, systemImage: "bed.double")
                 case .station(let point):

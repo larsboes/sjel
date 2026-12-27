@@ -3,6 +3,20 @@ import Testing
 @testable import Sjel
 
 enum DecisionQueueTests {
+    @Test static func latestFullGateWins() throws {
+        let log = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let now = try #require(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 10)))
+        let failed = #"{"at":"2026-12-27T02:10:00","mode":"--all","checks":{"mac/Sjel":{"status":1},"docs":{"status":0}}}"#
+        let changed = #"{"at":"2026-12-27T03:00:00","mode":"--changed","checks":{}}"#
+        try [failed, changed, "{"].joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+        #expect(DecisionQueueSnapshot.lastNightlyGateFailure(at: log, now: now) == "Failed: mac/Sjel")
+        #expect(DecisionQueueSnapshot.lastNightlyGateFailure(at: log, now: now.addingTimeInterval(48 * 3600)) == nil)
+        let passed = changed.replacingOccurrences(of: "--changed", with: "--all")
+        try [failed, passed].joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+        #expect(DecisionQueueSnapshot.lastNightlyGateFailure(at: log, now: now) == nil)
+    }
+
     @Test static func main() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
@@ -41,6 +55,11 @@ enum DecisionQueueTests {
         #expect(!DecisionQueue.daily(withUpdate, snoozed: []).contains { $0.source == .sjelUpdate },
                      "Today leaves a Sjel rebuild to the update banner.")
 
-        print("Passed DecisionQueueTests: order, badge total, daily filter, snoozes, urgency and backup age.")
+        facts.nightlyGateFailure = "2 checks failed: mac/Sjel, ios/Sjel"
+        let withNightly = DecisionQueue.items(facts, now: now, calendar: calendar)
+        #expect(DecisionQueue.daily(withNightly, snoozed: []).contains { $0.source == .nightlyGate })
+        #expect(!DecisionQueue.daily(withNightly, snoozed: ["nightly-gate"]).contains { $0.source == .nightlyGate })
+
+        print("Passed DecisionQueueTests: order, badge total, daily filter, snoozes, urgency, backup age and nightly gate.")
     }
 }

@@ -22,6 +22,35 @@ struct NowTimelineTests {
     /// What the widget shows at a time, when iOS never loads it again.
     private func shown(_ moments: [NowMoment], at time: Date) -> NowMoment { moments.last { $0.date <= time }! }
 
+    @Test("The calendars of the device count before the homelab, also without a connection and after midnight")
+    func readsTheDeviceFirst() {
+        let events = TodayFeed.Event.inOrder([
+            .init(title: "Swim", start: at("09:00", day: "2030-01-02"), end: at("10:00", day: "2030-01-02")),
+            .init(title: "Dentist", start: at("13:00"), end: at("13:30")), .init(title: "Dentist", start: at("13:00"), end: at("13:30")),
+        ])
+        #expect(events.map(\.title) == ["Dentist", "Swim"])
+        let context = MomentContext(now: at("08:00"), calendar: calendar, place: .away)
+        let board = TodayBoard(context: context, events: events, feed: feed("08:00", events: [("Review", "10:00", "11:00")]))
+        #expect(board.allEvents.map(\.title) == ["Dentist", "Swim"])
+        let offline = TodayBoard(context: context, events: [], feed: nil, problem: .unreachable)
+        #expect(offline.eventsTrust == .current && offline.allEvents.isEmpty)
+        let moments = NowTimeline.moments(NowInput(knowsTrips: true), events: events, feed: nil, problem: .unreachable, now: at("08:00"), calendar: calendar)
+        #expect(shown(moments, at: at("12:30")).title == "Dentist")
+        #expect(shown(moments, at: at("07:30", day: "2030-01-02")).title == "Swim")
+    }
+
+    @Test("A new calendar shows, birthdays wait for the owner, and the choice is kept")
+    func keepsTheChosenCalendars() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "sjel-calendars-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var choice = CalendarChoice.load(customDirectory: folder)
+        #expect(choice.shows("home", isBirthdays: false) && !choice.shows("birthdays", isBirthdays: true))
+        choice.shown = ["home": false, "birthdays": true]
+        choice.save(customDirectory: folder)
+        let kept = CalendarChoice.load(customDirectory: folder)
+        #expect(!kept.shows("home", isBirthdays: false) && kept.shows("birthdays", isBirthdays: true) && kept.shows("work", isBirthdays: false))
+    }
+
     @Test("The widget goes from event to event without a new load")
     func movesOnByItself() {
         let feed = feed("08:00", events: [("Review", "10:00", "11:00"), ("Dentist", "13:00", "13:30")])

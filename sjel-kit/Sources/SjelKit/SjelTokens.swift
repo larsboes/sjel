@@ -88,16 +88,39 @@ public enum SjelBackdrop: CaseIterable, Sendable {
         return hex.map(Color.Resolved.init(hex:))
     }
 
+    /// Approximate local sunrise and sunset hours for a date and latitude using solar declination.
+    /// Uses a fixed latitude in central Europe, with no location permission or network request.
+    public static func solarHours(for date: Date, latitudeDegrees: Double = 50.7374, calendar: Calendar = .current) -> (sunrise: Double, sunset: Double) {
+        let dayOfYear = Double(calendar.ordinality(of: .day, in: .year, for: date) ?? 172)
+        let latRad = latitudeDegrees * .pi / 180
+        let declination = 23.44 * .pi / 180 * sin(2 * .pi * (dayOfYear - 81) / 365)
+        let cosHourAngle = min(max(-tan(latRad) * tan(declination), -0.99), 0.99)
+        let halfDayHours = (acos(cosHourAngle) * 180 / .pi) / 15
+        let sunrise = min(max(12.0 - halfDayHours, 4.0), 9.0)
+        let sunset = min(max(12.0 + halfDayHours, 15.0), 22.0)
+        return (sunrise, sunset)
+    }
+
     /// The three-by-three palette blended smoothly between adjacent times of day.
-    /// Each period holds its own colours across its window and blends linearly across the span to the next.
-    public static func interpolatedColors(_ scheme: ColorScheme, hour: Int, minute: Int) -> [Color.Resolved] {
+    /// Defaults to fixed clock stops (5 / 11 / 17 / 21), or pass custom sunrise/sunset hours for solar blending.
+    public static func interpolatedColors(
+        _ scheme: ColorScheme,
+        hour: Int,
+        minute: Int,
+        sunriseHour: Double = 5,
+        sunsetHour: Double = 17
+    ) -> [Color.Resolved] {
         let h = ((hour % 24) + 24) % 24
         let m = min(max(minute, 0), 59)
         let totalMinutes = Double(h * 60 + m)
+        let morningStart = min(max(sunriseHour, 3.0), 9.0) * 60
+        let eveningStart = min(max(sunsetHour, 15.0), 21.0) * 60
+        let dayStart = (morningStart + eveningStart) * 0.5
+        let nightStart = min(eveningStart + 4 * 60, 23 * 60)
         let stops: [(backdrop: SjelBackdrop, start: Double, end: Double)] = [
-            (.morning, 5 * 60, 11 * 60),
-            (.day, 11 * 60, 17 * 60),
-            (.evening, 17 * 60, 21 * 60),
+            (.morning, morningStart, dayStart),
+            (.day, dayStart, eveningStart),
+            (.evening, eveningStart, nightStart),
         ]
         let (from, to, fraction): (SjelBackdrop, SjelBackdrop, Float)
         if let idx = stops.firstIndex(where: { totalMinutes >= $0.start && totalMinutes < $0.end }) {
@@ -105,11 +128,11 @@ public enum SjelBackdrop: CaseIterable, Sendable {
             let next = idx + 1 < stops.count ? stops[idx + 1].backdrop : .night
             from = current.backdrop
             to = next
-            fraction = Float((totalMinutes - current.start) / (current.end - current.start))
+            let span = max(current.end - current.start, 1)
+            fraction = Float((totalMinutes - current.start) / span)
         } else {
-            let nightStart: Double = 21 * 60
-            let nightDuration: Double = 8 * 60
-            let elapsed = totalMinutes >= nightStart ? totalMinutes - nightStart : totalMinutes + 3 * 60
+            let nightDuration = max((24 * 60 - nightStart) + morningStart, 1)
+            let elapsed = totalMinutes >= nightStart ? totalMinutes - nightStart : totalMinutes + (24 * 60 - nightStart)
             from = .night
             to = .morning
             fraction = Float(elapsed / nightDuration)
@@ -136,6 +159,80 @@ public enum SjelBackdrop: CaseIterable, Sendable {
         case (true, false): Color.Resolved(red: 1, green: 1, blue: 1, opacity: 0.08)
         case (true, true): Color.Resolved(red: 0.02, green: 0.04, blue: 0.06, opacity: 0.36)
         }
+    }
+}
+
+/// How the living backdrop behind Today adapts.
+public enum SjelBackdropMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case clock
+    case solar
+    case off
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .clock: "Clock"
+        case .solar: "Solar"
+        case .off: "Plain"
+        }
+    }
+}
+
+/// Preferred spacing density for Today and card layouts.
+public enum SjelDensity: String, Codable, CaseIterable, Sendable, Identifiable {
+    case comfortable
+    case compact
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .comfortable: "Comfortable"
+        case .compact: "Compact"
+        }
+    }
+    public var cardSpacing: CGFloat {
+        switch self {
+        case .comfortable: SjelSpacing.m
+        case .compact: SjelSpacing.s
+        }
+    }
+    public var cardPadding: CGFloat {
+        switch self {
+        case .comfortable: SjelSpacing.l
+        case .compact: SjelSpacing.m
+        }
+    }
+}
+
+/// High-contrast accent presets. Deep teal remains the default.
+public enum SjelAccentPreset: String, Codable, CaseIterable, Sendable, Identifiable {
+    case teal
+    case slate
+    case sage
+    case amber
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .teal: "Teal"
+        case .slate: "Slate"
+        case .sage: "Sage"
+        case .amber: "Amber"
+        }
+    }
+
+    public func color(for scheme: ColorScheme) -> Color {
+        let hex: UInt32 = switch (self, scheme == .dark) {
+        case (.teal, false): 0x0B6E75
+        case (.teal, true): 0x6FD6D8
+        case (.slate, false): 0x3D5A73
+        case (.slate, true): 0x9FC2DE
+        case (.sage, false): 0x3B6B54
+        case (.sage, true): 0x98CFAF
+        case (.amber, false): 0x835310
+        case (.amber, true): 0xE6B96E
+        }
+        return Color(Color.Resolved(hex: hex))
     }
 }
 

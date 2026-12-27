@@ -41,6 +41,7 @@ private enum PermissionState: Equatable {
 private enum MacPermission: String, CaseIterable, Identifiable {
     case photos = "Photos"
     case calendars = "Calendars"
+    case reminders = "Reminders"
     case bluetooth = "Bluetooth"
     case notifications = "Notifications"
 
@@ -49,7 +50,8 @@ private enum MacPermission: String, CaseIterable, Identifiable {
     var purpose: String {
         switch self {
         case .photos: "Review photos and create albums you confirm."
-        case .calendars: "Read events for Calendar Review without editing them."
+        case .calendars: "Show your next events on Today and check calendars for duplicates, without editing them."
+        case .reminders: "Show reminders due today on Today and mark one done when you ask."
         case .bluetooth: "Control noise cancellation on paired Sony headphones."
         case .notifications: "Show and play sound for Soundscape bedtime reminders."
         }
@@ -59,6 +61,7 @@ private enum MacPermission: String, CaseIterable, Identifiable {
         switch self {
         case .photos: "photo.on.rectangle"
         case .calendars: "calendar"
+        case .reminders: "checklist"
         case .bluetooth: "headphones"
         case .notifications: "bell"
         }
@@ -92,8 +95,8 @@ private enum MacPermission: String, CaseIterable, Identifiable {
             case .restricted: return .restricted
             @unknown default: return .unknown
             }
-        case .calendars:
-            switch EKEventStore.authorizationStatus(for: .event) {
+        case .calendars, .reminders:
+            switch EKEventStore.authorizationStatus(for: self == .calendars ? .event : .reminder) {
             case .fullAccess: return .allowed
             case .writeOnly: return .limited("Add events only")
             case .notDetermined: return .notRequested
@@ -127,6 +130,7 @@ private enum MacPermission: String, CaseIterable, Identifiable {
         switch self {
         case .photos: _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         case .calendars: _ = try await EKEventStore().requestFullAccessToEvents()
+        case .reminders: _ = try await EKEventStore().requestFullAccessToReminders()
         case .notifications: _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         case .bluetooth: break // The Sony feature uses Classic Bluetooth; do not start a BLE scan to trigger a prompt.
         }
@@ -141,8 +145,6 @@ struct SystemPermissionsView: View {
 
     var body: some View {
         Form {
-            AppearanceSettingsSection()
-
             Section {
                 ForEach(MacPermission.allCases, content: permissionRow)
             } header: {
@@ -179,13 +181,6 @@ struct SystemPermissionsView: View {
         .task { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refresh() }
-        }
-        .toolbar {
-            Button {
-                Task { await refresh() }
-            } label: {
-                Label("Refresh Permissions", systemImage: "arrow.clockwise")
-            }
         }
         .alert("Couldn’t complete the action", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }

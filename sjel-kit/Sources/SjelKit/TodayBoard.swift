@@ -122,10 +122,11 @@ public struct TodayBoard: Sendable, Equatable {
     /// - Parameters:
     ///   - context: the moments' input from the native sources. The board adds events, decisions and tasks.
     ///   - journeys: the booked legs in order, without the ones that ended.
+    ///   - events: from the calendars of this device. Nil without access, and then the calendar of the homelab counts.
     ///   - knowsTrips: false until the trips were read. Then no journey does not mean a free day.
     ///   - nodes: nil before the first native load.
     ///   - currentFor: an answer older than this is old. A widget loads less often than the app.
-    public init(context: MomentContext, journeys: [Journey] = [], knowsTrips: Bool = true, feed: TodayFeed?, problem: HomelabFailure? = nil,
+    public init(context: MomentContext, journeys: [Journey] = [], events device: [TodayFeed.Event]? = nil, knowsTrips: Bool = true, feed: TodayFeed?, problem: HomelabFailure? = nil,
                 hasServer: Bool = true, isStarting: Bool = false, nodes: Nodes? = nil,
                 currentFor: TimeInterval = Self.currentFor) {
         let now = context.now
@@ -143,9 +144,11 @@ public struct TodayBoard: Sendable, Equatable {
 
         // Calendar
         let day = now.formatted(Date.ISO8601FormatStyle(timeZone: Self.zone).year().month().day())
-        eventsTrust = trust(feed?.calendar)
+        eventsTrust = device == nil ? trust(feed?.calendar) : .current
         var today: [TodayFeed.Event] = []
-        if eventsTrust.isKnown, feed?.calendar.date == day {
+        if let device {
+            today = device.filter { event in event.end > now && !journeys.contains { $0.matches(event) } }
+        } else if eventsTrust.isKnown, feed?.calendar.date == day {
             today = (feed?.calendar.items ?? []).filter { event in event.end > now && !journeys.contains { $0.matches(event) } }
         } else if eventsTrust.isKnown {
             // Yesterday's list says nothing about today.

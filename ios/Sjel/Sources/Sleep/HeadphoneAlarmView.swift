@@ -155,8 +155,12 @@ struct HeadphoneAlarmView: View {
     @Bindable var soundscape: SoundscapePlayer
     var sleep: SleepCycleController?
     @Bindable var monitor: ArrivalMonitor
+    var trackedLeg: BookedLeg? = nil
     @State private var alarmMode: AlarmMode = .timer
-    private var upcomingLegs: [BookedLeg] { trips.booked.filter { $0.arrives > .now } }
+    private var upcomingLegs: [BookedLeg] {
+        if let trackedLeg { return [trackedLeg] }
+        return trips.booked.filter { Self.wakeMinutes(for: $0) != nil }
+    }
     @State private var napKind: SleepSessionKind = .timedNap
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -180,7 +184,7 @@ struct HeadphoneAlarmView: View {
                                 : "No headphones. The speaker will stay silent."
                         )
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SjelText.secondary)
                         .accessibilityIdentifier("soundscape.alarm.route")
                     }
                 }
@@ -195,7 +199,7 @@ struct HeadphoneAlarmView: View {
                     Button("Cancel timer", role: .destructive) { soundscape.cancelHeadphoneAlarm() }
                 } else {
                     Text("No timer set")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SjelText.secondary)
                         .accessibilityIdentifier("soundscape.alarm.noTimer")
                 }
                 if monitor.isMonitoring {
@@ -250,12 +254,14 @@ struct HeadphoneAlarmView: View {
                                     Spacer()
                                     Text(leg.arrives.formatted(date: .abbreviated, time: .shortened))
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(SjelText.secondary)
                                 }
                             }
+                            .disabled(Self.wakeMinutes(for: leg) == nil)
+                            .accessibilityIdentifier("alarm.leg.\(leg.id)")
                         }
                     } header: {
-                        Text("Upcoming trips")
+                        Text(trackedLeg == nil ? "Upcoming trips" : "Tracked trip")
                     } footer: {
                         Text("Tap to wake \(Self.trainLeadMinutes) min before a train arrives or \(Self.flightLeadMinutes) min before a flight lands. For a train, also search the destination for an arrival watch.")
                     }
@@ -286,7 +292,7 @@ struct HeadphoneAlarmView: View {
                     if let status = monitor.statusMessage {
                         Text(status)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SjelText.secondary)
                     }
 
                     ForEach(monitor.searchResults, id: \.self) { item in
@@ -303,7 +309,7 @@ struct HeadphoneAlarmView: View {
                                 if let subtitle = item.address?.shortAddress {
                                     Text(subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(SjelText.secondary)
                                 }
                             }
                         }
@@ -363,7 +369,7 @@ struct HeadphoneAlarmView: View {
             }
         }
         .task {
-            await trips.load(vault: vault)
+            if trackedLeg == nil { await trips.load(vault: vault) }
         }
         .onChange(of: napKind) { _, kind in
             guard let sleep else { return }
@@ -375,11 +381,16 @@ struct HeadphoneAlarmView: View {
     static let trainLeadMinutes = 10
     static let flightLeadMinutes = 30
 
-    /// Wakes before the scheduled arrival. A train also gets an arrival watch, because it can run late.
+    static func wakeMinutes(for leg: BookedLeg, now: Date = .now) -> Int? {
+        let lead = leg.mode == .flight ? flightLeadMinutes : trainLeadMinutes
+        let minutes = Int(ceil(leg.arrives.timeIntervalSince(now) / 60)) - lead
+        return minutes > 0 ? minutes : nil
+    }
+
+    /// The timer uses the scheduled arrival. Location monitoring needs a separate choice.
     private func armForLeg(_ leg: BookedLeg) {
-        let lead = leg.mode == .flight ? Self.flightLeadMinutes : Self.trainLeadMinutes
-        let minutes = Int(ceil(leg.arrives.addingTimeInterval(-Double(lead) * 60).timeIntervalSinceNow / 60))
-        if minutes > 0 { soundscape.scheduleHeadphoneAlarm(minutes: minutes) }
+        guard let minutes = Self.wakeMinutes(for: leg) else { return }
+        soundscape.scheduleHeadphoneAlarm(minutes: minutes)
         if leg.mode == .train {
             monitor.searchQuery = leg.destination
             Task { await monitor.searchDestinations() }

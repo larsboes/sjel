@@ -18,7 +18,7 @@ of the [web app's records](../web/README.md#records). Mac security and project s
 
 ## Look
 
-Design says how a screen should look and feel. These rules are about the parts.
+[Design](../docs/Design.md) says how a screen should look and feel. These rules are about the parts.
 
 - **Content stays readable.** Put it in a `SjelCard`. The card is opaque unless a window sets `sjelCardOpacity`,
   as the Mac app does over its translucent window. Content with its own size uses `sjelCardSurface()`.
@@ -29,9 +29,10 @@ Design says how a screen should look and feel. These rules are about the parts.
 - **A form or a plain list is a `SjelForm`.** It has the backdrop and the rows of a tile.
 - **Related rows share one tile.** `SjelGroupPage` puts `SjelGroup`s of `SjelGroupRow`s on the backdrop, as in the iPhone's Library and Search.
 - **The card stays neutral.** Show a status on an icon or a `SjelStatusPill` inside the card.
-- **One accent.** `Color.accentColor` and every system control read it from `Accent.xcassets`. On the Mac, each
-  window root sets it with `sjelAccent()`, and an accent chosen in System Settings → Appearance replaces it. Do not set a root `.tint`: it fills the Mac's
-  plain bordered buttons.
+- **Appearance:** Settings → Today controls Today spacing, accent and backdrop. Clock uses fixed hours.
+  Solar estimates seasonal daylight at a fixed latitude, without location access. Plain removes the colour gradient.
+- **One accent.** Teal is the default. On the Mac, `sjelAccent()` respects System Settings → Appearance first.
+  Do not set a root `.tint`: it fills the Mac's plain bordered buttons.
 - **One prominent button per screen.** On the iPhone, use `.buttonStyle(.sjelProminent)`, so its label stays readable in dark mode.
 - **Supporting text uses `SjelText.secondary`.** Its contrast is tested against every surface.
 - **Surfaces resolve themselves.** Each `SjelSurface` has light, dark and increased-contrast values.
@@ -45,6 +46,7 @@ Design says how a screen should look and feel. These rules are about the parts.
   answer. A failed request or another format keeps the copy. A refusal (403) deletes it.
 - **`SavedAnswerModel`** holds one answer for the screens, for Today as `TodayFeedModel`. It asks again when the answer is older than `maxAge`. After a failure it waits `retryAge`.
 - **An old source** keeps its items and their time. Machines and services are not kept, because an old state misleads.
+- **`DeviceCalendar`** reads today and tomorrow from the calendars of the device, for the app and its widgets. It leaves out declined events and the calendars that `CalendarChoice` hides, at first only the birthdays.
 - **`TodayBoard`** joins the feed with the phone's own facts, without I/O. A booked journey replaces the same calendar event.
   A node's own answer replaces the web app's report about it. `notice` says once why homelab data is missing or old.
 
@@ -66,7 +68,7 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 
 ## Trip
 
-`TripCopy` is the web app's [offline trip](../web/README.md#offline-copy). It never writes to the web app.
+`TripCopy` is the web app's [offline trip](../web/README.md#offline-copy).
 
 - **The file is the whole answer**, with the time when the homelab made it. An unknown version, a failed request or a page
   that is not from the web app leaves it as it was. `trip: null` replaces it. The answer 403 deletes it.
@@ -79,7 +81,14 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 - **Tickets:** [`TripLeg.merged`](Sources/SjelKit/TripLeg.swift) adds the tickets of the vault and shows no journey twice.
 - **One model:** each app has one [`TripModel`](Sources/SjelKit/TripModel.swift) for all its screens, so none shows another plan. It joins the
   homelab trip with the tickets, past trips and cover photo of the vault. Without an address of the homelab, the plan comes from the vault.
-- **Changes:** Sjel makes none yet. `HomelabTrip` keeps `revision` and `locked`, which a change needs ([rules](../web/README.md#trips)).
+- **Changes:** [`TripEditor`](Sources/SjelKit/TripEditor.swift) sends one typed change at a time ([rules](../web/README.md#trips)).
+  [`TripModel`](Sources/SjelKit/TripEditing.swift) offers **Move to** another day in the context menu of a stop, and then loads the trip again.
+  - It notes each edit in `trip-edits.json` before it sends it. After a lost answer, `settle` asks the homelab whether it has the edit. Nothing is sent again by itself.
+  - Undo works after a restart, and only while the trip still has the revision of that edit. So it never removes a change of another device.
+  - A conflict keeps the edit until the owner sends it again or discards it. A refused edit is not kept.
+  - The answer 403 deletes the saved edits. The open ones stay, because only this device has them. An unreadable file stays as it is, and then no change is sent.
+- **Change of trains:** the next leg shows the minutes to the train after it ([`ConnectionStatus`](Sources/SjelKit/ConnectionStatus.swift)). For a train, only the delay at its
+  departure is known, so the line says "Maybe".
 - **Widget of the iPhone:** `NextLegSnapshot` holds all next legs, so the widget goes on without the app. It drops a platform or delay that is too old.
 
 [The tests](Tests/SjelKitTests/HomelabTripTests.swift) read the web app's example answer. `SampleTripServer` stands in for the web app.

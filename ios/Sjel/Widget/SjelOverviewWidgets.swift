@@ -19,13 +19,13 @@ struct NowWidgetProvider: TimelineProvider {
         guard !context.isPreview else { return completion(NowWidgetEntry(moment: .sample())) }
         Task {
             let feed = await Self.server.map(SavedAnswer<TodayFeed>.shared)?.saved()
-            completion(NowWidgetEntry(moment: NowTimeline.moments(.load(), feed: feed, hasServer: Self.server != nil)[0]))
+            completion(NowWidgetEntry(moment: NowTimeline.moments(.load(), events: await DeviceCalendar.shared.events(), feed: feed, hasServer: Self.server != nil)[0]))
         }
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<NowWidgetEntry>) -> Void) {
         Task {
-            let moments = await NowTimeline.load(store: Self.server.map(SavedAnswer<TodayFeed>.shared))
+            let moments = await NowTimeline.load(store: Self.server.map(SavedAnswer<TodayFeed>.shared), events: await DeviceCalendar.shared.events())
             completion(Timeline(entries: moments.map(NowWidgetEntry.init), policy: .after(.now.addingTimeInterval(NowTimeline.reloadAfter))))
         }
     }

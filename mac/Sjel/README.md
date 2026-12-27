@@ -60,9 +60,19 @@ The WH-1000XM4 uses [Sony MDR v1](https://github.com/ncr/omarchy-headphones/blob
 [SonyMDR.swift](Sources/Sony/SonyMDR.swift) defines the service UUID and combined noise control
 commands. Sjel does not guess a serial channel or send v1 commands to v2-only devices.
 
+## Settings
+
+**Sjel › Settings…** has five tabs:
+
+- **General:** the macOS permissions and the installed app. Search for either in ⌘K to open Settings.
+- **Appearance:** window glass, Always dark and card opacity. The percentage shows the preview’s actual opacity. Light mode and solid windows keep the saved dark-mode value until you move the slider.
+- **Today:** Today spacing, accent, backdrop and adaptivity settings.
+- **Calendars:** which calendars Today and its widget show. A new calendar shows by itself. Birthdays start switched off. The iPhone has its own choice in **Settings → Calendars**.
+- **Keys:** the API keys of the tools and of the terminal, through [`shell/keys`](../../shell/README.md#api-keys). The app never gets a saved value back.
+
 ## Permissions
 
-Choose **Permissions** in the menu-bar popover or **Sjel › Settings…** (⌘,). Settings shows the
+Choose **Settings…** in the menu-bar popover or **Sjel › Settings…** (⌘,). Settings shows the
 current macOS status for Photos, Calendars, Bluetooth and bedtime notifications. Use
 **Request Access** for the system prompt or **Open Settings** to change an existing choice.
 For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
@@ -72,6 +82,8 @@ The sidebar groups the tools by job: **Review** (Photos ⌘1, Calendar ⌘2, Doc
 AI Agents). **Today** is ⌘0. The Soundscape toolbar switches between Soundscape and Headphones.
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
+In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.
+Returning to a page can show its last result while Sjel refreshes it.
 
 **Capture to Inbox** and **Log to Journal** are Shortcuts, Spotlight and Siri actions, the same
 as on the iPhone ([rules](../../sjel-kit/Sources/SjelKit/VaultCapture.swift)). Neither opens a
@@ -136,6 +148,7 @@ Small to-dos live in Reminders and project work in vault task notes; Sjel stores
 
 **Needs you** combines [security decisions](../../security/README.md#output) with reminders.
 The count beside the title adds up each row, so the security rows match the sidebar badge.
+If the latest full check failed within 48 hours, **Nightly checks** lists the failures. **Show log** opens [the gate report](../../shell/README.md#build-load).
 **Walk me through** opens Needs You at the first decision, one step at a time.
 A gap in coverage adds a recovery action. Urgent security decisions and missing coverage cannot
 be snoozed. Open **Apps & Security** for the affected projects, advisories, checks and manual
@@ -402,7 +415,22 @@ files, connect Shortcut Input to the action and pass files with `--input-path`.
 
 Sjel keeps the reviews in memory and doesn't save event details or the move rule.
 
+### Calendars and contacts from the terminal
+
+[`apple-data`](apple-data) reads the calendars of this Mac, creates or changes a single event after a preview, compares `.ics` files and
+finds a contact by name. It needs no installed app and no sign-in of its own. `./apple-data --help` lists the commands.
+
+- macOS asks once for access, in the name of the terminal app. `./apple-data status` shows the answer without asking.
+- Apple Calendar does not tell who owns a shared calendar. So the command can change events in every calendar with `canChange`, also
+  in one that another person shares with write access.
+- `create` refuses an event that the calendar already has, so a repeated command does not add it twice.
+- The command shows only the calendars that are switched on for the account in Calendar.
+
+`./apple-data --test` checks the rules without a real calendar or contact.
+
 ### Direct Google Calendar access from the terminal
+
+Agents use `apple-data`. This command stays until 2027-01-09 (private notes), to compare both.
 
 Use [`google-calendar`](google-calendar) when Google is the source of truth. It does not
 require the installed Mac app, Apple Calendar, Shortcuts or Accessibility access. Run
@@ -743,7 +771,7 @@ Use the owning tool for everything else. A local Photos original does not prove 
 ## Agents
 
 **AI Agents** (under **System**) shows whether Claude Code, Pi and Antigravity are wired as
-`agents/README.md` describes. It runs `agents/check-setup --json` and
+`agents/README.md` in `~/Developer/sjel-private` describes. It runs `agents/check-setup --json` there and
 lists problems first. When an agent's user prompt differs from the source in
 `agents/overlay/prompt/`, **What Apply changes** shows the diff and the
 primary button applies it to exactly those agents. **Edit** opens the prompt source or the
@@ -767,7 +795,7 @@ bash build.sh --test
 ```
 
 `shell/release` runs `build.sh --install` in the release checkout. In any other checkout, `--install` is refused
-(rules). The built app names its `SjelRelease` and `SjelCommit` in `Info.plist`.
+([rules](../../AGENTS.md#release-the-apps)). The built app names its `SjelRelease` and `SjelCommit` in `Info.plist`.
 
 `--test` runs the package tests, the `SjelTests` bundle in `Tests/`, then the installer tests
 in `Tests/test_build.py`. `--test-app` leaves out the package tests. `TEST_GROUPS` in `build.py` names the slow

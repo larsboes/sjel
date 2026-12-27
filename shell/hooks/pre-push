@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stops a push that holds a private value. This repository is public, so a push publishes at once.
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/shell/check-personal" --push

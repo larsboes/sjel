@@ -8,6 +8,23 @@ struct PairedBluetoothHeadphone: Identifiable, Equatable, Sendable {
     let isConnected: Bool
 }
 
+/// The channel owns each packet until its callback, even if the controller disconnects first.
+/// If closing drops the callback, destroying the channel releases its remaining buffers.
+enum SonyWrites {
+    static func send(_ packet: Data, on channel: NSObject, write: (UnsafeMutableRawPointer, UInt16) -> IOReturn) -> IOReturn {
+        let buffer = NSMutableData(data: packet)
+        let bytes = buffer.mutableBytes
+        objc_setAssociatedObject(channel, bytes, buffer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        let result = write(bytes, UInt16(buffer.length))
+        if result != kIOReturnSuccess { complete(on: channel, bytes: bytes) }
+        return result
+    }
+
+    static func complete(on channel: NSObject, bytes: UnsafeMutableRawPointer) {
+        objc_setAssociatedObject(channel, bytes, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+}
+
 @MainActor
 @Observable
 final class SonyHeadphonesController: NSObject, IOBluetoothRFCOMMChannelDelegate {
@@ -215,12 +232,16 @@ final class SonyHeadphonesController: NSObject, IOBluetoothRFCOMMChannelDelegate
 
     private func write(_ packet: Data) {
         guard let channel = rfcommChannel else { return }
-        var bytes = packet
-        let result = bytes.withUnsafeMutableBytes { raw -> IOReturn in
-            guard let base = raw.baseAddress else { return kIOReturnBadArgument }
-            return channel.writeSync(base, length: UInt16(raw.count))
+        guard !packet.isEmpty, packet.count <= Int(channel.getMTU()) else {
+            close("Sony write failed (invalid packet length). Reconnect to check the mode.")
+            return
         }
-        if result != kIOReturnSuccess { close("Sony write failed (\(result)). Reconnect to check the mode.") }
+        let result = SonyWrites.send(packet, on: channel) { bytes, length in
+            channel.writeAsync(bytes, length: length, refcon: bytes)
+        }
+        if result != kIOReturnSuccess {
+            close("Sony write failed (\(result)). Reconnect to check the mode.")
+        }
     }
 
     private func receive(_ data: Data) {
@@ -268,6 +289,20 @@ final class SonyHeadphonesController: NSObject, IOBluetoothRFCOMMChannelDelegate
         MainActor.assumeIsolated {
             guard let source, source === self.rfcommChannel else { return }
             receive(data)
+        }
+    }
+
+    nonisolated func rfcommChannelWriteComplete(
+        _ channel: IOBluetoothRFCOMMChannel!, refcon: UnsafeMutableRawPointer!, status error: IOReturn
+    ) {
+        guard let channel, let refcon else { return }
+        SonyWrites.complete(on: channel, bytes: refcon)
+        nonisolated(unsafe) let source = channel
+        MainActor.assumeIsolated {
+            guard source === self.rfcommChannel else { return }
+            if error != kIOReturnSuccess {
+                close("Sony write failed (\(error)). Reconnect to check the mode.")
+            }
         }
     }
 

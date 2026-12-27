@@ -82,6 +82,15 @@ struct TodaySnapshotTests {
         #expect(title(-5).hasPrefix("Due "))
     }
 
+    @Test static func triesOnlyDistinctTaskListsBeforeScrolling() {
+        for open in 0...15 {
+            let limits = TodayDashboardView.taskLimits(open: open, expanded: false)
+            let previous = [12, 9, 6, 3].map { min($0, open) }
+            #expect(limits.map { min($0, open) } == Set(previous).sorted(by: >))
+            #expect(TodayDashboardView.taskLimits(open: open, expanded: true) == [Int.max])
+        }
+    }
+
     @Test static func fillsTheShortestColumnFirst() {
         let cards = [("a", 5), ("b", 2), ("c", 2), ("d", 2)].map { name, rows in TodayCard(name, rows: rows) { Text(name) } }
         #expect(TodayColumns.fill(cards, columns: 2).map { $0.map(\.id) } == [["a"], ["b", "c", "d"]])
@@ -89,9 +98,9 @@ struct TodaySnapshotTests {
         #expect(TodayColumns.fill([], columns: 3).isEmpty)
     }
 
-    /// Renders `SjelCardEdge.clearGlass` vs `.gradient` side by side over a soft backdrop in light and dark mode.
+    /// Compares the translucent gradient edge with the opaque border in both appearances.
     @Test static func drawsCardEdgeComparison() throws {
-        func samplePanel(title: String, edge: SjelCardEdge) -> some View {
+        func samplePanel(title: String, opacity: Double) -> some View {
             VStack(alignment: .leading, spacing: SjelSpacing.s) {
                 Text(title)
                     .font(.caption.weight(.semibold))
@@ -107,8 +116,7 @@ struct TodaySnapshotTests {
                             .foregroundStyle(SjelText.secondary)
                     }
                 }
-                .environment(\.sjelCardEdge, edge)
-                .environment(\.sjelCardOpacity, 0.58)
+                .environment(\.sjelCardOpacity, opacity)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -119,8 +127,8 @@ struct TodaySnapshotTests {
                 ? [Color(red: 0.05, green: 0.16, blue: 0.20), Color(red: 0.09, green: 0.11, blue: 0.18)]
                 : [Color(red: 0.78, green: 0.90, blue: 0.92), Color(red: 0.88, green: 0.86, blue: 0.94)]
             let comparison = HStack(alignment: .top, spacing: SjelSpacing.l) {
-                samplePanel(title: "clearGlass (current)", edge: .clearGlass)
-                samplePanel(title: "gradient (proposed)", edge: .gradient)
+                samplePanel(title: "Translucent", opacity: 0.58)
+                samplePanel(title: "Opaque", opacity: 1)
             }
             .padding(SjelSpacing.xl)
             .background(LinearGradient(colors: bgColors, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -152,6 +160,7 @@ struct TodaySnapshotTests {
                 .init(title: "Call with the sample team", location: "", startDate: day.addingTimeInterval(16 * 3600)),
                 .init(title: "Dentist", location: "Example Square 2", startDate: day.addingTimeInterval(33 * 3600)),
             ],
+            allDay: ["City festival"],
             tasks: [
                 task("Send the signed form", "Housing", priority: 1, due: -2, doing: true),
                 task("Write the outline for the talk about local-first tools", "Speaking", priority: 1, due: 0),

@@ -33,6 +33,8 @@ FILES = {
     "proposals.json",
     "receipt.json",
 }
+SEARCH = "search.json"
+JOB_FILES = FILES | {SEARCH}
 PREVIEW = {"review.html", "expiry.json"}
 MAX_PREVIEW_PAGES = 40
 MAX_PREVIEW_BYTES = 64 * 1024 * 1024
@@ -125,10 +127,10 @@ def expire(root, now):
                     except (ValueError, TypeError, KeyError):
                         pass
             if folder.name.startswith("work-") or now - born >= LIFETIME:
-                allowed = PREVIEW if view else FILES
+                allowed = PREVIEW if view else JOB_FILES
                 discard(
                     folder,
-                    FILES | PREVIEW if folder.name.startswith("work-") else allowed,
+                    JOB_FILES | PREVIEW if folder.name.startswith("work-") else allowed,
                 )
                 removed += 1
         except (OSError, Refused):
@@ -249,7 +251,7 @@ def receipt(key, parts, started, elapsed):
 
 
 def verify(folder, plan):
-    require({p.name for p in entries(folder, FILES)} == FILES)
+    require({p.name for p in entries(folder, JOB_FILES)} - {SEARCH} == FILES)
     parts = {name: (folder / name).read_bytes() for name in FILES - {"receipt.json"}}
     record = json.loads((folder / "receipt.json").read_bytes())
     require(

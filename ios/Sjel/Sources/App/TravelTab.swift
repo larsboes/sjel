@@ -1,20 +1,34 @@
+import SjelKit
 import SwiftUI
 
 struct TravelTab: View {
     let services: AppServices
     @Bindable var navigator: AppNavigator
     @State private var showingPlaces = false
+    @State private var alarmLeg: BookedLeg?
 
     var body: some View {
         NavigationStack {
             TransitView(trips: services.trips, tracker: services.tripTracker, reload: services.loadTrips,
                         onOpenBike: { navigator.showingBike = true },
-                        onOpenPlaces: { showingPlaces = true })
+                        onOpenPlaces: { showingPlaces = true },
+                        onOpenArrivalAlarm: { alarmLeg = $0 })
                 .navigationDestination(isPresented: $navigator.showingBike) {
                     VanMoofView(bike: services.bike, audioInUse: audioInUse)
                 }
                 .navigationDestination(isPresented: $showingPlaces) {
                     PlacesPage(store: Vault.records)
+                }
+                .sheet(item: $alarmLeg) { leg in
+                    NavigationStack {
+                        HeadphoneAlarmView(soundscape: services.soundscape, sleep: services.sleep,
+                                           monitor: services.arrivalMonitor, trackedLeg: leg)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("Done") { alarmLeg = nil }
+                                }
+                            }
+                    }
                 }
         }
     }

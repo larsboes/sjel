@@ -295,7 +295,7 @@ export type Operation =
 	| { type: 'remove_entry'; section_id: string; entry_id: string };
 
 /** What the page sends, and what an assistant could propose for the owner to apply as a whole. */
-export type Change = { base_revision: number; summary: string; operations: Operation[] };
+export type Change = { base_revision: number; summary: string; operations: Operation[]; change_id?: string };
 
 export type PackingChange =
 	| { type: 'add'; entries: Packed[] }

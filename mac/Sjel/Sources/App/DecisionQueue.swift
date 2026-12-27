@@ -5,7 +5,7 @@ import Foundation
 /// `DecisionQueueLoader.swift` reads the facts; this file only ranks them, so tests need no live data.
 enum DecisionQueue {
     enum Source: String, CaseIterable, Sendable {
-        case security, coverage, sjelUpdate, backup, photos, photoBatch, vaultInbox, projectUpdates
+        case security, coverage, nightlyGate, sjelUpdate, backup, photos, photoBatch, vaultInbox, projectUpdates
 
         /// Daily sources appear on Today. Weekly sources wait for the sweep.
         /// An unfinished photo batch is work in progress, not a decision; Today offers **Resume photos** instead.
@@ -16,6 +16,7 @@ enum DecisionQueue {
             switch self {
             case .security: "Security decisions"
             case .coverage: "Scan coverage"
+            case .nightlyGate: "Nightly checks"
             case .sjelUpdate: "Deploy Sjel"
             case .backup: "Vault backup"
             case .photos: "Photos due"
@@ -29,6 +30,7 @@ enum DecisionQueue {
             switch self {
             case .security: "shield.lefthalf.filled"
             case .coverage: "shield.slash"
+            case .nightlyGate: "xmark.octagon"
             case .sjelUpdate: "shippingbox"
             case .backup: "externaldrive.badge.exclamationmark"
             case .photos: "photo.stack"
@@ -42,6 +44,7 @@ enum DecisionQueue {
             switch self {
             case .security: "Review"
             case .coverage: "Inspect"
+            case .nightlyGate: "Show log"
             case .sjelUpdate: "Options"
             case .backup: "Run backup"
             case .photos: "Review"
@@ -56,6 +59,7 @@ enum DecisionQueue {
             switch self {
             case .security: "No security decisions."
             case .coverage: "The last scan covered every scope."
+            case .nightlyGate: "No recent failure recorded."
             case .sjelUpdate: "The installed Mac build matches the checkout."
             case .backup: "A snapshot ran in the last 7 days."
             case .photos: "No Review Later items are due."
@@ -74,6 +78,7 @@ enum DecisionQueue {
         /// Changes when the set of findings changes, so a snooze never hides a new finding.
         var securitySnoozeID = "security"
         var coverageIssue: String?
+        var nightlyGateFailure: String?
         var backupCompletedAt: Date?
         var photosDueLater = 0
         var photosBatchRemaining = 0
@@ -112,6 +117,10 @@ enum DecisionQueue {
         if let issue = facts.coverageIssue {
             items.append(Item(source: .coverage, id: "coverage", title: "Check scan coverage", detail: issue,
                               count: 1, urgent: false, canSnooze: false))
+        }
+        if let failure = facts.nightlyGateFailure {
+            items.append(Item(source: .nightlyGate, id: "nightly-gate", title: "Nightly check failed", detail: failure,
+                              count: 1, urgent: false, canSnooze: true))
         }
         if let update = facts.sjelUpdate {
             items.append(Item(

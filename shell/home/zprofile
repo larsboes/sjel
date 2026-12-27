@@ -18,7 +18,7 @@ source ~/.orbstack/shell/init.zsh 2>/dev/null || :
 eval "$("$HOME/Developer/sjel/shell/agent-env" load)"
 AGENT_SECRETS_FILE="$HOME/.claude/.env"
 if [[ -f "$AGENT_SECRETS_FILE" ]]; then
-  print -u2 "zprofile: plaintext agent secrets in $AGENT_SECRETS_FILE. Run: ~/Developer/sjel/shell/agent-env import $AGENT_SECRETS_FILE"
+  print -u2 "zprofile: plaintext agent secrets in $AGENT_SECRETS_FILE. Run: ~/Developer/sjel/shell/keys import $AGENT_SECRETS_FILE"
   set -a
   source "$AGENT_SECRETS_FILE"
   set +a

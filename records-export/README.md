@@ -1,7 +1,7 @@
 # Records export
 
 Turns the item, place, person and trip notes of the vault into one JSON bundle for the web app.
-The bundle follows the contract in Homelab web.
+The bundle follows the contract in Homelab web (private notes).
 
 - It never writes to the vault, never downloads a note from iCloud and never sends anything.
 - It prints totals only, because the notes describe other people. The names go to the file of `--details`.

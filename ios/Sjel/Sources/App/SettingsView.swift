@@ -27,6 +27,7 @@ struct SettingsView: View {
     @AppStorage("sjel.appearance") private var appearance: SjelAppearance = .system
     let soundscape: SoundscapePlayer
     let health: HealthSync
+    let preferences: SjelPreferencesStore
     let onChooseVault: (URL) -> Void
     @State private var picking = false
     @State private var remindersEnabled = ReflectNotificationManager.isEnabled
@@ -47,6 +48,21 @@ struct SettingsView: View {
                     Button(vault.root == nil ? "Choose Vault" : "Change Vault") { picking = true }
                         .accessibilityIdentifier("sjel.settings.vault")
                     if let error = vault.lastError { Text(error).foregroundStyle(.red) }
+                }
+                Section {
+                    NavigationLink("Calendars") {
+                        SjelForm(hour: TodayClock.hour) {
+                            CalendarChoiceSections()
+                            Section {} footer: { Text("Today and its widget show these calendars. The Mac has its own choice.") }
+                        }
+                        .navigationTitle("Calendars").navigationBarTitleDisplayMode(.inline)
+                    }
+                    .accessibilityIdentifier("sjel.settings.calendars")
+                    NavigationLink("Today") {
+                        SjelForm(hour: TodayClock.hour) { SjelPreferencesSections(store: preferences) }
+                            .navigationTitle("Today").navigationBarTitleDisplayMode(.inline)
+                    }
+                    .accessibilityIdentifier("sjel.settings.adaptivity")
                 }
                 Section {
                     if let summary = soundscape.healthSummary {

@@ -34,6 +34,13 @@ export const trips: Area = {
 			// The plan and the packing list stay, so a deleted trip can come back.
 			name: 'deleted trips',
 			sql: 'create table trip_deleted (trip_id text primary key, deleted_at text not null) strict;'
+		},
+		{
+			// Optional idempotency key so a lost response never triggers a false conflict.
+			name: 'change id on plans',
+			sql: `
+				alter table trip_plans add column change_id text;
+				create unique index trip_plans_change_id on trip_plans (trip_id, change_id) where change_id is not null;`
 		}
 	]
 };

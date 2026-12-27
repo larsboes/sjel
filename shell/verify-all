@@ -72,16 +72,12 @@ not_on_queue() {
     case "$1" in
     ruff | "ruff format") echo "uvx downloads ruff" ;;
     typos | shellcheck) echo "the guest does not have $1" ;;
-    "doc links") echo "the guest has no lychee and no docs/" ;;
-    "docs front matter") echo "the queue does not get docs/" ;;
+    "doc links") echo "the guest has no lychee" ;;
     "readme index") echo "it compares all top-level folders, and the queue gets only some" ;;
     shell/affected) echo "it reads the Swift packages, which the queue does not get" ;;
     shell/agent-env) echo "it needs zsh" ;;
     shell/background) echo "it needs caffeinate from macOS" ;;
     shell/clear-builds) echo "it needs a disk. The guest keeps its files in memory" ;;
-    agents/gmail-mcp) echo "it needs the gog program" ;;
-    agents/check-setup) echo "it checks the agent setup that is installed on the Mac" ;;
-    agents/vault-check) echo "it needs the agent-config repository" ;;
     room-capture) echo "its package msplat exists for macOS only" ;;
     vault-backup) echo "backup.sh raises the limit of open files, which needs root in the guest" ;;
     rail/model) echo "its packages do not fit into the archive of 384 MiB" ;;
@@ -286,10 +282,6 @@ run_check "room-capture"     uv run --locked --directory room-capture python -m 
 run_check "travel"           uv run --locked --directory travel python -m unittest discover -s .
 run_check "drive-publish"    python3 -m unittest discover -s drive-publish
 run_check "vault-backup"     uv run --locked --directory vault-backup python test-restore.py
-run_check "agents/gmail-mcp" python3 agents/pi/test_gmail_mcp.py
-run_check "agents/skills"    python3 -m unittest agents/skills/test_skills.py
-run_check "agents/project" python3 -m unittest agents/test_project.py
-run_check "agents/check-setup" agents/check-setup
 run_check "discord"          uv run --locked --directory discord python -m unittest discover -s .
 run_check "item-records"     uv run --locked --directory item-records python -m unittest discover -s .
 run_check "records-export"   uv run --locked --directory records-export python -m unittest discover -s .
@@ -310,9 +302,10 @@ run_check "shell/time-limit" python3 -m unittest shell/test_time_limit.py
 run_check "shell/lane"       python3 -m unittest shell/test_lane.py
 run_check "shell/clear-builds" python3 -m unittest shell/test_clear_builds.py
 run_check "shell/background" python3 -m unittest shell/test_background.py
+run_check "shell/keys"       python3 -m unittest shell/test_keys.py
 run_check "shell/agent-env"  python3 -m unittest shell/test_agent_env.py
 run_check "shell/private-values" python3 -m unittest shell/test_private_values.py
-run_check "shell/public-copy" python3 -m unittest shell/test_public_copy.py
+run_check "shell/check-personal" python3 -m unittest shell/test_check_personal.py
 
 # Static checks over the whole repository (configs: ruff.toml, _typos.toml)
 check_tool() {
@@ -331,11 +324,8 @@ check_tool "typos"      typos      typos
 check_tool "shellcheck" shellcheck bash -c 'fd -e sh -E node_modules -E .build -0 . | xargs -0 shellcheck shell/verify-all'
 check_tool "doc links"  lychee     bash -c 'git ls-files -z "*.md" | xargs -0 lychee --offline --no-progress --include-fragments --root-dir /'
 run_check "readme index" shell/check-readme-index
-run_check "docs front matter" shell/check-docs
 
-# Agent tools, extensions and Obsidian plugins have their own checks: agent-config/verify
-# and obsidian-config.
-check_tool "agents/vault-check" bun bun test ./agents/vault-check
+# The agent settings and the notes have their own check: ~/Developer/sjel-private/check.
 
 # Gatherings (npm workspaces; needs `npm install` in gatherings/)
 if left_out "gatherings"; then
@@ -372,6 +362,7 @@ check_tool "cv (cargo)" cargo cargo test --manifest-path cv/Cargo.toml --quiet
 
 # Command-line tools of the Mac app, which compile in seconds
 if [[ -n "$swift" ]]; then
+    run_check "mac/apple-data"   bash mac/Sjel/apple-data --test
     run_check "mac/google-cal"   bash mac/Sjel/google-calendar --test
     run_check "mac/storage-rep"  bash mac/Sjel/storage-report --help
 fi

@@ -9,8 +9,8 @@ import { records } from '../records/migrations.js';
 import { decodeCopy } from '#lib/trips/offline.js';
 import { blankItem, blankOption, type Operation } from '#lib/trips/model.js';
 import { trips } from './migrations.js';
-import { changePacking, changeTrip, createTrip, currentTrip, deletedTrips, deleteTrip, listTrips, offlineCopy, ownParts, previewChange, readOriginal, readTrip, refuseAppTrips, restoreTrip, undeleteTrip } from './service.js';
-import { parseChange, parseCreate, parsePackingChange } from './shapes.js';
+import { changePacking, changeTrip, createTrip, currentTrip, deletedTrips, deleteTrip, listRevisions, listTrips, offlineCopy, ownParts, previewChange, readOriginal, readTrip, refuseAppTrips, restoreTrip, undeleteTrip } from './service.js';
+import { parseChange, parseCreate, parsePackingChange, parseRestore } from './shapes.js';
 import { gearChoices } from './gear.js';
 import { searchPlaces } from './vault.js';
 
@@ -388,4 +388,40 @@ test('own parts are checked, undone and offered to the other trips', () => {
 		{ type: 'set_field', field_id: 'f', item_id: 'a', option_id: 'b', value: 1 },
 		{ type: 'update_field', field_id: 'f', changes: { type: 'text' } }
 	]) expect(() => parseChange({ base_revision: 1, summary: 'Test', operations: [operation] })).toThrow();
+});
+
+test('change_id makes changes and restores idempotent, and listRevisions returns metadata newest first', () => {
+	const id = createTrip(db, parseCreate(FRESH));
+	const payload = parseChange({ base_revision: 1, summary: 'Rename trip', change_id: 'cid-1', operations: [{ type: 'update_trip', changes: { title: 'Renamed' } }] });
+	const first = changeTrip(db, id, payload);
+	const retry = changeTrip(db, id, payload);
+	expect(first.revision).toBe(2);
+	expect(retry.revision).toBe(2);
+	expect(retry.plan.title).toBe('Renamed');
+
+	const restored = restoreTrip(db, id, 2, 1, 'Undo rename', 'cid-undo-1');
+	const restoredRetry = restoreTrip(db, id, 2, 1, 'Undo rename', 'cid-undo-1');
+	expect(restored.revision).toBe(3);
+	expect(restoredRetry.revision).toBe(3);
+
+	const revisions = listRevisions(db, id);
+	expect(revisions.map((r) => [r.revision, r.change_id])).toEqual([
+		[3, 'cid-undo-1'],
+		[2, 'cid-1'],
+		[1, null]
+	]);
+});
+
+test('the change and the undo that the Swift apps send are accepted', async () => {
+	const { change, restore } = await Bun.file(join(import.meta.dir, '../../../../test/trip-change-v1.json')).json();
+	expect(parseChange(change)).toEqual(change);
+	expect(parseRestore(restore)).toEqual(restore);
+	takeOver();
+	expect(readTrip(db, TRIP).plan.days.map((d) => d.id)).toContain(change.operations[0].day_id);
+	const saved = changeTrip(db, TRIP, { ...parseChange(change), base_revision: 0 });
+	expect(saved.plan.days[1]!.items.at(-1)!.id).toBe('stop-0-0');
+	// Another device goes on. The repeated change answers with the later trip, and its own revision is in the list.
+	changeTrip(db, TRIP, { base_revision: 1, summary: 'Test', operations: rename('Other') });
+	expect(changeTrip(db, TRIP, { ...parseChange(change), base_revision: 0 }).revision).toBe(2);
+	expect(listRevisions(db, TRIP).find((r) => r.change_id === change.change_id)!.revision).toBe(1);
 });

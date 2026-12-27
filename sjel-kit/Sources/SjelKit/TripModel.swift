@@ -11,6 +11,11 @@ public struct LoadedTrip: Equatable, Sendable {
     /// The ID of the trip in the web app. Nil for a plan from the vault.
     public let homelabID: String?
     public let packing: TripPacking?
+    /// The revision that a change starts from. Nil for a plan from the vault.
+    public var revision: Int?
+    /// Why the homelab takes no change of this trip.
+    public var locked: String?
+    public var canEdit: Bool { revision != nil && locked == nil }
 
     /// The selected day, else today, else the first day.
     public func day(_ selection: Date?) -> TripPlan.Day? {
@@ -58,6 +63,8 @@ public final class TripModel {
     private nonisolated static let graceAfterArrival: TimeInterval = 4 * 3600
 
     private let store: SavedAnswer<TripCopy>?
+    let editor: TripEditor?
+    public internal(set) var editing = TripEditing()
     private var notes = Notes()
     public private(set) var copy: TripCopy?
     /// Why the last refresh failed.
@@ -65,8 +72,10 @@ public final class TripModel {
     /// False until the copy on this device was looked for.
     public private(set) var isLoaded = false
 
-    /// - Parameter store: nil without the homelab's address.
-    public init(store: SavedAnswer<TripCopy>?) { self.store = store }
+    /// - Parameters:
+    ///   - store: nil without the homelab's address.
+    ///   - editor: nil when this app only shows the trip.
+    public init(store: SavedAnswer<TripCopy>?, editor: TripEditor? = nil) { (self.store, self.editor) = (store, editor) }
 
     /// How a message names this device.
     private static var device: String {
@@ -93,7 +102,7 @@ public final class TripModel {
             copy?.trip.map { trip in
                 let note = oldNote
                 return LoadedTrip(plan: trip.plan, legs: TripLeg.withTickets(trip.legs, notes.tickets, oldNote: note?.relativePath), cover: note?.cover,
-                                  homelabID: trip.id, packing: trip.packing)
+                                  homelabID: trip.id, packing: trip.packing, revision: trip.revision, locked: trip.locked)
             }
         }
         return trip?.plan.phase() == .past ? nil : trip
@@ -139,6 +148,7 @@ public final class TripModel {
     public func load(_ read: @Sendable (_ readsPlan: Bool) async -> Notes) async {
         if let store { copy = await store.saved() }
         isLoaded = true
+        await readEdits()
         notes = await read(store == nil)
     }
 
@@ -148,11 +158,14 @@ public final class TripModel {
         do throws(HomelabFailure) {
             copy = try await store.refresh()
             problem = nil
+            // An answer that got lost is found now. A failure leaves the edits open.
+            if let editor, let id = copy?.trip?.id { _ = try? await editor.settle(id) }
         } catch {
             problem = error
             // Lost access deletes the copy, and an answer that could not be saved still shows.
             copy = await store.saved()
         }
+        await readEdits()
     }
 
     /// The legs for the widget of the iPhone, which reads them without the app.

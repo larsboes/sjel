@@ -209,8 +209,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str]) -> int:
     options = parse(argv)
-    # Sjel for Mac starts this without Homebrew's PATH.
-    os.environ["PATH"] += ":/opt/homebrew/bin:/usr/local/bin"
+    # The Mac app starts with /usr/bin first. Its Python lacks the process_group option in time-limit.
+    path = os.environ.get("PATH", os.defpath)
+    os.environ["PATH"] = (
+        f"/opt/homebrew/bin:/usr/local/bin:{path}:{Path.home()}/.cargo/bin"
+    )
     try:
         root = main_checkout()
         if options.pending is not None:

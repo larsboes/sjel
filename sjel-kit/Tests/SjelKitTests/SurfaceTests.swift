@@ -8,14 +8,14 @@ struct SurfaceTests {
     /// so a card surface that contains the tile surface, and the other way round, ends in a stack overflow.
     @Test(arguments: [true, false], [0.2, 1.0])
     func cardsAndTilesDraw(onBackdrop: Bool, opacity: Double) {
-        for cardEdge in [SjelCardEdge.clearGlass, .gradient] {
+        for scheme in [ColorScheme.light, .dark] {
             let page = VStack {
                 ForEach(0..<2) { _ in SjelCard { Text("Card") } }
                 ForEach(0..<2) { _ in Text("Tile").sjelTileSurface() }
             }
             .frame(width: 240)
             .environment(\.sjelCardOpacity, opacity)
-            .environment(\.sjelCardEdge, cardEdge)
+            .environment(\.colorScheme, scheme)
             .environment(\.isOnSjelBackdrop, onBackdrop)
             #expect((ImageRenderer(content: page).cgImage?.height ?? 0) > 80)
         }
