@@ -28,6 +28,23 @@ export const rooms: Area = {
 					foreign key (flat, stamp) references room_scans (flat, stamp)
 				) strict;
 				create unique index room_layouts_name on room_layouts (flat, stamp, name collate nocase);`
+		},
+		{
+			name: 'photoreal rooms',
+			// The files are in media/rooms. `source` is the SHA-256 of the trained splat, so the Mac knows what is here.
+			// `start` is where a photo was taken: x, y, z, and the turns to the side and up in radians.
+			sql: `
+				create table room_splats (
+					flat text not null,
+					stamp text not null,
+					source text not null,
+					file text not null,
+					start text not null check (json_valid(start)),
+					login text not null,
+					received_at text not null,
+					primary key (flat, stamp),
+					foreign key (flat, stamp) references room_scans (flat, stamp)
+				) strict;`
 		}
 	]
 };

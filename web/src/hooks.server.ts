@@ -4,6 +4,7 @@ import { checkAccess } from '#lib/server/access.js';
 import { getApp, startApp } from '#lib/server/app.js';
 import { compress } from '#lib/server/compress.js';
 import { trains } from '#lib/server/journeys/rail.js';
+import { ROOM_ROUTE, roomPolicy } from '#lib/server/rooms/policy.js';
 import { mapSettings } from '#lib/server/settings/map.js';
 import { MAP_ROUTE, mapPolicy } from '#lib/server/trips/google.js';
 import { injectThemeBootstrap } from '#lib/ui/theme.js';
@@ -52,6 +53,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (policy) response.headers.set('Content-Security-Policy', mapPolicy(policy));
 		// Google checks the address of the site, and gets only that, never the path with the ID of the trip.
 		response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	}
+	if (event.route.id === ROOM_ROUTE) {
+		const policy = response.headers.get('Content-Security-Policy');
+		if (policy) response.headers.set('Content-Security-Policy', roomPolicy(policy));
 	}
 	return compress(event.request, response);
 };

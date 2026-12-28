@@ -45,6 +45,7 @@ const AREA_WRITES = [
 	['POST', '/api/records/undo'],
 	['PUT', '/api/gear/pictures/item-1'],
 	['PUT', '/api/rooms/scans'],
+	['PUT', '/api/rooms/splats/any/2026-01-31'],
 	['PUT', '/api/settings/map'],
 	['POST', '/api/rooms/layouts'],
 	['PUT', '/api/rooms/layouts/any'],
@@ -105,7 +106,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	];
 	const { 'Tailscale-User-Login': _, 'X-Forwarded-For': __, ...write } = WRITE;
 	for (const login of strangers) {
-		for (const path of ['/', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);
@@ -499,6 +500,32 @@ test('a scan arrives once, and a layout of it needs the right revision', async (
 	expect((await send('DELETE', `/api/rooms/layouts/${id}`, { revision: 2 })).status).toBe(200);
 	expect((await get(`${page}?layout=${id}`, { headers: ME })).status).toBe(404);
 	expect((await get('/rooms/Other/2026-01-31', { headers: ME })).status).toBe(404);
+});
+
+test('a room gets its photoreal view, and a new training replaces the file', async () => {
+	const room = 'Demo%20flat/2026-01-31_1830';
+	const files = () => readdirSync(join(data, 'media/rooms'));
+	const put = (path: string, body: Uint8Array<ArrayBuffer>) =>
+		get(`/api/rooms/splats/${path}`, { method: 'PUT', headers: { ...WRITE, 'Content-Type': 'application/octet-stream' }, body });
+	const zip = (text: string) => new Uint8Array([0x50, 0x4b, 3, 4, ...new TextEncoder().encode(text)]);
+	const [first, second] = ['a'.repeat(64), 'b'.repeat(64)];
+	await send('PUT', '/api/rooms/scans', scan());
+	expect((await get(`/rooms/${room}/splat`, { headers: ME })).status).toBe(404);
+	expect((await put(`${room}?source=${first}`, new Uint8Array([1, 2, 3, 4]))).status).toBe(422);
+	expect((await put(`${room}?source=short`, zip('x'))).status).toBe(422);
+	expect((await put(`${room}?source=${first}&start=1,2,x,0,0`, zip('x'))).status).toBe(422);
+	expect((await put(`Other/2026-01-31?source=${first}`, zip('x'))).status).toBe(404);
+	expect((await put(`${room}?source=${first}&start=1,1.5,2,0.5,-0.1`, zip('one'))).status).toBe(200);
+	expect((await put(`${room}?source=${second}`, zip('two'))).status).toBe(200);
+	expect(files()).toHaveLength(1);
+	expect(await (await get('/api/rooms/splats', { headers: ME })).json()).toEqual({ splats: [{ flat: 'Demo flat', stamp: '2026-01-31_1830', source: second }] });
+	const file = await get(`/rooms/${room}/splat`, { headers: ME });
+	expect(file.headers.get('content-type')).toBe('application/octet-stream');
+	expect(await file.bytes()).toEqual(zip('two'));
+	// Only this page may run WebAssembly and start a worker from a blob.
+	const policy = async (path: string) => (await get(path, { headers: ME })).headers.get('content-security-policy')!;
+	expect(await policy(`/rooms/${room}`)).toMatch(/script-src 'self' 'nonce-[^;]+' 'wasm-unsafe-eval';.*worker-src 'self' blob:$/);
+	expect(await policy('/rooms')).not.toContain('blob:');
 });
 
 test('only the map page, and only with a key, has a wider policy', async () => {

@@ -2,6 +2,7 @@
 
 import argparse
 import copy
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -272,7 +273,13 @@ class ScanTests(unittest.TestCase):
 
         with (
             mock.patch.object(self.scans, "call", call),
-            mock.patch.dict("os.environ", {"SJEL_VAULT": str(self.vault)}),
+            mock.patch.dict(
+                "os.environ",
+                {
+                    "SJEL_VAULT": str(self.vault),
+                    "SJEL_CAPTURES": str(self.vault / "captures"),
+                },
+            ),
             redirect_stdout(StringIO()) as out,
             redirect_stderr(StringIO()) as err,
         ):
@@ -294,6 +301,48 @@ class ScanTests(unittest.TestCase):
         self.assertEqual((code, method, path), (0, "PUT", "/api/rooms/scans"))
         self.assertEqual((body["flat"], body["plan"]), ("Invented flat", {"s": 1}))
         self.assertIn("1 objects, stored", text)
+
+    def test_a_splat_is_sent_once_with_a_place_to_stand(self):
+        folder = self.vault / "captures/Rooms/Invented flat/2026-01-31_1830"
+        folder.mkdir(parents=True)
+        (folder / "splat.ply").write_bytes(b"trained")
+
+        # Two photos look the same way near each other, and a third one looks back.
+        def pose(x, way):
+            return [[way, 0, 0, x], [0, 1, 0, 1.5], [0, 0, way, 2], [0, 0, 0, 1]]
+
+        frames = [{"transform_matrix": pose(*p)} for p in ((9, -1), (1, 1), (1.5, 1))]
+        (folder / "transforms.json").write_text(json.dumps({"frames": frames}))
+        # The capture is moved by one metre along x.
+        room = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1]
+        (folder / "capture.json").write_text(json.dumps({"room_from_capture": room}))
+        calls, known = [], []
+
+        def call(_url, path, body=None, method=None):
+            calls.append((method, path, body))
+            return {"splats": known, "bytes": 4}
+
+        def send():
+            calls.clear()
+            with (
+                mock.patch.object(self.scans, "call", call),
+                mock.patch.object(self.scans, "compress", lambda _: b"tiny"),
+                redirect_stdout(StringIO()) as out,
+            ):
+                failed = self.scans.send_splats(URL, self.vault / "captures", True)
+            self.assertNotIn("Invented", out.getvalue())
+            return failed, out.getvalue()
+
+        self.assertEqual(send()[0], 0)
+        source = hashlib.sha256(b"trained").hexdigest()
+        path = f"/api/rooms/splats/Invented%20flat/2026-01-31_1830?source={source}"
+        start = "2.0000,1.5000,2.0000,0.0000,0.0000"
+        self.assertEqual(calls[1], ("PUT", f"{path}&start={start}", b"tiny"))
+        known.append(
+            {"flat": "Invented flat", "stamp": "2026-01-31_1830", "source": source}
+        )
+        self.assertIn("has it already", send()[1])
+        self.assertEqual(len(calls), 1)
 
     def test_a_refused_scan_gives_an_error(self):
         self.scan("2026-01-31", objects={"objects": []}, room={})

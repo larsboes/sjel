@@ -9,7 +9,8 @@
 <svelte:head><title>Rooms · Sjel</title></svelte:head>
 
 <h1 data-full>Rooms</h1>
-<div class="flats">
+<!-- The page of a room has its own content security policy, which only a full page load brings. -->
+<div class="flats" data-sveltekit-reload>
 {#each flats as [flat, scans] (flat)}
 	<section class="block">
 		<h2>{flat}</h2>

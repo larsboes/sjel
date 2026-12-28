@@ -57,7 +57,7 @@ export function mainAngle(walls: Segment[]): number {
 }
 
 /** How far a ray goes until it meets the segment, or null. */
-function hit(from: Point, way: Point, s: Segment): number | null {
+export function hit(from: Point, way: Point, s: Segment): number | null {
 	const [ex, ey] = [s.x2 - s.x1, s.y2 - s.y1];
 	const cross = way.x * ey - way.y * ex;
 	if (Math.abs(cross) < 1e-9) return null;

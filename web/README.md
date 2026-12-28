@@ -438,6 +438,23 @@ furniture and tries an item by its size. A named layout stores only what differs
 | `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings` and `objects`, at the top or in `rooms`. |
 
 `web/send-scans --write` sends every scan of the vault that the app does not have. Photos and 3D models stay in the vault.
+It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy.
+
+| View | Shows |
+|---|---|
+| Plan | The floor plan. The only view that moves furniture with the keyboard. |
+| Model | The measured walls and furniture in 3D. A tap selects a piece, and then it can be dragged. |
+| Photo | The splat. From outside, it is cut at the walls and below the ceiling. |
+| Both | The splat with the outlines of the scan. Furniture that the layout moved or added has a body. |
+
+All views show the same layout, with the same undo. **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
+The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geometry in [space.ts](src/routes/rooms/space.ts).
+
+- **Splat:** `PUT /api/rooms/splats/<flat>/<stamp>?source=<SHA-256 of splat.ply>&start=<x,y,z,yaw,pitch>` takes a SOG file, version 2.
+  [Spark](https://github.com/sparkjsdev/spark) (MIT) draws it and does not read version 3. The file is in `media/rooms`, so the backup has it.
+- **Policy:** only the page of a room may run WebAssembly and start a worker from a blob ([policy.ts](src/lib/server/rooms/policy.ts)).
+  Links to it are full page loads, because a page keeps the policy that it was loaded with.
+- **Offline:** the 3D code is larger than the rest of the app, so the [service worker](src/service-worker/index.ts) leaves it out of the offline copy.
 
 - An object gets its place from the plan object whose `identifier` is its `source_id`. Without one it is listed as measured
   but without a place.

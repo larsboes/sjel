@@ -8,7 +8,8 @@ import { migrate, openDatabase } from '../database.js';
 import { importBundle, parseBundle } from '../records/import.js';
 import { records } from '../records/migrations.js';
 import { rooms } from './migrations.js';
-import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, storeScan, thingsToTry } from './store.js';
+import { holesOf, hull, outward } from '../../../routes/rooms/space.js';
+import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, readRoom, storeScan, thingsToTry } from './store.js';
 
 let db: Database;
 beforeEach(() => {
@@ -44,6 +45,32 @@ test('a scan becomes a plan from above, and an object without a place is named',
 	expect(pieces[1]!.turn).toBe(90);
 	expect(unplaced).toMatchObject([{ id: 'chair-1', label: 'Office chair' }]);
 	expect(listScans(db)).toEqual([{ flat: FLAT, stamp: STAMP, layouts: [] }]);
+});
+
+test('the heights of a scan give walls with holes and furniture above the floor', () => {
+	const hung = scan();
+	hung.plan.objects[1]!.transform[13] = 2;
+	storeScan(db, ME, hung);
+	const { space } = readRoom(db, FLAT, STAMP)!;
+	near(space.floor, 1.2 - 2.5 / 2);
+	near(space.walls[0]!.high, 1.2 + 2.5 / 2);
+	near(space.low['table-1']!, 2 - 0.74 / 2 - space.floor);
+	const holes = [...space.doors, ...space.windows];
+	// The window is in the first wall and the door in the third.
+	expect(space.walls.map((w) => holesOf(w, holes).length)).toEqual([1, 0, 1, 0]);
+	const [door] = holesOf(space.walls[2]!, space.doors);
+	near(door!.to - door!.from, 0.9);
+	expect(door!.low).toBeGreaterThan(space.walls[2]!.low);
+});
+
+test('a wall knows the way out, and a wall between two rooms has none', () => {
+	storeScan(db, ME, scan());
+	const { walls } = readRoom(db, FLAT, STAMP)!.space;
+	expect(outward(walls[0]!, walls)!.y).toBeCloseTo(-1);
+	expect(outward(walls[1]!, walls)!.x).toBeCloseTo(1);
+	const between = { x1: 2, y1: 0, x2: 2, y2: 3 };
+	expect(outward(between, [...walls, between])).toBeNull();
+	expect(hull(walls)).toHaveLength(4);
 });
 
 test('a scan of several rooms can have its walls in each room', () => {

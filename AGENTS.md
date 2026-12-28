@@ -9,6 +9,20 @@ The direction and the long-term plans are in the owner's vault, in `Projects/Lif
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
 build and dependencies independent.
 
+## Web or Swift
+
+A screen is a page of the [web app](web/README.md), and the Swift apps show that page. Decide for each feature, not for each app:
+
+| Build it in | When |
+|---|---|
+| Web | It shows, edits, compares or explores records. It will change often. It is useful in a browser too. |
+| Swift | It needs a sensor, Health, sound, sleep, a widget, the Watch, a notification, Photos or local files, or it must work without a network at once. |
+
+If both fit, choose the web. A feature can be split: the iPhone scans a room, and the web page shows it.
+Do not add to a native screen whose job a web page can do. Repair it, or replace it with the page.
+
+Personal data and settings never go into this repository, also not as an example or a default. [This repository is public](#this-repository-is-public) names their homes.
+
 ## Keep the Mac cool
 
 - **Only build or test before a release or when the owner asks for it.** Do not start `build.sh`, `deploy.sh`, `swift test`, or `verify-all` automatically after edits.

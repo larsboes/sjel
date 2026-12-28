@@ -1,0 +1,68 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Database } from 'bun:sqlite';
+import { RequestError } from '../body.js';
+import type { Photoreal } from '../../../routes/rooms/space.js';
+import { syncPath } from '../database.js';
+
+/** The photoreal copies of rooms, as SOG files. The Mac keeps the photos and the trained original. */
+const folderIn = (dataDir: string) => join(dataDir, 'media', 'rooms');
+/** A SOG file is a ZIP archive. */
+const isArchive = (bytes: Uint8Array) => Buffer.from(bytes.subarray(0, 4)).toString('hex') === '504b0304';
+
+type Row = { source: string; file: string; start: string };
+const find = (db: Database, flat: string, stamp: string) =>
+	db.query<Row, [string, string]>('select source, file, start from room_splats where flat = ? and stamp = ?').get(flat, stamp);
+
+export function splatOf(db: Database, flat: string, stamp: string): Photoreal | null {
+	const row = find(db, flat, stamp);
+	return row && { source: row.source, start: JSON.parse(row.start) as Photoreal['start'] };
+}
+
+/** Five numbers with commas, or nothing. */
+function parseStart(text: string): Photoreal['start'] {
+	if (!text) return null;
+	const n = text.split(',').map((part) => (part.trim() ? Number(part) : NaN));
+	if (n.length !== 5 || n.some((v) => !Number.isFinite(v) || Math.abs(v) > 500)) throw new RequestError(422, 'start is not a place and a direction.');
+	const [x, y, z, yaw, pitch] = n as [number, number, number, number, number];
+	return { x, y, z, yaw, pitch };
+}
+
+export function listSplats(db: Database): { flat: string; stamp: string; source: string }[] {
+	return db
+		.query<{ flat: string; stamp: string; source: string }, []>('select flat, stamp, source from room_splats order by flat, stamp')
+		.all();
+}
+
+export async function readSplat(db: Database, dataDir: string, flat: string, stamp: string): Promise<Blob | null> {
+	const row = find(db, flat, stamp);
+	if (!row) return null;
+	const file = Bun.file(join(folderIn(dataDir), row.file));
+	return (await file.exists()) ? file : null;
+}
+
+type Sent = { flat: string; stamp: string; source: string; start: string; bytes: Uint8Array };
+/** A new training replaces the old one. The old file goes last, so a failure never leaves a room without its file. */
+export function storeSplat(db: Database, dataDir: string, login: string, { flat, stamp, source, start, bytes }: Sent): void {
+	if (!/^[0-9a-f]{64}$/.test(source)) throw new RequestError(422, 'source is not a SHA-256.');
+	const from = JSON.stringify(parseStart(start));
+	if (!isArchive(bytes)) throw new RequestError(422, 'The file is not a SOG file.');
+	if (!db.query('select 1 from room_scans where flat = ? and stamp = ?').get(flat, stamp))
+		throw new RequestError(404, 'This scan does not exist. Send the scan first.');
+	const old = find(db, flat, stamp);
+	const folder = folderIn(dataDir);
+	mkdirSync(folder, { recursive: true });
+	const file = `${randomUUID()}.sog`;
+	const staged = join(folder, `.${file}.part`);
+	try {
+		writeFileSync(staged, bytes);
+		syncPath(staged);
+		renameSync(staged, join(folder, file));
+		syncPath(folder);
+	} finally {
+		rmSync(staged, { force: true });
+	}
+	db.query('insert or replace into room_splats values (?, ?, ?, ?, ?, ?, ?)').run(flat, stamp, source, file, from, login, new Date().toISOString());
+	if (old) rmSync(join(folder, old.file), { force: true });
+}

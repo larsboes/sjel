@@ -1,8 +1,9 @@
 import type { Database } from 'bun:sqlite';
 import type { Piece, Plan } from '../../../routes/rooms/plan.js';
+import type { Space } from '../../../routes/rooms/space.js';
 import { RequestError } from '../body.js';
 import { filled, flag, integer, list, number, object, ShapeError, text, type Shape } from '../shape.js';
-import { parseScan, planOf } from './scan.js';
+import { parseScan, planOf, spaceOf } from './scan.js';
 
 const refuse = (status: number, message: string): never => {
 	throw new RequestError(status, message);
@@ -26,11 +27,19 @@ export function storeScan(db: Database, login: string, value: unknown): { stored
 	return { stored: false };
 }
 
-export function readPlan(db: Database, flat: string, stamp: string): Plan | null {
+function readScan(db: Database, flat: string, stamp: string) {
 	const row = db
 		.query<{ content: string }, [string, string]>('select content from room_scans where flat = ? and stamp = ?')
 		.get(flat, stamp);
-	return row && planOf(parseScan(JSON.parse(row.content)));
+	return row && parseScan(JSON.parse(row.content));
+}
+export function readPlan(db: Database, flat: string, stamp: string): Plan | null {
+	const scan = readScan(db, flat, stamp);
+	return scan && planOf(scan);
+}
+export function readRoom(db: Database, flat: string, stamp: string): { plan: Plan; space: Space } | null {
+	const scan = readScan(db, flat, stamp);
+	return scan && { plan: planOf(scan), space: spaceOf(scan) };
 }
 
 export type LayoutName = { id: string; name: string; updated: string };

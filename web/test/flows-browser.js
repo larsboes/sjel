@@ -299,6 +299,18 @@ async (page, { origin, trip, engine }) => {
 		},
 		async 'plan a room'(tab) {
 			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
+			is('no photoreal view without a splat', await tab.getByRole('radio', { name: 'Photo', exact: true }).count(), 0);
+			await tab.getByText('Model', { exact: true }).tap();
+			const stage = tab.locator('.stage[data-look="model"][data-ready]');
+			await stage.waitFor();
+			await tab.getByRole('button', { name: 'Walk inside' }).tap();
+			await tab.getByRole('button', { name: 'From outside' }).tap();
+			// Tap along the middle until something is there.
+			const { width, height } = await stage.boundingBox();
+			const title = tab.locator('.side h2').first();
+			for (let y = 0.25; y < 0.75 && (await title.textContent()) === 'Try something'; y += 0.05)
+				await stage.tap({ position: { x: width / 2, y: height * y } });
+			is('a tap selects a piece in 3D', /^(Table|Sofa)$/.test(await title.textContent()), true);
 			await tab.getByLabel('A wish or an item with a size').selectOption({ index: 1 });
 			await tab.getByLabel('Name', { exact: true }).last().fill('Invented layout');
 			await saved(tab, () => tab.getByRole('button', { name: 'Save', exact: true }).click());
@@ -361,6 +373,11 @@ async (page, { origin, trip, engine }) => {
 		await tab.getByRole('link', { name: /Try live/ }).waitFor();
 		await tab.getByText('Packing', { exact: true }).first().click();
 		await tick.waitFor();
+		const large = await tab.evaluate(async () => {
+			const all = await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).matchAll()));
+			return (await Promise.all(all.flat().map((r) => r.blob()))).filter((b) => b.size > 500_000).length;
+		});
+		is('the 3D code stays out of the offline copy', large, 0);
 		is('offline tick', await tick.isChecked(), true);
 		is('read-only', await tick.isDisabled(), true);
 		await context.setOffline(false);

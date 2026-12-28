@@ -1,4 +1,5 @@
 import type { Piece, Plan, Segment } from '../../../routes/rooms/plan.js';
+import type { Space, Upright } from '../../../routes/rooms/space.js';
 import { RequestError } from '../body.js';
 import { anything, exactly, filled, list, number, object, optional, ShapeError, type Shape } from '../shape.js';
 
@@ -129,4 +130,27 @@ export function planOf(scan: Upload): Plan {
 		pieces,
 		unplaced
 	};
+}
+
+/** Lower than this above the floor, furniture stands on it. The scan is not exact to the centimetre. */
+const STANDS = 0.1;
+
+/** The heights that the plan leaves out. Heights are metres of the scan, and `low` is metres above the floor. */
+export function spaceOf(scan: Upload): Space {
+	const all = surfaces(scan);
+	const upright = (list: Upload['plan']['walls']): Upright[] =>
+		list
+			.filter((s) => s.dimensions[0]! > 0 && s.dimensions[1]! > 0)
+			.map((s) => ({ ...segment(s), low: s.transform[13]! - s.dimensions[1]! / 2, high: s.transform[13]! + s.dimensions[1]! / 2 }));
+	const walls = upright(all.walls);
+	const floor = walls.length ? Math.min(...walls.map((w) => w.low)) : 0;
+	const places = new Map(all.objects.map((o) => [o.identifier, o]));
+	const low: Space['low'] = {};
+	for (const o of scan.objects.objects) {
+		const place = places.get(o.source_id);
+		if (!place) continue;
+		const above = place.transform[13]! - o.dimensions_m[1]! / 2 - floor;
+		if (above > STANDS) low[o.id] = above;
+	}
+	return { floor, walls, doors: upright(all.doors), windows: upright(all.windows), openings: upright(all.openings), low };
 }

@@ -7,19 +7,26 @@
 Usage: web/send-scans [<url>] [--write]
 
 It takes the walls and the measured furniture of each scan in Areas/Housing/<flat>/Scans/<stamp>. Photos and 3D models
-stay in the vault. Without --write it only says what it found and sends nothing. It prints totals and dates, no
+stay in the vault. A scan with a trained splat (room-capture/README.md) also gets its photoreal view: a compressed copy
+of splat.ply. The photos of the capture never leave this Mac. A new training replaces the copy in the app. Without --write it only says what it found and sends nothing. It prints totals and dates, no
 name of a flat. A scan that the app has already stays as it is, so the command can run again after each new scan.
-Without <url> it reads the address from ~/.config/sjel/web-url. SJEL_VAULT selects another vault.
+Without <url> it reads the address from ~/.config/sjel/web-url. SJEL_VAULT selects another vault,
+and SJEL_CAPTURES another folder of captures.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -28,6 +35,21 @@ from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 VAULT = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}(_\d{4})?")
 SCANS = "/api/rooms/scans"
+SPLATS = "/api/rooms/splats"
+CAPTURES = "~/Library/Application Support/Sjel/Captures"
+# The viewer of the web app reads version 2 of the format.
+COMPRESS = (
+    "bunx",
+    "@playcanvas/splat-transform@3.13.1",
+    "--quiet",
+    "--sog-version",
+    "2",
+)
+COMPRESS_SECONDS = 600
+# Photos within so many metres, whose directions differ by less than about 40 degrees, show the same things.
+NEAR = 1.2
+SAME_WAY = 0.77
+LEVEL = 0.45
 
 
 def find(vault: Path) -> list[Path]:
@@ -57,7 +79,101 @@ def load(folder: Path) -> tuple[dict | None, str]:
         return None, "a file cannot be read"
 
 
-def run(url: str, vault: Path, write: bool) -> int:
+def find_splats(captures: Path) -> list[Path]:
+    found = sorted((captures / "Rooms").glob("*/*/splat.ply"))
+    return [f for f in found if STAMP.fullmatch(f.parent.name)]
+
+
+def compress(splat: Path) -> bytes:
+    with tempfile.TemporaryDirectory(prefix="sjel-splat-") as folder:
+        small = Path(folder) / "room.sog"
+        try:
+            subprocess.run(
+                [*COMPRESS, str(splat), str(small)],
+                check=True,
+                capture_output=True,
+                cwd=folder,
+                timeout=COMPRESS_SECONDS,
+            )
+            return small.read_bytes()
+        except (OSError, subprocess.SubprocessError):
+            raise Failed("The splat could not be compressed.") from None
+
+
+def find_start(capture: Path) -> str:
+    """Where to stand in the splat: the photo with the most others near it that look the same way.
+
+    There the splat is sharp. The answer is `x,y,z,yaw,pitch` in metres and radians of the scan, or an empty text.
+    """
+    try:
+        room = json.loads((capture / "capture.json").read_text())["room_from_capture"]
+        frames = json.loads((capture / "transforms.json").read_text())["frames"]
+        poses = [frame["transform_matrix"] for frame in frames]
+
+        def moved(v: list[float], w: int) -> tuple[float, ...]:
+            # `room` is stored column by column, a pose row by row.
+            whole = [*v, w]
+            return tuple(
+                sum(room[4 * c + r] * whole[c] for c in range(4)) for r in range(3)
+            )
+
+        # A camera looks along its negative z axis.
+        cameras = [
+            (
+                moved([p[r][3] for r in range(3)], 1),
+                moved([-p[r][2] for r in range(3)], 0),
+            )
+            for p in poses
+        ]
+
+        def company(camera: tuple) -> int:
+            place, way = camera
+            return sum(
+                math.dist(place, other) < NEAR
+                and sum(a * b for a, b in zip(way, look)) > SAME_WAY
+                for other, look in cameras
+            )
+
+        # A photo of the floor or the ceiling is a poor first view.
+        level = [c for c in cameras if abs(c[1][1]) < LEVEL] or cameras
+        (x, y, z), (dx, dy, dz) = max(level, key=company)
+        yaw, pitch = math.atan2(-dx, -dz), math.asin(max(-1, min(1, dy)))
+        return ",".join(f"{n:.4f}" for n in (x, y, z, yaw, pitch))
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return ""
+
+
+def send_splats(url: str, captures: Path, write: bool) -> int:
+    """Sends each splat that the app does not have, or has from an older training. Returns how many failed."""
+    splats, failed = find_splats(captures), 0
+    if not splats:
+        return 0
+    known = {}
+    if write:
+        listed = call(url, SPLATS)["splats"]
+        known = {(one["flat"], one["stamp"]): one["source"] for one in listed}
+    for splat in splats:
+        flat, stamp = splat.parent.parent.name, splat.parent.name
+        text = f"photoreal view, {splat.stat().st_size / 1e6:.0f} MB trained"
+        if write:
+            with splat.open("rb") as file:
+                source = hashlib.file_digest(file, "sha256").hexdigest()
+            try:
+                if known.get((flat, stamp)) == source:
+                    text += ", the app has it already"
+                else:
+                    path = f"{SPLATS}/{quote(flat, safe='')}/{stamp}?source={source}"
+                    path += f"&start={find_start(splat.parent)}"
+                    sent = call(url, path, compress(splat), "PUT")["bytes"]
+                    text += f", stored with {sent / 1e6:.1f} MB"
+            except Failed as error:
+                failed += 1
+                text += f". {error}"
+        print(f"{stamp}: {text}")
+    return failed
+
+
+def run(url: str, vault: Path, captures: Path, write: bool) -> int:
     folders, failed = find(vault), 0
     for folder in folders:
         upload, text = load(folder)
@@ -70,6 +186,7 @@ def run(url: str, vault: Path, write: bool) -> int:
                 text += f". {error}"
         print(f"{folder.name}: {text}")
     print(f"{len(folders)} scans")
+    failed += send_splats(url, captures, write)
     if not write:
         print("Nothing was sent. Add --write to do it.")
     return int(failed > 0)
@@ -84,7 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         vault = Path(os.environ.get("SJEL_VAULT") or VAULT).expanduser()
-        return run(choose_url(args.url), vault, args.write)
+        captures = Path(os.environ.get("SJEL_CAPTURES") or CAPTURES).expanduser()
+        return run(choose_url(args.url), vault, captures, args.write)
     except Failed as error:
         print(error, file=sys.stderr)
     except Exception as error:

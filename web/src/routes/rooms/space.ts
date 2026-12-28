@@ -1,0 +1,78 @@
+import { hit, type Point, type Segment } from './plan.js';
+
+/** What stands upright, from `low` to `high` in metres of the scan. */
+export type Upright = Segment & { low: number; high: number };
+export type Space = {
+	floor: number;
+	walls: Upright[];
+	doors: Upright[];
+	windows: Upright[];
+	openings: Upright[];
+	/** How far above the floor a piece of the scan hangs, by its ID. Without an entry it stands on the floor. */
+	low: Record<string, number>;
+};
+
+/** The splat of a room. `start` is where one of its photos was taken, with the turns in radians. */
+export type Photoreal = { source: string; start: (Point & { z: number; yaw: number; pitch: number }) | null };
+
+/** A hole in a wall: metres along the wall from its first end, and the heights. */
+export type Hole = { from: number; to: number; low: number; high: number };
+
+/** A door can stand a little in front of its wall. */
+const APART = 0.2;
+const RIM = 0.01;
+
+const along = (s: Segment) => {
+	const length = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+	return { length, x: (s.x2 - s.x1) / length, y: (s.y2 - s.y1) / length };
+};
+
+/** The doors, windows and openings of this wall. A hole never touches the edge, because the shape would fall apart. */
+export function holesOf(wall: Upright, others: Upright[]): Hole[] {
+	const w = along(wall);
+	return others.flatMap((o) => {
+		const ends = [{ x: o.x1, y: o.y1 }, { x: o.x2, y: o.y2 }].map((p) => {
+			const [dx, dy] = [p.x - wall.x1, p.y - wall.y1];
+			return { on: dx * w.x + dy * w.y, off: Math.abs(dy * w.x - dx * w.y) };
+		});
+		if (ends.some((e) => e.off > APART)) return [];
+		const [a, b] = ends.map((e) => e.on) as [number, number];
+		const hole = {
+			from: Math.max(RIM, Math.min(a, b)),
+			to: Math.min(w.length - RIM, Math.max(a, b)),
+			low: Math.max(wall.low + RIM, o.low),
+			high: Math.min(wall.high - RIM, o.high)
+		};
+		return hole.to - hole.from > RIM && hole.high - hole.low > RIM ? [hole] : [];
+	});
+}
+
+/** The way out of the home at this wall, or null for a wall between two rooms. */
+export function outward(wall: Segment, walls: Segment[]): Point | null {
+	const w = along(wall);
+	const middle = { x: (wall.x1 + wall.x2) / 2, y: (wall.y1 + wall.y2) / 2 };
+	const others = walls.filter((o) => o !== wall);
+	// A wall that is scanned from both sides is two walls close to each other, so the ray starts at this one.
+	const isFree = (way: Point) => others.every((o) => hit(middle, way, o) === null);
+	return [{ x: -w.y, y: w.x }, { x: w.y, y: -w.x }].find(isFree) ?? null;
+}
+
+/** The outline around the walls, for the floor. */
+export function hull(walls: Segment[]): Point[] {
+	const points = walls
+		.flatMap((s) => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }])
+		.sort((a, b) => a.x - b.x || a.y - b.y);
+	const half = (list: Point[]) => {
+		const kept: Point[] = [];
+		for (const p of list) {
+			for (let n = kept.length; n > 1; n = kept.length) {
+				const [a, b] = [kept[n - 2]!, kept[n - 1]!];
+				if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+				kept.pop();
+			}
+			kept.push(p);
+		}
+		return kept.slice(0, -1);
+	};
+	return [...half(points), ...half(points.reverse())];
+}

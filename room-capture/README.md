@@ -44,7 +44,8 @@ last line is the result or the error. Exit codes:
 Captures live in `~/Library/Application Support/Sjel/Captures`. `SJEL_CAPTURES` selects another folder.
 [`CaptureFiles.swift`](../rooms/Sources/RoomsKit/CaptureFiles.swift) defines the files.
 
-- **Private:** images and splats stay on this Mac. Only `setup` uses the internet, to download Brush.
+- **Private:** images and trained splats stay on this Mac. `web/send-scans --write` copies a compressed splat to the
+  [web app](../web/README.md#rooms) on the homelab, never an image. Only `setup` uses the internet, to download Brush.
   The folder is outside iCloud, the vault and Git. The vault backup does not cover it.
 - **Pull** never deletes on the iPhone and never replaces a capture on the Mac. It copies to a hidden
   folder, checks the manifest and the image count, then renames the folder.

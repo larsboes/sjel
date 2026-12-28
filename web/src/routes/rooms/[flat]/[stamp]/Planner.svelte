@@ -1,9 +1,18 @@
+<script module lang="ts">
+	import type { Look } from './scene.js';
+
+	type View = 'plan' | Look;
+	/** Another layout keeps the view. Only the browser writes it. */
+	let lastView: View = 'plan';
+</script>
+
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { changesOf, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
 	import { when } from '../../when.js';
 	import PlanView from './PlanView.svelte';
+	import Room3D from './Room3D.svelte';
 	import type { PageData } from './$types.js';
 
 	let { data }: { data: PageData } = $props();
@@ -20,7 +29,16 @@
 	let name = $state(untrack(() => data.layout?.name ?? ''));
 	let revision = $state(untrack(() => data.layout?.revision ?? 0));
 	let saved = $state(JSON.stringify(changesOf(start, untrack(() => data.plan.pieces))));
-	let view = $state<ReturnType<typeof PlanView>>();
+	let view = $state<{ nudgeOf: (way: Point) => Point }>();
+	let shown = $state<View>(untrack(() => (data.splat || lastView === 'model' ? lastView : 'plan')));
+	const VIEWS = $derived<[View, string][]>([
+		['plan', 'Plan'],
+		['model', 'Model'],
+		...(data.splat ? ([['photo', 'Photo'], ['both', 'Both']] as [View, string][]) : [])
+	]);
+	function show(next: View) {
+		shown = lastView = next;
+	}
 	let message = $state('');
 	let problem = $state('');
 	let busy = $state(false);
@@ -35,6 +53,7 @@
 	/** The scan can already have furniture that touches. Only what this layout changed is worth a warning. */
 	const changed = $derived(new Set([...content.moved, ...content.added].map((p) => p.id)));
 	const warnings = $derived(troubles.filter((t) => changed.has(t.id)));
+	const wrong = $derived(new Set(warnings.map((t) => t.id)));
 	const otherWarnings = $derived(warnings.filter((t) => t.id !== selected));
 	const free = $derived(current ? gapWords(current, data.plan, pieces) : []);
 	const away = $derived(pieces.filter((p) => p.away));
@@ -217,18 +236,43 @@
 </div>
 
 <div class="planner">
-	<PlanView
-		bind:this={view}
-		plan={data.plan}
-		{pieces}
-		{selected}
-		wrong={new Set(warnings.map((t) => t.id))}
-		onselect={(id) => (selected = id)}
-		ondrag={drag}
-		ondrop={drop}
-		onnudge={nudge}
-		onturn={turn}
-	/>
+	<div class="room">
+		<fieldset class="segments">
+			<legend class="visually-hidden">View of the room</legend>
+			{#each VIEWS as [key, label] (key)}
+				<label><input type="radio" name="view" value={key} checked={shown === key} onchange={() => show(key)} />{label}</label>
+			{/each}
+		</fieldset>
+		{#if shown === 'plan'}
+			<PlanView
+				bind:this={view}
+				plan={data.plan}
+				{pieces}
+				{selected}
+				{wrong}
+				onselect={(id) => (selected = id)}
+				ondrag={drag}
+				ondrop={drop}
+				onnudge={nudge}
+				onturn={turn}
+			/>
+		{:else}
+			<Room3D
+				bind:this={view}
+				space={data.space}
+				{pieces}
+				{selected}
+				{changed}
+				{wrong}
+				look={shown}
+				splat={data.splat ? `${base}/splat?v=${data.splat.source}` : ''}
+				start={data.splat?.start ?? null}
+				onselect={(id) => (selected = id)}
+				ondrag={drag}
+				ondrop={drop}
+			/>
+		{/if}
+	</div>
 
 	<div class="side">
 		{#if restored}
@@ -260,7 +304,7 @@
 				<p><button class="button danger" onclick={() => takeOut(current)}>{current.added ? 'Remove' : 'Put away'}</button></p>
 			</section>
 		{:else}
-			<p class="muted">Select a piece in the plan to move or turn it. The scan stays as it is.</p>
+			<p class="muted">Select a piece to move or turn it. The scan stays as it is.</p>
 		{/if}
 
 		{#if otherWarnings.length}
@@ -384,6 +428,13 @@
 		.planner {
 			grid-template-columns: minmax(0, 1fr) 19rem;
 		}
+	}
+	.room {
+		min-width: 0;
+	}
+	.segments {
+		margin: 0 0 0.75rem;
+		border: 0;
 	}
 	.side {
 		display: grid;

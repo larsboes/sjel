@@ -11,6 +11,8 @@ import { COPY_PATH, decodeCopy, OFFLINE_PAGE } from '../lib/trips/offline.js';
 const CACHE = `sjel-${version}`;
 const files = new Set(immutable.map(({ path }) => new URL(path, self.location.origin).pathname));
 const TIMEOUT = 8000;
+/** Bytes of one file. Only the 3D view of a room has larger ones, and it needs the server anyway. */
+const LARGEST = 400_000;
 
 async function store(path: string, response?: Response): Promise<void> {
 	response ??= await fetch(path, { cache: 'no-store' });
@@ -20,7 +22,22 @@ async function store(path: string, response?: Response): Promise<void> {
 }
 /** Everything but the trip. After lost access it is missing, and the next good answer brings it back. */
 async function storeApp(): Promise<void> {
-	await (await caches.open(CACHE)).addAll([...files]);
+	const cache = await caches.open(CACHE);
+	await Promise.all(
+		[...files].map(async (path) => {
+			const response = await fetch(path);
+			if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+			// The server does not tell the size of a large file, so the reading stops when it is too much.
+			const parts: Uint8Array<ArrayBuffer>[] = [];
+			const reader = response.body!.getReader();
+			for (let size = 0, part = await reader.read(); !part.done; part = await reader.read()) {
+				size += part.value.byteLength;
+				if (size > LARGEST) return reader.cancel();
+				parts.push(part.value);
+			}
+			await cache.put(path, new Response(new Blob(parts), { headers: { 'Content-Type': response.headers.get('Content-Type') ?? '' } }));
+		})
+	);
 	await store(OFFLINE_PAGE);
 }
 async function drop(keep?: string): Promise<void> {

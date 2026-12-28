@@ -46,13 +46,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def call(
-    url: str, path: str, body: dict | None = None, method: str | None = None
+    url: str, path: str, body: dict | bytes | None = None, method: str | None = None
 ) -> dict:
-    """GET, or POST with a body, or another `method`."""
+    """GET, or POST with a body, or another `method`. Bytes go as a file, everything else as JSON."""
+    is_file = isinstance(body, bytes)
     request = urllib.request.Request(
         url + path,
-        data=None if body is None else json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "X-Sjel": "1"},
+        data=body if is_file or body is None else json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/octet-stream"
+            if is_file
+            else "application/json",
+            "X-Sjel": "1",
+        },
         method=method,
     )
     opener = urllib.request.build_opener(NoRedirect)
