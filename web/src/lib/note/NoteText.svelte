@@ -1,23 +1,30 @@
 <script lang="ts">
-	import { blocksOf, type Span } from '../note.js';
+	import { blocksOf, type Block, type Span } from './note.js';
 
-	let { of }: { of: string } = $props();
-	const blocks = $derived(blocksOf(of));
+	/** With `sections`, the headings of the note are headings of the page. */
+	let { of, sections = false }: { of: string | Block[]; sections?: boolean } = $props();
+	const blocks = $derived(typeof of === 'string' ? blocksOf(of) : of);
 </script>
 
 {#snippet inline(spans: Span[])}{#each spans as { text, style, href }, i (i)}{#if href}<a {href} rel="noreferrer"
 				>{text}</a
-			>{:else if style}<strong>{text}</strong>{:else}{text}{/if}{/each}{/snippet}
+			>{:else if style === 'code'}<code>{text}</code>{:else if style}<strong>{text}</strong>{:else}{text}{/if}{/each}{/snippet}
 
 <div class="note">
 	{#each blocks as block, i (i)}
-		{#if block.type === 'heading'}
+		{#if block.type === 'heading' && sections}
+			<svelte:element this={block.level < 3 ? 'h2' : 'h3'}>{@render inline(block.spans)}</svelte:element>
+		{:else if block.type === 'heading'}
 			<p class="heading">{@render inline(block.spans)}</p>
 		{:else if block.type === 'text'}
 			<p>{@render inline(block.spans)}</p>
 		{:else if block.type === 'list'}
 			<ul>
-				{#each block.items as item, n (n)}<li class={`depth-${item.depth}`}>{@render inline(item.spans)}</li>{/each}
+				{#each block.items as { spans, depth, mark, done }, n (n)}
+					<li class={[`depth-${depth}`, { plain: mark || done !== undefined, done }]}>
+						{#if mark}{mark}{' '}{/if}{#if done !== undefined}<span class="box" role="img" aria-label={done ? 'Done' : 'Open'}></span>{/if}{@render inline(spans)}
+					</li>
+				{/each}
 			</ul>
 		{:else if block.type === 'table'}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (a wide table scrolls, also with the keyboard) -->
@@ -57,6 +64,39 @@
 		gap: 0.25rem;
 		padding-left: 1.125rem;
 		list-style: disc;
+	}
+	h2:not(:first-child) {
+		margin-top: 1rem;
+	}
+	h3:not(:first-child) {
+		margin-top: 0.5rem;
+	}
+	/* The number or the box takes the place of the bullet. */
+	.plain {
+		margin-left: -1.125rem;
+		list-style: none;
+	}
+	.plain.depth-1 {
+		margin-left: 0;
+	}
+	.plain.depth-2 {
+		margin-left: 1.125rem;
+	}
+	.done {
+		color: var(--muted);
+	}
+	.box {
+		display: inline-block;
+		width: 0.8125rem;
+		height: 0.8125rem;
+		margin-right: 0.5rem;
+		border: 1.5px solid var(--control-line);
+		border-radius: 0.25rem;
+		vertical-align: -0.0625rem;
+	}
+	.done .box {
+		border-color: var(--accent);
+		background: var(--accent);
 	}
 	li::marker {
 		color: var(--muted);

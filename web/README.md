@@ -70,7 +70,7 @@ The hourly `local.sjel.web-snapshots` job includes this option. The task path re
 Only enable this for the private homelab. The vault stays authoritative. Each link opens the original note.
 The [reader](tasks.ts) sends only paths, priorities, due dates and doing flags for open project tasks.
 Home ranks overdue tasks first, then priority, date and work in progress. It marks data older than 24 hours.
-No calendar, reminder or note body is sent in the snapshot.
+No calendar, reminder or body of a task is sent in the snapshot.
 
 Home shows today on a scale of hours, with a line for the calendar and one for the running trip, and then the next day with events.
 On a phone the scale is a small picture above the list. Open **Calendar** for a day or a Monday-to-Sunday week.
@@ -313,7 +313,17 @@ SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock b
 
 ## Projects
 
-`/projects` lists every project of the snapshots. The address holds the search and the filter, such as
+`/projects` leads with the open projects from the owner's notes, each with its next step. The repositories of the snapshots are below them.
+
+**Project notes:** each line of `~/.config/sjel/project-folders` on the Mac is `<name> = <folder>`. [notes.ts](notes.ts) reads the Markdown notes there with
+`type: project` or `type: workstream` that are not closed, and `push-snapshots` sends them whole, as the snapshot `notes`. Only enable this for the private homelab.
+
+- **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
+- **One project:** `/projects/plan/<name>/<path>` has the next step, the open [tasks](#home) in the `Tasks` folder beside the note, and the text.
+- **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
+- **Read only:** the note stays the source. To move a project to another folder, name both folders in the setting.
+
+**Repositories:** the address holds the search and the filter, such as
 `/projects?q=app&filter=updates` or `filter=findings`.
 
 `GET /api/projects` gives the native apps the list and each project with its updates, findings and tasks in one answer, so

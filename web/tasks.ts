@@ -6,7 +6,7 @@ import { projectOf } from './src/lib/server/overview/tasks.js';
 import { isDate } from './src/lib/trips/time.js';
 
 const skip = new Set(['Archive', 'Assets', 'Credentials', 'Documents', 'Sources']);
-const allowed = (name: string) => !name.startsWith('.') && !skip.has(name);
+export const allowed = (name: string) => !name.startsWith('.') && !skip.has(name);
 
 function header(file: string) {
 	const handle = openSync(file, 'r');

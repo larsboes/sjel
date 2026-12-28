@@ -10,6 +10,7 @@ Without <url> it reads the address from ~/.config/sjel/web-url.
 still sends the last file. The security scan makes decisions.json on its own schedule.
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
+It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
 Tailscale adds the login. A file that is missing or refused does not stop the others. Exit 1 when one failed.
@@ -36,6 +37,7 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 # DEFAULT_OUT in security/stack.py and security/stars.py.
 STATE = Path.home() / ".local/state/sjel/security"
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
+PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
 URL_FILE = Path.home() / ".config/sjel/web-url"
 TIMEOUT = 30
 STARS_HOURS = 20  # stars.py asks GitHub about each repository
@@ -120,6 +122,18 @@ def push_atlas(url: str, setting: Path) -> str:
         "files": files,
     }
     return send(url, "atlas", json.dumps(body).encode())
+
+
+def push_notes(url: str, setting: Path) -> str:
+    """Sends the notes of the open projects. notes.ts reads them. It names a wrong note when you run it alone."""
+    command = ["bun", str(Path(__file__).resolve().with_name("notes.ts")), str(setting)]
+    try:
+        notes = subprocess.run(
+            command, check=True, capture_output=True, timeout=TIMEOUT
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "cannot read the project notes. Run web/notes.ts to see why"
+    return send(url, "notes", notes.stdout)
 
 
 def ask(address: str, method: str, body: bytes | None = None) -> tuple[bytes, str]:
@@ -228,6 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         error = push_atlas(args.url, ATLAS_SETTING)
         failed |= bool(error)
         print(f"atlas: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+    if PROJECTS_SETTING.exists():
+        error = push_notes(args.url, PROJECTS_SETTING)
+        failed |= bool(error)
+        print(f"notes: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
     if args.tasks_from:
         try:
             task_file = Path(__file__).resolve().with_name("tasks.ts")

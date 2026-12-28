@@ -5,7 +5,7 @@
 	import { formatDuration, formatRange, shortDay } from '../time.js';
 	import { fieldsPlace, optionKindName } from '../custom.js';
 	import Field from './Field.svelte';
-	import NoteText from './NoteText.svelte';
+	import NoteText from '#lib/note/NoteText.svelte';
 	import OwnFields from './OwnFields.svelte';
 	import OwnValues from './OwnValues.svelte';
 	import type { Planner } from './planner.svelte.js';

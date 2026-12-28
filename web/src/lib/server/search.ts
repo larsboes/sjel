@@ -3,6 +3,7 @@ import { describe, Places, title } from '#lib/gear/lists.js';
 import type { Entry } from '#lib/search/match.js';
 import { formatRange } from '#lib/trips/time.js';
 import { readItems } from './gear/items.js';
+import { notePage, type Note } from './overview/notes.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
 import { recordRows } from './records/pages.js';
@@ -25,7 +26,7 @@ function actions(db: Database): Entry[] {
  * Everything that the search finds by its name. People are not in it: the owner has not decided that yet. A trip that
  * cannot be read here is left out, like on Home.
  */
-export function searchIndex(db: Database, snapshots: Parameters<typeof projectRows>[0]): Entry[] {
+export function searchIndex(db: Database, snapshots: Parameters<typeof projectRows>[0] & { notes?: { notes: Note[] } | null }): Entry[] {
 	const items = readItems(db);
 	const places = new Places(items);
 	return [
@@ -43,6 +44,7 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 				href: `/gear/${encodeURIComponent(item.id)}`
 			})
 		),
+		...(snapshots.notes?.notes ?? []).map(({ id, summary }): Entry => ({ kind: 'project', title: id.split('/').at(-1)!, detail: '', more: summary, href: notePage(id) })),
 		...projectRows(snapshots).map(({ name }): Entry => ({ kind: 'project', title: name, detail: '', href: `/projects/${name}` }))
 	];
 }

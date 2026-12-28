@@ -1,6 +1,7 @@
 import { complete, problems } from '#lib/atlas/model.js';
 import type { Atlas } from '#lib/atlas/types.js';
 import { combine, read } from '../atlas/parse.js';
+import { note } from './notes.js';
 import { task } from './tasks.js';
 import {
 	exactly,
@@ -147,6 +148,7 @@ const stars = object({
 });
 
 const tasks = object({ schema_version: exactly(1), generated: text, tasks: list(task) });
+const notes = object({ schema_version: exactly(1), generated: text, notes: list(note) });
 
 /** The YAML files of the atlas in their order. One parser reads them, and a mistake is refused with its place. */
 const things: Shape<Atlas> = (value, path) => {
@@ -162,7 +164,7 @@ const things: Shape<Atlas> = (value, path) => {
 };
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
-export const SCHEMAS = { decisions, stack, stars, tasks, atlas };
+export const SCHEMAS = { decisions, stack, stars, tasks, notes, atlas };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

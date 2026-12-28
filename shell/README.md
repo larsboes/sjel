@@ -261,6 +261,7 @@ Do not put a password or a key in these files. The copy refuses a file whose nam
 | `services.json` | Names and descriptions of your own background programs in Services | [example](../security/services.example.json) |
 | `web-url` | Address of the web app | One line |
 | `atlas-folder` | Folder with the YAML files of the [atlas](../web/README.md#atlas) | One line |
+| `project-folders` | Folders with the notes for the [Projects page](../web/README.md#projects) | One `<name> = <folder>` per line |
 
 **Git stops a private value before it is public.** Turn the [hooks](hooks) on once per clone: `git config core.hooksPath shell/hooks`.
 Each commit is checked for secrets and for the values above. A push publishes at once, so it checks every new commit, its message and its

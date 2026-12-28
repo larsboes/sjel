@@ -36,12 +36,28 @@ const tasks = {
 	generated: new Date().toISOString(),
 	tasks: [{ path: 'Projects/Demo/Tasks/Check the station map.md', priority: 1, due: null, doing: true }]
 };
+const project = (id: string, more: object = {}) => ({ id, vault: 'Demo', status: 'active', priority: null, next: '', summary: '', body: '', ...more });
+const notes = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	notes: [
+		project('Projects/Demo/Demo', {
+			priority: 1,
+			summary: 'An invented project with every part of a note.',
+			next: 'Check the [[Check the station map|station map]], then buy the tickets.',
+			body: '# Demo\n\n**One plan for the summer.** See [[Garden]] and `bun test`.\n\n## Order\n\n1. [x] Choose a date\n2. [ ] Book the hut\n   before the end of the month\n\n## Costs\n\n| Part | Price |\n|---|---|\n| Hut | 120 |\n'
+		}),
+		project('Projects/Demo/Garden/Garden', { next: 'Order the seeds.' }),
+		project('Projects/Demo/Someday', { status: 'idea', summary: 'Only an idea.' }),
+		project('Workshop/Bench', { next: 'Sand the top.' })
+	]
+};
 const atlas = {
 	schema_version: 1,
 	generated: new Date().toISOString(),
 	files: [{ name: 'atlas.yaml', content: await Bun.file(join(import.meta.dir, '../samples/atlas.yaml')).text() }]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, atlas }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, atlas }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

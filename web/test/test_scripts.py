@@ -439,6 +439,9 @@ class PushTests(unittest.TestCase):
             mock.patch.object(
                 self.push, "ATLAS_SETTING", self.file.parent / "atlas-folder"
             ),
+            mock.patch.object(
+                self.push, "PROJECTS_SETTING", self.file.parent / "project-folders"
+            ),
             mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
             redirect_stdout(StringIO()),
             redirect_stderr(StringIO()) as err,
@@ -470,6 +473,19 @@ class PushTests(unittest.TestCase):
         self.assertEqual(path, "/api/snapshots/atlas")
         files = [(f["name"], f["content"]) for f in json.loads(body)["files"]]
         self.assertEqual(files, [("1.yaml", "things: []\n"), ("2.yaml", "flows: []\n")])
+
+    def test_project_notes_are_sent_only_after_a_successful_read(self):
+        (self.file.parent / "project-folders").write_text("Projects = ~/none\n")
+        runs = mock.Mock(return_value=mock.Mock(stdout=b'{"notes":[]}'))
+        self.assertEqual(self.run_main(self.url, runs=runs), (0, ""))
+        self.assertEqual(
+            self.requests[-1], ("/api/snapshots/notes", "1", b'{"notes":[]}')
+        )
+        self.requests.clear()
+        runs.side_effect = OSError()
+        code, err = self.run_main(self.url, runs=runs)
+        self.assertEqual((code, len(self.requests)), (1, 3))
+        self.assertIn("Run web/notes.ts", err)
 
     def test_task_headers_are_opt_in_and_sent_only_after_a_successful_read(self):
         runs = mock.Mock(

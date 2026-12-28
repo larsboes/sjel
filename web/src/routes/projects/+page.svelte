@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { projectList } from '#lib/projects.js';
+	import PlanRow from './PlanRow.svelte';
+	import DataAge from '#lib/ui/DataAge.svelte';
 	import QueueLine from '#lib/ui/QueueLine.svelte';
 	import DataAges from '#lib/ui/DataAges.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
@@ -12,6 +15,13 @@
 	const list = $derived(projectList(data.projects, search, get('filter')));
 	const stack = $derived(data.data[0]!);
 	const problems = $derived(data.data.slice(1).filter((source) => source.state !== 'ok'));
+	/** The repositories open by themselves for a search in them, and when there is nothing else to show. */
+	const wanted = $derived(Boolean(search || get('filter')) || !data.plans.length);
+	let open = $state(untrack(() => wanted));
+	$effect(() => {
+		if (wanted) open = true;
+	});
+	const updates = $derived(data.projects.reduce((n, p) => n + p.updates, 0));
 </script>
 
 <svelte:head><title>Projects · Sjel</title></svelte:head>
@@ -19,52 +29,111 @@
 <h1 data-full>Projects</h1>
 <QueueLine />
 
-<div class="block">
-	<h2>Hourly snapshots</h2>
-	<p><a class="link" href="/map">See on the map how they connect</a></p>
-	<DataAges of={[stack, ...problems]} />
-</div>
+{#if data.notes.state !== 'ok'}<DataAge of={data.notes} />{/if}
 
-{#if list.total}
-	<Filters
-		label="Search by name"
-		{search}
-		name="filter"
-		legend="Filter"
-		options={list.options}
-		selected={get('filter')}
-		result="{list.count} of {counted(list.total, 'project')}"
-	/>
+{#if data.plans.length}
+	<div class="plans" data-full>
+		{#each data.plans as group (group.name)}
+			<ul class="rows" role="list">
+				{#if group.main}<PlanRow of={group.main} main />{:else}<li><h2>{group.name}</h2></li>{/if}
+				{#each group.active as row (row.href)}<PlanRow of={row} />{/each}
+				{#if group.later.length}
+					<li>
+						<details>
+							<summary class="muted">Later <span class="number">{group.later.length}</span></summary>
+							<ul class="rows later" role="list">{#each group.later as row (row.href)}<PlanRow of={row} />{/each}</ul>
+						</details>
+					</li>
+				{/if}
+			</ul>
+		{/each}
+	</div>
 {/if}
 
-{#each list.groups as group (group.name)}
-	<section class="block">
-		<h2>{group.name || 'Other'} <span class="count">{group.projects.length}</span></h2>
-		<ul class="rows columns" role="list">
-			{#each group.projects as project (project.name)}
-				<li class="row opens">
-					<a class="name" href="/projects/{project.name}"
-						>{group.name ? project.name.slice(group.name.length + 1) : project.name}</a
-					>
-					<span class="facts">
-						{#if project.updates}<span class="updates">{counted(project.updates, 'update')}</span>{/if}
-						{#if project.findings}<span>{counted(project.findings, 'finding')}</span>{/if}
-						{#if project.technologies}
-							<span>{counted(project.technologies, 'technology', 'technologies')}</span>
-						{/if}
-						{#if project.packages}<span>{counted(project.packages, 'package')}</span>{/if}
-					</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
-{:else}
-	<p class="empty">
-		{#if list.total}No project matches. <a href="/projects">Clear the filters</a>{:else}No project is in the hourly snapshots.{/if}
-	</p>
-{/each}
+<details bind:open data-full>
+	<summary><h2>Repositories <span class="count">{data.projects.length}</span></h2>{#if updates}<span class="updates small">{counted(updates, 'update')}</span>{/if}</summary>
+	<div class="repositories">
+		<div class="block">
+			<h2>Hourly snapshots</h2>
+			<p><a class="link" href="/map">See on the map how they connect</a></p>
+			<DataAges of={[stack, ...problems]} />
+		</div>
+
+		{#if list.total}
+			<Filters
+				label="Search by name"
+				{search}
+				name="filter"
+				legend="Filter"
+				options={list.options}
+				selected={get('filter')}
+				result="{list.count} of {counted(list.total, 'project')}"
+			/>
+		{/if}
+
+		{#each list.groups as group (group.name)}
+			<section class="block">
+				<h2>{group.name || 'Other'} <span class="count">{group.projects.length}</span></h2>
+				<ul class="rows columns" role="list">
+					{#each group.projects as project (project.name)}
+						<li class="row opens">
+							<a class="name" href="/projects/{project.name}"
+								>{group.name ? project.name.slice(group.name.length + 1) : project.name}</a
+							>
+							<span class="facts">
+								{#if project.updates}<span class="updates">{counted(project.updates, 'update')}</span>{/if}
+								{#if project.findings}<span>{counted(project.findings, 'finding')}</span>{/if}
+								{#if project.technologies}
+									<span>{counted(project.technologies, 'technology', 'technologies')}</span>
+								{/if}
+								{#if project.packages}<span>{counted(project.packages, 'package')}</span>{/if}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{:else}
+			<p class="empty">
+				{#if list.total}No project matches. <a href="/projects">Clear the filters</a>{:else}No project is in the hourly snapshots.{/if}
+			</p>
+		{/each}
+	</div>
+</details>
 
 <style>
+	/* The groups fill the columns from the top, so a short one leaves no hole. */
+	.plans {
+		columns: 24rem;
+		column-gap: 1rem;
+	}
+	.plans > ul {
+		margin-bottom: 1rem;
+		break-inside: avoid;
+	}
+	summary {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		min-height: var(--target);
+	}
+	/* The row around it has the space already. */
+	li summary {
+		margin-block: -0.5rem;
+	}
+	.later {
+		margin: 0.5rem calc(-1 * var(--inset)) -0.8125rem;
+		background: none;
+		box-shadow: none;
+	}
+	.repositories {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.5rem;
+		padding-top: 0.75rem;
+	}
+	summary .updates {
+		margin-left: 0.5rem;
+	}
 	/* Room for a finger that does not move the lines. */
 	.link,
 	.empty a {

@@ -8,7 +8,7 @@
 	import OwnValues from './OwnValues.svelte';
 	import ItemPanel from './ItemPanel.svelte';
 	import MapLinks from './MapLinks.svelte';
-	import NoteText from './NoteText.svelte';
+	import NoteText from '#lib/note/NoteText.svelte';
 	import type { Planner } from './planner.svelte.js';
 
 	/** First what someone needs on the road. The form is one tap away. */

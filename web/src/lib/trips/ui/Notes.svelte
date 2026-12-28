@@ -3,7 +3,7 @@
 	import Field from './Field.svelte';
 	import Icon from './Icon.svelte';
 	import OwnValues from './OwnValues.svelte';
-	import NoteText from './NoteText.svelte';
+	import NoteText from '#lib/note/NoteText.svelte';
 	import type { Planner } from './planner.svelte.js';
 
 	let { planner, original }: { planner: Planner; original: Original | null } = $props();

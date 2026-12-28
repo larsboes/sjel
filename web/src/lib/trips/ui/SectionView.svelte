@@ -3,7 +3,7 @@
 	import type { Operation } from '../model.js';
 	import Field from './Field.svelte';
 	import Icon from './Icon.svelte';
-	import NoteText from './NoteText.svelte';
+	import NoteText from '#lib/note/NoteText.svelte';
 	import type { Planner } from './planner.svelte.js';
 
 	/** A section that the owner made: a checklist or a text. */

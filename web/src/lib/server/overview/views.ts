@@ -15,12 +15,14 @@ export type Measured = Exclude<SnapshotName, 'atlas'>;
 /** The scan runs each night, and one can fall out while the laptop sleeps (`maximumScopeAge` on the Mac). */
 const MAX_AGE: Record<Measured, number> = {
 	tasks: 24 * HOUR,
+	notes: 24 * HOUR,
 	decisions: 48 * HOUR,
 	stack: 7 * 24 * HOUR,
 	stars: 7 * 24 * HOUR
 };
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
+	notes: 'Project notes',
 	decisions: 'Security scan',
 	stack: 'Technologies and projects',
 	stars: 'Repositories and packages'
@@ -61,19 +63,21 @@ export function freshness(
 }
 
 export function loadAll(snapshots: SnapshotStore) {
-	const [decisions, stack, stars, tasks] = [
+	const [decisions, stack, stars, tasks, notes] = [
 		snapshots.get('decisions'),
 		snapshots.get('stack'),
 		snapshots.get('stars'),
-		snapshots.get('tasks')
+		snapshots.get('tasks'),
+		snapshots.get('notes')
 	];
 	return {
 		decisions: decisions.state === 'ok' ? decisions.data : null,
 		stack: stack.state === 'ok' ? stack.data : null,
 		tasks: tasks.state === 'ok' ? tasks.data : null,
+		notes: notes.state === 'ok' ? notes.data : null,
 		stars: stars.state === 'ok' ? stars.data : null,
 		freshness: (name: Measured) =>
-			freshness(name, { decisions, stack, stars, tasks }[name], Date.now())
+			freshness(name, { decisions, stack, stars, tasks, notes }[name], Date.now())
 	};
 }
 
