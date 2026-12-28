@@ -47,6 +47,17 @@ class Affected(unittest.TestCase):
         )
         self.assertEqual(reach("mac/Sjel/build.py"), {"mac/Sjel"})
 
+    def test_python_experiments_do_not_reach_swift_but_resources_do(self):
+        self.assertEqual(reach("vault-intake/Experiments/new_job.py"), set())
+        for path in (
+            "Sources/VaultIntakeKit/FilingKeywords.json",
+            "Package.swift",
+            "new.input",
+        ):
+            self.assertEqual(
+                reach(f"vault-intake/{path}"), {"mac/Sjel", "vault-intake"}
+            )
+
     def test_a_script_that_the_mac_tests_run_reaches_the_mac(self):
         self.assertEqual(reach("security/remediate.py"), {"mac/Sjel"})
 
@@ -139,6 +150,28 @@ class Remembered(unittest.TestCase):
         self.assertTrue(self.passed())
         self.write("rooms/Room.swift", "2")
         self.assertFalse(self.passed())
+
+    def test_only_the_reading_check_counts_python_in_the_build_fingerprint(self):
+        path = "vault-intake/Experiments/search.py"
+        self.write("mac/Sjel/project.yml", "path: ../../vault-intake")
+        self.write(path, "old")
+        before = affected.contents(self.root, set())
+        self.write(path, "new")
+        after = affected.contents(self.root, set())
+        for suite in ("mac/Sjel", "vault-intake", "vault-intake/reading"):
+            changed = affected.mark(
+                self.root, suite, self.tools, before
+            ) != affected.mark(self.root, suite, self.tools, after)
+            self.assertEqual(changed, suite == "vault-intake/reading")
+        self.assertEqual(affected.differences(self.root, before, ["mac/Sjel"]), [])
+        self.assertEqual(affected.differences(self.root, before, []), [path])
+
+    def test_a_failed_repeat_invalidates_a_recent_pass(self):
+        affected.record(self.root, "rooms", ["true"])
+        affected.record(self.root, "rooms", ["true", "--changed"])
+        self.assertTrue(self.passed())
+        self.assertEqual(affected.record(self.root, "rooms", ["false"]), 1)
+        self.assertFalse(affected.has_passed(self.root, "rooms", "--release"))
 
     def test_a_part_of_the_flows_counts_only_for_a_change(self):
         affected.record(self.root, "rooms", ["true", "--changed"])

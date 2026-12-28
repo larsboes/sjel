@@ -4,6 +4,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -152,6 +153,47 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(self.run_release("--pending")[1].splitlines()), 1)
         head = self.git("rev-parse", "HEAD")
         self.assertEqual(self.run_release("--pending", head)[1], "")
+
+    def test_pending_filters_python_but_keeps_swift_package_resources(self):
+        self.commit("mac/Sjel/project.yml", "path: ../../vault-intake")
+        head = self.git("rev-parse", "HEAD")
+        self.commit("vault-intake/Experiments/job.py", "one")
+        self.assertEqual(self.run_release("--pending", head)[1], "")
+        self.commit("vault-intake/Sources/Keywords.json", "two")
+        self.assertEqual(len(self.run_release("--pending", head)[1].splitlines()), 1)
+
+    def test_preview_does_not_prepare_build_tag_or_install(self):
+        self.commit(
+            "shell/verify-all",
+            '[[ "$1" == --plan ]] || exit 1\necho -e "TEST\\tmac/Sjel\\nSAME\\trail\\nRUN\\tsecurity"',
+        )
+        self.git("push", "-q")
+        head = self.git("rev-parse", "HEAD")
+        status, out, err = self.run_release("--plan-json", "--mac")
+        self.assertEqual(status, 0, err)
+        plan = json.loads(out)
+        self.assertEqual(plan["commit"], head)
+        self.assertIn("Test (1): mac/Sjel", plan["details"])
+        self.assertIn("Reuse checks (1): rail", plan["details"])
+        self.assertIn("Run checks (1): security", plan["details"])
+        self.assertFalse(self.checkout.parent.exists())
+        self.assertEqual((self.steps, self.tags()), ([], []))
+        self.commit("mac/Sjel/App.swift", "new")
+        self.assertIn("not pushed", self.run_release("--plan")[2])
+        self.git("push", "-q")
+        status, _, err = self.run_release("--build", "--expect", head)
+        self.assertEqual(status, 1)
+        self.assertIn("commit changed", err)
+        self.assertFalse(self.checkout.exists())
+        self.assertEqual((self.steps, self.tags()), ([], []))
+
+    def test_preview_of_tagged_commit_needs_no_gate(self):
+        self.git("tag", "v2026.01.01")
+        status, out, err = self.run_release("--plan", "--phone")
+        self.assertEqual(status, 0, err)
+        self.assertIn("Already tagged", out)
+        self.assertNotIn("Mac", out)
+        self.assertEqual(self.steps, [])
 
     def test_tag_names(self):
         day = date(2026, 1, 2)

@@ -207,7 +207,8 @@ class GateTests(unittest.TestCase):
     def test_two_gates_take_turns_for_light_checks(self):
         self.drop_other_checks()
         light = 'if [[ $4 == rail ]]; then echo start >>"$CALLS.events"; sleep 0.3; echo end >>"$CALLS.events"; fi'
-        gates = [self.start_gate("--release", light=light) for _ in range(2)]
+        # Force two actual light runs. A release would reuse the first pass.
+        gates = [self.start_gate("--all", light=light) for _ in range(2)]
         errors = [self.passed(gate) for gate in gates]
         events = (self.work / "calls.events").read_text().split()
         self.assertEqual(events, ["start", "end"] * 2)
@@ -285,7 +286,18 @@ exec "$@"''',
         self.assertGreater(events.count("start"), 8)
         self.assertEqual(peak, 3, events)
 
-    def test_a_light_check_runs_again_only_after_a_change_or_for_a_release(self):
+    def test_preview_never_runs_checks_takes_locks_or_records_results(self):
+        self.drop_other_checks()
+        self.hold("slot")
+        self.hold("light")
+        run, calls = self.gate("--plan")
+        self.assertEqual((run.returncode, calls), (0, set()), run.stderr)
+        self.assertIn("RUN\trail\n", run.stdout)
+        self.assertIn("TEST\tmac/Sjel\n", run.stdout)
+        self.assertIn("SKIP\trecord-contract", run.stdout)
+        self.assertEqual({p.name for p in self.state.iterdir()}, {"light", "slot"})
+
+    def test_a_light_check_runs_again_only_after_a_change_or_for_a_full_run(self):
         self.drop_other_checks()
         self.gate("--changed")
         run, calls = self.gate("--changed")
@@ -296,7 +308,16 @@ exec "$@"''',
         self.assertEqual((run.returncode, calls), (0, {"light slot="}), run.stderr)
         self.assertRegex(run.stdout, r"PASS  rail ")
         self.assertRegex(run.stdout, r"SAME  travel ")
-        run, _ = self.gate("--release")
+        run, calls = self.gate("--plan")
+        self.assertEqual((run.returncode, calls), (0, set()), run.stderr)
+        self.assertIn("SAME\ttravel\n", run.stdout)
+        self.assertIn("CACHED\tmac/Sjel\n", run.stdout)
+        (self.root / "rail/rail.py").write_text("3")
+        run, calls = self.gate("--release")
+        self.assertEqual((run.returncode, calls), (0, {"light slot="}), run.stderr)
+        self.assertRegex(run.stdout, r"PASS  rail ")
+        self.assertRegex(run.stdout, r"SAME  travel ")
+        run, _ = self.gate("--all")
         self.assertRegex(run.stdout, r"PASS  travel ")
 
     def test_only_swift_suites_take_the_slot_and_only_when_they_must_run(self):
@@ -309,7 +330,8 @@ exec "$@"''',
         self.assertIn("Slowest: ", run.stdout)
         self.assertEqual(self.slots(), 1)
         run, calls = self.gate()
-        self.assertEqual((run.returncode, calls), (0, {"light slot="}), run.stderr)
+        self.assertEqual((run.returncode, calls), (0, set()), run.stderr)
+        self.assertRegex(run.stdout, r"SAME  rail ")
         self.assertRegex(run.stdout, r"SAME  ios/Sjel ")
         self.assertEqual(self.slots(), 1)
 

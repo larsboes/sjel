@@ -12,6 +12,7 @@ import argparse
 import fcntl
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -49,16 +50,17 @@ def main_checkout() -> Path:
 
 
 def app_paths(root: Path) -> list[str]:
-    """The folders that the Mac and iPhone apps are built from, as `shell/affected` reads them."""
+    """Git pathspecs for the same build inputs as shell/affected."""
     loader = importlib.machinery.SourceFileLoader("affected", str(HERE / "affected"))
     affected = importlib.util.module_from_spec(
         importlib.util.spec_from_loader("affected", loader)
     )
     sys.dont_write_bytecode = True
     loader.exec_module(affected)
-    return sorted(
-        affected.sources(root, "mac/Sjel") | affected.sources(root, "ios/Sjel")
-    )
+    paths = affected.sources(root, "mac/Sjel") | affected.sources(root, "ios/Sjel")
+    return [p for p in sorted(paths) if (root / p).exists()] + [
+        f":!{pattern}" for pattern in affected.NON_BUILD_INPUTS
+    ]
 
 
 def last_release(root: Path) -> str | None:
@@ -71,15 +73,87 @@ def pending(root: Path, since: str | None) -> str:
     since = since or last_release(root)
     if not since:
         return ""
-    paths = [path for path in app_paths(root) if (root / path).exists()]
-    return git(root, "log", "--oneline", f"{since}..main", "--", *paths, ":!*.md")
+    return git(root, "log", "--oneline", f"{since}..main", "--", *app_paths(root))
 
 
-def release_commit(root: Path) -> str:
-    git(root, "fetch", "--quiet", "--tags", "origin")
+def pushed_commit(root: Path) -> str:
     if ahead := git(root, "log", "--oneline", "origin/main..main"):
         raise ReleaseError(f"main has commits that are not pushed:\n{ahead}")
     return git(root, "rev-parse", "origin/main")
+
+
+def check_checkout() -> None:
+    if CHECKOUT.is_dir() and (
+        dirty := git(CHECKOUT, "--no-optional-locks", "status", "--porcelain")
+    ):
+        raise ReleaseError(f"The release checkout {CHECKOUT} has changes:\n{dirty}")
+
+
+def preview(root: Path, options: argparse.Namespace) -> int:
+    """Use local refs only. Never fetch, prepare a checkout, or start a check."""
+    lock = CHECKOUT.parent / "lock"
+    if lock.exists():
+        with lock.open("r") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ReleaseError("Another release is running.") from None
+    check_checkout()
+    commit = pushed_commit(root)
+    if git(root, "rev-parse", "main") != commit:
+        raise ReleaseError(
+            "Local main is behind origin/main. Update main before previewing."
+        )
+    targets = (
+        "Mac"
+        if options.mac
+        else "iPhone and Watch"
+        if options.phone
+        else "Mac, iPhone and Watch"
+    )
+    lines = [f"Build: {targets} from {commit[:9]} (local origin/main)."]
+    tags = git(root, "tag", "--list", TAGS, "--points-at", commit).splitlines()
+    if tags:
+        lines.append(f"Already tagged {tags[-1]}. No checks or new tag.")
+    else:
+        if git(root, "rev-parse", "HEAD") != commit or git(
+            root, "--no-optional-locks", "status", "--porcelain"
+        ):
+            raise ReleaseError(
+                "Preview needs a clean main checkout. A release only uses pushed files."
+            )
+        run = subprocess.run(
+            ["bash", "shell/verify-all", "--plan"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "SJEL_PLAN_CHECKOUT": str(CHECKOUT)},
+        )
+        if run.returncode:
+            raise ReleaseError(run.stderr.strip() or "Cannot read the release checks.")
+        groups = {}
+        for row in run.stdout.splitlines():
+            action, _, name = row.partition("\t")
+            groups.setdefault(action, []).append(name)
+        if not groups.get("TEST") and not groups.get("CACHED"):
+            raise ReleaseError("The gate returned no Swift plan.")
+        for action, label in (
+            ("TEST", "Test"),
+            ("CACHED", "Reuse suites"),
+            ("SKIP", "Unavailable"),
+            ("RUN", "Run checks"),
+            ("SAME", "Reuse checks"),
+        ):
+            if names := groups.get(action):
+                lines.append(f"{label} ({len(names)}): {', '.join(names)}")
+        lines.append("The release checks again for expired results before tagging.")
+    details = "\n\n".join(lines)
+    print(
+        json.dumps({"commit": commit, "details": details})
+        if options.plan_json
+        else details
+    )
+    return 0
 
 
 def prepare_checkout(root: Path, commit: str) -> None:
@@ -87,8 +161,7 @@ def prepare_checkout(root: Path, commit: str) -> None:
         CHECKOUT.parent.mkdir(parents=True, exist_ok=True)
         git(root, "worktree", "prune")
         git(root, "worktree", "add", "--detach", str(CHECKOUT), commit)
-    if dirty := git(CHECKOUT, "status", "--porcelain"):
-        raise ReleaseError(f"The release checkout {CHECKOUT} has changes:\n{dirty}")
+    check_checkout()
     # Git rewrites only the files that differ, so the next build stays incremental.
     git(CHECKOUT, "checkout", "--quiet", "--detach", commit)
 
@@ -132,7 +205,10 @@ def clear_builds() -> None:
 
 
 def release(root: Path, options: argparse.Namespace) -> int:
-    commit = release_commit(root)
+    git(root, "fetch", "--quiet", "--tags", "origin")
+    commit = pushed_commit(root)
+    if options.expect and options.expect != commit:
+        raise ReleaseError("The release commit changed. Preview the update again.")
     prepare_checkout(root, commit)
     tags = git(root, "tag", "--list", TAGS, "--points-at", commit).splitlines()
     if options.check or not tags:
@@ -177,6 +253,22 @@ def release(root: Path, options: argparse.Namespace) -> int:
 
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="release", description=__doc__)
+    plan = parser.add_mutually_exclusive_group()
+    plan.add_argument(
+        "--plan",
+        action="store_true",
+        help="preview a release from local refs without running it",
+    )
+    plan.add_argument(
+        "--plan-json",
+        action="store_true",
+        help="return the preview and commit for the Mac app",
+    )
+    parser.add_argument(
+        "--expect",
+        metavar="COMMIT",
+        help="stop if the pushed commit differs from the preview",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mac", action="store_true", help="install only on this Mac")
     mode.add_argument(
@@ -204,7 +296,16 @@ def parse(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="only with the owner's approval",
     )
-    return parser.parse_args(argv)
+    options = parser.parse_args(argv)
+    if (options.plan or options.plan_json) and (
+        options.pending is not None
+        or options.check
+        or options.build
+        or options.expect
+        or options.allow_during_night
+    ):
+        parser.error("Use a preview alone or with --mac or --phone.")
+    return options
 
 
 def main(argv: list[str]) -> int:
@@ -216,6 +317,8 @@ def main(argv: list[str]) -> int:
     )
     try:
         root = main_checkout()
+        if options.plan or options.plan_json:
+            return preview(root, options)
         if options.pending is not None:
             if changes := pending(root, options.pending or None):
                 print(changes)

@@ -21,7 +21,7 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
-| [`release`](release) | Checks the pushed `main`, tags it and installs it on the Mac, iPhone and Watch. Only [when the owner asks](../AGENTS.md#release-the-apps). `--pending` lists what waits. | `python3 -m unittest shell/test_release.py` |
+| [`release`](release) | Checks the pushed `main`, tags it and installs it on the Mac, iPhone and Watch. Only [when the owner asks](../AGENTS.md#release-the-apps). `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
 | [`background`](background) | Runs a long command apart from the session that starts it ([background tasks](#background-tasks)). | `python3 -m unittest shell/test_background.py` |
 | [`check-readme-index`](check-readme-index) | Fails when a top-level folder has no README or the root README does not link to it. | exits 0 |
 | [`audit-sjel-ui.sh`](audit-sjel-ui.sh) | Takes background screenshots of Sjel's main screens through Interceptor. | — |
@@ -52,7 +52,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
   The simulator is a separate service and does not follow this level. Do not use the background level (`taskpolicy -b`): on 2026-12-23 a clean build
   of `rooms` took 125 s with it, 14 s at the utility level and 11 s at full priority. It also used three times the processor time.
 - **Not twice.** `verify-all` prints `SAME` for a check or Swift suite whose files passed in the last day, in any worktree, with the same tools.
-  A release accepts these results for the Swift suites only. `verify-all --all` and `release --check` run everything.
+  Normal releases reuse both light and Swift results. A failed repeat invalidates the matching pass.
+  `verify-all --all` and `release --check` run everything. Changing either gate script invalidates every cached result.
 - **What a check reads.** `CHECKS` in [`affected`](affected) lists it for each check. A check without a list runs every time.
   A check with a list runs in a sandbox that refuses all other files of the repository. So a gap in its list fails the check with `Operation not permitted`.
   `UNCONFINED` names the checks that cannot run in one. Only a complete run shows a gap in their list. A package that you change by hand in `node_modules` is not noticed.
@@ -71,6 +72,20 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **Compiled folders.** [`lane`](lane) gives a session a worktree that is already compiled.
 
 The locks and the results are in `~/.local/state/sjel/build`. Each lock ends with its process. You can delete the folder when nothing builds.
+
+## Preview a release
+
+Run `shell/release --plan` before a release. Add `--mac` or `--phone` to preview one destination.
+It lists checks to run, recent passes, unavailable checks and the apps to build.
+A tagged commit needs no gate. The preview does not fetch, lock the build slot, run checks, tag or install.
+
+The preview uses local `origin/main`. It reports unpushed commits and a busy or dirty release checkout.
+For a new tag, preview from a clean main checkout. A release fetches again and checks the cache at run time.
+The plan cannot predict individual compiler jobs, signing, device availability or night guards.
+
+For a worktree estimate, use `bash shell/verify-all --plan`. One missing package pass runs the shared test bundle.
+`NON_BUILD_INPUTS` in [affected](affected) excludes non-build files from Swift selection, cache keys and the app update count.
+The Python reading check still covers the PDF scripts.
 
 ## Build cleanup
 

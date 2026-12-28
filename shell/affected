@@ -22,6 +22,7 @@ With suites after FILE, --since prints only the files that these suites are buil
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -49,6 +50,15 @@ SUITES = {
     # The Swift record store against the real web app (shell/record-contract).
     "record-contract": "web",
 }
+# Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
+# The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
+NON_BUILD_INPUTS = ("*.md", "vault-intake/Experiments/*.py")
+
+
+def build_input(name: str) -> bool:
+    return not any(fnmatch.fnmatchcase(name, pattern) for pattern in NON_BUILD_INPUTS)
+
+
 # Folders whose files a suite reads or runs without building them (`TestPaths.repo` in the Mac tests).
 READS = {
     "record-contract": ["sjel-kit", "shell/record-contract"],
@@ -194,8 +204,7 @@ def read_by(root: Path, suite: str) -> set[str]:
 def affected(root: Path, changed: list[str] | None) -> list[str]:
     if changed is None or GATE & set(changed):
         return list(SUITES)
-    # Prose cannot change a build or a test.
-    files = [name for name in changed if not name.endswith(".md")]
+    files = [name for name in changed if build_input(name)]
     result = []
     for suite in SUITES:
         watched = read_by(root, suite)
@@ -271,11 +280,11 @@ def suite_contents(
 ) -> dict[str, str]:
     """A hash for each file that the suite is built from or reads, and for the gate. `files` is a snapshot to use."""
     watched = read_by(root, suite) | GATE
-    # As in `affected`, prose cannot change a Swift build or its tests. Some light checks read prose.
+    # Light checks include everything they declare, even files outside the Swift graph.
     return {
         name: value
         for name, value in (files or contents(root, watched)).items()
-        if within(name, watched) and (suite in CHECKS or not name.endswith(".md"))
+        if within(name, watched) and (suite in CHECKS or build_input(name))
     }
 
 
@@ -293,9 +302,7 @@ def differences(root: Path, before: dict[str, str], suites: list[str]) -> list[s
     if suites:
         watched = GATE.union(*(read_by(root, suite) for suite in suites))
         changed = {
-            name
-            for name in changed
-            if not name.endswith(".md") and within(name, watched)
+            name for name in changed if build_input(name) and within(name, watched)
         }
     return sorted(changed)
 
@@ -316,8 +323,10 @@ def selection(file: Path) -> Path:
     return file.with_name(f"{file.name}-changed")
 
 
-def has_passed(root: Path, suite: str, mode: str = "") -> bool:
-    file = mark(root, suite, tools_of(suite))
+def has_passed(
+    root: Path, suite: str, mode: str = "", *, tools: str | None = None
+) -> bool:
+    file = mark(root, suite, tools if tools is not None else tools_of(suite))
     return is_recent(file) or (
         mode in ("--changed", "--release") and is_recent(selection(file))
     )
@@ -391,7 +400,12 @@ def record(root: Path, names: str, command: list[str]) -> int:
     tools = {s: tools_of(s) for s in suites}
     before = {s: mark(root, s, tools[s]) for s in suites}
     status = subprocess.run(command, cwd=root).returncode
-    if status == 0 and suites:
+    if status:
+        # A failed repeat supersedes a recent pass, including a narrower flow selection.
+        for file in before.values():
+            file.unlink(missing_ok=True)
+            selection(file).unlink(missing_ok=True)
+    elif suites:
         PASSED.mkdir(parents=True, exist_ok=True)
         for old in PASSED.iterdir():
             try:
@@ -425,7 +439,10 @@ def main(argv: list[str]) -> int:
         if changed is None:
             print("No merge base with origin/main.", file=sys.stderr)
             return 1
-        lines = [name for name in changed if within(name, read_by(ROOT, argv[1]))]
+        watched = read_by(ROOT, argv[1])
+        lines = [
+            name for name in changed if build_input(name) and within(name, watched)
+        ]
     elif argv[:1] == ["--same"]:
         lines = same_checks(ROOT, json.loads(Path(argv[1]).read_text()))
     elif argv[:1] == ["--since"]:
@@ -435,7 +452,12 @@ def main(argv: list[str]) -> int:
         everything = {"--all", "--release"} & set(argv)
         lines = affected(ROOT, None if everything else changed_files(ROOT))
         if argv[:1] == ["--pending"] and "--all" not in argv:
-            lines = [suite for suite in lines if not has_passed(ROOT, suite, argv[1])]
+            tools = tool_versions() if lines else None
+            lines = [
+                suite
+                for suite in lines
+                if not has_passed(ROOT, suite, argv[1], tools=tools)
+            ]
     sys.stdout.writelines(f"{line}\n" for line in lines)
     return 0
 

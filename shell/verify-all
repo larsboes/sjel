@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run each Sjel tool's own native test suite and print a summary table.
 # A check whose files did not change since it passed in the last day, in any worktree and with the same tools, shows SAME.
-# --release and --all run every light check again. shell/affected has what each check reads.
+# --all repeats every check. --plan lists the release checks without running or recording them.
 # --changed adds the Swift suites that the change can reach (shell/affected). --all adds every Swift suite.
 # A Swift suite whose files did not change since it passed in the last day is not run again, except with --all.
 # --queue web|tools runs the checks that a guest of the homelab job queue can run (shell/queue), and names the others
@@ -13,14 +13,22 @@
 set -uo pipefail
 
 case "$*" in
-"" | --changed | --release | --all | "--queue web" | "--queue tools") ;;
+"" | --changed | --release | --plan | --all | "--queue web" | "--queue tools") ;;
 *)
-    echo "Usage: verify-all [--changed | --release | --all | --queue web|tools]" >&2
+    echo "Usage: verify-all [--changed | --release | --plan | --all | --queue web|tools]" >&2
     exit 2
     ;;
 esac
 
 mode="${1:-}"
+plan=""
+dependencies=.
+if [[ "$mode" == --plan ]]; then
+    dependencies="${SJEL_PLAN_CHECKOUT:-.}"
+    plan=1
+    mode=--release
+    unset SJEL_GATE_RESULTS
+fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 1
 
@@ -32,7 +40,7 @@ case "$mode" in
 ?*) swift=1 ;;
 esac
 if [[ -n "$swift" ]]; then
-    swift_suites="$(shell/affected "$1")" || exit 1
+    swift_suites="$(shell/affected "$mode")" || exit 1
 fi
 
 # shell/time-limit ends each check when this process is gone.
@@ -111,6 +119,10 @@ fi
 
 # Records a check that does not run. On the queue, only a reason from `not_on_queue` is good enough.
 skip_check() {
+    if [[ -n "$plan" ]]; then
+        printf 'SKIP\t%s (%s)\n' "$1" "$2"
+        return
+    fi
     local result=SKIP
     if [[ -n "$queue" ]]; then
         result=FAIL
@@ -153,6 +165,12 @@ wait_for_room() {
 
 run_check() {
     if left_out "$1"; then return; fi
+    if [[ -n "$plan" ]]; then
+        local action=RUN
+        if in_list "$1" "$same"; then action=SAME; fi
+        printf '%s\t%s\n' "$action" "$1"
+        return
+    fi
     if in_list "$1" "$same"; then
         skip=$((skip + 1))
         rows+=("$(printf '  SAME  %-20s (these files passed in the last day)' "$1")")
@@ -255,7 +273,7 @@ finish_gate() {
 if [[ -z "$second_part" ]]; then # The light checks, up to `finish_checks`. They run beside a build of another session.
 if [[ -z "$queue" ]]; then
     # Never wait for light checks while holding the slot. A check could need that slot.
-    if [[ -n "${SJEL_BUILD_SLOT:-}" ]]; then
+    if [[ -n "$plan" || -n "${SJEL_BUILD_SLOT:-}" ]]; then
         max_jobs=$busy_jobs
     else
         state="${SJEL_BUILD_STATE:-$HOME/.local/state/sjel/build}"
@@ -266,7 +284,7 @@ if [[ -z "$queue" ]]; then
     fi
     shell/affected --snapshot "$results/snapshot" 9>&- || exit 1
 fi
-if [[ "$mode" != --all && "$mode" != --release && -z "$queue" ]]; then
+if [[ "$mode" != --all && -z "$queue" ]]; then
     same="$(shell/affected --same "$results/snapshot" 9>&-)" || exit 1
 fi
 
@@ -330,7 +348,7 @@ run_check "readme index" shell/check-readme-index
 # Gatherings (npm workspaces; needs `npm install` in gatherings/)
 if left_out "gatherings"; then
     :
-elif [[ -d gatherings/node_modules ]]; then
+elif [[ -d "$dependencies/gatherings/node_modules" ]]; then
     run_check "gatherings" npm --prefix gatherings test
 else
     skip_check "gatherings" "run npm install in gatherings/"
@@ -339,7 +357,7 @@ fi
 # Web app (needs `bun install` in web/)
 if [[ "$queue" == tools ]]; then
     :
-elif command -v bun >/dev/null 2>&1 && [[ -d web/node_modules ]]; then
+elif command -v bun >/dev/null 2>&1 && [[ -d "$dependencies/web/node_modules" ]]; then
     if left_out "web/smoke"; then
         # A separate build shows its own errors.
         run_check "web" bash -c 'cd web && bun run check && bun run build && bun run test'
@@ -367,8 +385,10 @@ if [[ -n "$swift" ]]; then
     run_check "mac/storage-rep"  bash mac/Sjel/storage-report --help
 fi
 
-finish_checks 9>&-
-check_unchanged 9>&-
+if [[ -z "$plan" ]]; then
+    finish_checks 9>&-
+    check_unchanged 9>&-
+fi
 if [[ -n "$light_lock" ]]; then
     exec 9>&-
     light_lock=""
@@ -389,9 +409,29 @@ pending=""
 if ((!fail)); then pending="$(shell/affected --pending "$mode")" || exit 1; fi
 # Without the web app the contract cannot run, and the slot is not worth a wait.
 no_contract=""
-if ! command -v bun >/dev/null 2>&1 || [[ ! -d web/node_modules ]]; then
+if ! command -v bun >/dev/null 2>&1 || [[ ! -d "$dependencies/web/node_modules" ]]; then
     no_contract="NOT TESTED: it needs bun, and bun install in web/"
     pending="$(grep -vx record-contract <<<"$pending")"
+fi
+# A miss in any one of these packages runs their shared test bundle.
+packages=(photo-review learning rooms vault-intake sjel-kit homelab)
+if [[ -n "$plan" ]]; then
+    for suite in "${packages[@]}"; do
+        if in_list "$suite" "$pending"; then
+            pending+=$(printf '\n%s' "${packages[@]}")
+            break
+        fi
+    done
+    for suite in "${suites[@]}"; do
+        if [[ "$suite" == record-contract && -n "$no_contract" ]]; then
+            skip_check "$suite" "$no_contract"
+        elif in_list "$suite" "$pending"; then
+            printf 'TEST\t%s\n' "$suite"
+        else
+            printf 'CACHED\t%s\n' "$suite"
+        fi
+    done
+    exit 0
 fi
 if [[ -n "$pending" && -z "${SJEL_BUILD_SLOT:-}" ]]; then
     printf '%s %s %s\n' "$pass" "$fail" "$skip" >"$results/counts"
@@ -429,7 +469,7 @@ jobs=()
 swift_check "soundscape"       swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store -Xswiftc -O --package-path soundscape --scratch-path soundscape/.build/optimized
 # Six packages share the root Package.swift so sjel-kit compiles once into one .build/ folder.
 umbrella=()
-for suite in photo-review learning rooms vault-intake sjel-kit homelab; do
+for suite in "${packages[@]}"; do
     if must_run "$suite"; then umbrella+=("$suite"); fi
 done
 if ((${#umbrella[@]})); then
