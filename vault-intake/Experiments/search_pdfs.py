@@ -22,6 +22,7 @@ DEFAULT = Path.home() / "Library/Mobile Documents/iCloud~md~obsidian/Documents/V
 FILED = ("Areas", "Atlas", "Knowledge", "Projects", "Resources/Library")
 DENIED = {"_private", "secret", "secrets", "vaultwarden"}
 IDLE_SECONDS = 60
+DEFAULT_CPU_PERCENT = 10
 
 
 def admitted(relative, excluded):
@@ -130,13 +131,25 @@ def idle_on_power():
     return bool(idle and int(idle[1]) >= IDLE_SECONDS * 1_000_000_000)
 
 
-def run(vault, root, deadline):
+def cpu_seconds():
+    # Include the sandboxed reader, not just the Python coordinator.
+    usage = os.times()
+    return usage.user + usage.system + usage.children_user + usage.children_system
+
+
+def run(vault, root, deadline, cpu_percent=DEFAULT_CPU_PERCENT):
+    next_start = time.monotonic()
     binary = jobs.digest(jobs.READER.read_bytes())
     with jobs.locked(root):
         jobs.expire(root, time.time())
     hits = done = failed = pages = 0
     for path in files(vault):
-        if time.monotonic() >= deadline or not idle_on_power():
+        delay = min(next_start, deadline) - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        started = time.monotonic()
+        initial_cpu = cpu_seconds()
+        if started >= deadline or not idle_on_power() or time.monotonic() >= deadline:
             print("Paused at a file boundary. Run the same command to resume.")
             return 2
         try:
@@ -155,6 +168,8 @@ def run(vault, root, deadline):
             subprocess.SubprocessError,
         ):
             failed += 1
+        # Charge failures and cache checks too. Never sleep while holding the lock.
+        next_start = started + (cpu_seconds() - initial_cpu) * 100 / cpu_percent
         done += 1
         if done % 10 == 0:
             print(
@@ -172,12 +187,21 @@ def main():
     )
     parser.add_argument("--hours", type=float, default=6)
     parser.add_argument(
+        "--cpu-percent",
+        type=int,
+        default=DEFAULT_CPU_PERCENT,
+        help="Target average percent of one CPU core (1–100, default %(default)s). Individual PDFs can burst higher.",
+    )
+    parser.add_argument(
         "--run",
         action="store_true",
         help="Wait for inactivity and prepare filed PDFs. Without this flag only count eligible files.",
     )
     args = parser.parse_args()
-    jobs.require(0 < args.hours <= 12)
+    if not 0 < args.hours <= 12:
+        parser.error("--hours must be positive and at most 12.")
+    if not 1 <= args.cpu_percent <= 100:
+        parser.error("--cpu-percent must be between 1 and 100.")
     if not args.run:
         print(f"eligible={sum(1 for _ in files(args.vault))} extraction=off")
         return 0
@@ -187,13 +211,20 @@ def main():
         check=True,
         timeout=5,
     )
+    os.nice(19)
+    subprocess.run(
+        ["/usr/sbin/taskpolicy", "-b", "-p", str(os.getpid())], check=True, timeout=5
+    )
     deadline = time.monotonic() + args.hours * 3600
     print("Waiting for AC power and inactivity. Press Ctrl-C to cancel.", flush=True)
     while not idle_on_power():
         if time.monotonic() >= deadline:
             return 2
         time.sleep(10)
-    return run(args.vault, jobs.ROOT, deadline)
+    print(
+        f"Background priority. CPU target: {args.cpu_percent}% of one core.", flush=True
+    )
+    return run(args.vault, jobs.ROOT, deadline, args.cpu_percent)
 
 
 if __name__ == "__main__":

@@ -143,6 +143,33 @@ or **Not sure** for unclear print. Change any choice before copying. **Copy choi
 copies cell IDs and decisions, not source text. Multiple tables have a table number.
 The page does not submit or persist decisions. Closing the tab can lose them.
 
+## Prepare PDF search on a quiet Mac
+
+[Search preparation](Experiments/search_pdfs.py) reads filed PDFs into the private reading cache.
+It never edits the originals. The [reading batch](#run-a-local-reading-batch) owns verification and expiry.
+Build the [release reader](#read-one-pdf-as-markdown) and enable the expiry service first.
+
+From the repository root, count eligible files without extracting text:
+
+```sh
+uv run --offline vault-intake/Experiments/search_pdfs.py
+```
+
+For a slow manual run, connect power and leave the lid open:
+
+```sh
+caffeinate -i uv run --offline vault-intake/Experiments/search_pdfs.py --run --cpu-percent 5
+```
+
+- Use `--vault` for another absolute vault path. The scanner uses `FILED` and the vault exclusions.
+- The scanner waits for inactivity. It reads one PDF at a time at background priority.
+- The CPU target covers the scanner and its reader, averaged across files on one core.
+  It pauses between PDFs, not during a page. A single PDF can use more CPU.
+- Activity, battery power or the `--hours` deadline stops the run between files.
+  Press Control-C to interrupt it. Repeat the command to reuse verified readings.
+- Check the final failure count. A count of eligible paths does not guarantee readable PDFs.
+  Reopen the vault after a run so local search loads the new cache entries.
+
 ## Run a local reading batch
 
 A [reading job](Experiments/reading_jobs.py) creates a disposable copy for each explicit

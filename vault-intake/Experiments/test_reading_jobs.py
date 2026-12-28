@@ -123,6 +123,32 @@ class ReadingJobs(unittest.TestCase):
         with self.assertRaises(jobs.Refused):
             list(search.files(self.base))
 
+    def test_search_paces_after_failure_and_rechecks_activity(self):
+        with (
+            patch.object(search, "files", return_value=[self.path, self.path]),
+            patch.object(search, "prepare", side_effect=jobs.Refused) as prepare,
+            patch.object(search, "idle_on_power", side_effect=[True, False]),
+            patch.object(search, "cpu_seconds", side_effect=[0, 2, 2]),
+            patch.object(time, "monotonic", side_effect=[0, 0, 0, 0, 3, 20]),
+            patch.object(time, "sleep") as sleep,
+        ):
+            self.assertEqual(search.run(self.base, self.cache, 60, 10), 2)
+            sleep.assert_called_once_with(17)
+            prepare.assert_called_once()
+
+    def test_search_cooldown_stops_at_deadline(self):
+        with (
+            patch.object(search, "files", return_value=[self.path, self.path]),
+            patch.object(search, "prepare", return_value=(False, 1)) as prepare,
+            patch.object(search, "idle_on_power", return_value=True),
+            patch.object(search, "cpu_seconds", side_effect=[0, 1, 1]),
+            patch.object(time, "monotonic", side_effect=[0, 0, 0, 0, 2, 5]),
+            patch.object(time, "sleep") as sleep,
+        ):
+            self.assertEqual(search.run(self.base, self.cache, 5, 5), 2)
+            sleep.assert_called_once_with(3)
+            prepare.assert_called_once()
+
     def test_explicit_scope_and_cache_hits(self):
         self.assertEqual(self.call("run", "--page", 2, self.path), 0)
         folder = self.entry()
