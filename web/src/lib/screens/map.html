@@ -49,6 +49,8 @@
 	.zoom button { min-width: var(--target); min-height: var(--target); border: 0; background: none; font-weight: 600; }
 	@media (pointer: coarse) { .zoom [data-zoom]:not([data-zoom="fit"]) { display: none; } }
 	#list { position: absolute; inset: 0; overflow: auto; padding: 0 12px max(24px, env(safe-area-inset-bottom)); }
+	/* The details below the stage keep clear of the lower edge themselves. */
+	main:has(+ aside:not(.idle)) { .zoom { bottom: 12px; } #list { padding-bottom: 24px; } }
 	#list h2 { margin: 18px 4px 6px; font-size: 14px; color: var(--muted); }
 	ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 	.item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; width: 100%; min-height: var(--target); padding: 6px 10px; border: 0; border-radius: 10px; background: var(--surface); text-align: start; }

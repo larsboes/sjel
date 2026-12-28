@@ -36,7 +36,6 @@ struct MapPage: View {
                         HomelabMapWebView(screen: page, map: map, chosen: chosen) { id in
                             if let page = map.node(id)?.page { open(page) }
                         } failed: { webFailed = true }
-                        .ignoresSafeArea(edges: .bottom)
                     }
                 } else {
                     VStack(spacing: SjelSpacing.m) {

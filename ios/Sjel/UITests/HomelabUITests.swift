@@ -175,6 +175,10 @@ final class HomelabUITests: XCTestCase {
         web.buttons["List"].firstMatch.tap()
         let svelte = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Svelte'")).firstMatch
         XCTAssertTrue(svelte.appears(within: 5))
+        // The end of the list scrolls clear of the tab bar.
+        web.swipeUp()
+        capture("map-web-list")
+        XCTAssertLessThan(svelte.frame.maxY, app.tabBars.firstMatch.frame.minY)
         svelte.tap()
         web.buttons["Connections"].firstMatch.tap()
         capture("map-web-connections")
