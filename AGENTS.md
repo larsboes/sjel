@@ -3,10 +3,9 @@
 Use the [vision](docs/Vision.md) to choose between options and to rank open work. Ask only when it does not decide.
 Read [Design](docs/Design.md) before you change or design a screen. Save new wishes about the look there.
 
-Obsidian owns prose and documents. Sjel owns the tooling and the structured data listed in its README. For migrations, follow
-[Data ownership and retiring old systems](README.md#data-ownership-and-retiring-old-systems).
-Workstreams, tasks, experiments and research are in the private repository `~/Developer/sjel-private/docs`. Read its `README.md` for the current focus.
-The direction and the long-term plans are in the owner's vault, in `Projects/LifeOS/LifeOS.md`. A machine without the vault works from `sjel-private`.
+The README says [which data has which home](README.md#data-ownership-and-retiring-old-systems), and how to move a kind of data.
+The private repository `~/Developer/sjel-private` is the overlay for data and settings. Its `docs/README.md` names the current focus and holds workstreams, tasks, experiments and research.
+The direction and the long-term plans are in the owner's vault, in `Projects/LifeOS/LifeOS.md`, until they move there too. A machine without the vault works from `sjel-private`.
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
 build and dependencies independent.
 

@@ -158,7 +158,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 - **Save Reel:** share a link and type a short note. Saves a Markdown note with its properties
   in `Resources/Inbox/Reels/`, without opening Obsidian.
 
-Scan placement follows the vault decision of 2026-11-23 (`Projects/LifeOS/Vault/Vault.md`). Both scans
+The vault's `Projects/LifeOS/Vault/Vault.md` sets where a scan goes. Both scans
 need an iPhone with LiDAR (a Pro model).
 
 ## Gear

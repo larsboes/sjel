@@ -165,7 +165,7 @@ It only reports on a repository that is directly in `~/Developer`, because no gr
 ## Supported platforms
 
 The Apple apps and Swift packages support only the newest major release of macOS, iOS and
-watchOS, now 27 (decision 2026-12-11). Use the newest APIs without fallbacks for older
+watchOS, now 27. Use the newest APIs without fallbacks for older
 releases. When Apple ships a new major release, change all of these in one commit:
 
 1. Raise `deploymentTarget` in `mac/Sjel/project.yml`, `ios/Sjel/project.yml` and
@@ -181,15 +181,18 @@ interruption and playback behavior still needs a check on a physical iPhone.
 
 ## Data ownership and retiring old systems
 
-The vault keeps prose and original documents. Sjel keeps structured data that an app handles better, one kind at a time.
+The vault keeps knowledge. Everything else moves to Sjel one kind at a time, and stays in the vault until then.
+Markdown and private settings go into a private repository beside this one, records into the web app.
 Each kind has one home:
 
-| Structured data | Home | In the vault |
+| Data | Home | In the vault |
 |---|---|---|
 | Ledger and finance settings | `~/Library/Application Support/Sjel/Finance`, as CSV and TOML ([Finance](finance/README.md)) | Statements, decisions and the note `Ledger.md` |
 | Trips: plans, packing lists and costs | The [web app](web/README.md#trips) on the homelab | The old trip notes, tickets, documents and the journal |
 | Places and people | The [web app](web/README.md#records) on the homelab | The old notes, which nothing updates |
 | Gear | The [web app](web/README.md#records) on the homelab | Old notes, photos, models and documents |
+| Content of the [atlas](web/README.md#atlas) | The private repository | |
+| Projects, plans, journal | The vault. They move to the private repository | |
 | Everything else | The vault | |
 
 To move another kind, the owner decides first. Then extend the backup, compare the tool's results before and after,

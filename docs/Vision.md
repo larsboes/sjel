@@ -7,16 +7,19 @@ updated: 2026-12-28
 
 # Vision
 
-Approved by the owner on 2026-12-23, updated at their request on 2026-12-24, 2026-12-27 and 2026-12-28. Only the owner changes it.
+Only the owner changes this page.
 
 Sjel exists so that its owner's information, devices and media work for them, in apps shaped around one person.
-The code is public, and each push publishes it. It stays just as personal. Notes, plans and personal values stay private.
-It owns one thing: the tools and structured data around the owner's life. The homelab keeps the records and runs the work. The owner opens the Swift apps, and new screens in them start as web pages.
+The code is public, and each push publishes it. It stays just as personal, but it holds only code and invented examples.
+It owns one thing: the tools around the owner's life, and the screens where they see and plan it. The homelab keeps the records and runs the work. The owner opens the Swift apps, and new screens in them start as web pages.
 
-## Knowledge in the vault, records in Sjel
+## Knowledge in the vault, life in Sjel
 
-- The vault is the owner's knowledge base: learning, journal, reflection, decisions, long-term plans and original documents.
+- The vault is the owner's knowledge base: what they learn, and what is true in general.
+- Projects, plans and the journal are Markdown files in a private repository, and Sjel shows and edits them. Each kind stays in the vault until it has moved.
+- Documents and papers are files in folders that iCloud can offload, not attachments in the vault.
 - Sjel holds the records and settings that an app fills, filters or plans with: finance, gear, rooms, trips, places and people.
+- The private repository is also the overlay for content and settings that the public code needs. Git syncs it to the homelab.
 - Each kind of data has one home. It moves once, on purpose, with a backup and an export to an open format.
 - Losing or silently replacing data is the worst bug Sjel can have.
 
