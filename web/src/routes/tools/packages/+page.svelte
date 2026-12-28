@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Filters from '#lib/ui/Filters.svelte';
 	import More from '#lib/ui/More.svelte';
+	import Places from '#lib/ui/Places.svelte';
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
 	import { counted, someOf } from '#lib/ui/text.js';
@@ -10,8 +11,6 @@
 
 	/** Unique places that use the package. */
 	const placesOf = (uses: { by: string; version: string }[]) => [...new Set(uses.map((u) => u.by))];
-	const placeHref = (place: string) =>
-		place === 'This Mac' ? `/map?at=${encodeURIComponent(`mac:${place}`)}` : `/projects/${place}`;
 	const versions = (uses: { version: string }[]) =>
 		[...new Set(uses.map((u) => u.version).filter(Boolean))].join(', ');
 </script>
@@ -74,7 +73,7 @@
 					{#if item.description}<p class="muted small">{item.description}</p>{/if}
 					<p class="small">
 						{#if places.length === 1}
-							<a href={placeHref(places[0]!)}>{places[0]}</a>
+							<Places {places} pages={data.pages} />
 						{:else}
 							{places.length} places ({someOf(places)})
 						{/if}{versions(item.uses) && ` · ${versions(item.uses)}`}

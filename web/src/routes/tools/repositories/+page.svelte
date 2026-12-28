@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Filters from '#lib/ui/Filters.svelte';
 	import More from '#lib/ui/More.svelte';
+	import Places from '#lib/ui/Places.svelte';
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
 	import { counted } from '#lib/ui/text.js';
@@ -48,11 +49,7 @@
 					{#if repository.description}<p class="muted small">{repository.description}</p>{/if}
 					{#if repository.usedBy.length}
 						<p class="small">
-							Used by
-							{#each repository.usedBy.slice(0, 3) as place, i (place)}{i ? ', ' : ''}<a
-									href={place === 'This Mac' ? `/map?at=${encodeURIComponent(`mac:${place}`)}` : `/projects/${place}`}
-									>{place}</a
-								>{/each}{#if repository.usedBy.length > 3}, +{repository.usedBy.length - 3} more{/if}
+							Used by <Places places={repository.usedBy} pages={data.pages} />
 						</p>
 					{/if}
 				</li>

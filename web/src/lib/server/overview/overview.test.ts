@@ -194,6 +194,15 @@ test('repositories: a match in the name comes first, and the filters count the m
 	expect(views.repositories(stars!, '', '', 1).rows).toHaveLength(1);
 });
 
+test('only a project and this Mac have a page, not a package manager', () => {
+	const all = filled();
+	const pages = views.placePages(all);
+	expect(pages['own/auto']).toBe('/projects/own/auto');
+	expect(pages['This Mac']).toBe('/map?at=mac%3AThis%20Mac');
+	expect(pages['Homebrew']).toBeUndefined();
+	for (const name of Object.keys(pages)) if (name !== 'This Mac') expect(views.project(all, name)).toBeTruthy();
+});
+
 test('packages filter by kind, project and state', () => {
 	const { stars } = filled();
 	const names = (filters: Partial<{ state: string; kind: string; project: string }>) =>

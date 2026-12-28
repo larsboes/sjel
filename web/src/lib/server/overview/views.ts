@@ -220,6 +220,13 @@ export function projectRows({ decisions, stack, stars }: All): Project[] {
 
 	return [...found.values()];
 }
+/** The page of each place that a list names. A place that is no project, such as Homebrew, has none. */
+export const placePages = (all: All): Record<string, string> => ({
+	...Object.fromEntries(
+		projectRows(all).map(({ name }) => [name, `/projects/${name.split('/').map(encodeURIComponent).join('/')}`])
+	),
+	[THIS_MAC]: `/map?at=${encodeURIComponent(`mac:${THIS_MAC}`)}`
+});
 export const projects = (all: All, search: string, filter: string) => projectList(projectRows(all), search, filter);
 
 type Use = Stack['technologies'][number]['projects'][number]['uses'][number];
