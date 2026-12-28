@@ -63,6 +63,23 @@ class Affected(unittest.TestCase):
 
     def test_the_web_app_reaches_the_contract_with_the_record_store(self):
         self.assertEqual(reach("web/src/hooks.server.ts"), {"record-contract"})
+        self.assertEqual(
+            reach("web/src/routes/api/records/+server.ts"), {"record-contract"}
+        )
+
+    def test_a_web_page_reaches_no_swift(self):
+        self.assertEqual(
+            reach(
+                "web/src/routes/rooms/+page.svelte",
+                "web/src/routes/+page.server.ts",
+                "web/src/app.css",
+                "web/src/lib/server/map/map.test.ts",
+            ),
+            set(),
+        )
+
+    def test_a_web_file_that_the_swift_tests_read_reaches_them(self):
+        self.assertIn("sjel-kit", reach("web/src/lib/screens/map.html"))
 
     def test_prose_and_unrelated_tools_reach_nothing(self):
         self.assertEqual(

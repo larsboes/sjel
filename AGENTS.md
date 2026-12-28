@@ -11,22 +11,27 @@ build and dependencies independent.
 
 ## Web or Swift
 
-A screen is a page of the [web app](web/README.md), and the Swift apps show that page. Decide for each feature, not for each app:
+Native is preferred, but a Swift change is slow to build and to release. So new work starts as a page of the [web app](web/README.md), which shows a change in seconds.
+Decide for each feature, not for each app:
 
 | Build it in | When |
 |---|---|
-| Web | It shows, edits, compares or explores records. It will change often. It is useful in a browser too. |
+| Web | It shows, edits, compares or explores records, also when a native screen already does that. It will change often. |
 | Swift | It needs a sensor, Health, sound, sleep, a widget, the Watch, a notification, Photos or local files, or it must work without a network at once. |
 
 If both fit, choose the web. A feature can be split: the iPhone scans a room, and the web page shows it.
-Do not add to a native screen whose job a web page can do. Repair it, or replace it with the page.
+
+- **Native screens stay.** Add the web page beside them, as in Rooms. Never remove a native screen or make a web page its default unless the owner asks.
+- **Native work now:** what only a device can do, repairs, small improvements, and updates for new system and package versions.
+- **Later** a settled web page may move into the native app. The owner decides when.
 
 Personal data and settings never go into this repository, also not as an example or a default. [This repository is public](#this-repository-is-public) names their homes.
 
 ## Keep the Mac cool
 
 - **Run selective checks for what you changed.** Run the smallest type check, test or build that covers the files you edited (for example `bun run check` and focused `bun test` for `web/`, `ruff` for Python). Do not rebuild Swift or run unrelated suites when no Swift files changed.
-- Reserve full `build.sh`, `deploy.sh`, `swift test` and `verify-all --all` for Swift changes, releases, or when the owner asks for them.
+- **Swift changed:** test the changed package or app. `bash shell/verify-all --changed` picks the suites that a change can reach and skips each one that already passed.
+  Leave `verify-all --all` to the nightly run, or run it when the owner asks.
 - When asked to test, run the smallest test that checks the change. App tests cannot pause to cool down.
 - Keep the [thermal limits](shell/README.md#build-load) on. Never use `SJEL_FAST=1` without explicit approval for that run.
 - `build.sh`, `deploy.sh` and `verify-all` take the build slot automatically. Run other heavy commands through `shell/build-slot <command>`, including `swift test` and [room training](room-capture/README.md#limits).
@@ -41,7 +46,7 @@ The global prompt's Code changes and Verify sections apply. Sjel adds these, bef
 2. **Generated copies follow their source.** If a platform needs generated copies, update them from the source and check that they agree. Keep compatibility code only for an explicit migration.
 3. **Keep the diff about the job.** Do not rename for style or split a file only to reach a line count.
 4. **Verify what you changed.** Run the smallest type check or test covering the edited area. Add a focused regression check for bugs where practical, distinguish a passing build from a live check, and use temp roots (never real user state). Always state what you did not run or verify.
-5. **Repo gate before a release (or when asked).** `bash shell/verify-all` runs every tool's tests plus `ruff` (lint and format check), `typos`, `shellcheck`, the offline doc link check, and `shell/check-readme-index` (configs: `ruff.toml`, `_typos.toml`) and exits 0 when all pass. Use `--changed` when checking a batch of edits; use `--all` after an Xcode or macOS update. A new test suite goes into `shell/verify-all` in the same change. The gate also runs `uvx ruff format --check`, so format each Python file you change with `uvx ruff format <file>`.
+5. **Repo gate before a merge of a batch.** `bash shell/verify-all` runs every tool's tests plus `ruff` (lint and format check), `typos`, `shellcheck`, the offline doc link check, and `shell/check-readme-index` (configs: `ruff.toml`, `_typos.toml`) and exits 0 when all pass. Use `--changed` when checking a batch of edits; use `--all` after an Xcode or macOS update. A new test suite goes into `shell/verify-all` in the same change. The gate also runs `uvx ruff format --check`, so format each Python file you change with `uvx ruff format <file>`.
 6. **Close the loop in the notes** (`~/Developer/sjel-private/docs`). Tick the task items and workstream `next:` lines that your change completes, with the commit. Add the follow-ups you flagged. Do not tick an item that you did not verify.
 
 ## Improvement sweep
@@ -81,14 +86,14 @@ Only a change to prose or a single small file may go directly to `main`. The not
 | Antigravity or a second Claude Code | `shell/lane start <name>`, write the task to `.build/task.md` there, then start it in auto mode in a Rex pane in that folder |
 | The session itself | `shell/lane start <name>` |
 
-**A worker** commits to its branch. It leaves builds and tests alone unless asked or preparing a release. It reports the branch,
+**A worker** commits to its branch. It runs the smallest check of what it changed. It reports the branch,
 what it changed, and the follow-ups. It does not merge, push, install, release or edit the notes.
 
 **The lead** merges finished branches as one batch:
 
 1. Read each diff. Compare it with the task and look for removed behavior.
 2. Rebase the first branch onto `main` and each next branch onto the one before it.
-3. Run `bash shell/verify-all --changed` only before a release or when the owner asks for it.
+3. Run `bash shell/verify-all --changed` once for the whole batch.
 4. In the main checkout, run `git merge --ff-only <last branch>`. If Git refuses because of another session's files, stop and tell the owner.
 5. Push. Update the notes in `~/Developer/sjel-private/docs`, then commit and push them there. Run `shell/lane done <folder>` for each lane.
 

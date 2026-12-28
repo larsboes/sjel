@@ -52,7 +52,15 @@ SUITES = {
 }
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
-NON_BUILD_INPUTS = ("*.md", "vault-intake/Experiments/*.py")
+# A page, a style or a test of the web app cannot change an answer that the native apps read. Its own check covers it.
+NON_BUILD_INPUTS = (
+    "*.md",
+    "vault-intake/Experiments/*.py",
+    "web/*.svelte",
+    "web/*.css",
+    "web/*.test.ts",
+    "web/*/+page.server.ts",
+)
 
 
 def build_input(name: str) -> bool:
@@ -71,6 +79,8 @@ READS = {
         "web/test/offline-trip-v1.json",
         "web/test/trip-change-v1.json",
         "web/test/phone",
+        # HomelabMapScreenTests opens the real page.
+        "web/src/lib/screens",
     ],
 }
 # What each light check of verify-all reads: folders and files, prose included. `.git` allows the commit, which does not

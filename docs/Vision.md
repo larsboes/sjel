@@ -39,12 +39,13 @@ It owns one thing: the tools around the owner's life, and the screens where they
 
 ## Web screens inside the Swift apps
 
-- A new screen starts as a web page, because it changes without a release. The Swift apps show it. It may move to Swift later, or never.
+- Native is preferred. A new screen still starts as a web page, because a Swift change takes long to build and to release. The Swift apps show the page.
+- Native screens stay, and a web page is added beside them, also for the same job. A settled page may move to Swift later.
 - The iPhone comes first, then the Mac. Both show the same records and share their parts. The Watch and widgets carry the moments that need no app.
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.
 - What the owner needs on the way also works without a network, from a copy that shows its age. That part starts small and grows.
 - A web screen in the apps also opens from a copy without a network and shows its age.
-- A native screen goes when a web page does its whole job, not before.
+- A native screen goes only when the owner asks for it.
 
 ## Trust is earned by a trial
 
@@ -78,7 +79,7 @@ It owns one thing: the tools around the owner's life, and the screens where they
 - A general product that removes the personal parts to suit everyone.
 - A second copy of information that already has a home.
 - Support for older systems.
-- Two screens for the same job, one on the web and one in Swift.
+- Two implementations of one rule about the records. A web page and a native screen may show the same thing.
 - A manager, shared build layer or framework over the tools.
 
 A change fits when it removes a step from the owner's real week, improves something they already use,
