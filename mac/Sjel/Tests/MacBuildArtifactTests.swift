@@ -17,7 +17,7 @@ struct MacBuildArtifactTests {
 
         func writeInfo(id: UUID, release: String = "v2026.01.02") throws {
             let info: [String: Any] = ["CFBundleIdentifier": bundleID, "SjelBuildID": id.uuidString,
-                                       "SjelBuildTimestamp": 42.5, "SjelRelease": release]
+                                       "SjelBuildTimestamp": 42.5, "SjelRelease": release, "SjelCommit": "abc123"]
             let bytes = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
             try bytes.write(to: contents.appending(path: "Info.plist"), options: .atomic)
         }
@@ -33,6 +33,7 @@ struct MacBuildArtifactTests {
             preconditionFailure("A published build with valid metadata should be ready")
         }
         #expect(selected.builtAt == 42.5)
+        #expect(selected.commit == "abc123")
         #expect(selected.release == "v2026.01.02")
         let otherBuild = UUID()
         try writeInfo(id: otherBuild)

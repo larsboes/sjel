@@ -794,6 +794,10 @@ bash build.sh --test
 ../../shell/release --mac   # the only normal way to install
 ```
 
+The Mac updater shows the [release plan](../../shell/README.md#preview-a-release) before starting a build.
+Cancel to leave the apps alone. If the pushed commit changes, preview again.
+Installing a ready Mac build and retrying the Watch use existing builds without another preview.
+
 `shell/release` runs `build.sh --install` in the release checkout. In any other checkout, `--install` is refused
 ([rules](../../AGENTS.md#release-the-apps)). The built app names its `SjelRelease` and `SjelCommit` in `Info.plist`.
 

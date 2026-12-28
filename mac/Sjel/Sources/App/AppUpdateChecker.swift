@@ -178,36 +178,134 @@ final class AppUpdateChecker {
 
     /// Installs on the iPhone, and on the Watch too when one is reachable. `deploy.sh` decides.
     func deployToPhone() {
-        guard !isDeployingIOS, mobileDevices?.phone != nil else { return }
-        Task { _ = await runDeploy(watchOnly: false) }
+        guard mobileDevices?.phone != nil else { return }
+        requestRelease(.phone)
     }
 
     /// Installs the Watch app from the last iPhone build, without building again.
     func deployWatchOnly() {
-        guard !isDeployingIOS else { return }
-        Task { _ = await runDeploy(watchOnly: true) }
+        guard !isDeployingIOS, !isUpdating else { return }
+        Task { _ = await runDeploy(plan: nil) }
     }
 
     /// iPhone (and Watch) first, then the Mac, because installing the Mac app relaunches Sjel.
     func deployEverywhere() {
-        guard !isDeployingIOS, !isUpdating else { return }
-        Task {
-            if mobileDevices?.phone != nil {
-                _ = await runDeploy(watchOnly: false)
+        requestRelease(mobileDevices?.phone == nil ? .mac : .both)
+    }
+
+    func rebuildAndRelaunch() {
+        requestRelease(.mac)
+    }
+
+    private enum Target {
+        case mac, phone, both
+
+        var arguments: [String] {
+            switch self {
+            case .mac: ["--mac"]
+            case .phone: ["--phone"]
+            case .both: []
             }
-            rebuildAndRelaunch()
         }
     }
 
-    private func runDeploy(watchOnly: Bool) async -> Bool {
+    struct ReleasePlan: Decodable, Sendable {
+        let commit: String
+        let details: String
+
+        func arguments(for mode: String) -> [String] { [mode, "--expect", commit] }
+
+        @MainActor func alert(relaunch: Bool) -> NSAlert {
+            let alert = NSAlert()
+            alert.messageText = "Review the Sjel update"
+            alert.informativeText = "Sjel checks the commit again before building."
+            let scroll = NSTextView.scrollableTextView()
+            scroll.frame.size = NSSize(width: 440, height: 240)
+            if let text = scroll.documentView as? NSTextView {
+                text.isEditable = false
+                text.font = .preferredFont(forTextStyle: .body)
+                text.string = details
+            }
+            alert.accessoryView = scroll
+            alert.addButton(withTitle: relaunch ? "Update & Relaunch" : "Deploy")
+            alert.addButton(withTitle: "Cancel")
+            return alert
+        }
+    }
+
+    /// Preview only on demand. Polling for changes must not hash the checkout or start Xcode tools.
+    private func requestRelease(_ target: Target) {
+        guard !isUpdating, !isDeployingIOS else { return }
+        isUpdating = true
+        lastError = nil
+        updatePhase = "Checking the release plan…"
+        Task {
+            if target == .mac, let ready = await refreshUpdateState(force: true) {
+                installMac(ready: ready, plan: nil)
+                return
+            }
+            let plan = await confirmRelease(target)
+            isUpdating = false
+            updatePhase = nil
+            guard let plan else {
+                if target == .phone, let error = lastError {
+                    iosDeployStatus = error
+                    lastError = nil
+                }
+                return
+            }
+            if target != .mac {
+                _ = await runDeploy(plan: plan)
+            }
+            if target != .phone {
+                isUpdating = true
+                updatePhase = "Checking the Mac build…"
+                let ready = await refreshUpdateState(force: true)
+                installMac(ready: ready?.commit == plan.commit ? ready : nil, plan: plan)
+            }
+        }
+    }
+
+    private func confirmRelease(_ target: Target) async -> ReleasePlan? {
+        let arguments = ["--plan-json"] + target.arguments
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                try Subprocess.run(SjelPaths.releaseTool.path, arguments: arguments, in: SjelPaths.repoRoot)
+            }.value
+            guard result.exitCode == 0 else {
+                let reason = result.stderrText.trimmingCharacters(in: .whitespacesAndNewlines)
+                lastError = reason.isEmpty ? "Couldn’t preview the release." : reason
+                return nil
+            }
+            let plan = try JSONDecoder().decode(ReleasePlan.self, from: result.stdout)
+            let alert = plan.alert(relaunch: target != .phone)
+            let response: NSApplication.ModalResponse
+            if let window = NSApp.mainWindow, window.isVisible, window.attachedSheet == nil {
+                response = await alert.beginSheetModal(for: window)
+            } else {
+                response = alert.runModal()
+            }
+            return response == .alertFirstButtonReturn ? plan : nil
+        } catch {
+            lastError = "Couldn’t preview the release: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// A Watch retry uses the last phone build and needs no release.
+    private func runDeploy(plan: ReleasePlan?) async -> Bool {
+        let watchOnly = plan == nil
         let phone = mobileDevices?.phone
         let watch = mobileDevices?.watch
         isDeployingIOS = true
         iosDeployStatus = watchOnly ? "Installing on Apple Watch…"
             : watch == nil ? "Building & deploying to iPhone…" : "Building & deploying to iPhone + Watch…"
         let directory = watchOnly ? SjelPaths.releaseMobileProject : SjelPaths.repoRoot
-        let (tool, arguments) = watchOnly ? ("/bin/bash", ["deploy.sh", "--watch-only"])
-            : (SjelPaths.releaseTool.path, ["--phone"])
+        let (tool, arguments) = if let plan {
+            (SjelPaths.releaseTool.path, plan.arguments(for: "--phone"))
+        } else {
+            ("/bin/bash", ["deploy.sh", "--watch-only"])
+        }
         var environment = ProcessInfo.processInfo.environment
         if let phone { environment["IOS_UDID"] = phone.udid }
         if let watch { environment["WATCH_UDID"] = watch.udid }
@@ -228,16 +326,17 @@ final class AppUpdateChecker {
         return outcome.0
     }
 
-    func rebuildAndRelaunch() {
-        guard !isUpdating, let bundleID = Bundle.main.bundleIdentifier else { return }
+    private func installMac(ready selected: MacBuildArtifact?, plan: ReleasePlan?) {
+        guard let bundleID = Bundle.main.bundleIdentifier else {
+            isUpdating = false
+            lastError = "Couldn’t identify the installed app."
+            return
+        }
         isUpdating = true
-        updatePhase = "Checking build…"
-        lastError = nil
         let macDir = SjelPaths.releaseMacProject
         let pid = ProcessInfo.processInfo.processIdentifier
 
         Task {
-            let selected = await refreshUpdateState(force: true)
             updatePhase = selected == nil ? "Checking & building the release…" : "Installing & relaunching…"
             let failure = await Task.detached(priority: .utility) { () -> String? in
                 func run(_ tool: String, _ arguments: [String], in directory: URL, failure: String) throws -> String? {
@@ -260,9 +359,10 @@ final class AppUpdateChecker {
                     if let selected {
                         artifact = selected
                     } else {
-                        if let message = try run(SjelPaths.releaseTool.path, ["--build"], in: SjelPaths.repoRoot,
+                        guard let plan else { return "Missing release plan." }
+                        if let message = try run(SjelPaths.releaseTool.path, plan.arguments(for: "--build"), in: SjelPaths.repoRoot,
                                                  failure: "Release failed") { return message }
-                        guard let built = MacBuildArtifact.read(in: macDir, bundleID: bundleID) else {
+                        guard let built = MacBuildArtifact.read(in: macDir, bundleID: bundleID), built.commit == plan.commit else {
                             return "The release finished without a ready Sjel app."
                         }
                         artifact = built

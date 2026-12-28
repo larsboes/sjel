@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import os
 import Testing
@@ -43,6 +44,32 @@ struct MacRuntimeEfficiencyTests {
             hasCheckedOnce: true, thermal: .nominal, power: ac,
             lastPausedCount: 2, lastThermal: .nominal, lastPower: ac
         ))
+    }
+
+    @Test func releasePlanPinsBothBuildsToThePreviewedCommit() throws {
+        let data = Data(#"{"commit":"abc123","details":"Test: mac/Sjel"}"#.utf8)
+        let plan = try JSONDecoder().decode(AppUpdateChecker.ReleasePlan.self, from: data)
+        #expect(plan.arguments(for: "--build") == ["--build", "--expect", "abc123"])
+        #expect(plan.arguments(for: "--phone") == ["--phone", "--expect", "abc123"])
+    }
+
+    @Test @MainActor func releasePreviewDrawsLongPlansWithoutExpandingTheWindow() throws {
+        let details = String(repeating: "Run checks: shell/release, shell/affected\n", count: 60)
+        let plan = AppUpdateChecker.ReleasePlan(commit: "abc123", details: details)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let alert = plan.alert(relaunch: true)
+            alert.window.appearance = NSAppearance(named: appearance)
+            alert.layout()
+            let scroll = try #require(alert.accessoryView as? NSScrollView)
+            let text = try #require(scroll.documentView as? NSTextView)
+            #expect(text.string == details)
+            #expect(!text.isEditable)
+            #expect(alert.buttons.last?.title == "Cancel")
+            let image = try #require(scroll.bitmapImageRepForCachingDisplay(in: scroll.bounds))
+            scroll.cacheDisplay(in: scroll.bounds, to: image)
+            #expect(image.pixelsWide > 0 && image.pixelsHigh > 0)
+            #expect(text.bounds.height > scroll.contentSize.height)
+        }
     }
 
     @Test func appUpdateCheckerFingerprintDetectsGitAndReceiptChanges() throws {

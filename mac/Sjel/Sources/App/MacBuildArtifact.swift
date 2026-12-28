@@ -5,12 +5,14 @@ struct MacBuildArtifact: Sendable {
     let id: UUID
     let builtAt: TimeInterval
     let release: String
+    let commit: String?
 
     private struct BuildInfo: Decodable {
         let CFBundleIdentifier: String
         let SjelBuildID: UUID
         let SjelBuildTimestamp: TimeInterval
         let SjelRelease: String
+        let SjelCommit: String?
     }
 
     /// The build script publishes this receipt only after signing and verifying the bundle.
@@ -28,7 +30,7 @@ struct MacBuildArtifact: Sendable {
               let info = try? PropertyListDecoder().decode(BuildInfo.self, from: data),
               info.CFBundleIdentifier == bundleID, info.SjelBuildID == id,
               !info.SjelRelease.isEmpty else { return nil }
-        return Self(url: url, id: id, builtAt: info.SjelBuildTimestamp, release: info.SjelRelease)
+        return Self(url: url, id: id, builtAt: info.SjelBuildTimestamp, release: info.SjelRelease, commit: info.SjelCommit)
     }
 
     func relaunchArguments(after pid: Int32) -> [String] {
