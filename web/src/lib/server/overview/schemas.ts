@@ -1,3 +1,6 @@
+import { complete, problems } from '#lib/atlas/model.js';
+import type { Atlas } from '#lib/atlas/types.js';
+import { combine, read } from '../atlas/parse.js';
 import { task } from './tasks.js';
 import {
 	exactly,
@@ -9,8 +12,10 @@ import {
 	object,
 	optional,
 	record,
+	ShapeError,
 	text,
-	type Of
+	type Of,
+	type Shape
 } from '../shape.js';
 
 /** `decisions.json` from `publish_decisions` in security/report.py. */
@@ -142,7 +147,22 @@ const stars = object({
 });
 
 const tasks = object({ schema_version: exactly(1), generated: text, tasks: list(task) });
-export const SCHEMAS = { decisions, stack, stars, tasks };
+
+/** The YAML files of the atlas in their order. One parser reads them, and a mistake is refused with its place. */
+const things: Shape<Atlas> = (value, path) => {
+	const files = list(object({ name: text, content: text }))(value, path);
+	try {
+		const source = combine(...files.map((file) => read(file.content, file.name)));
+		const wrong = problems(source);
+		if (wrong.length) throw new Error(wrong.join(' '));
+		return complete(source);
+	} catch (error) {
+		throw new ShapeError(`The atlas has a mistake. ${(error as Error).message}`);
+	}
+};
+const atlas = object({ schema_version: exactly(1), generated: text, files: things });
+
+export const SCHEMAS = { decisions, stack, stars, tasks, atlas };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

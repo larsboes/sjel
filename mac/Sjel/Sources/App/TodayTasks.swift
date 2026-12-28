@@ -43,14 +43,16 @@ struct TodayTask: Identifiable, Sendable {
             }
             guard file.pathExtension == "md" else { continue }
             let parts = file.pathComponents.suffix(entries.level)
-            guard let project = parts.first, parts.dropLast().contains("Tasks"),
+            // A project can be inside another one, so its folder is the one that holds `Tasks`.
+            guard let tasks = parts.dropFirst().dropLast().firstIndex(of: "Tasks"), let project = parts[..<tasks].last,
                   let values = fields(file), values["type"] == "task",
                   let status = values["status"], ["open", "doing"].contains(status) else { continue }
-            if priorities[project] == nil {
-                let owner = projects.appending(path: project).appending(path: project + ".md")
-                priorities[project] = fields(owner)?["priority"].flatMap(Int.init) ?? 3
+            let home = parts[..<tasks].joined(separator: "/")
+            if priorities[home] == nil {
+                let owner = projects.appending(path: home).appending(path: project + ".md")
+                priorities[home] = fields(owner)?["priority"].flatMap(Int.init) ?? 3
             }
-            let priority = values["priority"].flatMap(Int.init) ?? priorities[project] ?? 3
+            let priority = values["priority"].flatMap(Int.init) ?? priorities[home] ?? 3
             found.append(Self(
                 title: file.deletingPathExtension().lastPathComponent, project: project, url: file,
                 relativePath: "Projects/" + parts.joined(separator: "/"),

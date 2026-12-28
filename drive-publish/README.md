@@ -6,7 +6,7 @@ run is a dry run until you add `--write`.
 
 The vault stays the source of truth. The tool never writes to the vault and never deletes a
 Doc. It skips a Doc that someone edited in Drive. The design and the Gemini test are in the
-vault's `Projects/Vault/Vault.md`, section "Google Drive for Gemini".
+vault's `Projects/LifeOS/Vault/Vault.md`, section "Google Drive for Gemini".
 
 ```sh
 ./drive-publish/drive-publish            # show what would change

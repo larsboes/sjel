@@ -57,6 +57,17 @@ test('Home only receives open project task metadata and ranks overdue tasks firs
 	expect(views.loadAll(store).tasks).toEqual(loaded);
 });
 
+test('a project inside another one keeps its own name and priority', () => {
+	const inner = join(folder, 'Projects', 'Home', 'Garden');
+	mkdirSync(join(inner, 'Tasks'), { recursive: true });
+	writeFileSync(join(folder, 'Projects', 'Home', 'Home.md'), '---\npriority: 3\n---\n');
+	writeFileSync(join(inner, 'Garden.md'), '---\npriority: 1\n---\n');
+	writeFileSync(join(inner, 'Tasks', 'Water.md'), '---\ntype: task\nstatus: open\n---\n');
+	const { tasks } = projectTasks(folder);
+	expect(tasks).toMatchObject([{ path: 'Projects/Home/Garden/Tasks/Water.md', priority: 1 }]);
+	expect(priorities(tasks, 0)[0]).toMatchObject({ project: 'Garden', title: 'Water' });
+});
+
 test('a snapshot is stored as it was sent and read again after a change', () => {
 	expect(store.get('stack')).toEqual({ state: 'missing' });
 	store.put('stack', bytes(stack));

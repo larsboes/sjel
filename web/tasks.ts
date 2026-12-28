@@ -2,6 +2,7 @@
 import { closeSync, lstatSync, openSync, readSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { YAML } from 'bun';
+import { projectOf } from './src/lib/server/overview/tasks.js';
 import { isDate } from './src/lib/trips/time.js';
 
 const skip = new Set(['Archive', 'Assets', 'Credentials', 'Documents', 'Sources']);
@@ -29,8 +30,8 @@ export function projectTasks(vault: string) {
 	for (const project of readdirSync(root, { withFileTypes: true })) {
 		if (!project.isDirectory() || !allowed(project.name)) continue;
 		const folder = join(root, project.name);
-		const owner = join(folder, project.name + '.md');
-		let priority: unknown;
+		/** The priority of each project folder. A task without its own inherits it. */
+		const priorities = new Map<string, unknown>();
 		const pending = [folder];
 		while (pending.length) {
 			const directory = pending.pop()!;
@@ -41,10 +42,15 @@ export function projectTasks(vault: string) {
 				if (!entry.isFile() || !entry.name.endsWith('.md') || !directory.slice(folder.length).split('/').includes('Tasks')) continue;
 				const fields = header(path);
 				if (fields.type !== 'task' || (fields.status !== 'open' && fields.status !== 'doing')) continue;
-				priority ??= lstatSync(owner, { throwIfNoEntry: false })?.isFile() ? header(owner).priority ?? 3 : 3;
-				const rank = Number(fields.priority ?? priority);
+				const name = path.slice(vault.length).replace(/^\/+/, '');
+				const home = join(vault, name.slice(0, name.indexOf('/Tasks/')));
+				if (!priorities.has(home)) {
+					const owner = join(home, projectOf(name) + '.md');
+					priorities.set(home, lstatSync(owner, { throwIfNoEntry: false })?.isFile() ? header(owner).priority ?? 3 : 3);
+				}
+				const rank = Number(fields.priority ?? priorities.get(home));
 				tasks.push({
-					path: path.slice(vault.length).replace(/^\/+/, ''),
+					path: name,
 					priority: rank === 1 || rank === 2 ? rank : 3,
 					doing: fields.status === 'doing',
 					due: isDate(fields.due) ? fields.due : null

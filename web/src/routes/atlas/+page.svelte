@@ -1,0 +1,219 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { AtlasIndex } from '#lib/atlas/model.js';
+	import { count, href, machineColumns, offSentence, readPlace, up, view } from '#lib/atlas/view.js';
+	import AtlasList from './AtlasList.svelte';
+	import Ground from './Ground.svelte';
+	import Panel from './Panel.svelte';
+
+	let { data } = $props();
+
+	const place = $derived(readPlace((page.shallow?.url ?? page.url).searchParams));
+	const index = $derived(new AtlasIndex(data.atlas));
+	const shown = $derived(view(index, place));
+	const back = $derived(up(place, index));
+
+	const title = $derived(shown.story?.flow.title ?? (shown.off ? `${shown.off.entity.name} is off` : shown.at?.name));
+	const summary = $derived.by(() => {
+		const n = (kind: string) => index.atlas.entities.filter((e) => e.kind === kind).length;
+		const machines = machineColumns(index).machines.length;
+		return `${count(n('area'), 'area')}, ${count(n('project'), 'project')} and the ${count(machines, 'machine')} they run on. Pick anything.`;
+	});
+
+	let main = $state<HTMLElement>();
+	let list = $state<ReturnType<typeof AtlasList>>();
+
+	/** Goes to an address of this page without loading anything. Focus follows, so that a screen reader reads the answer. */
+	async function open(to: string) {
+		const left = shown.strong;
+		const upward = back !== null && to === href(back);
+		const step = Boolean(shown.story) && to.includes('?story=');
+		await goto(to, { shallow: true, replace: step });
+		await tick();
+		const thing = upward && left ? main?.querySelector<HTMLElement>(`.ground [data-id="${CSS.escape(left.id)}"]`) : null;
+		const target = thing?.checkVisibility() ? thing : main?.querySelector<HTMLElement>('.answer h2');
+		target?.focus({ preventScroll: true });
+		// Nothing moves when it is already on the screen.
+		target?.scrollIntoView({ block: 'nearest' });
+	}
+
+	/** Every link on this page is a real address. A plain click changes the view in place. */
+	function follow(event: MouseEvent) {
+		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const link = (event.target as Element).closest('a');
+		if (!link || link.origin !== location.origin || link.pathname !== page.url.pathname || link.hash) return;
+		event.preventDefault();
+		void open(link.pathname + link.search);
+	}
+
+	function key(event: KeyboardEvent) {
+		if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
+		if ((event.target as Element).closest?.('input, textarea, select, [contenteditable]')) return;
+		if (event.key === 'Escape' && back) {
+			event.preventDefault();
+			void open(href(back));
+		} else if (event.key === '/') {
+			event.preventDefault();
+			list?.open();
+		}
+	}
+</script>
+
+<svelte:window onkeydown={key} />
+
+<svelte:head><title>{title ? `${title} · ` : ''}Atlas · Sjel</title></svelte:head>
+
+<!-- The handler only speeds up real links, which the keyboard already reaches. There is nothing to load before a click. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="atlas" data-wide bind:this={main} onclick={follow} data-sveltekit-preload-data="false">
+	<header>
+		<h1>Atlas</h1>
+		<p class="muted">{#if data.state === 'ok'}{summary} {/if}<a href="/atlas/data">See the data behind it</a></p>
+		{#if data.state !== 'ok'}
+			<p class="notice">{data.state === 'missing' ? 'The Mac has not sent the atlas yet.' : 'This app cannot read the atlas from the Mac.'}</p>
+		{/if}
+		{#if data.state === 'ok'}<a class="skip" href="#atlas-map">Skip to the map</a>{/if}
+	</header>
+
+	{#if data.state === 'ok'}
+	<div class="board">
+		<Panel {index} {place} {shown} />
+		<Ground {index} {place} {shown} />
+	</div>
+
+	{#if shown.strong && back}
+		<nav class="bar glass" aria-label="One level up">
+			{#if shown.story}
+				{const { flow, step } = $derived(shown.story)}
+				<a href={href({})}>Close</a>
+				<span>{step} of {flow.steps.length}</span>
+				{#if step < flow.steps.length}<a href={href({ story: flow.id, step: step + 1 })}>Next</a>{:else}<a href={href({})}>Done</a>{/if}
+			{:else if shown.off && !shown.at}
+				<span>{offSentence(shown.off.entity, shown.off.impact)}</span>
+				<a href={href(back)}>Turn on</a>
+			{:else}
+				<a href={href(back)}>‹ {back.off ? 'What if' : (index.get(back.at)?.name ?? 'Everything')}</a>
+			{/if}
+		</nav>
+	{/if}
+
+	<AtlasList {index} bind:this={list} />
+	{/if}
+</div>
+
+<style>
+	.atlas {
+		/* The space for the names of the layers. */
+		--label: 7rem;
+		--attention: var(--warn);
+		--alarm: var(--danger);
+		/* Outline of a picked thing, and a form that is not picked. */
+		--outline: var(--control-line);
+		--form: color-mix(in oklab, var(--accent) 45%, var(--surface));
+		--radius-pill: 2rem;
+	}
+
+	header {
+		margin-bottom: 1.5rem;
+	}
+
+	.skip {
+		position: absolute;
+		padding: 0.4rem 0.9rem;
+		border-radius: var(--radius-pill);
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 0.875rem;
+	}
+
+	.skip:not(:focus) {
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+
+	.board {
+		display: grid;
+		gap: 1.5rem;
+	}
+
+	.board :global(.ground) {
+		scroll-margin-top: 1rem;
+	}
+
+	/* Room for the trail above the heading of the panel. */
+	.board :global(:is(.answer h2, [data-id])) {
+		scroll-margin-block: 5rem;
+	}
+
+	.bar {
+		display: none;
+	}
+
+	@media (width >= 75rem) {
+		.board {
+			grid-template-columns: minmax(0, 1fr) 18rem;
+		}
+
+		/* The panel comes first in the document, because it holds the answer. */
+		.board :global(.answer) {
+			grid-area: 1 / 2;
+		}
+
+		.board :global(.ground) {
+			grid-area: 1 / 1;
+		}
+	}
+
+	@media (width >= 95rem) {
+		.board {
+			grid-template-columns: minmax(0, 1fr) 19rem;
+		}
+
+		/* In line with the first column of the map. */
+		header {
+			padding-inline-start: var(--label);
+		}
+	}
+
+	/* The shorter side stays in view while the longer one scrolls. */
+	@media (width >= 75rem) and (height >= 700px) {
+		.board > :global(*) {
+			position: sticky;
+			top: 1rem;
+			align-self: start;
+		}
+	}
+
+	@media (width < 75rem) {
+		.bar {
+			position: sticky;
+			bottom: calc(var(--bar) + 0.5rem);
+			z-index: 3;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 1rem;
+			min-height: 3.25rem;
+			margin-top: 1rem;
+			padding: 0 1.125rem;
+			border-radius: var(--radius-pill);
+			background: var(--glass);
+			box-shadow: var(--shadow);
+			font-size: 0.9375rem;
+		}
+
+		.bar a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 2.75rem;
+			color: var(--accent);
+			font-weight: 500;
+			text-decoration: none;
+			white-space: nowrap;
+		}
+	}
+</style>

@@ -36,7 +36,12 @@ const tasks = {
 	generated: new Date().toISOString(),
 	tasks: [{ path: 'Projects/Demo/Tasks/Check the station map.md', priority: 1, due: null, doing: true }]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks }) as [SnapshotName, object][])
+const atlas = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	files: [{ name: 'atlas.yaml', content: await Bun.file(join(import.meta.dir, '../samples/atlas.yaml')).text() }]
+};
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, atlas }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

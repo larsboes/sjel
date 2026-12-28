@@ -2,13 +2,14 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Send the three overview files of this Mac to the Sjel web app.
+"""Send the overview files of this Mac to the Sjel web app.
 
 Usage: web/push-snapshots [<url>] [--refresh] [--tasks-from <vault>]     such as https://<node>.<tailnet>.ts.net:8443
 Without <url> it reads the address from ~/.config/sjel/web-url.
 --refresh first makes stack.json again, and stars.json when it is older than STARS_HOURS. If that fails, it
 still sends the last file. The security scan makes decisions.json on its own schedule.
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
+It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
 Tailscale adds the login. A file that is missing or refused does not stop the others. Exit 1 when one failed.
@@ -23,6 +24,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -33,6 +35,7 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 
 # DEFAULT_OUT in security/stack.py and security/stars.py.
 STATE = Path.home() / ".local/state/sjel/security"
+ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
 URL_FILE = Path.home() / ".config/sjel/web-url"
 TIMEOUT = 30
 STARS_HOURS = 20  # stars.py asks GitHub about each repository
@@ -97,6 +100,26 @@ def push(url: str, name: str, file: Path) -> str:
 
 def send(url: str, name: str, body: bytes) -> str:
     return ask(f"{url}/api/snapshots/{name}", "PUT", body)[1]
+
+
+def push_atlas(url: str, setting: Path) -> str:
+    """Sends the atlas as text. The app reads the YAML, so its format has one parser."""
+    try:
+        folder = Path(setting.read_text().strip()).expanduser()
+        files = [
+            {"name": file.name, "content": file.read_text()}
+            for file in sorted(folder.glob("*.yaml"))
+        ]
+    except (OSError, UnicodeDecodeError) as exc:
+        return f"cannot read the atlas: {type(exc).__name__}"
+    if not files:
+        return f"{folder} has no YAML file"
+    body = {
+        "schema_version": 1,
+        "generated": datetime.now().isoformat(timespec="seconds"),
+        "files": files,
+    }
+    return send(url, "atlas", json.dumps(body).encode())
 
 
 def ask(address: str, method: str, body: bytes | None = None) -> tuple[bytes, str]:
@@ -201,6 +224,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"answers: {error or f'{len(settled)} settled'}",
                 file=sys.stderr if error else sys.stdout,
             )
+    if ATLAS_SETTING.exists():
+        error = push_atlas(args.url, ATLAS_SETTING)
+        failed |= bool(error)
+        print(f"atlas: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
     if args.tasks_from:
         try:
             task_file = Path(__file__).resolve().with_name("tasks.ts")

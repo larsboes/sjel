@@ -61,6 +61,12 @@ VIEWS = [
 # Addresses for the routes with a parameter, and more states of other routes. {trip} is the trip that
 # test/demo.ts makes. The other names are in test/demo.ts, test/fixtures.ts and samples/trips-2027.json.
 EXAMPLES = {
+    "/atlas": [
+        "/atlas?at=project:bakery",
+        "/atlas?off=machine:pc",
+        "/atlas?story=order&step=2",
+    ],
+    "/atlas/data": ["/atlas/data?at=trip_stops"],
     "/gear": ["/gear?view=grid&state=all"],
     "/gear/[id]": ["/gear/g-jacket"],
     "/people": ["/people?sort=recent"],

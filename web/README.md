@@ -343,6 +343,22 @@ data of its own. The server gives the [nodes and their neighbours](src/lib/serve
   `inferred`, `version`, `verdict` and `proposed` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
 - `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
 
+## Atlas
+
+`/atlas` shows the whole setup in five layers: why, projects, parts, what runs, and the machines. A click lights up what belongs to a thing
+in every layer. `?off=` works out what stops without a machine or a service, and `?story=` follows one event through the layers.
+
+- **Content:** YAML files in a private folder. The one line in `~/.config/sjel/atlas-folder` names it. `push-snapshots` sends them as the
+  snapshot `atlas`. A later file adds to an earlier one, and its texts win. This repository has only the code and an [invented example](samples/atlas.yaml).
+- **Mistake:** the app refuses the upload, names the file and the entry, and keeps the last atlas.
+- **Not live:** the map says how things are meant to be. [Queue](#live-dispatch) and Home say how they are now.
+
+[types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
+
+`/atlas/data` is a class diagram of this app's database. The tables, columns, row counts and foreign keys come from the database itself, and
+the fields of a record from [fields.ts](src/lib/server/records/fields.ts). `ABOUT` in [data.ts](src/lib/server/atlas/data.ts) adds only the
+names, and the links that the database does not enforce. A test fails when a table has no entry there. The page shows no value of a record.
+
 ## Screens in the apps
 
 A screen for exploring can be a web page inside the Swift apps. It is one HTML file in [`src/lib/screens`](src/lib/screens) without any other resource.

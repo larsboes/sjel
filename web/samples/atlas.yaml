@@ -1,0 +1,68 @@
+# An invented atlas, for the demo and as an example of the format.
+things:
+  - id: area:food
+    name: Food for the street
+    summary: What the bakery is for.
+    has:
+      - id: project:bakery
+        name: Bakery
+        summary: Bakes at night and sells in the morning.
+        detail: The oven is the only part that nobody can replace on the same day.
+        repos: [example/bakery]
+        has:
+          - id: part:bakery/kitchen
+            name: Kitchen
+            summary: Where the dough is made.
+            has:
+              - id: service:baking
+                name: Baking
+                summary: Bakes the bread at night.
+                runs-on: machine:pc
+                reads:
+                  store:recipes: the time and the temperature
+          - id: part:bakery/shop
+            name: Shop
+            summary: Where the bread is sold.
+            has:
+              - id: service:till
+                name: Till
+                summary: Counts what is sold.
+                runs-on: [machine:mac, machine:pc]
+                writes: store:orders
+                uses:
+                  service:baking: asks for bread
+  - id: area:play
+    name: Play
+    summary: Things without a purpose.
+  - id: project:game
+    in: area:play
+    name: Board game
+    summary: A game about a bakery.
+    past: true
+  - id: store:recipes
+    name: Recipes
+    summary: One card for each bread.
+    runs-on: machine:mac
+  - id: store:orders
+    in: part:bakery/shop
+    name: Orders
+    summary: Who wants which bread.
+    page: /atlas/data
+    runs-on: machine:mac
+  - id: machine:mac
+    name: Counter Mac
+    summary: Stands in the shop.
+  - id: machine:pc
+    name: Kitchen PC
+    summary: Stands beside the oven.
+flows:
+  - id: order
+    title: An order becomes bread
+    question: What happens between the order and the bag?
+    steps:
+      - at: service:till
+        text: Somebody orders a loaf.
+      - at: store:orders
+        text: The order is written down.
+      - at: service:baking
+        text: The oven bakes it at night.

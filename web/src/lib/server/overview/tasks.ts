@@ -13,6 +13,12 @@ export function task(value: unknown, path: string) {
 	return item;
 }
 
+/** The folder that holds `Tasks`. A project can be inside another one, such as `Projects/Home/Garden/Tasks`. */
+export function projectOf(path: string): string {
+	const parts = path.split('/');
+	return parts[parts.indexOf('Tasks', 2) - 1]!;
+}
+
 /** Match TodayTask.rank: overdue first, then priority, due date, work in progress and path. */
 export function priorities(rows: ReturnType<typeof task>[], now: number) {
 	const today = localTime(now, ZONE).date;
@@ -21,7 +27,7 @@ export function priorities(rows: ReturnType<typeof task>[], now: number) {
 		(a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31') || Number(b.doing) - Number(a.doing) || a.path.localeCompare(b.path))
 		.map(({ path, due, doing }) => ({
 			title: path.split('/').at(-1)!.slice(0, -3),
-			project: path.split('/')[1]!,
+			project: projectOf(path),
 			href: 'obsidian://open?vault=Vault&file=' + encodeURIComponent(path),
 			due: due === today ? 'Today' : due,
 			overdue: overdue(due),

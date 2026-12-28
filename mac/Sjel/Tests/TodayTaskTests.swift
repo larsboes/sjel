@@ -31,6 +31,16 @@ enum TodayTaskTests {
         #expect(tasks[2].priority == 2 && tasks[2].deadline(now: now, calendar: calendar) == "Today")
         #expect(tasks[3].due == nil && tasks[3].doing)
 
+        // A project inside another one keeps its own name and priority.
+        let inner = root.appending(path: "Projects/Example/Inner")
+        try FileManager.default.createDirectory(at: inner.appending(path: "Tasks"), withIntermediateDirectories: true)
+        try Data("---\npriority: 1\n---\n".utf8).write(to: inner.appending(path: "Inner.md"))
+        let nested = inner.appending(path: "Tasks/Nested.md")
+        try Data("---\ntype: task\nstatus: open\n---\n".utf8).write(to: nested)
+        let found = TodayTask.load(root: root, now: now, calendar: calendar)!.first { $0.title == "Nested" }
+        #expect(found?.project == "Inner" && found?.priority == 1)
+        try FileManager.default.removeItem(at: inner)
+
         // Edits write plain scalars, refuse a stale view and undo byte for byte.
         let note = folder.appending(path: "Edit.md")
         let original = "---\ntype: task\nstatus: open\ndue:\npriority: 2\n---\n\n- [ ] status: open\n"

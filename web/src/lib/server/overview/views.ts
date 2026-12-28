@@ -10,14 +10,16 @@ export { matcher, type Option } from '#lib/ui/filter.js';
 // --- Age of the data -------------------------------------------------------------------------------
 
 const HOUR = 3600_000;
+/** The atlas is written by hand, so its age says nothing. */
+export type Measured = Exclude<SnapshotName, 'atlas'>;
 /** The scan runs each night, and one can fall out while the laptop sleeps (`maximumScopeAge` on the Mac). */
-const MAX_AGE: Record<SnapshotName, number> = {
+const MAX_AGE: Record<Measured, number> = {
 	tasks: 24 * HOUR,
 	decisions: 48 * HOUR,
 	stack: 7 * 24 * HOUR,
 	stars: 7 * 24 * HOUR
 };
-const LABELS: Record<SnapshotName, string> = {
+const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
 	decisions: 'Security scan',
 	stack: 'Technologies and projects',
@@ -27,7 +29,7 @@ const LABELS: Record<SnapshotName, string> = {
 const SCOPES = ['repos', 'apps', 'installed', 'posture'];
 
 export type Freshness = {
-	name: SnapshotName;
+	name: Measured;
 	label: string;
 	state: 'ok' | 'old' | 'missing' | 'unreadable';
 	/** `5 hours ago`, or an empty text without data. */
@@ -37,15 +39,15 @@ export type Freshness = {
 	at: number | null;
 };
 
-function measuredAt(data: Snapshot<SnapshotName>): number | null {
+function measuredAt(data: Snapshot<Measured>): number | null {
 	if (!('scope_times' in data)) return parseTime(data.generated);
 	const times = SCOPES.map((scope) => data.scope_times[scope]);
 	return times.includes(undefined) ? null : Math.min(...(times as number[])) * 1000;
 }
 
 export function freshness(
-	name: SnapshotName,
-	loaded: Loaded<Snapshot<SnapshotName>>,
+	name: Measured,
+	loaded: Loaded<Snapshot<Measured>>,
 	now: number
 ): Freshness {
 	const base = { name, label: LABELS[name], age: '', time: '', at: null };
@@ -70,7 +72,7 @@ export function loadAll(snapshots: SnapshotStore) {
 		stack: stack.state === 'ok' ? stack.data : null,
 		tasks: tasks.state === 'ok' ? tasks.data : null,
 		stars: stars.state === 'ok' ? stars.data : null,
-		freshness: (name: SnapshotName) =>
+		freshness: (name: Measured) =>
 			freshness(name, { decisions, stack, stars, tasks }[name], Date.now())
 	};
 }

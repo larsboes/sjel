@@ -436,6 +436,9 @@ class PushTests(unittest.TestCase):
             mock.patch.object(self.push, "DEFAULT_SECURITY_DIR", self.file.parent),
             mock.patch.object(self.push, "STATE", self.file.parent),
             mock.patch.object(self.push, "URL_FILE", self.file.parent / "web-url"),
+            mock.patch.object(
+                self.push, "ATLAS_SETTING", self.file.parent / "atlas-folder"
+            ),
             mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
             redirect_stdout(StringIO()),
             redirect_stderr(StringIO()) as err,
@@ -454,6 +457,19 @@ class PushTests(unittest.TestCase):
         with mock.patch.object(self.push.subprocess, "run", runs):
             self.assertEqual(self.push.refresh("stars", stars), "")
         self.assertEqual(runs.call_args.args[0][-1], "stars.py")
+
+    def test_the_atlas_is_sent_as_text_in_the_order_of_its_files(self):
+        folder = self.file.parent / "atlas"
+        folder.mkdir()
+        (self.file.parent / "atlas-folder").write_text(f"{folder}\n")
+        self.assertEqual(self.run_main(self.url)[0], 1)
+        (folder / "2.yaml").write_text("flows: []\n")
+        (folder / "1.yaml").write_text("things: []\n")
+        self.assertEqual(self.run_main(self.url), (0, ""))
+        path, _, body = self.requests[-1]
+        self.assertEqual(path, "/api/snapshots/atlas")
+        files = [(f["name"], f["content"]) for f in json.loads(body)["files"]]
+        self.assertEqual(files, [("1.yaml", "things: []\n"), ("2.yaml", "flows: []\n")])
 
     def test_task_headers_are_opt_in_and_sent_only_after_a_successful_read(self):
         runs = mock.Mock(
