@@ -166,10 +166,12 @@ def candidates(
             c = ((cameras - [eye[0], 0, eye[1]]) @ turn.T)[:, [0, 2]]
             cells = np.minimum(histogram(p), 8)
             fc = np.conj(np.fft.fft2(cells / max(cells.sum(), 1)))
-            fo = np.conj(np.fft.fft2(np.minimum(blur((cells > 1) * 1.0, 1) * 2.5, 1)))
+            fcover = np.conj(
+                np.fft.fft2(np.minimum(blur((cells > 1) * 1.0, 1) * 2.5, 1))
+            )
             fe = np.conj(np.fft.fft2(histogram(c) / len(c)))
             on, covered, stands = np.fft.ifft2(
-                np.stack([fnear * fc, fwall * fo, froom * fe])
+                np.stack([fnear * fc, fwall * fcover, froom * fe])
             ).real
             score = on * covered * np.clip(stands, 0, 1) ** 4
             i, j = np.unravel_index(score.argmax(), score.shape)
