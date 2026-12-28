@@ -288,7 +288,7 @@ function about() {
 		const found = nodes.filter((o) => o.findings && !isCovered(o.i, new Set(nodes.map((x) => x.i))) && o.kind !== 'mac').sort(ranked);
 		box.classList.add('idle');
 		return box.replaceChildren(make('h1', { textContent: 'Map' }), make('p', { className: 'small', textContent: 'Choose one to see its connections. A dashed ring has no verdict yet.' }),
-			found.length ? make('h2', { textContent: `Open findings ${found.length}` }) : '', make('ul', { role: 'list' }, ...found.slice(0, 12).map((o) => row(o))));
+			found.length ? make('h2', { textContent: `Open findings ${found.length}` }) : '', make('ul', { role: 'list' }, ...found.map((o) => row(o))));
 	}
 	box.classList.remove('idle');
 	const groups = new Map();
