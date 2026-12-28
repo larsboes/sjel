@@ -375,4 +375,16 @@
 			max-width: 100rem;
 		}
 	}
+
+	/* In the Swift apps, which bring their own menu: README, "Pages in the apps". */
+	:global(html[data-app]) {
+		--dock: env(safe-area-inset-bottom);
+		--bar: env(safe-area-inset-bottom);
+	}
+	:global(html[data-app]) header {
+		display: none;
+	}
+	:global(html[data-app]) .shell {
+		display: block;
+	}
 </style>

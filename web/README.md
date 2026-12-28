@@ -369,6 +369,15 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 the fields of a record from [fields.ts](src/lib/server/records/fields.ts). `ABOUT` in [data.ts](src/lib/server/atlas/data.ts) adds only the
 names, and the links that the database does not enforce. A test fails when a table has no entry there. The page shows no value of a record.
 
+## Pages in the apps
+
+[`SjelWebScreen`](../sjel-kit/Sources/SjelKit/SjelWebScreen.swift) opens any page of this app in the Swift apps, for example Rooms.
+
+- **Menu:** the app sets `data-app` on `<html>` before the page draws, and the [layout](src/routes/+layout.svelte) hides its own menu.
+- **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
+- **Access:** the device signs in through Tailscale, as in a browser. The view says when the homelab is away or refuses the device.
+- **Without a connection** the view shows only that message. A page that must open offline is a [screen](#screens-in-the-apps).
+
 ## Screens in the apps
 
 A screen for exploring can be a web page inside the Swift apps. It is one HTML file in [`src/lib/screens`](src/lib/screens) without any other resource.

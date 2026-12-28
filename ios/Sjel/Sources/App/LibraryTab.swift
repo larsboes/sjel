@@ -14,7 +14,7 @@ struct LibraryTab: View {
                     case .inbox: InboxTriageView()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
-                    case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
+                    case .rooms: RoomsPage(server: Vault.webApp, contents: services.vaultContents, present: { navigator.sheet = $0 })
                     case .homelab: HomelabPage(services: services)
                     case .projects: ProjectsPage(model: services.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)

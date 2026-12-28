@@ -84,8 +84,33 @@ private struct VaultPage<Content: View>: View {
     .accessibilityIdentifier("sjel.vault.capture")
 }
 
-/// The flats with their floor plans and scans.
+/// The rooms of the web app, with the plan, the 3D model and the layouts. New scans and "Will it fit?" are on this iPhone.
 struct RoomsPage: View {
+    /// Nil in a test and in a build without the address. Then the scans on this iPhone are the whole page.
+    let server: URL?
+    let contents: VaultContents
+    let present: (AppSheet) -> Void
+
+    var body: some View {
+        if let server {
+            SjelWebScreen(server: server, path: "rooms")
+                .navigationTitle("Rooms")
+                .toolbarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        NavigationLink { ScannedRoomsPage(contents: contents, present: present) } label: { Label("Scans on This iPhone", systemImage: "cube.transparent") }
+                            .accessibilityIdentifier("sjel.rooms.scans")
+                        CaptureMenu(present: present)
+                    }
+                }
+        } else {
+            ScannedRoomsPage(contents: contents, present: present)
+        }
+    }
+}
+
+/// The flats in the vault with their floor plans and scans, also before the web app has them.
+private struct ScannedRoomsPage: View {
     @Environment(Vault.self) private var vault
     let contents: VaultContents
     let present: (AppSheet) -> Void

@@ -80,7 +80,7 @@ extension SjelWindow {
         case .trip:
             TripView().navigationTitle("Trip")
         case .rooms:
-            RoomsView().navigationTitle("Rooms")
+            RoomsPage(server: SjelPaths.webApp).navigationTitle("Rooms")
         case .gear:
             MacGearGalleryView().navigationTitle("Gear")
         case .media:
