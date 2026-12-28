@@ -10,15 +10,18 @@ export const load: PageServerLoad = ({ url }) => {
 	const all = loadAll(getApp().snapshots);
 	const { search: text, get } = listQuery(url);
 	const at = get('at');
-	const found = at ? focus(all, at) : null;
+	const filter = get('filter');
+	const sources = { stack: all.stack, stars: all.stars, decisions: all.decisions };
+	const found = at ? focus(sources, at) : null;
 	return {
 		at,
+		filter,
 		search: text,
-		results: search(all, text, RESULTS),
-		overview: overview(all),
+		results: search(sources, text, RESULTS),
+		overview: overview(sources),
 		focus: found,
 		/** The address names something that the data no longer has. */
 		unknown: Boolean(at) && !found,
-		ages: [all.freshness('stack'), all.freshness('stars')]
+		ages: [all.freshness('stack'), all.freshness('stars'), all.freshness('decisions')]
 	};
 };

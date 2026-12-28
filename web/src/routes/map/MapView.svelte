@@ -24,8 +24,14 @@
 		type Scene
 	} from './scene.js';
 
-	type Props = { regions: Region[]; links: [string, string][]; focus: Focus | null };
-	let { regions, links, focus }: Props = $props();
+	type Props = {
+		regions: Region[];
+		links: [string, string][];
+		focus: Focus | null;
+		/** When set, dims overview nodes whose IDs are not in the set. */
+		matched?: Set<string> | null;
+	};
+	let { regions, links, focus, matched = null }: Props = $props();
 
 	/** One node as it is drawn now. `s` is the size of its text, `o` how visible it is. */
 	type Drawn = Box & { s: number; o: number; item: Placed };
@@ -84,7 +90,12 @@
 			.sort((a, b) => Number(b.count) - Number(a.count))
 			.map((p) => p.node.label)
 	);
-	const isDim = (id: string) => Boolean(litNode) && id !== lit && !ends.has(id);
+	const isDim = (id: string) =>
+		(Boolean(litNode) && id !== lit && !ends.has(id)) || (!focus && matched !== null && !matched.has(id));
+	const hasAlert = (node: Placed['node']) =>
+		node.findings > 0 ||
+		('updates' in node && Number(node.updates) > 0) ||
+		('decisions' in node && Number(node.decisions) > 0);
 	function light(id: string, byTap = false) {
 		lit = id;
 		tapped = byTap && Boolean(id);
@@ -359,6 +370,12 @@
 				? `used in ${node.uses} ${node.uses === 1 ? 'project' : 'projects'}`
 				: '',
 			node.findings ? `${node.findings} open ${node.findings === 1 ? 'finding' : 'findings'}` : '',
+			'updates' in node && Number(node.updates) > 0
+				? `${node.updates} security ${node.updates === 1 ? 'update' : 'updates'}`
+				: '',
+			'decisions' in node && Number(node.decisions) > 0
+				? `${node.decisions} open ${node.decisions === 1 ? 'decision' : 'decisions'}`
+				: '',
 			node.urgent ? 'urgent' : ''
 		]
 			.filter(Boolean)
@@ -415,13 +432,13 @@
 							<rect width={w} height={h} rx={item.detail ? 12 : 9} />
 							{#if camera.k * s >= READABLE}
 								<g transform="translate({item.detail ? 14 : 10} {h / 2}) scale({s})">
-									{#if item.node.findings}<circle cx="3.5" cy={item.detail ? -9 : 0} r="3.5" />{/if}
-									<text x={item.node.findings ? 13 : 0} y={item.detail ? -4 : item.font * 0.35} font-size={item.font}
+									{#if hasAlert(item.node)}<circle cx="3.5" cy={item.detail ? -9 : 0} r="3.5" />{/if}
+									<text x={hasAlert(item.node) ? 13 : 0} y={item.detail ? -4 : item.font * 0.35} font-size={item.font}
 										>{item.label}{#if item.count}<tspan class="uses" dx="6" font-size="12">{item.count}</tspan>{/if}</text
 									>
 									{#if item.detail}<text class="detail" y="14" font-size="12">{item.detail}</text>{/if}
 								</g>
-							{:else if item.node.findings}
+							{:else if hasAlert(item.node)}
 								<circle cx={h / 2} cy={h / 2} r={h / 5} />
 							{/if}
 						</a>

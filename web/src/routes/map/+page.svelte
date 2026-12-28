@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import type { Group, MapNode } from '#lib/server/map/map.js';
+	import type { Group, MapNode, OverviewNode } from '#lib/server/map/map.js';
 	import DataAges from '#lib/ui/DataAges.svelte';
 	import Severity from '#lib/ui/Severity.svelte';
+	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import { counted } from '#lib/ui/text.js';
 	import Verdict from '#lib/ui/Verdict.svelte';
 	import MapView from './MapView.svelte';
@@ -11,7 +12,49 @@
 	const focus = $derived(data.focus);
 	const counts = $derived(data.overview.counts);
 	const troubles = $derived(data.ages.filter((age) => age.state !== 'ok'));
-	const href = (node: MapNode) => `/map?at=${encodeURIComponent(node.id)}`;
+	const allNodes = $derived(data.overview.regions.flatMap((r) => r.nodes));
+	const href = (node: MapNode) => {
+		const query = new URLSearchParams({ at: node.id });
+		if (data.filter) query.set('filter', data.filter);
+		return `/map?${query}`;
+	};
+	const filterHref = (value: string) => {
+		const query = new URLSearchParams();
+		if (data.at) query.set('at', data.at);
+		if (data.search) query.set('q', data.search);
+		if (value) query.set('filter', value);
+		const text = query.toString();
+		return text ? `/map?${text}` : '/map';
+	};
+
+	const FILTER_TESTS: Record<string, (n: OverviewNode) => boolean> = {
+		urgent: (n) => n.urgent,
+		findings: (n) => n.findings > 0,
+		updates: (n) => n.updates > 0 || n.decisions > 0,
+		undecided: (n) => n.kind === 'technology' && (!n.verdict || n.proposed),
+		adopt: (n) => n.verdict === 'adopt',
+		trial: (n) => n.verdict === 'trial',
+		assess: (n) => n.verdict === 'assess',
+		hold: (n) => n.verdict === 'hold'
+	};
+	const filterOptions = $derived(
+		[
+			{ value: '', label: 'All', count: allNodes.length },
+			{ value: 'urgent', label: 'Urgent', count: allNodes.filter(FILTER_TESTS.urgent!).length },
+			{ value: 'findings', label: 'Findings', count: allNodes.filter(FILTER_TESTS.findings!).length },
+			{ value: 'updates', label: 'Updates & decisions', count: allNodes.filter(FILTER_TESTS.updates!).length },
+			{ value: 'undecided', label: 'To confirm', count: allNodes.filter(FILTER_TESTS.undecided!).length },
+			{ value: 'adopt', label: 'Adopt', count: allNodes.filter(FILTER_TESTS.adopt!).length },
+			{ value: 'trial', label: 'Trial', count: allNodes.filter(FILTER_TESTS.trial!).length },
+			{ value: 'assess', label: 'Assess', count: allNodes.filter(FILTER_TESTS.assess!).length },
+			{ value: 'hold', label: 'Hold', count: allNodes.filter(FILTER_TESTS.hold!).length }
+		].filter((opt) => opt.value === '' || opt.count > 0 || opt.value === data.filter)
+	);
+	const matched = $derived.by(() => {
+		const test = data.filter ? FILTER_TESTS[data.filter] : undefined;
+		if (!test) return null;
+		return new Set(allNodes.filter(test).map((n) => n.id));
+	});
 
 	const PROBLEMS = 5;
 	const NAMES = 12;
@@ -30,6 +73,7 @@
 		const text = String(new FormData(form).get('q') ?? '');
 		const query = new URLSearchParams();
 		if (data.at) query.set('at', data.at);
+		if (data.filter) query.set('filter', data.filter);
 		if (text) query.set('q', text);
 		const first = data.results.nodes[0];
 		if (sent && first && text.trim() === data.search) goto(href(first));
@@ -57,13 +101,7 @@
 {/snippet}
 
 <div class="head" data-wide>
-	<div>
-		<h1>Map</h1>
-		<p class="muted">
-			{counted(counts.projects, 'project')}, {counted(counts.technologies, 'technology', 'technologies')},
-			{counted(counts.packages, 'package')}{focus ? '' : '. A number is how many projects use it.'}
-		</p>
-	</div>
+	<ToolsHead heading="Map" />
 	<form bind:this={form} role="search" action="/map" oninput={search} onsubmit={search}>
 		<label class="visually-hidden" for="map-search">Find a project or tool</label>
 		<input
@@ -98,6 +136,26 @@
 	</form>
 </div>
 
+<div class="meta" data-wide>
+	<p class="muted small">
+		{counted(counts.projects, 'project')}, {counted(counts.technologies, 'technology', 'technologies')},
+		{counted(counts.packages, 'package')}{#if counts.decisions}{' · '}<a href="/security">{counted(counts.decisions, 'decision')}</a>{/if}{#if counts.updates}{' · '}<a href="/security#projects">{counted(counts.updates, 'update')}</a>{/if}{focus ? '' : '. A number is how many projects use it.'}
+	</p>
+	{#if !focus && data.overview.regions.length}
+		<nav class="chips" aria-label="Filter the map" data-sveltekit-reset="false">
+			{#each filterOptions as opt (opt.value)}
+				<a
+					class="chip"
+					href={filterHref(opt.value)}
+					aria-current={data.filter === opt.value ? 'true' : undefined}
+				>
+					{opt.label} <span class="number">{opt.count}</span>
+				</a>
+			{/each}
+		</nav>
+	{/if}
+</div>
+
 <DataAges of={troubles} />
 {#if data.unknown}
 	<p class="notice">The data no longer has this entry. <a href="/map">Show the whole map</a></p>
@@ -105,7 +163,7 @@
 
 {#if data.overview.regions.length}
 	<div class="stage">
-		<MapView regions={data.overview.regions} links={data.overview.links} {focus} />
+		<MapView regions={data.overview.regions} links={data.overview.links} {focus} {matched} />
 
 		<p class="visually-hidden" role="status">
 			{#if focus}{focus.node.label}: {focus.groups
@@ -120,6 +178,35 @@
 					{#if focus.verdict}<p><Verdict of={focus.verdict} proposed={focus.proposed} /></p>{/if}
 					<p><a class="button" href={focus.page}>Open the details</a></p>
 				</div>
+				{#if focus.decisions.length}
+					<section>
+						<h3>{counted(focus.decisions.length, 'open decision')}</h3>
+						<ul class="problems" role="list">
+							{#each focus.decisions as decision (decision.id)}
+								<li>
+									<a href="/security">{decision.title}</a>
+									{#if decision.urgent}<span class="tag danger">Urgent</span>{/if}
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if focus.updates.length}
+					<section>
+						<h3>{counted(focus.updates.length, 'security update')}</h3>
+						<ul class="problems" role="list">
+							{#each focus.updates.slice(0, PROBLEMS) as update (`${update.package}@${update.latest}`)}
+								<li>
+									<span>{update.package} <span class="muted small number">{update.current} → {update.latest}</span></span>
+									<Severity of={update.severity} />
+								</li>
+							{/each}
+						</ul>
+						{#if focus.updates.length > PROBLEMS}
+							<p class="small"><a href="/security#projects">See all in Security</a></p>
+						{/if}
+					</section>
+				{/if}
 				{#if focus.node.findings}
 					<section>
 						<h3>{counted(focus.node.findings, 'open finding')}</h3>
@@ -163,6 +250,20 @@
 					<p class="muted">Nothing is connected to it.</p>
 				{/each}
 			{:else}
+				{#if data.overview.decisions.length}
+					<section>
+						<h2>Needs you <span class="muted number">{data.overview.decisions.length}</span></h2>
+						<ul class="problems" role="list">
+							{#each data.overview.decisions.slice(0, PROBLEMS) as decision (decision.id)}
+								<li>
+									<a href="/security">{decision.title}</a>
+									{#if decision.urgent}<span class="tag danger">Urgent</span>{/if}
+								</li>
+							{/each}
+						</ul>
+						<p class="small"><a href="/security">Open Security</a></p>
+					</section>
+				{/if}
 				<section>
 					<h2>Open findings</h2>
 					{#if data.overview.problems.length}
@@ -213,8 +314,25 @@
 		justify-content: space-between;
 		gap: 1rem 2rem;
 	}
-	.head > div {
-		flex: 1 1 18rem;
+	.meta {
+		display: grid;
+		gap: 0.625rem;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.chips a {
+		text-decoration: none;
+	}
+	.chips a[aria-current='true'] {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	.chips a[aria-current='true'] .number {
+		color: inherit;
 	}
 	form {
 		position: relative;

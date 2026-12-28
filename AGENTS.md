@@ -25,12 +25,13 @@ Personal data and settings never go into this repository, also not as an example
 
 ## Keep the Mac cool
 
-- **Only build or test before a release or when the owner asks for it.** Do not start `build.sh`, `deploy.sh`, `swift test`, or `verify-all` automatically after edits.
+- **Run selective checks for what you changed.** Run the smallest type check, test or build that covers the files you edited (for example `bun run check` and focused `bun test` for `web/`, `ruff` for Python). Do not rebuild Swift or run unrelated suites when no Swift files changed.
+- Reserve full `build.sh`, `deploy.sh`, `swift test` and `verify-all --all` for Swift changes, releases, or when the owner asks for them.
 - When asked to test, run the smallest test that checks the change. App tests cannot pause to cool down.
 - Keep the [thermal limits](shell/README.md#build-load) on. Never use `SJEL_FAST=1` without explicit approval for that run.
 - `build.sh`, `deploy.sh` and `verify-all` take the build slot automatically. Run other heavy commands through `shell/build-slot <command>`, including `swift test` and [room training](room-capture/README.md#limits).
 - If asked to stop, stop this run and verify that its child processes exited. Leave other sessions alone.
-- Keep the required release checks before a release. Do not run them unprompted during development.
+- Keep the required release checks before a release.
 
 ## Clean-code gate
 
@@ -39,7 +40,7 @@ The global prompt's Code changes and Verify sections apply. Sjel adds these, bef
 1. **No shared layer across tools.** Keep a helper in the affected tool or in the feature package that owns the contract. Similar code in independent tools does not justify a repo-wide utility package or shared build layer. The sole exception is the root [`Package.swift`](Package.swift), which runs the six non-Soundscape Swift package test suites in one build graph so `SjelKit` compiles once; individual `Package.swift` files stay independent for XcodeGen and standalone builds.
 2. **Generated copies follow their source.** If a platform needs generated copies, update them from the source and check that they agree. Keep compatibility code only for an explicit migration.
 3. **Keep the diff about the job.** Do not rename for style or split a file only to reach a line count.
-4. **Verify when asked or before a release.** Only run builds, tests, or `shell/verify-all` before a release or when the owner explicitly asks. When you do run them, add a focused regression check for bugs where practical, distinguish a passing build from a live check, and use temp roots (never real user state). Always state what you did not run or verify.
+4. **Verify what you changed.** Run the smallest type check or test covering the edited area. Add a focused regression check for bugs where practical, distinguish a passing build from a live check, and use temp roots (never real user state). Always state what you did not run or verify.
 5. **Repo gate before a release (or when asked).** `bash shell/verify-all` runs every tool's tests plus `ruff` (lint and format check), `typos`, `shellcheck`, the offline doc link check, and `shell/check-readme-index` (configs: `ruff.toml`, `_typos.toml`) and exits 0 when all pass. Use `--changed` when checking a batch of edits; use `--all` after an Xcode or macOS update. A new test suite goes into `shell/verify-all` in the same change. The gate also runs `uvx ruff format --check`, so format each Python file you change with `uvx ruff format <file>`.
 6. **Close the loop in the notes** (`~/Developer/sjel-private/docs`). Tick the task items and workstream `next:` lines that your change completes, with the commit. Add the follow-ups you flagged. Do not tick an item that you did not verify.
 

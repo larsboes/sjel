@@ -17,9 +17,17 @@ export type Technology = {
 export function technologyList(technologies: Technology[], search: string, verdict: string) {
 	const matches = matcher(search);
 	const found = technologies.filter((t) => matches(t.name, t.use, ...t.insteadOf));
-	const shown = found.filter((t) => !verdict || t.verdict === verdict);
+	const keep = (t: Technology) => {
+		if (!verdict) return true;
+		if (verdict === 'findings') return t.findings > 0;
+		if (verdict === 'undecided') return !t.verdict || t.proposed;
+		return t.verdict === verdict;
+	};
+	const shown = found.filter(keep);
 	const options: Option[] = [
 		{ value: '', label: 'All', count: found.length },
+		{ value: 'findings', label: 'With findings', count: count(found, (t) => t.findings > 0) },
+		{ value: 'undecided', label: 'To confirm', count: count(found, (t) => !t.verdict || t.proposed) },
 		...VERDICTS.map((v) => ({ value: v, label: v[0]!.toUpperCase() + v.slice(1), count: count(found, (t) => t.verdict === v) }))
 	];
 	return {

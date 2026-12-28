@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataAge from '#lib/ui/DataAge.svelte';
 	import Decisions from '#lib/ui/Decisions.svelte';
+	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Updates from '#lib/ui/Updates.svelte';
 	import { counted } from '#lib/ui/text.js';
 
@@ -8,56 +8,72 @@
 	const security = $derived(data.security);
 </script>
 
-<svelte:head><title>Security · Sjel</title></svelte:head>
-
-<div class="block">
-	<h1>Security</h1>
+<div class="block" data-wide>
+	<ToolsHead heading="Security" age={data.age} />
 	{#if data.headline}<p>{data.headline}</p>{/if}
-	<DataAge of={data.age} />
 </div>
 
 {#if security}
-	{#if security.gap}<p class="notice">{security.gap}</p>{/if}
-	<section class="block">
-		<h2>Needs you <span class="count">{security.count}</span></h2>
-		{#if security.count}
-			<Decisions items={security.items} fixes={security.fixes} />
-		{:else}
-			<p class="empty">The last scan has no open decision.</p>
-		{/if}
-	</section>
+	{#if security.gap}<p class="notice" data-wide>{security.gap}</p>{/if}
+	<div class="split" data-wide>
+		<div class="main">
+			<section class="block">
+				<h2>Needs you <span class="count">{security.count}</span></h2>
+				{#if security.count}
+					<Decisions items={security.items} fixes={security.fixes} interactive />
+				{:else}
+					<p class="empty">The last scan has no open decision.</p>
+				{/if}
+			</section>
 
-	{#if security.waiting.length}
-		<section class="block">
-			<h2>Waits for upstream <span class="count">{security.waiting.length}</span></h2>
-			<Decisions items={[]} fixes={security.waiting} />
+			{#if security.waiting.length}
+				<section class="block">
+					<h2>Waits for upstream <span class="count">{security.waiting.length}</span></h2>
+					<Decisions items={[]} fixes={security.waiting} />
+				</section>
+			{/if}
+		</div>
+
+		<section class="block" id="projects">
+			<h2>Projects with updates <span class="count">{security.projects.length}</span></h2>
+			{#if security.projects.length}
+				<ul class="rows" role="list">
+					{#each security.projects as project (project.name)}
+						<li>
+							<div class="row">
+								<h3><a href="/projects/{project.name}">{project.name}</a></h3>
+								<span class="facts">
+									<a class="small" href={project.mapHref}>Map</a>
+									<span>{counted(project.updates.length, 'update')}</span>
+									<span>Policy: {project.policy}</span>
+								</span>
+							</div>
+							<Updates of={project.updates} />
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="empty">No project has a security update.</p>
+			{/if}
 		</section>
-	{/if}
-
-	<section class="block" id="projects">
-		<h2>Projects with updates <span class="count">{security.projects.length}</span></h2>
-		{#if security.projects.length}
-			<ul class="rows" role="list">
-				{#each security.projects as project (project.name)}
-					<li>
-						<div class="row">
-							<h3><a href="/projects/{project.name}">{project.name}</a></h3>
-							<span class="facts">
-								<span>{counted(project.updates.length, 'update')}</span>
-								<span>Policy: {project.policy}</span>
-							</span>
-						</div>
-						<Updates of={project.updates} />
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="empty">No project has a security update.</p>
-		{/if}
-	</section>
+	</div>
 {/if}
 
 <style>
+	.split,
+	.main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: 2rem;
+	}
+	@media (width >= 75rem) {
+		.split {
+			grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem);
+			align-items: start;
+			gap: 2rem;
+		}
+	}
 	li {
 		display: grid;
 		gap: 0.5rem;

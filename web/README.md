@@ -121,8 +121,8 @@ The [example](src/routes/api/today/today-v1.json) has every field. `schema` is 1
 
 ### Answers to decisions
 
-The iPhone sends the owner's answer to a decision. The app only keeps it. The Mac [applies it](../security/README.md#answers) with the hourly
-`web/push-snapshots`, so it takes up to an hour while the Mac is awake. The pages of the web app do not offer answers.
+The iPhone and the web app (`/security`) send the owner's answer to a decision. The app only keeps it. The Mac [applies it](../security/README.md#answers) with the hourly
+`web/push-snapshots`, so it takes up to an hour while the Mac is awake.
 
 | Request | Effect |
 |---|---|
@@ -154,7 +154,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
 
 ## Lists on a wide screen
 
-Gear, Places, People, Projects and Rooms use the full width. In Gear, Places and People, a click opens the row
+Gear, Places, People, Projects, Tools and Rooms use the full width. In Gear, Places, People and Tools, a click opens the row
 [beside the list](src/lib/ui/Beside.svelte), and the address holds it as `open`. A second click or **Open the page** opens its page, where it can change.
 On a narrow screen the first click opens the page.
 
@@ -340,10 +340,12 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 ## Map
 
-`/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect. It has no table and no
-data of its own. The server gives the [nodes and their neighbours](src/lib/server/map/map.ts), and
-[scene.ts](src/routes/map/scene.ts) places them.
+`/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect, together with security
+updates and open decisions from `decisions`. It has no table and no data of its own. The server gives the
+[nodes and their neighbours](src/lib/server/map/map.ts), and [scene.ts](src/routes/map/scene.ts) places them.
 
+- `/map`, `/tools`, `/tools/repositories`, `/tools/packages` and `/security` share one tab bar ([ToolsHead.svelte](src/lib/ui/ToolsHead.svelte)).
+- `?filter=` dims non-matching nodes on the overview: `urgent`, `findings`, `updates`, `undecided`, `adopt`, `trial`, `assess` or `hold`.
 - The overview has the projects by folder and the technologies by area. A technology is larger the more projects use it.
   Packages appear only beside what uses them.
 - Pointing at a node, focusing it or tapping it once shows its connections. A click, Return or a second tap opens it.

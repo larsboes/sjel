@@ -1,5 +1,5 @@
-import type { Stack, Stars } from '../overview/schemas.js';
-import { kindLabel, matcher, THIS_MAC } from '../overview/views.js';
+import type { Decisions, Stack, Stars } from '../overview/schemas.js';
+import { kindLabel, matcher, severityRank, THIS_MAC } from '../overview/views.js';
 
 /** Projects, this Mac, technologies and packages. A package with a technology note is part of that technology. */
 export type Kind = 'project' | 'mac' | 'technology' | 'package';
@@ -21,6 +21,21 @@ type Edge = { from: string; to: string; relation: Relation; inferred: boolean; v
 export type Neighbour = MapNode & { inferred: boolean; version: string };
 export type Side = 'left' | 'right';
 export type Group = { title: string; side: Side; nodes: Neighbour[] };
+export type FocusUpdate = {
+	package: string;
+	current: string;
+	latest: string;
+	severity: string;
+	route: string;
+	reason: string;
+};
+export type FocusDecision = {
+	id: string;
+	title: string;
+	why: string;
+	urgent: boolean;
+	target: string;
+};
 export type Focus = {
 	node: MapNode;
 	verdict: string;
@@ -28,13 +43,17 @@ export type Focus = {
 	facts: { label: string; value: string }[];
 	/** What the scan found here. Empty also when the findings belong to the neighbours. */
 	problems: { text: string; severity: string; urgent: boolean; at: string }[];
+	/** Security updates from `decisions.json` for this node. */
+	updates: FocusUpdate[];
+	/** Open decisions from `decisions.json` targeting this node. */
+	decisions: FocusDecision[];
 	/** The page with everything about it, or an empty text. */
 	page: string;
 	groups: Group[];
 };
 
 type Index = { nodes: Map<string, MapNode>; edges: Edge[]; around: Map<string, Edge[]> };
-type Sources = { stack: Stack | null; stars: Stars | null };
+type Sources = { stack: Stack | null; stars: Stars | null; decisions?: Decisions | null };
 
 export const nodeId = (kind: Kind, name: string) => `${kind}:${name}`;
 const placeId = (name: string) => nodeId(name === THIS_MAC ? 'mac' : 'project', name);
@@ -161,8 +180,25 @@ const byWeight = (index: Index) => (a: MapNode, b: MapNode) =>
 	a.label.localeCompare(b.label);
 
 /** `uses` counts the projects that use a technology, or the technologies of a project. */
-export type OverviewNode = MapNode & { uses: number };
+export type OverviewNode = MapNode & {
+	uses: number;
+	verdict: string;
+	proposed: boolean;
+	updates: number;
+	decisions: number;
+};
 export type Region = { title: string; kind: 'tools' | 'projects'; nodes: OverviewNode[] };
+
+const projectUpdatesOf = (decisions: Decisions | null | undefined, name: string) =>
+	decisions?.projects?.find((p) => p.name === name)?.updates ?? [];
+
+const projectDecisionsOf = (decisions: Decisions | null | undefined, name: string) => {
+	if (!decisions) return [];
+	const short = name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : name;
+	return decisions.action_items.filter(
+		(item) => item.target === name || item.target === short || item.title.includes(name)
+	);
+};
 
 /**
  * The overview: the technologies by area, the projects by folder. Packages are left out, because there are
@@ -178,13 +214,29 @@ export function overview(sources: Sources) {
 		const ends = (index.around.get(n.id) ?? []).filter((e) => e.relation === 'uses').map((e) => other(e, n.id));
 		return ends.filter((o) => o.kind === wanted).length;
 	};
+	const techMeta = new Map(
+		(sources.stack?.technologies ?? []).map((t) => [nodeId('technology', t.name), { verdict: t.verdict, proposed: t.proposed }])
+	);
+	const decorate = (n: MapNode): OverviewNode => {
+		const meta = techMeta.get(n.id);
+		const name = n.id.slice(n.id.indexOf(':') + 1);
+		const updates = n.kind === 'project' ? projectUpdatesOf(sources.decisions, name) : [];
+		const decs = n.kind === 'project' ? projectDecisionsOf(sources.decisions, name) : [];
+		return {
+			...n,
+			uses: usesOf(n),
+			verdict: meta?.verdict ?? '',
+			proposed: meta?.proposed ?? false,
+			updates: updates.length,
+			decisions: decs.length,
+			urgent: n.urgent || updates.some((u) => u.severity === 'critical') || decs.some((d) => d.hard_gate)
+		};
+	};
 	const regions = (kind: Region['kind'], keep: (n: MapNode) => boolean): Region[] =>
 		[...Map.groupBy(all.filter(keep), (n) => n.group)].map(([title, nodes]) => ({
 			title,
 			kind,
-			nodes: nodes
-				.map((n) => ({ ...n, uses: usesOf(n) }))
-				.sort((a, b) => b.uses - a.uses || a.label.localeCompare(b.label))
+			nodes: nodes.map(decorate).sort((a, b) => b.uses - a.uses || a.label.localeCompare(b.label))
 		}));
 	/** The area that the projects use most comes first. */
 	const weight = (r: Region) => r.nodes.reduce((sum, n) => sum + n.uses, 0);
@@ -193,8 +245,17 @@ export function overview(sources: Sources) {
 	const rank = (r: Region) => (places.includes(r.title) ? places.indexOf(r.title) : r.title === 'Devices' ? 99 : 50);
 	const projects = regions('projects', (n) => n.kind === 'project' || n.kind === 'mac').sort((a, b) => rank(a) - rank(b));
 	const count = (kind: Kind) => all.filter((n) => n.kind === kind).length;
+	const allRegions = [...projects, ...tools];
+	const mapNodes = allRegions.flatMap((r) => r.nodes);
+	const securityDecisions = sources.decisions?.action_items.map((d) => ({
+		id: d.id,
+		title: d.title,
+		target: d.target,
+		urgent: d.hard_gate
+	})) ?? [];
+	const totalUpdates = (sources.decisions?.projects ?? []).reduce((sum, p) => sum + p.updates.length, 0);
 	return {
-		regions: [...projects, ...tools],
+		regions: allRegions,
 		/** What connects to what on the overview, for the lines of one node. */
 		links: index.edges
 			.filter((e) => onMap(index.nodes.get(e.from)!) && onMap(index.nodes.get(e.to)!))
@@ -202,11 +263,19 @@ export function overview(sources: Sources) {
 		counts: {
 			projects: count('project'),
 			technologies: count('technology'),
-			packages: count('package')
+			packages: count('package'),
+			findings: mapNodes.filter((n) => n.findings > 0).length,
+			urgent: mapNodes.filter((n) => n.urgent).length,
+			updates: totalUpdates,
+			decisions: securityDecisions.length,
+			undecided: mapNodes.filter((n) => n.kind === 'technology' && (!n.verdict || n.proposed)).length
 		},
+		/** Open security decisions from `decisions.json`. */
+		decisions: securityDecisions,
 		/** The open findings where someone can act on them: a project, or a tool. */
 		problems: all
 			.filter((n) => n.findings > 0 && (n.kind !== 'package' || !hasTechnology(index, n.id)))
+			.map(decorate)
 			.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.findings - a.findings)
 	};
 }
@@ -241,7 +310,7 @@ export function focus(sources: Sources, id: string): Focus | null {
 		nodes: pick(keep)
 	});
 	const isPlace = (n: MapNode) => n.kind === 'project' || n.kind === 'mac';
-	const base = { node, verdict: '', proposed: false, facts: [], problems: [], page: '' };
+	const base = { node, verdict: '', proposed: false, facts: [], problems: [], updates: [], decisions: [], page: '' };
 	const shown = (groups: Group[]) => groups.filter((g) => g.nodes.length);
 
 	if (isPlace(node)) {
@@ -254,6 +323,23 @@ export function focus(sources: Sources, id: string): Focus | null {
 		const problems = (sources.stack?.technologies ?? []).flatMap((t) =>
 			t.findings.filter((f) => placeOf(f) === name).map((f) => ({ ...f, technology: t.name }))
 		);
+		const updates = projectUpdatesOf(sources.decisions, name)
+			.map((u) => ({
+				package: u.package,
+				current: u.current,
+				latest: u.latest,
+				severity: u.severity,
+				route: u.route,
+				reason: u.reason
+			}))
+			.sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.package.localeCompare(b.package));
+		const decisions = projectDecisionsOf(sources.decisions, name).map((d) => ({
+			id: d.id,
+			title: d.title,
+			why: d.why,
+			urgent: d.hard_gate,
+			target: d.target
+		}));
 		// Beside a project, a mark means a finding in this project and not in another one.
 		const here = technologies.map((t) => {
 			const found = problems.filter((f) => f.technology === t.label);
@@ -272,6 +358,8 @@ export function focus(sources: Sources, id: string): Focus | null {
 				urgent: f.urgent,
 				at: f.technology
 			})),
+			updates,
+			decisions,
 			groups: shown([
 				{ title: 'Technologies', side: 'left', nodes: here.sort(order) },
 				group('Other packages', 'right', (_, n) => n.kind === 'package' && !covered(n))

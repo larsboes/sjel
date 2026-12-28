@@ -9,6 +9,8 @@
 		vuln: string;
 		route: string;
 		reason: string;
+		packageHref?: string;
+		technology?: string;
 	};
 	let { of }: { of: Update[] } = $props();
 </script>
@@ -18,11 +20,14 @@
 		<li>
 			<div class="row">
 				<span
-					>{update.package}
+					>{#if update.packageHref}<a href={update.packageHref}>{update.package}</a>{:else}{update.package}{/if}
 					<span class="number">{update.current} <span aria-label="to">→</span> {update.latest}</span
 					></span
 				>
-				<span class="facts"><span>{update.route}</span><Severity of={update.severity} /></span>
+				<span class="facts">
+					{#if update.technology}<a class="small" href="/tools/technology/{encodeURIComponent(update.technology)}">{update.technology}</a>{/if}
+					<span>{update.route}</span><Severity of={update.severity} />
+				</span>
 			</div>
 			{#if update.reason || update.vuln}
 				<p class="muted small">{[update.vuln, update.reason].filter(Boolean).join(' · ')}</p>

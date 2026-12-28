@@ -30,7 +30,7 @@ test('the overview has the projects by folder and the technologies by area', () 
 		['User interfaces', ['Alpha/UI']],
 		['Data', ['Beta']]
 	]);
-	expect(all.counts).toEqual({ projects: 1, technologies: 2, packages: 2 });
+	expect(all.counts).toMatchObject({ projects: 1, technologies: 2, packages: 2, findings: 2, urgent: 2, updates: 0, decisions: 0 });
 	expect(all.problems.map((n) => [n.label, n.findings, n.urgent])).toEqual([
 		['Alpha/UI', 2, true],
 		['auto', 1, true]
@@ -83,7 +83,7 @@ test('one missing snapshot leaves the rest of the map', () => {
 	expect(focus(load({}), 'project:own/auto')).toBeNull();
 	// Without the technologies, every package stands for itself.
 	const onlyStars = load({ stars });
-	expect(overview(onlyStars).counts).toEqual({ projects: 1, technologies: 0, packages: 2 });
+	expect(overview(onlyStars).counts).toMatchObject({ projects: 1, technologies: 0, packages: 2, findings: 0, urgent: 0, updates: 0, decisions: 0 });
 	expect(focus(onlyStars, 'project:own/auto')!.groups[0]!.nodes[0]!.id).toBe('package:npm:alpha');
 });
 

@@ -3,26 +3,30 @@
 	import More from '#lib/ui/More.svelte';
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
-	import { counted, someOf } from '#lib/ui/text.js';
+	import { counted } from '#lib/ui/text.js';
 
 	let { data } = $props();
 </script>
 
-<ToolsHead age={data.age} />
+<div data-wide>
+	<ToolsHead age={data.age} />
+</div>
 
 {#if data.list}
-	<Filters
-		remote
-		label="Search by name, topic or language"
-		search={data.search}
-		name="filter"
-		legend="Repositories"
-		options={data.list.options}
-		selected={data.filter}
-		result="{data.list.count} of {counted(data.list.total, 'repository', 'repositories')}"
-	/>
+	<div data-wide>
+		<Filters
+			remote
+			label="Search by name, topic or language"
+			search={data.search}
+			name="filter"
+			legend="Repositories"
+			options={data.list.options}
+			selected={data.filter}
+			result="{data.list.count} of {counted(data.list.total, 'repository', 'repositories')}"
+		/>
+	</div>
 	{#if data.list.count}
-		<ul class="rows" role="list">
+		<ul class="rows" role="list" data-wide>
 			{#each data.list.rows as repository (repository.name)}
 				<li>
 					<div class="row">
@@ -34,13 +38,22 @@
 							{#if repository.private}<span>Private</span>{/if}
 							{#if repository.language}<span>{repository.language}</span>{/if}
 							{#if repository.stars}<span>{counted(repository.stars, 'star')}</span>{/if}
+							{#if repository.technology}
+								<a href="/tools/technology/{encodeURIComponent(repository.technology)}">{repository.technology}</a>
+							{/if}
 							{#if repository.radar}<span>Radar: {repository.radar}</span>{/if}
 							<Verdict of={repository.verdict} />
 						</span>
 					</div>
 					{#if repository.description}<p class="muted small">{repository.description}</p>{/if}
 					{#if repository.usedBy.length}
-						<p class="small">Used by {someOf(repository.usedBy)}</p>
+						<p class="small">
+							Used by
+							{#each repository.usedBy.slice(0, 3) as place, i (place)}{i ? ', ' : ''}<a
+									href={place === 'This Mac' ? `/map?at=${encodeURIComponent(`mac:${place}`)}` : `/projects/${place}`}
+									>{place}</a
+								>{/each}{#if repository.usedBy.length > 3}, +{repository.usedBy.length - 3} more{/if}
+						</p>
 					{/if}
 				</li>
 			{/each}

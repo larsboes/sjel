@@ -49,7 +49,9 @@
 	<p class="small"><a href="/tools">Technologies</a> · {t.area}</p>
 	<h1>{t.name}</h1>
 	<p>{t.use} <Verdict of={t.verdict} proposed={t.proposed} /></p>
-	<p class="small"><a href="/map?at={encodeURIComponent(`technology:${t.name}`)}">Show on the map</a></p>
+	<p class="small">
+		<a href="/map?at={encodeURIComponent(`technology:${t.name}`)}">Show on the map</a>{#if t.findings.length} · <a href="/security">Open Security</a>{/if}
+	</p>
 	<DataAge of={data.age} />
 </div>
 
