@@ -18,6 +18,7 @@ function actions(db: Database): Entry[] {
 		...(trip && current.today ? [{ kind: 'action' as const, title: 'Open today’s plan', detail: trip.title, href: `${trip.href}?view=plan`, more: 'trip day now' }] : []),
 		...(trip ? [{ kind: 'action' as const, title: 'Pack for the trip', detail: trip.title, href: `${trip.href}?view=packing`, more: 'packing list bags' }] : []),
 		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
+		make('New task', '/tasks#new'),
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
 	];
 }

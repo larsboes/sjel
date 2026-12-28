@@ -12,8 +12,8 @@ export type Block =
 	| { type: 'table'; head: Span[][]; rows: Span[][][] }
 	| { type: 'code'; text: string };
 
-/** `mark` is the number of the item, and `done` the state of its checkbox. */
-export type Item = { spans: Span[]; depth: number; mark?: string; done?: boolean };
+/** `mark` is the number of the item, `done` the state of its checkbox, and `line` where that box is in the text. */
+export type Item = { spans: Span[]; depth: number; mark?: string; done?: boolean; line?: number };
 
 const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|(!?)\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^\s)]+)\)|(https?:\/\/[^\s<>|)]+)/g;
 
@@ -40,6 +40,10 @@ export function spansOf(text: string, resolve?: Resolve): Span[] {
 	if (at < text.length) spans.push({ text: text.slice(at) });
 	return spans;
 }
+
+/** The text with the checkbox in this line changed. */
+export const tick = (markdown: string, line: number, done: boolean) =>
+	markdown.split('\n').map((text, i) => (i === line ? text.replace(/\[[ xX]\]/, done ? '[x]' : '[ ]') : text)).join('\n');
 
 const cells = (line: string, resolve?: Resolve) =>
 	line
@@ -69,7 +73,7 @@ export function blocksOf(markdown: string, resolve?: Resolve): Block[] {
 			const [, indent, mark, box, text] = item;
 			const entry: Item = { spans: spansOf(text!, resolve), depth: Math.min(2, Math.floor(indent!.replaceAll('\t', '  ').length / 2)) };
 			if (mark) entry.mark = `${mark}.`;
-			if (box) entry.done = box !== ' ';
+			if (box) Object.assign(entry, { done: box !== ' ', line: i });
 			if (last?.type === 'list' && lines[i - 1]!.trim()) last.items.push(entry);
 			else blocks.push({ type: 'list', items: [entry] });
 		} else if (line.trim().startsWith('|') && /^\s*\|[\s:|-]+\|?\s*$/.test(lines[i + 1] ?? '')) {

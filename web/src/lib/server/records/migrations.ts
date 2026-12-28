@@ -67,6 +67,11 @@ export const records: Area = {
 				) strict;
 				create index record_changes_batch on record_changes (batch);
 				create index record_changes_record on record_changes (kind, record_id, id);`
+		},
+		{
+			name: 'tasks',
+			// They were never imported from a bundle of the vault, so the app owns them from the start.
+			sql: `${recordTable('tasks')} insert into record_owners values ('tasks', 'app');`
 		}
 	]
 };

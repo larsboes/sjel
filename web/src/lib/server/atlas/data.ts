@@ -25,7 +25,8 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		trips: { title: 'Imported trip', summary: 'A trip as the vault had it. A trip made in the app has only a plan.' },
 		places: { title: 'Place', summary: 'Somewhere to go, with its position.' },
 		items: { title: 'Item', summary: 'A thing that I own or want.', links: { container: ['items'] } },
-		people: { title: 'Person', summary: 'Somebody I know.' }
+		people: { title: 'Person', summary: 'Somebody I know.' },
+		tasks: { title: 'Task', summary: 'Something to do, with its project and steps.' }
 	},
 	Rooms: {
 		room_scans: { title: 'Room scan', summary: 'What the phone measured. It never changes.' },
@@ -33,7 +34,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		room_splats: { title: 'Photoreal room', summary: 'Which trained splat a room shows. The file is beside the database.' }
 	},
 	Upkeep: {
-		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people'] } },
+		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people', 'tasks'] } },
 		record_owners: { title: 'Owner', summary: 'Whether the vault or the app may change a kind of record.' },
 		gear_changes: { title: 'Old change', summary: 'No longer used. An older release reads it.', links: { item_id: ['items'] } },
 		decision_answers: { title: 'Answer', summary: 'My answer to a security decision, until the Mac applies it.' },

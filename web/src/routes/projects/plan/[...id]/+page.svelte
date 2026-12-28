@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
+	import RecordForm from '#lib/records/RecordForm.svelte';
+	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import NoteText from '#lib/note/NoteText.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import PlanRow from '../../PlanRow.svelte';
 
 	let { data } = $props();
 	const plan = $derived(data.plan);
+	let sheet = $state<ReturnType<typeof RecordForm>>();
 </script>
 
 <svelte:head><title>{plan.name} · Projects · Sjel</title></svelte:head>
@@ -24,22 +28,13 @@
 	</section>
 {/if}
 
-{#if plan.tasks.length}
-	<section class="block">
+<section class="block">
+	<div class="page-head">
 		<h2>Tasks <span class="count">{plan.tasks.length}</span></h2>
-		<ul class="rows" role="list">
-			{#each plan.tasks as task (task.href)}
-				<li class="row opens">
-					<a class="name" href={task.href}>{task.title}</a>
-					<span class="facts">
-						{#if task.doing}<span>In progress</span>{/if}
-						{#if task.due}<span class={{ overdue: task.overdue }}>{task.overdue ? `Overdue ${task.due}` : task.due}</span>{/if}
-					</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
+		<button type="button" class="button" onclick={() => sheet?.open()}>New task</button>
+	</div>
+	<TaskRows tasks={plan.tasks} projects={false} empty="No open tasks." />
+</section>
 
 {#if plan.inside.length}
 	<section class="block">
@@ -55,9 +50,4 @@
 {/if}
 {#if plan.obsidian}<p class="small"><a href={plan.obsidian}>Edit in Obsidian</a></p>{/if}
 
-<style>
-	.overdue {
-		color: var(--warn);
-		font-weight: 550;
-	}
-</style>
+{#key plan.name}<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={{ project: plan.name }} saved={() => refreshAll()} />{/key}

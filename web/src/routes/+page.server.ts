@@ -1,7 +1,7 @@
 import { health } from '#lib/server/overview/health.js';
 import { getApp } from '#lib/server/app.js';
 import { loadAll, security } from '#lib/server/overview/views.js';
-import { priorities } from '#lib/server/overview/tasks.js';
+import { priorities, recordTasks } from '#lib/server/overview/tasks.js';
 import { readQueue } from '#lib/server/queue/live.js';
 import { currentTrip, listTrips } from '#lib/server/trips/service.js';
 
@@ -19,7 +19,7 @@ function readTrips(now: number) {
 }
 
 export async function load() {
-	const all = loadAll(getApp().snapshots);
+	const all = loadAll(getApp().snapshots, recordTasks(getApp().db));
 	const found = all.decisions && security(all.decisions);
 	const now = Date.now();
 	return {

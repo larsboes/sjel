@@ -78,6 +78,32 @@ async (page, { origin, trip, engine }) => {
 			await field.press('Enter');
 			await tab.waitForURL((url) => url.searchParams.get('date') === '2031-07-02' && url.searchParams.get('view') === 'week');
 		},
+		async 'add a task, tick its steps, finish it and take that back'(tab) {
+			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);
+			await tab.getByRole('button', { name: 'New task' }).click();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('Name').fill('Invented errand');
+			is('the project is known', await form.getByLabel('Project').inputValue(), 'Demo');
+			await form.getByLabel('Note').fill('- [ ] First step\n- [ ] Second step');
+			await form.getByRole('button', { name: 'Save' }).click();
+			await tab.getByRole('link', { name: 'Invented errand' }).click();
+			await tab.getByRole('checkbox', { name: 'Second step' }).check();
+			await tab.getByRole('status').getByText('Saved.').waitFor();
+			await tab.reload();
+			is('second step', await tab.getByRole('checkbox', { name: 'Second step' }).isChecked(), true);
+			is('first step', await tab.getByRole('checkbox', { name: 'First step' }).isChecked(), false);
+			await tab.goto(`${origin}/tasks`);
+			const tick = tab.getByRole('checkbox', { name: 'Finish Invented errand' });
+			await tick.click();
+			await tab.getByText('Done: “Invented errand”.').waitFor();
+			await tick.waitFor({ state: 'hidden' });
+			await tab.getByRole('button', { name: 'Undo' }).click();
+			await tick.waitFor();
+			await tab.reload();
+			is('open again', await tick.isChecked(), false);
+			await tab.goto(origin);
+			await tab.getByRole('link', { name: 'Send the invented tax form' }).waitFor();
+		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);
 			await tab.getByRole('button', { name: 'New trip' }).click();

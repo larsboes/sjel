@@ -50,7 +50,7 @@ test('a new record can be sent twice, changed, deleted and brought back', () => 
 		const first = add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright');
 		expect(add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright')).toEqual({ ...first, batch: '' });
 		refused(409, () => add(kind, 'Lighthouse', { summary: 'Other' }, ID));
-		refused(409, () => add(kind, 'LIGHTHOUSE', {}, OTHER));
+		if (kind !== 'tasks') refused(409, () => add(kind, 'LIGHTHOUSE', {}, OTHER));
 		const made = readShared(db, kind, ID)!;
 		expect(made).toEqual({ id: ID, name: 'Lighthouse', revision: first.revision, fields: { summary: 'Tall' }, text: 'Bright' });
 		change(kind, ID, { name: 'Harbour light', text: 'Dim', values: { summary: '' } });

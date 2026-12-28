@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 export const isKind = (value: string): value is RecordKind => (KINDS as readonly string[]).includes(value);
@@ -92,5 +92,12 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		interests: { label: 'Interests', type: 'list' },
 		skills: { label: 'Skills', type: 'list' },
 		linkedin: { label: 'LinkedIn', type: 'address' }
+	},
+	tasks: {
+		status: { label: 'State', type: 'choice', choices: ['open', 'doing', 'done', 'cancelled'], unset: 'open' },
+		project: { label: 'Project', type: 'text' },
+		priority: { label: 'Priority', type: 'choice', choices: ['now', 'soon', 'later'], unset: 'later' },
+		due: { label: 'Due', type: 'date' },
+		summary
 	}
 };

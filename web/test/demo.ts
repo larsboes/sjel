@@ -12,6 +12,7 @@ import { migrate, openDatabase } from '../src/lib/server/database.js';
 import { SnapshotStore } from '../src/lib/server/overview/snapshots.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
+import { createRecord } from '../src/lib/server/records/edit.js';
 import { records } from '../src/lib/server/records/migrations.js';
 import { rooms } from '../src/lib/server/rooms/migrations.js';
 import { storeScan } from '../src/lib/server/rooms/store.js';
@@ -124,5 +125,10 @@ const line = (key: string, item_id: string | null, count = 1, packed = false, na
 changePacking(db, id, { type: 'add', entries: [line('l1', 'g-shirt', 5, true), line('l2', 'g-boots', 1, true), line('l3', 'g-charger'), line('l4', 'g-wash'), line('l5', null, 1, false, 'Snacks for the flight')] });
 createTrip(db, { title: 'Winter cabin', start: addDays(today, 60), end: addDays(today, 64), timezone: 'Europe/Berlin', currency: 'EUR' });
 createTrip(db, { title: 'Night trains, someday', start: null, end: null, timezone: 'Europe/Berlin', currency: 'EUR' });
+createRecord(db, 'tasks', 'demo', {
+	id: '33333333-3333-4333-8333-333333333333', name: 'Send the invented tax form',
+	values: { project: 'Demo', priority: 'now', due: addDays(today, -1), summary: 'An invented task with steps.' },
+	text: '- [ ] Find the papers\n- [ ] Fill in the form\n\nThe **blue** folder has them.'
+});
 db.close();
 console.log(`/trips/${id}`);

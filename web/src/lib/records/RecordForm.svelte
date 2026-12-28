@@ -8,12 +8,15 @@
 		kind: string;
 		/** One record, such as `person`. */
 		one: string;
-		form: FormField[];
+		/** `suggest` are values that the owner can choose or replace. */
+		form: (FormField & { suggest?: string[] })[];
+		/** Values of a new record that the page knows already. */
+		preset?: Record<string, string>;
 		/** Without it the form makes a new record. */
 		record?: Existing;
 		saved: (result: { id: string; name: string; batch: string; deleted: boolean }) => void;
 	};
-	let { kind, one, form, record, saved }: Props = $props();
+	let { kind, one, form, preset = {}, record, saved }: Props = $props();
 
 	let dialog: HTMLDialogElement;
 	let start = $state<Record<string, string>>({});
@@ -29,7 +32,7 @@
 	/** The form keeps the revision it was opened with, so a refresh behind it cannot hide a newer value. */
 	export function open() {
 		start = Object.fromEntries(form.map((f) => [f.name, f.value]));
-		values = { ...start };
+		values = { ...start, ...(record ? {} : preset) };
 		from = record;
 		name = record?.name ?? '';
 		text = record?.text ?? '';
@@ -101,8 +104,10 @@
 						type={field.type === 'date' && field.value && !/^\d{4}-\d\d-\d\d$/.test(field.value) ? 'text' : (TYPES[field.type] ?? 'text')}
 						inputmode={field.type === 'whole' ? 'numeric' : field.type === 'number' ? 'decimal' : undefined}
 						autocomplete="off"
+						list={field.suggest ? `${id}-list` : undefined}
 						bind:value={values[field.name]}
 					/>
+					{#if field.suggest}<datalist id="{id}-list">{#each field.suggest as option (option)}<option value={option}></option>{/each}</datalist>{/if}
 				{/if}
 			</div>
 		{/each}

@@ -2,7 +2,7 @@
 	import { blocksOf, type Block, type Span } from './note.js';
 
 	/** With `sections`, the headings of the note are headings of the page. */
-	let { of, sections = false }: { of: string | Block[]; sections?: boolean } = $props();
+	let { of, sections = false, ontick }: { of: string | Block[]; sections?: boolean; /** With it, the boxes can change. It answers whether the change was saved. */ ontick?: (line: number, done: boolean) => Promise<boolean> } = $props();
 	const blocks = $derived(typeof of === 'string' ? blocksOf(of) : of);
 </script>
 
@@ -20,9 +20,19 @@
 			<p>{@render inline(block.spans)}</p>
 		{:else if block.type === 'list'}
 			<ul>
-				{#each block.items as { spans, depth, mark, done }, n (n)}
-					<li class={[`depth-${depth}`, { plain: mark || done !== undefined, done }]}>
-						{#if mark}{mark}{' '}{/if}{#if done !== undefined}<span class="box" role="img" aria-label={done ? 'Done' : 'Open'}></span>{/if}{@render inline(spans)}
+				{#each block.items as { spans, depth, mark, done, line }, n (n)}
+					<li class={[`depth-${depth}`, { plain: mark || done !== undefined, done, ticks: ontick && done !== undefined }]}>
+						{#if ontick && done !== undefined && line !== undefined}
+							<input
+								type="checkbox"
+								checked={done}
+								aria-label={spans.map((s) => s.text).join('')}
+								onchange={async ({ currentTarget: box }) => {
+									if (!(await ontick(line, box.checked))) box.checked = !box.checked;
+								}}
+							/>
+							<span>{#if mark}{mark}{' '}{/if}{@render inline(spans)}</span>
+						{:else}{#if mark}{mark}{' '}{/if}{#if done !== undefined}<span class="box" role="img" aria-label={done ? 'Done' : 'Open'}></span>{/if}{@render inline(spans)}{/if}
 					</li>
 				{/each}
 			</ul>
@@ -97,6 +107,19 @@
 	.done .box {
 		border-color: var(--accent);
 		background: var(--accent);
+	}
+	.ticks {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+		padding-block: 0.375rem;
+	}
+	.ticks input {
+		flex: none;
+		width: 1.125rem;
+		height: 1.125rem;
+		accent-color: var(--accent);
+		translate: 0 0.1875rem;
 	}
 	li::marker {
 		color: var(--muted);

@@ -77,6 +77,8 @@ EXAMPLES = {
     "/projects/[...name]": ["/projects/own/auto"],
     "/projects/plan/[...id]": ["/projects/plan/Projects/Demo/Demo"],
     "/rooms/[flat]/[stamp]": ["/rooms/Demo%20flat/2026-01-31_1830"],
+    "/tasks": ["/tasks?project=Demo"],
+    "/tasks/[id]": ["/tasks/33333333-3333-4333-8333-333333333333"],
     "/tools/technology/[name]": ["/tools/technology/Alpha%2FUI"],
     "/trips/[id]": [
         "{trip}",

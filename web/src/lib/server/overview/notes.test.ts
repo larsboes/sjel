@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { foldersOf, projectNotes } from '../../../../notes.js';
 import { noteGroups, notePlan } from './notes.js';
+import { task } from './tasks.js';
 import { SnapshotStore } from './snapshots.js';
 
 let folder: string;
@@ -27,7 +28,7 @@ function filled() {
 	put('work/Bench.md', 'type: workstream\npriority: 2', 'See [the pond](../Pond.md).');
 	return projectNotes([['Projects', join(folder, 'Den/Projects')], ['Workshop', join(folder, 'work')]]);
 }
-const tasks = [{ path: 'Projects/Home/Tasks/Brush.md', priority: 1, doing: false, due: '2030-01-01' }];
+const tasks = [task({ path: 'Projects/Home/Tasks/Brush.md', priority: 1, doing: false, due: '2030-01-01' }, '')];
 const NOW = Date.parse('2030-01-05T12:00:00Z');
 
 test('only open projects are read, and a copy of another version is refused', () => {

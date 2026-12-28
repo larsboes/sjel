@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectTasks } from '../../../../tasks.js';
-import { priorities } from './tasks.js';
+import { priorities, task } from './tasks.js';
 import { decisions, stack, stars } from '../../../../test/fixtures.js';
 import { SnapshotStore } from './snapshots.js';
 import { formatAge, parseTime } from '#lib/overview-time.js';
@@ -65,7 +65,7 @@ test('a project inside another one keeps its own name and priority', () => {
 	writeFileSync(join(inner, 'Tasks', 'Water.md'), '---\ntype: task\nstatus: open\n---\n');
 	const { tasks } = projectTasks(folder);
 	expect(tasks).toMatchObject([{ path: 'Projects/Home/Garden/Tasks/Water.md', priority: 1 }]);
-	expect(priorities(tasks, 0)[0]).toMatchObject({ project: 'Garden', title: 'Water' });
+	expect(priorities(tasks.map((t) => task(t, '')), 0)[0]).toMatchObject({ project: 'Garden', title: 'Water' });
 });
 
 test('a snapshot is stored as it was sent and read again after a change', () => {

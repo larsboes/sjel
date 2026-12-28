@@ -46,6 +46,7 @@ export function recordReport(db: Database, kind: RecordKind) {
 
 /** Without `write` it only reports. `backup` runs before the change and returns the name of the checked copy. */
 export function moveRecords(db: Database, kind: RecordKind, move: RecordMove, backup: () => string) {
+	if (kind === 'tasks') throw new RequestError(409, 'The app always owns the tasks.');
 	const before = recordReport(db, kind);
 	let counts: Counts | null = null;
 	let problem: string | null = null;

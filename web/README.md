@@ -67,7 +67,8 @@ Worker status describes the dispatch machines, not the health of every service. 
 
 `web/push-snapshots --tasks-from "<vault>"` adds a read-only task snapshot to the usual upload. It requires Bun.
 The hourly `local.sjel.web-snapshots` job includes this option. The task path reveals project and task names.
-Only enable this for the private homelab. The vault stays authoritative. Each link opens the original note.
+Only enable this for the private homelab. The vault stays authoritative for these tasks. Each link opens the original note.
+They join the [tasks of the app](#tasks) in one list.
 The [reader](tasks.ts) sends only paths, priorities, due dates and doing flags for open project tasks.
 Home ranks overdue tasks first, then priority, date and work in progress. It marks data older than 24 hours.
 No calendar, reminder or body of a task is sent in the snapshot.
@@ -319,7 +320,7 @@ SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock b
 `type: project` or `type: workstream` that are not closed, and `push-snapshots` sends them whole, as the snapshot `notes`. Only enable this for the private homelab.
 
 - **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
-- **One project:** `/projects/plan/<name>/<path>` has the next step, the open [tasks](#home) in the `Tasks` folder beside the note, and the text.
+- **One project:** `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
 - **Read only:** the note stays the source. To move a project to another folder, name both folders in the setting.
 
@@ -406,7 +407,7 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 Items, places and people have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
-A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `places` or `people`.
+A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `places`, `people` or `tasks`.
 
 | Request | Body or answer |
 |---|---|
@@ -429,6 +430,18 @@ A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `pl
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
 - **Pages:** `/people` and `/places` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+
+## Tasks
+
+`/tasks` shows every open task in the order of [Home](#home), with a search and a menu of projects. A task is a [record](#records) that the app owns.
+Small errands without steps belong in Apple Reminders.
+
+- **Project:** the task names it, and shows on the page of the project note with that name. A project needs no note.
+- **Steps:** a line `- [ ] …` in the text is a box that the page can tick.
+- **Finished:** a task with the state `done` or `cancelled` leaves the lists and stays under **Finished**. **Undo** takes the last change back.
+- **Names:** two tasks can have the same name, unlike other records.
+- **Notes of the vault:** they stand in the same list, marked **In the vault**, and change only there.
+- **Native apps:** `GET /api/today` and `GET /api/projects` hold both. A task of the app has the address of its page, so the iPhone opens it there.
 
 ## Gear
 

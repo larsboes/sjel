@@ -1,4 +1,5 @@
 import type { Decisions, Snapshot, SnapshotName, Stack, Stars } from './schemas.js';
+import type { OpenTask } from './tasks.js';
 import type { Loaded, SnapshotStore } from './snapshots.js';
 import { formatAge, formatTime, parseTime } from '#lib/overview-time.js';
 import { projectList, type Project } from '#lib/projects.js';
@@ -62,7 +63,8 @@ export function freshness(
 	return { ...base, state, age: formatAge(time, now), time: formatTime(time), at: time };
 }
 
-export function loadAll(snapshots: SnapshotStore) {
+/** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
+export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
 	const [decisions, stack, stars, tasks, notes] = [
 		snapshots.get('decisions'),
 		snapshots.get('stack'),
@@ -73,7 +75,7 @@ export function loadAll(snapshots: SnapshotStore) {
 	return {
 		decisions: decisions.state === 'ok' ? decisions.data : null,
 		stack: stack.state === 'ok' ? stack.data : null,
-		tasks: tasks.state === 'ok' ? tasks.data : null,
+		tasks: tasks.state === 'ok' ? { ...tasks.data, tasks: [...tasks.data.tasks, ...own] } : own.length ? { schema_version: 1 as const, generated: '', tasks: own } : null,
 		notes: notes.state === 'ok' ? notes.data : null,
 		stars: stars.state === 'ok' ? stars.data : null,
 		freshness: (name: Measured) =>

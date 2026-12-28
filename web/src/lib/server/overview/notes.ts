@@ -1,6 +1,6 @@
 import { blocksOf, spansOf, type Resolve } from '#lib/note/note.js';
 import { integer, nullable, object, ShapeError, text, type Of } from '../shape.js';
-import { priorities, type task } from './tasks.js';
+import { priorities, type OpenTask as Task } from './tasks.js';
 
 /** The note of an open project. `id` is its path, such as `Projects/Home/Garden/Garden`. */
 const shape = object({ id: text, vault: text, status: text, priority: nullable(integer), next: text, summary: text, body: text });
@@ -12,7 +12,6 @@ export function note(value: unknown, path: string): Note {
 		throw new ShapeError(`${path} is not a project note.`);
 	return found;
 }
-type Task = ReturnType<typeof task>;
 
 const nameOf = (id: string) => id.split('/').at(-1)!;
 /** A note with the name of its folder is the main note of that folder, which can also hold `Tasks` and other projects. */
@@ -24,7 +23,7 @@ const inVault = (vault: string, file: string) => `obsidian://open?vault=${encode
 
 const tasksOf = (id: string, tasks: Task[]) => {
 	const folder = folderOf(id);
-	return folder ? tasks.filter((t) => t.path.startsWith(`${folder}/Tasks/`)) : [];
+	return tasks.filter((t) => (t.folder === null ? t.project === nameOf(id) : t.folder === folder));
 };
 
 function row(found: Note, tasks: Task[], now: number) {

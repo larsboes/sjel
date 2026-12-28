@@ -135,12 +135,15 @@ function checkOwner(db: Database, kind: RecordKind): void {
 
 export type Edit = { id: string; revision: string; values?: Record<string, unknown>; name?: string; text?: string };
 
+/** Links find a record by its name. No link names a task, and the same task can come again next year. */
+const nameTaken = (db: Database, kind: RecordKind, name: string, id: string) =>
+	kind !== 'tasks' && !!db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(name, id);
+
 function checkName(db: Database, kind: RecordKind, value: string, id: string): string {
 	const name = value.trim();
 	if (!name || name.length > LONGEST_NAME || /[[\]|#^\n\r]/.test(name))
 		return refuse(422, 'The name is empty, too long or has one of the characters [ ] | # ^.');
-	const other = db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(name, id);
-	return other ? refuse(409, 'This name is taken.') : name;
+	return nameTaken(db, kind, name, id) ? refuse(409, 'This name is taken.') : name;
 }
 function checkText(text: string): string {
 	return text.length > LONGEST_TEXT ? refuse(422, 'The note is too long.') : text;
@@ -348,7 +351,7 @@ export function undoChange(db: Database, login: string, batch: string): { undone
 				if (now && before === null && usedBy(db, kind, now)) continue;
 				const old = before === null ? null : (JSON.parse(before) as Row);
 				// All or nothing, because the things on a shelf must not go back to a name that means another shelf by now.
-				if (old && old.name !== now?.name && db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(old.name, old.id))
+				if (old && old.name !== now?.name && nameTaken(db, kind, old.name, old.id))
 					refuse(409, 'Another record has the old name by now. Nothing was undone.');
 				write(db, { kind, login, batch: next }, now, old);
 				undone++;

@@ -13,6 +13,7 @@
 	import { restOfDay } from './day.js';
 	import { moments } from './moment.js';
 	import Now from './Now.svelte';
+	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import Trip from './Trip.svelte';
 	import { formatAge, ZONE } from '#lib/overview-time.js';
 
@@ -86,21 +87,6 @@
 <svelte:head><title>Home · Sjel</title></svelte:head>
 <svelte:document bind:visibilityState={visibility} />
 
-{#snippet taskRows(rows: NonNullable<typeof data.tasks>)}
-	<ul class="rows" role="list">
-		{#each rows as task (task.href)}
-			<li class="opens">
-				<a class="name" href={task.href}>{task.title}</a>
-				<p class="facts">
-					<span>{task.project}</span>
-					{#if task.doing}<span>Doing</span>{/if}
-					{#if task.due}<span class={{ state: task.overdue }}>{task.overdue ? 'Overdue · ' : ''}{task.due}</span>{/if}
-				</p>
-			</li>
-		{/each}
-	</ul>
-{/snippet}
-
 <header data-wide>
 	<h1>{longDay(today)}</h1>
 	<p class="rest">{rest}</p>
@@ -132,20 +118,14 @@
 
 	<section class="panel tasks">
 		<div class="head">
-			<h2>Project tasks</h2>
+			<h2><a href="/tasks">Tasks</a></h2>
 			{#if data.tasks}<span class="muted small">{data.taskAge.age}</span>{/if}
 		</div>
-		{#if data.tasks?.length}
-			{@render taskRows(data.tasks.slice(0, TASKS))}
-			{#if data.tasks.length > TASKS}
-				<details>
-					<summary>Show {data.tasks.length - TASKS} more</summary>
-					{@render taskRows(data.tasks.slice(TASKS))}
-				</details>
-			{/if}
-		{:else}
-			<p class="muted">{data.tasks ? 'No open tasks in this snapshot.' : `${STATES[data.taskAge.state] || 'Not known'}.`}</p>
-		{/if}
+		<TaskRows
+			tasks={data.tasks?.slice(0, TASKS) ?? []}
+			rest={data.tasks?.slice(TASKS)}
+			empty={data.tasks ? 'No open tasks.' : `${STATES[data.taskAge.state] || 'Not known'}.`}
+		/>
 	</section>
 	<section class="panel trip"><Trip trip={current ?? null} readable={!!data.trips} {now} /></section>
 

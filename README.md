@@ -192,6 +192,7 @@ Each kind has one home:
 | Places and people | The [web app](web/README.md#records) on the homelab | The old notes, which nothing updates |
 | Gear | The [web app](web/README.md#records) on the homelab | Old notes, photos, models and documents |
 | Content of the [atlas](web/README.md#atlas) | The private repository | |
+| Tasks with steps or a date | The [web app](web/README.md#tasks) on the homelab | Tasks of projects that have not moved |
 | Projects, plans, journal | The vault. They move to the private repository | |
 | Everything else | The vault | |
 
