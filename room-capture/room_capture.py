@@ -757,8 +757,9 @@ def seed_points(folder: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 def default_trainer(folder: Path) -> str:
-    """msplat needs seed points to find the walls. Brush also finds them from random points."""
-    return "msplat" if len(seed_points(folder)[0]) else "brush"
+    """msplat needs dense seed points to find the walls. Points from photos are too sparse for it."""
+    dense = room_manifest(folder).get("has_depth") and len(seed_points(folder)[0])
+    return "msplat" if dense else "brush"
 
 
 def random_points(frames: list[Frame], count: int) -> np.ndarray:
@@ -1213,7 +1214,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--trainer",
         choices=TRAINERS,
-        help="default: msplat, or brush without points.ply",
+        help="default: msplat, or brush without LiDAR points",
     )
     p.add_argument("--iterations", type=positive)
     p.add_argument(

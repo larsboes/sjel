@@ -85,11 +85,14 @@ coordinates. msplat trains here on a black background: its magenta default tints
 
 ## Choice of trainer
 
-The default is msplat for a capture with `points.ply` and Brush for one without. On the synthetic room it was about twice as fast as Brush, scored higher on
+The default is msplat for a capture with LiDAR points and Brush for one without, such as a capture from `photos`. On the synthetic room it was about twice as fast as Brush, scored higher on
 held-out views and let less light through the walls. Brush drew surfaces slightly closer to their true
 depth and used a quarter of the memory. Without seed points, msplat put many surfaces in the wrong
 place, and Brush did much better. Synthetic images have perfect poses, no blur and no noise, so
-they do not predict the quality of a real room. Compare both trainers again on the first real capture.
+they do not predict the quality of a real room. Compare both trainers again on the first recorded walk.
+
+On the first real capture from photos (2026-12-28, 88 photos), Brush was better on held-out views: 21.5 dB against 19.4 dB
+with 7,000 steps each. msplat fell to 18.1 dB with 20,000 steps, so more steps do not replace missing photos.
 
 To measure again (about 6 minutes, uses the GPU):
 
@@ -103,7 +106,7 @@ coordinates. It must be within 0.1 dB of `held_out_psnr`.
 
 ## Limits
 
-- Not tested with a real capture yet. Listing files on a real iPhone works, but it had no capture to copy.
+- Tested with one real capture from photos. No recorded walk has been copied from an iPhone yet.
 - Lens distortion is refused. ARKit images have none.
 - Without `points.ply`, training starts from random points and the splat is worse.
 - **Memory:** msplat needs up to about 12 GB (estimate). Do not train beside Xcode builds, simulators or another

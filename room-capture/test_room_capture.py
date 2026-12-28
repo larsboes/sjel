@@ -446,6 +446,10 @@ class CaptureTests(TemporaryRoot):
 
     def test_random_points_are_in_front_of_the_cameras(self) -> None:
         self.assertEqual(rc.default_trainer(self.folder), "msplat")
+        manifest = json.loads((self.folder / "capture.json").read_text())
+        rc.write_json(self.folder / "capture.json", manifest | {"has_depth": False})
+        self.assertEqual(rc.default_trainer(self.folder), "brush")
+        rc.write_json(self.folder / "capture.json", manifest)
         (self.folder / "points.ply").unlink()
         self.assertEqual(rc.default_trainer(self.folder), "brush")
         frames = rc.prepare_dataset(self.folder, self.root / "stage", 64, quiet)
