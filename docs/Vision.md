@@ -44,7 +44,7 @@ It owns one thing: the tools around the owner's life, and the screens where they
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.
 - What the owner needs on the way also works without a network, from a copy that shows its age. That part starts small and grows.
 - A web screen in the apps also opens from a copy without a network and shows its age.
-- A web page goes when a native screen does its whole job, not before.
+- A native screen goes when a web page does its whole job, not before.
 
 ## Trust is earned by a trial
 
