@@ -88,6 +88,5 @@ cask "filmcraft"           # video editor on trial
 cask "lightcraft"          # photo editor on trial
 cask "t3-code"             # desktop agent workspace on trial
 cask "gcloud-cli"
-cask "codex"               # OpenAI's coding agent, set up by agent-config
 cask "vorssaint"
 cask "font-hack-nerd-font" # shell/home/config/ghostty/config
