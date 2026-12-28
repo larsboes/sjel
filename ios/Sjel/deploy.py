@@ -79,6 +79,7 @@ HOMELAB = (
     "testTheHomelabPagesFitTheLargestText",
     "testHomelabShowsTheMadeUpNodeOnly",
     "testToolsAndTheMapLeadToEachOther",
+    "testTheMapOpensAsAWebPageAndLeadsBack",
     "testTheMapIsAListAtTheLargestText",
     "testGitHubShowsStarsAndFindsARepository",
 )
