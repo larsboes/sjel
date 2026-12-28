@@ -13,6 +13,7 @@ brew "jq"
 brew "yq"
 brew "sd"
 brew "duckdb"
+brew "pmtiles"             # cut and check map tile archives
 brew "difftastic"
 brew "git-delta"
 brew "defuddle"            # official Obsidian skill of the same name
