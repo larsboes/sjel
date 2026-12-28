@@ -279,6 +279,9 @@ class Cooler:
         """Lets this many compilers work and stops the others. New ones can start at any time."""
         with self.lock:
             alive = compilers_below(self.root)
+            # `swift` becomes `swift-test` in the same process, which is no compiler. It must not stay stopped.
+            for pid in self.stopped - alive:
+                self.send(pid, signal.SIGCONT)
             self.stopped &= alive
             # The newest first, because an older one can be the driver that only waits for it.
             for place, pid in enumerate(sorted(alive, reverse=True)):

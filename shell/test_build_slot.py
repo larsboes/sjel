@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -327,6 +328,17 @@ done
                 cooler.update(warmth, second)
                 found.append(4 - len(cooler.stopped))
         return found, cooler.paused
+
+    def test_a_stopped_compiler_that_becomes_another_program_goes_on(self):
+        cooler = build_slot.Cooler.__new__(build_slot.Cooler)
+        cooler.root, cooler.lock, cooler.stopped = 1, threading.Lock(), {7, 8}
+        with (
+            mock.patch.object(build_slot, "compilers_below", lambda _: {8}),
+            mock.patch.object(build_slot.Cooler, "send") as send,
+        ):
+            cooler.hold(0)
+        send.assert_called_once_with(7, signal.SIGCONT)
+        self.assertEqual(cooler.stopped, {8})
 
     def test_a_chip_that_another_app_keeps_warm_does_not_stop_the_work(self):
         low, high = build_slot.RESUME_DEGREES, build_slot.PAUSE_DEGREES
