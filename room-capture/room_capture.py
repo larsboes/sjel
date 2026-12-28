@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageCms
 
+import photos
 import splats as gs
 
 BUNDLE_ID = "io.github.larsboes.sjel"
@@ -51,6 +52,7 @@ BRUSH_FOLDER = Path.home() / ".local/share/brush" / BRUSH_VERSION
 BRUSH_LINK = Path.home() / ".local/bin/brush_app"
 # Brush saves its GPU tuning in `target/` below the current folder, and reads it on the next run.
 BRUSH_CACHE = Path.home() / "Library/Caches/Sjel/brush"
+PHOTO_WORK = Path.home() / "Library/Caches/Sjel/room-photos"
 
 MIN_SEED_POINTS = 100
 MAX_ALIGNMENT_ERROR_M = 0.05
@@ -1223,6 +1225,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("flat")
     p.add_argument("stamp")
     p = commands.add_parser(
+        "photos", parents=[shared], help="make a capture from photos of a scanned flat"
+    )
+    p.add_argument("flat")
+    p.add_argument("stamp", help="the scan folder that the photos belong to")
+    p.add_argument("photo", type=Path, nargs="+")
+    p = commands.add_parser(
         "setup", parents=[shared], help="install the pinned Brush binary"
     )
     p.add_argument("--archive", type=Path, help="use this downloaded archive")
@@ -1273,6 +1281,14 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
         return result, EXIT_FAILED if result["failed"] else 0
     if args.command == "setup":
         return install_brush(args.archive, BRUSH_FOLDER, BRUSH_LINK), 0
+    if args.command == "photos":
+        flat, stamp = safe_name(args.flat), safe_name(args.stamp)
+        scan = child(child(vault_root() / "Areas/Housing", flat) / "Scans", stamp)
+        target = root / "Rooms" / flat / stamp
+        os.nice(10)
+        return photos.import_photos(
+            args.photo, scan, flat, stamp, target, PHOTO_WORK / flat / stamp, report
+        ), 0
     folder = find_room(root, args.flat, args.stamp)
     if args.command == "check":
         return check_room(folder, vault_root()), 0
@@ -1297,7 +1313,7 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(number, stop)
     try:
         result, code = run_command(args)
-    except (CaptureError, gs.PlyError, OSError) as error:
+    except (CaptureError, photos.PhotoError, gs.PlyError, OSError) as error:
         if args.json:
             print_json({"event": "error", "error": str(error)})
         else:

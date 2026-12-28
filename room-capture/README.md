@@ -20,6 +20,7 @@ Run them in `room-capture/` as `uv run --locked room_capture.py …`.
 |---|---|
 | `list` | Shows each capture as `incomplete`, `ready` or `trained` |
 | `pull [--device <name>]` | Copies new complete captures. Without `--device`, it asks each paired iPhone. Unlock the iPhone first. |
+| `photos <flat> <stamp> <photo>…` | Makes a capture from ordinary photos of a flat that has a RoomPlan scan |
 | `check <flat> <stamp>` | Counts frames and seed points, and compares cameras and points with the scanned walls |
 | `train <flat> <stamp>` | Writes `splat.ply`, then `splat.json` |
 
@@ -48,6 +49,25 @@ Captures live in `~/Library/Application Support/Sjel/Captures`. `SJEL_CAPTURES` 
 - **Pull** never deletes on the iPhone and never replaces a capture on the Mac. It copies to a hidden
   folder, checks the manifest and the image count, then renames the folder.
 - **Space:** `pull` and `train` stop when less than 5 GB would stay free.
+
+## Photos without a recorded walk
+
+`photos` is for pictures from the Camera app. The result is a normal capture: `check`, `train` and the Mac app read it.
+It needs `brew install colmap exiftool imagemagick`. The first run downloads the ALIKED and LightGlue models of COLMAP.
+
+1. COLMAP finds the camera of each photo. Photos of one lens share one lens model.
+2. `registration.py` finds the size, heading and place in the scan. The points must lie on the walls and the floor,
+   and the cameras must stand inside the floor plan. Then it fits all seven values to the wall and floor planes.
+3. The images lose their lens distortion, and the cameras and points are saved in room coordinates.
+
+The result names the photos without a place, and warns when the position in the scan is uncertain.
+`second_best_position` near 1 means that another position fits as well.
+The seed points come from the photos, so `has_depth` is false. Plain walls get few points.
+A recorded walk in the iPhone app has LiDAR depth and metric cameras, and stays the better source.
+
+For a good result: take a step between photos instead of turning on the spot, keep one lens, overlap each photo with
+the last one by about two thirds, and keep the lights and doors as they are.
+Working files stay in `~/Library/Caches/Sjel/room-photos`. The command never replaces a capture.
 
 ## How training works
 

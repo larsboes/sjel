@@ -1,0 +1,113 @@
+"""Fast tests of the photo import. They start neither COLMAP nor a trainer."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import photos
+import registration
+import splats as gs
+from synthetic import rotation
+from test_room_capture import TemporaryRoot
+
+
+def element(
+    centre: list[float], x: list[float], normal: list[float], size: list[float]
+) -> dict:
+    m = np.eye(4)
+    m[:3, 0], m[:3, 2], m[:3, 3] = x, normal, centre
+    m[:3, 1] = np.cross(normal, x)
+    return {"transform": m.T.ravel().tolist(), "dimensions": [*size, 0]}
+
+
+def l_shaped_scan() -> dict:
+    """An L-shaped room, so that only one of the four quarter turns fits."""
+    corners = [(-2, -3), (2, -3), (2, 0.5), (0.5, 0.5), (0.5, 3), (-2, 3)]
+    walls = []
+    for a, b in zip(corners, corners[1:] + corners[:1], strict=True):
+        along = np.array([b[0] - a[0], 0, b[1] - a[1]], float)
+        length = float(np.linalg.norm(along))
+        along /= length
+        centre = [(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2]
+        walls.append(element(centre, along, np.cross(along, [0, 1, 0]), [length, 2.5]))
+    floor = element([0, -1.25, 0], [1, 0, 0], [0, 1, 0], [4, 6])
+    # The local y axis of this floor is -z.
+    floor["polygonCorners"] = [[x, -z, 0] for x, z in corners]
+    return {"walls": walls, "floors": [floor]}
+
+
+class RegistrationTests(unittest.TestCase):
+    def test_finds_size_turn_and_place_in_the_scan(self) -> None:
+        rng, scan = np.random.default_rng(1), l_shaped_scan()
+        parts = []
+        for p in registration.planes_of(scan):
+            flat = rng.uniform(-1, 1, (300, 2)) * p.half @ p.axes[:, :2].T
+            parts.append(p.centre + flat + rng.normal(0, 0.01, (300, 3)))
+        parts.append(rng.uniform([-2, -1.2, -3], [2, 1, 3], (600, 3)))  # furniture
+        points = np.concatenate(parts)
+        eyes = np.stack(
+            [
+                rng.uniform(-1.7, 0.2, 30),
+                rng.uniform(-0.2, 0.4, 30),
+                rng.uniform(-2.7, 2.7, 30),
+            ],
+            1,
+        )
+        cameras = np.tile(np.eye(4), (30, 1, 1))
+        for camera, eye in zip(cameras, eyes, strict=True):
+            camera[:3, :3] = rotation(1, rng.uniform(0, 360)) @ rotation(
+                0, rng.uniform(-40, 30)
+            )
+            camera[:3, 3] = eye
+        turn, scale, shift = rotation(0, 50) @ rotation(2, 110), 0.3, [4.0, -1.0, 2.0]
+        moved = cameras.copy()
+        moved[:, :3, :3] = turn @ cameras[:, :3, :3]
+        moved[:, :3, 3] = eyes @ turn.T * scale + shift
+        fit = registration.register(points @ turn.T * scale + shift, moved, scan)
+        found = moved[:, :3, 3] @ fit.matrix[:3, :3].T + fit.matrix[:3, 3]
+        self.assertLess(np.linalg.norm(found - eyes, axis=1).max(), 0.02)
+        self.assertEqual(fit.inside, 1)
+        self.assertLess(fit.runner_up, photos.MAX_RUNNER_UP)
+
+
+class ModelTests(TemporaryRoot):
+    def test_reads_camera_centre_and_direction(self) -> None:
+        # World to camera: x right, y down, z forward. The camera is at (1, 2, 3).
+        turn = rotation(1, 40) @ rotation(0, 20)
+        q, t = gs.quat_from_matrix(turn), -turn @ [1, 2, 3]
+        values = " ".join(map(str, [*q, *t]))
+        (self.root / "images.txt").write_text(
+            f"# header\n1 {values} 7 lens/IMG_2.jpg\n0 0 -1\n"
+        )
+        name, camera, pose = photos.read_cameras(self.root)[0]
+        self.assertEqual((name, camera), ("lens/IMG_2.jpg", 7))
+        np.testing.assert_allclose(pose[:3, 3], [1, 2, 3], atol=1e-6)
+        np.testing.assert_allclose(-pose[:3, 2], turn[2], atol=1e-6)
+        np.testing.assert_allclose(pose[:3, 1], -turn[1], atol=1e-6)
+
+    def test_drops_points_seen_in_two_photos(self) -> None:
+        track = "1 0 2 0"
+        (self.root / "points3D.txt").write_text(
+            f"1 1 2 3 9 8 7 0.5 {track} 3 0\n2 1 2 3 9 8 7 0.5 {track}\n3 1 2 3 9 8 7 5 {track} 3 0\n"
+        )
+        xyz, rgb = photos.read_points(self.root)
+        self.assertEqual((xyz.tolist(), rgb.tolist()), ([[1, 2, 3]], [[9, 8, 7]]))
+
+    def test_compares_neighbours_and_closes_the_walk(self) -> None:
+        chosen = set(photos.pairs(90))
+        self.assertIn((10, 18), chosen)
+        self.assertIn((0, 87), chosen)
+        self.assertLess(len(chosen), 90 * 89 / 2 / 3)
+
+    def test_never_replaces_a_capture(self) -> None:
+        with self.assertRaisesRegex(photos.PhotoError, "already exists"):
+            photos.import_photos(
+                [], Path("/none"), "f", "s", self.root, self.root, print
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
