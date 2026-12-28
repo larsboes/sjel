@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -72,6 +74,16 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(fit.inside, 1)
         self.assertLess(fit.runner_up, photos.MAX_RUNNER_UP)
 
+    def test_furniture_faces_enclose_the_piece(self) -> None:
+        box = element([1, 0, 2], [1, 0, 0], [0, 0, 1], [2, 1]) | {
+            "dimensions": [2, 1, 4]
+        }
+        faces = registration.furniture({"objects": [box]})
+        distance = registration.nearest(
+            np.array([[2.5, 0, 2], [1, 0, 4], [1, 0, 2]]), faces
+        )[0]
+        np.testing.assert_allclose(distance, [0.5, 0, 0.5])
+
 
 class ModelTests(TemporaryRoot):
     def test_reads_camera_centre_and_direction(self) -> None:
@@ -101,6 +113,24 @@ class ModelTests(TemporaryRoot):
         self.assertIn((10, 18), chosen)
         self.assertIn((0, 87), chosen)
         self.assertLess(len(chosen), 90 * 89 / 2 / 3)
+
+    def test_reuses_solved_cameras_for_the_same_photos(self) -> None:
+        settings = [
+            ["a"],
+            photos.WORK_SIDE,
+            photos.MATCH_SIDE,
+            photos.FEATURES,
+            photos.NEIGHBOURS,
+            photos.LOOP_STEP,
+        ]
+        (self.root / "sparse/0").mkdir(parents=True)
+        (self.root / "solved.json").write_text(
+            json.dumps({"settings": settings, "model": "sparse/0"})
+        )
+        with mock.patch.object(photos, "tool", side_effect=AssertionError):
+            self.assertEqual(
+                photos.solve([], ["a"], self.root, print), self.root / "sparse/0"
+            )
 
     def test_never_replaces_a_capture(self) -> None:
         with self.assertRaisesRegex(photos.PhotoError, "already exists"):

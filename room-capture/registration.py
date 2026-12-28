@@ -16,6 +16,11 @@ SCALE_STEP = 1.04
 MAX_POINTS = 20_000
 TRIAL_POINTS = 3_000
 TRIALS = 24
+POLISH_STARTS = 40
+# Positions closer than this are the same answer before the polish.
+SAME_PLACE_M = 0.6
+# A handheld phone is this high above the floor. Without this limit, a small copy of the flat fits into one room.
+EYE_HEIGHT_M = (0.9, 2.0)
 
 
 @dataclass
@@ -44,6 +49,20 @@ def planes_of(scan: dict, kinds: tuple[str, ...] = ("walls", "floors")) -> list[
             m = np.array(item["transform"], dtype=np.float64).reshape(4, 4).T
             size = np.array(item["dimensions"][:2], dtype=np.float64)
             result.append(Plane(m[:3, 3], m[:3, :3], size / 2))
+    return result
+
+
+def furniture(scan: dict) -> list[Plane]:
+    """Return the faces of the scanned furniture. It can have moved, so it ranks positions but never moves them."""
+    result = []
+    for item in scan.get("objects") or []:
+        m = np.array(item["transform"], dtype=np.float64).reshape(4, 4).T
+        half = np.array(item["dimensions"], dtype=np.float64) / 2
+        for axis in range(3):
+            order = [(axis + 1) % 3, (axis + 2) % 3, axis]
+            for side in (-1, 1):
+                centre = m[:3, 3] + m[:3, axis] * half[axis] * side
+                result.append(Plane(centre, m[:3, :3][:, order], half[order[:2]]))
     return result
 
 
@@ -134,8 +153,13 @@ def candidates(
     eye = cameras[:, [0, 2]].mean(0)
     size = np.linalg.norm(np.ptp(cameras[:, [0, 2]], axis=0))
     largest = np.linalg.norm(np.ptp(corners, axis=0)) * 1.1 / size
+    height = np.median(cameras[:, 1]) - np.percentile(xyz[:, 1], 2)
+    if height <= 0:
+        raise ValueError("the photos show no floor below the cameras")
+    smallest, largest = EYE_HEIGHT_M[0] / height, min(largest, EYE_HEIGHT_M[1] / height)
+    steps = max(1, int(np.log(largest / smallest) / np.log(SCALE_STEP)) + 1)
     found = []
-    for scale in largest / SCALE_STEP ** np.arange(48):
+    for scale in largest / SCALE_STEP ** np.arange(steps):
         for yaw in np.arange(0, 360, YAW_STEP_DEG):
             turn = yaw_matrix(yaw) * scale
             p = ((xyz - [eye[0], 0, eye[1]]) @ turn.T)[:, [0, 2]]
@@ -185,9 +209,7 @@ def refine(
         use = distance < reach
         if use.sum() < 50:
             break
-        # Each plane counts by the root of its points, so that one textured wall does not decide alone.
-        count = np.bincount(index[use], minlength=len(planes))
-        weight = (1 - (distance[use] / reach) ** 2) / np.sqrt(count[index[use]]) ** 0.5
+        weight = 1 - (distance[use] / reach) ** 2
         q, n = p[use], normals[index[use]]
         middle = q.mean(0)
         a = np.concatenate(
@@ -227,6 +249,40 @@ def measure(
     )
 
 
+def surface_score(
+    xyz: np.ndarray, matrix: np.ndarray, planes: list[Plane], extra: list[Plane]
+) -> float:
+    """Reward points close to walls and floor, and half as much those close to furniture."""
+    p = xyz @ matrix[:3, :3].T + matrix[:3, 3]
+    wall, thing = (
+        np.exp(-((nearest(p, s)[0] / 0.05) ** 2)) if s else np.zeros(len(p))
+        for s in (planes, extra)
+    )
+    return float(np.maximum(wall, thing / 2).mean())
+
+
+def polish(
+    xyz: np.ndarray,
+    eyes: np.ndarray,
+    matrix: np.ndarray,
+    planes: list[Plane],
+    extra: list[Plane],
+) -> np.ndarray:
+    """Refine again from small offsets, because one start can stop beside the best position."""
+    rng = np.random.default_rng(0)
+    middle = (eyes @ matrix[:3, :3].T + matrix[:3, 3]).mean(0)
+    best, best_score = matrix, surface_score(xyz, matrix, planes, extra)
+    for _ in range(POLISH_STARTS):
+        change = np.eye(4)
+        change[:3, :3] = yaw_matrix(rng.uniform(-6, 6)) * np.exp(rng.uniform(-0.1, 0.1))
+        change[:3, 3] = middle + rng.uniform(-0.3, 0.3, 3) - change[:3, :3] @ middle
+        trial = refine(xyz, change @ matrix, planes, start_m=0.3)
+        score = surface_score(xyz, trial, planes, extra)
+        if score > best_score:
+            best, best_score = trial, score
+    return best
+
+
 def register(xyz: np.ndarray, cameras: np.ndarray, scan: dict) -> Fit:
     """Return the similarity that puts the points on the walls and floor of the scan.
 
@@ -238,10 +294,13 @@ def register(xyz: np.ndarray, cameras: np.ndarray, scan: dict) -> Fit:
     few = xyz[:TRIAL_POINTS]
     level_eyes = eyes @ level.T
     planes = planes_of(scan)
+    surfaces = planes + furniture(scan)
     floor = float(np.mean([p.centre[1] for p in planes_of(scan, ("floors",))]))
-    fits: list[tuple[float, np.ndarray, tuple]] = []
+    fits: list[tuple[float, np.ndarray]] = []
     tried: list[tuple[float, float, np.ndarray]] = []
-    for _, yaw, scale, shift in candidates(points, level_eyes, scan):
+    options = candidates(points, level_eyes, scan)
+    middle_scale = float(np.median([o[2] for o in options]))
+    for _, yaw, scale, shift in options:
         if any(
             abs((yaw - y + 180) % 360 - 180) < 10
             and abs(np.log(scale / s)) < 0.1
@@ -249,23 +308,32 @@ def register(xyz: np.ndarray, cameras: np.ndarray, scan: dict) -> Fit:
             for y, s, t in tried
         ):
             continue
+        if len(tried) == TRIALS:
+            break
         tried.append((yaw, scale, shift))
         matrix = np.eye(4)
         matrix[:3, :3] = yaw_matrix(yaw) @ level * scale
         height = floor - np.percentile(points[:, 1], 2) * scale
         matrix[:3, 3] = [shift[0], height, shift[1]]
         matrix = refine(few, matrix, planes)
-        near, median, stands, walls = measure(few, eyes, matrix, scan)
-        fits.append((near * stands**2 * walls, matrix, (near, median, stands, walls)))
-        if len(tried) == TRIALS:
-            break
+        p, e = (v @ matrix[:3, :3].T + matrix[:3, 3] for v in (few, eyes))
+        if not EYE_HEIGHT_M[0] <= np.median(e[:, 1]) - floor <= EYE_HEIGHT_M[1]:
+            continue
+        _, _, stands, walls = measure(few, eyes, matrix, scan)
+        # A smaller copy has smaller distances, so measure them in units of its own size.
+        reach = 0.1 * np.cbrt(np.linalg.det(matrix[:3, :3])) / middle_scale
+        on = np.exp(-((nearest(p, surfaces)[0] / reach) ** 2)).mean()
+        fits.append((float(on * stands**2 * walls), matrix))
+    if not fits:
+        raise ValueError("no position in the scan fits the photos")
     fits.sort(key=lambda f: -f[0])
-    score, matrix, _ = fits[0]
+    score, matrix = fits[0]
     other = 0.0
-    for s, m, _ in fits[1:]:
+    for s, m in fits[1:]:
         gap = eyes @ (m - matrix)[:3, :3].T + (m - matrix)[:3, 3]
-        if np.linalg.norm(gap, axis=1).mean() > 0.3:
+        if np.linalg.norm(gap, axis=1).mean() > SAME_PLACE_M:
             other = s / score if score else 1.0
             break
+    matrix = polish(few, eyes, matrix, planes, furniture(scan))
     matrix = refine(xyz, matrix, planes, start_m=0.15)
     return Fit(matrix, *measure(xyz, eyes, matrix, scan), runner_up=float(other))

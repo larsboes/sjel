@@ -57,17 +57,20 @@ It needs `brew install colmap exiftool imagemagick`. The first run downloads the
 
 1. COLMAP finds the camera of each photo. Photos of one lens share one lens model.
 2. `registration.py` finds the size, heading and place in the scan. The points must lie on the walls and the floor,
-   and the cameras must stand inside the floor plan. Then it fits all seven values to the wall and floor planes.
+   and the cameras must stand inside the floor plan at the height of a handheld phone (`EYE_HEIGHT_M`).
+   Scanned furniture helps to choose the position. Then it fits all seven values to the wall and floor planes.
 3. The images lose their lens distortion, and the cameras and points are saved in room coordinates.
 
 The result names the photos without a place, and warns when the position in the scan is uncertain.
-`second_best_position` near 1 means that another position fits as well.
+The fit moves the whole model as one piece. When COLMAP bends the walk, for example at a dark door, some walls stay
+off by 10 to 20 cm. `second_best_position` near 1 means that another position fits as well.
 The seed points come from the photos, so `has_depth` is false. Plain walls get few points.
 A recorded walk in the iPhone app has LiDAR depth and metric cameras, and stays the better source.
 
 For a good result: take a step between photos instead of turning on the spot, keep one lens, overlap each photo with
 the last one by about two thirds, and keep the lights and doors as they are.
-Working files stay in `~/Library/Caches/Sjel/room-photos`. The command never replaces a capture.
+Working files stay in `~/Library/Caches/Sjel/room-photos`. A second run with the same photos reuses
+the solved cameras. The command never replaces a capture.
 
 ## How training works
 

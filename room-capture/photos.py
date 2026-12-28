@@ -127,6 +127,13 @@ def solve(
     photos: list[dict], names: list[str], work: Path, report: Callable[..., None]
 ) -> Path:
     """Run COLMAP and return the largest model."""
+    # A solve takes minutes. Reuse it when only the placement in the scan has to run again.
+    settings = [names, WORK_SIDE, MATCH_SIDE, FEATURES, NEIGHBOURS, LOOP_STEP]
+    done = work / "solved.json"
+    if done.is_file():
+        saved = json.loads(done.read_text())
+        if saved["settings"] == settings and (work / saved["model"]).is_dir():
+            return work / saved["model"]
     log, database, sparse = work / "colmap.log", work / "database.db", work / "sparse"
     images = work / "images"
     database.unlink(missing_ok=True)
@@ -235,7 +242,11 @@ def solve(
         models.append((len(read_cameras(text)), path))
     if not models:
         raise PhotoError("COLMAP could not connect the photos")
-    return max(models)[1]
+    best = max(models)[1]
+    done.write_text(
+        json.dumps({"settings": settings, "model": str(best.relative_to(work))})
+    )
+    return best
 
 
 def rows(path: Path) -> list[str]:
@@ -281,7 +292,10 @@ def build(
     text = model.with_name(f"{model.name}-text")
     cameras = read_cameras(text)
     xyz, rgb = read_points(text)
-    fit = registration.register(xyz, np.stack([c[2] for c in cameras]), scan)
+    try:
+        fit = registration.register(xyz, np.stack([c[2] for c in cameras]), scan)
+    except ValueError as error:
+        raise PhotoError(f"The photos do not fit the scan: {error}") from None
     scale, turn, shift = gs.split_similarity(fit.matrix)
     flatwork = work / "undistorted"
     shutil.rmtree(flatwork, ignore_errors=True)
