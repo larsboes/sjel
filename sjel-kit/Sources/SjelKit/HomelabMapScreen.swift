@@ -24,6 +24,8 @@ public struct HomelabMapWebView: View {
     let chosen: String?
     let failed: () -> Void
     @State private var page: WebPage
+    /// The web engine can take seconds to start, and until then the page is white.
+    @State private var ready = false
 
     /// - Parameters:
     ///   - open: gets the ID of a project or a technology that the owner opens.
@@ -35,12 +37,16 @@ public struct HomelabMapWebView: View {
 
     public var body: some View {
         WebView(page)
+            .opacity(ready ? 1 : 0)
+            .overlay { if !ready { ProgressView() } }
             .task(id: screen.html) {
                 // iOS ends the process of a page in the background to free memory. Then it starts again.
                 for _ in 0..<5 {
                     guard await Self.start(page, screen: screen, map: map, chosen: chosen) else { return Task.isCancelled ? () : failed() }
+                    ready = true
                     do { for try await _ in page.navigations {} } catch {}
                     if Task.isCancelled { return }
+                    ready = false
                 }
                 failed()
             }

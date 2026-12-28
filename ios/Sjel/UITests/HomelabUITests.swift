@@ -170,6 +170,7 @@ final class HomelabUITests: XCTestCase {
         let app = launch("map", environment: ["SJEL_MAP_SCREEN": page.path])
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.buttons["Connections"].firstMatch.appears(within: 20))
+        XCTAssertTrue(web.buttons["List"].firstMatch.isHittable, "The title bar must not cover the buttons")
         capture("map-web")
         web.buttons["List"].firstMatch.tap()
         let svelte = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Svelte'")).firstMatch
