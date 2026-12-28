@@ -6,6 +6,7 @@ Read [Design](docs/Design.md) before you change or design a screen. Save new wis
 Obsidian owns prose and documents. Sjel owns the tooling and the structured data listed in its README. For migrations, follow
 [Data ownership and retiring old systems](README.md#data-ownership-and-retiring-old-systems).
 Workstreams, tasks, experiments and research are in the private repository `~/Developer/sjel-private/docs`. Read its `README.md` for the current focus.
+The direction and the long-term plans are in the owner's vault, in `Projects/Sjel/Sjel.md`. A machine without the vault works from `sjel-private`.
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
 build and dependencies independent.
 

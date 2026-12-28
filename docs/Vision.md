@@ -11,11 +11,11 @@ Approved by the owner on 2026-12-23, updated at their request on 2026-12-24, 202
 
 Sjel exists so that its owner's information, devices and media work for them, in apps shaped around one person.
 The code is public, and each push publishes it. It stays just as personal. Notes, plans and personal values stay private.
-It owns one thing: the tools and structured data around the owner's life. The homelab keeps the records and runs the work. The Swift apps are where the owner sees and uses it.
+It owns one thing: the tools and structured data around the owner's life. The homelab keeps the records and runs the work. The owner opens the Swift apps, and new screens in them start as web pages.
 
 ## Knowledge in the vault, records in Sjel
 
-- The vault is the owner's knowledge base: learning, journal, reflection, decisions and original documents.
+- The vault is the owner's knowledge base: learning, journal, reflection, decisions, long-term plans and original documents.
 - Sjel holds the records and settings that an app fills, filters or plans with: finance, gear, rooms, trips, places and people.
 - Each kind of data has one home. It moves once, on purpose, with a backup and an export to an open format.
 - Losing or silently replacing data is the worst bug Sjel can have.
@@ -34,14 +34,14 @@ It owns one thing: the tools and structured data around the owner's life. The ho
 - A tool with a sign-in on a node cannot send messages or pay. A node never writes to the vault.
 - Each piece of logic has one implementation. A rule about the records lives on the server, not again in each app.
 
-## The Swift apps are the interface
+## Web screens inside the Swift apps
 
+- A new screen starts as a web page, because it changes without a release. The Swift apps show it. It may move to Swift later, or never.
 - The iPhone comes first, then the Mac. Both show the same records and share their parts. The Watch and widgets carry the moments that need no app.
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.
 - What the owner needs on the way also works without a network, from a copy that shows its age. That part starts small and grows.
-- A screen for exploring, such as a map or a chart, may be a web page inside the Swift apps, because it changes without a release.
-  It works from a copy without a network and shows its age.
-- Everything else in the web app gets only fixes. A web page goes when a screen in the apps does its whole job, not before.
+- A web screen in the apps also opens from a copy without a network and shows its age.
+- A web page goes when a native screen does its whole job, not before.
 
 ## Trust is earned by a trial
 
@@ -75,7 +75,7 @@ It owns one thing: the tools and structured data around the owner's life. The ho
 - A general product that removes the personal parts to suit everyone.
 - A second copy of information that already has a home.
 - Support for older systems.
-- A second user interface to the same records beside the Swift apps.
+- Two screens for the same job, one on the web and one in Swift.
 - A manager, shared build layer or framework over the tools.
 
 A change fits when it removes a step from the owner's real week, improves something they already use,
