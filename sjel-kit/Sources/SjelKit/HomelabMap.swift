@@ -37,12 +37,14 @@ public struct HomelabMap: HomelabAnswer, Equatable {
     public let sources: [HomelabSource]
     public let nodes: [Node]
     public let links: [Link]
+    /// The answer as it came, for the web page. Empty for a map with fewer nodes.
+    let json: Data
     /// The place of each ID in `nodes`, and the links of each node.
     private let places: [String: Int]
     private let around: [[Int]]
 
-    init(savedAt: Date, sources: [HomelabSource], nodes: [Node], links: [Link]) {
-        (self.savedAt, self.sources, self.nodes, self.links) = (savedAt, sources, nodes, links)
+    init(savedAt: Date, sources: [HomelabSource], nodes: [Node], links: [Link], json: Data = Data()) {
+        (self.savedAt, self.sources, self.nodes, self.links, self.json) = (savedAt, sources, nodes, links, json)
         places = Dictionary(nodes.enumerated().map { ($1.id, $0) }) { first, _ in first }
         var around = [[Int]](repeating: [], count: nodes.count)
         for (index, link) in links.enumerated() {
@@ -59,7 +61,7 @@ public struct HomelabMap: HomelabAnswer, Equatable {
             Node(id: $0.id, kind: Kind(rawValue: $0.kind) ?? .other, label: $0.label, detail: $0.detail, group: $0.group, findings: $0.findings, urgent: $0.urgent)
         }, links: answer.links.map {
             Link(from: $0.from, to: $0.to, relation: Relation(rawValue: $0.relation) ?? .other, inferred: $0.inferred ?? false, version: $0.version ?? "")
-        })
+        }, json: data)
     }
 
     private struct Answer: Decodable {
@@ -163,7 +165,7 @@ public struct HomelabMap: HomelabAnswer, Equatable {
         return HomelabMap(savedAt: savedAt, sources: sources, nodes: kept, links: links.compactMap { link in
             guard let from = moved[link.from], let to = moved[link.to] else { return nil }
             return Link(from: from, to: to, relation: link.relation, inferred: link.inferred, version: link.version)
-        })
+        }, json: kept.count == nodes.count ? json : Data())
     }
 
     /// Without the packages, because there are hundreds. Each one shows up beside what uses it.

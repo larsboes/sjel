@@ -340,8 +340,24 @@ data of its own. The server gives the [nodes and their neighbours](src/lib/serve
 - On a phone the map is as tall as its content. One finger scrolls the page, two fingers move and zoom the map.
 - A selected node shows at most `COLUMN` neighbours on each side. The text beside the map has all of them.
 - `GET /api/map` gives the native apps every node and link without a layout. A link names its ends by their place in `nodes`.
-  `inferred` and `version` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
+  `inferred`, `version`, `verdict` and `proposed` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
 - `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
+
+## Screens in the apps
+
+A screen for exploring can be a web page inside the Swift apps. It is one HTML file in [`src/lib/screens`](src/lib/screens) without any other resource.
+
+| Part | Where |
+|---|---|
+| Page | `GET /api/screens/<name>`, for example [`map`](src/lib/screens/map.html). [`screen.ts`](src/lib/screens/screen.ts) adds a policy that allows only the script in the file |
+| Data | The API answer that the app already keeps. The app calls `show(data, id)`. It returns the number of nodes |
+| Way back | A link to `sjel-screen://open?id=<id>`. The app opens its own page |
+| Copy | The app keeps the page beside the data, so both open without a connection |
+
+- **Try it:** open `/api/screens/map` in a browser. There the page asks for `/api/map` itself.
+- **Change it:** edit the file and release the web app. The apps load the new page the next time the screen opens.
+- **Break the contract:** raise the number in `<meta name="sjel-screen">`. Apps that do not know it then keep their copy, or show the native map without one.
+- Write labels with `textContent`, never as markup. They come from packages of other people.
 
 ## Tools
 

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="sjel-screen" content="1">
+<title>Map · Sjel</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--bg: light-dark(#f1f4f4, #0b1011);
+		--surface: light-dark(#fff, #141b1c);
+		--fill: light-dark(#e9efef, #1f282a);
+		--line: light-dark(#d6e0e0, #2a3739);
+		--text: light-dark(#0e1718, #ebf1f1);
+		--muted: light-dark(#4e5c5f, #9fb0b2);
+		--accent: light-dark(#0b6e75, #6fd6d8);
+		--on-accent: light-dark(#fff, #06201f);
+		--trial: light-dark(#2e6a2e, #8cd98c);
+		--assess: light-dark(#6c4aa3, #c4a6f5);
+		--warn: light-dark(#8a4b00, #f0b86a);
+		--danger: light-dark(#b3261e, #ff9d93);
+		--glass: light-dark(rgb(252 254 254 / 0.86), rgb(20 27 28 / 0.86));
+		--target: 34px;
+	}
+	@media (pointer: coarse) { :root { --target: 44px; } }
+	@media (prefers-contrast: more) { :root { --line: light-dark(#6d7a7d, #89989a); --muted: light-dark(#2d3b3f, #d3dedf); } }
+	@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--surface); } }
+	* { box-sizing: border-box; }
+	[hidden] { display: none !important; }
+	html, body { height: 100%; margin: 0; }
+	body { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+	button, input { font: inherit; color: inherit; }
+	button { cursor: pointer; }
+	:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	main { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+	.stage { position: relative; }
+	canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+	.bar { display: grid; gap: 8px; min-width: 0; padding: 10px 12px; }
+	.row { display: flex; flex-wrap: wrap; gap: 8px; }
+	.glass { border: 1px solid var(--line); border-radius: 999px; background: var(--glass); backdrop-filter: blur(16px); }
+	input { flex: 1 1 11rem; max-width: 20rem; min-width: 0; min-height: var(--target); padding: 0 14px; }
+	.views { display: flex; padding: 2px; }
+	.views button, .chip { min-height: calc(var(--target) - 6px); padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 550; white-space: nowrap; }
+	.views [aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+	.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; }
+	.chip { flex: none; min-height: calc(var(--target) - 4px); border: 1px solid var(--line); background: var(--glass); color: var(--text); font-size: 14px; }
+	.zoom { position: absolute; z-index: 1; right: 12px; bottom: 12px; display: flex; }
+	.zoom button { min-width: var(--target); min-height: var(--target); border: 0; background: none; font-weight: 600; }
+	@media (pointer: coarse) { .zoom [data-zoom]:not([data-zoom="fit"]) { display: none; } }
+	#list { position: absolute; inset: 0; overflow: auto; padding: 0 12px 24px; }
+	#list h2 { margin: 18px 4px 6px; font-size: 14px; color: var(--muted); }
+	ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+	.item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; width: 100%; min-height: var(--target); padding: 6px 10px; border: 0; border-radius: 10px; background: var(--surface); text-align: start; }
+	.item:hover { background: var(--fill); }
+	.item span:first-child { font-weight: 550; }
+	.small { color: var(--muted); font-size: 13px; }
+	.bad { color: var(--danger); }
+	aside { overflow: auto; max-height: 40dvh; padding: 14px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+	aside h1 { margin: 0; font-size: 20px; }
+	aside p { margin: 4px 0; }
+	aside h2 { margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+	aside .item { background: var(--fill); }
+	.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+	.actions button { min-height: var(--target); padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; font-weight: 550; }
+	.actions .first { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+	summary { min-height: var(--target); color: var(--accent); line-height: var(--target); cursor: pointer; }
+	.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	@media (width < 56rem) { .idle { display: none; } }
+	@media (width >= 56rem) {
+		body { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 20rem; }
+		aside { max-height: none; border-top: 0; border-left: 1px solid var(--line); }
+	}
+</style>
+</head>
+<body>
+<main>
+	<div class="bar">
+		<div class="row">
+			<input id="find" class="glass" type="search" placeholder="Find a project or tool" aria-label="Find a project or tool" autocomplete="off" autocapitalize="none" spellcheck="false">
+			<div class="views glass" role="group" aria-label="View">
+				<button data-view="map">Map</button><button data-view="chain">Connections</button><button data-view="list">List</button>
+			</div>
+		</div>
+		<div class="chips" id="chips" role="group" aria-label="Show only"></div>
+	</div>
+	<div class="stage" id="stage">
+	<canvas id="map" aria-hidden="true"></canvas>
+	<div id="list" hidden></div>
+	<div class="zoom glass" id="zoom"><button data-zoom="0.8" aria-label="Zoom out">−</button><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom="fit">Fit</button></div>
+	</div>
+	<p class="said" id="said" role="status"></p>
+</main>
+<aside id="about" aria-label="Details"></aside>
+<script>
+'use strict';
+// One file without any other resource. The native apps keep a copy of it and hand it the answer of GET /api/map with show().
+// In a browser it asks for that answer itself. web/README.md#screens-in-the-apps
+const $ = (id) => document.getElementById(id);
+const canvas = $('map'), ctx = canvas.getContext('2d');
+const state = { view: 'map', filter: 'all', text: '', at: null, over: null, depth: 1 };
+/** How many nodes one column of the connections shows. The details have all of them. */
+const COLUMN = 14, STEP = 172;
+let nodes = [], links = [], around = [], scene = { places: new Map(), regions: [] }, camera = { x: 0, y: 0, k: 1 }, colors = {};
+
+/** Labels come from packages of other people, so text never becomes markup. */
+function make(tag, props = {}, ...children) {
+	const node = Object.assign(document.createElement(tag), props);
+	node.append(...children.filter((c) => c !== null && c !== ''));
+	return node;
+}
+const counted = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const isPlace = (n) => n.kind === 'project' || n.kind === 'mac';
+
+const FILTERS = [
+	['all', 'All', () => true],
+	['adopt', 'Adopt', (n) => n.verdict === 'adopt'],
+	['trial', 'Trial', (n) => n.verdict === 'trial'],
+	['assess', 'Assess', (n) => n.verdict === 'assess'],
+	['hold', 'Hold', (n) => n.verdict === 'hold'],
+	['gap', 'No verdict', (n) => n.kind === 'technology' && !n.verdict],
+	['proposed', 'To confirm', (n) => n.proposed],
+	['findings', 'Findings', (n) => n.findings > 0]
+];
+const passes = (n) => FILTERS.find(([id]) => id === state.filter)[2](n) && (!state.text || `${n.label} ${n.detail} ${n.group}`.toLowerCase().includes(state.text));
+const ranked = (a, b) => b.urgent - a.urgent || Math.sign(b.findings) - Math.sign(a.findings) || around[b.i].length - around[a.i].length || a.label.localeCompare(b.label);
+
+function readColors() {
+	const probe = make('i'); document.body.append(probe);
+	for (const name of ['bg', 'surface', 'fill', 'line', 'text', 'muted', 'accent', 'on-accent', 'trial', 'assess', 'warn', 'danger']) {
+		probe.style.color = `var(--${name})`; colors[name] = getComputedStyle(probe).color;
+	}
+	probe.remove();
+}
+
+const CELL = { w: 92, h: 62 }, GAP = 14, ACROSS = 3;
+/** Areas in columns of the same width, the next one always in the shortest column. Every place follows from the data and the width, so nothing jumps between two visits. */
+function mapScene(width) {
+	const groups = Map.groupBy(nodes.filter((n) => n.kind !== 'package'), (n) => isPlace(n) ? 'Projects' : n.group);
+	const sorted = [...groups].sort(([a, x], [b, y]) => (b === 'Projects') - (a === 'Projects') || y.length - x.length || a.localeCompare(b));
+	const least = ACROSS * CELL.w + 16, room = Math.max(width - 24, least), count = Math.min(sorted.length, 5, Math.floor((room + GAP) / (least + GAP)));
+	const w = Math.min(420, (room + GAP) / count - GAP), cell = (w - 16) / ACROSS, columns = Array(count).fill(0), places = new Map(), regions = [];
+	for (const [title, members] of sorted) {
+		const column = columns.indexOf(Math.min(...columns)), x = column * (w + GAP), y = columns[column], h = Math.ceil(members.length / ACROSS) * CELL.h + 36;
+		regions.push({ title, count: members.length, x, y, w, h });
+		members.sort(ranked).forEach((n, i) => places.set(n.i, { x: x + 8 + (i % ACROSS + 0.5) * cell, y: y + 46 + Math.floor(i / ACROSS) * CELL.h, w: cell }));
+		columns[column] += h + GAP;
+	}
+	return { places, regions };
+}
+/** A package stands for itself only when its technology is not there already. */
+const isCovered = (i, there) => nodes[i].kind === 'package' && around[i].some((l) => l.relation === 'includes' && l.to === i && there.has(l.from));
+/** What uses the node stands on the left, what it uses on the right, one column for each step. */
+function chainScene() {
+	const places = new Map(), regions = [], root = nodes[state.at];
+	places.set(root.i, { x: 0, y: 0, card: true });
+	for (const side of [-1, 1]) {
+		let layer = [root.i];
+		for (let step = 1; step <= state.depth; step++) {
+			const next = new Set();
+			for (const at of layer) for (const l of around[at]) {
+				const both = l.relation === 'connects' && step === 1, ahead = l.from === at;
+				// Neither end of "connects" needs the other one, so these stand on the left, only beside the root.
+				if (both ? side < 0 : ahead === (side > 0) && l.relation !== 'connects') next.add(ahead ? l.to : l.from);
+			}
+			const all = [...next].filter((i) => !places.has(i) && !isCovered(i, next)).map((i) => nodes[i]).sort(ranked), shown = all.slice(0, COLUMN);
+			shown.forEach((n, i) => places.set(n.i, { x: side * step * STEP, y: (i - (shown.length - 1) / 2) * 46, card: true }));
+			if (all.length) regions.push({ note: all.length > COLUMN ? `${COLUMN} of ${all.length}` : `${all.length}`, x: side * step * STEP, y: -(shown.length - 1) * 23 - 34 });
+			layer = shown.map((n) => n.i);
+		}
+	}
+	return { places, regions };
+}
+
+function arrange(fit = true) {
+	const { width, height } = canvas.getBoundingClientRect(), scale = Math.min(devicePixelRatio || 1, 3);
+	canvas.width = width * scale; canvas.height = height * scale;
+	if (!nodes.length || !width) return;
+	scene = state.view === 'chain' ? chainScene() : mapScene(width);
+	if (fit) fitCamera(); else draw();
+}
+function fitCamera() {
+	const { width, height } = canvas.getBoundingClientRect(), top = 4;
+	const xs = [], ys = [];
+	for (const p of scene.places.values()) { xs.push(p.x - (p.card ? 76 : 52), p.x + (p.card ? 76 : 52)); ys.push(p.y - 26, p.y + 34); }
+	for (const r of scene.regions) if (r.w) { xs.push(r.x, r.x + r.w); ys.push(r.y, r.y + r.h); } else ys.push(r.y - 12);
+	const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+	// Names stay readable. What does not fit is a drag away.
+	const k = Math.min(1.25, Math.max(state.view === 'chain' ? 0.72 : Math.min(0.9, width / (w + 24)), Math.min(width / (w + 24), (height - top - 16) / h)));
+	const root = state.view === 'chain' && w * k > width ? width / 2 : width / 2 - (x + w / 2) * k;
+	camera = { k, x: root, y: h * k > height - top ? (state.view === 'chain' ? top + (height - top) / 2 - (y + h / 2) * k : top - y * k) : top + (height - top - h * k) / 2 - y * k };
+	draw();
+}
+
+const tone = (n) => isPlace(n) ? colors.text : n.kind === 'package' ? colors.muted : { trial: colors.trial, assess: colors.assess, hold: colors.warn }[n.verdict] ?? colors.accent;
+function short(text, width) {
+	if (ctx.measureText(text).width <= width) return text;
+	let end = text.length;
+	while (end > 1 && ctx.measureText(text.slice(0, end) + '…').width > width) end--;
+	return text.slice(0, end) + '…';
+}
+let asked = 0;
+function draw() { asked ||= requestAnimationFrame(() => { asked = 0; paint(); }); }
+function paint() {
+	const scale = canvas.width / canvas.getBoundingClientRect().width, lit = state.over ?? (state.view === 'map' ? state.at : null);
+	ctx.setTransform(scale, 0, 0, scale, 0, 0);
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	ctx.translate(camera.x, camera.y); ctx.scale(camera.k, camera.k);
+	ctx.textBaseline = 'middle';
+	for (const r of scene.regions) {
+		ctx.globalAlpha = 1;
+		if (r.w) {
+			ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 18);
+			ctx.fillStyle = colors.surface; ctx.fill();
+			ctx.strokeStyle = colors.line; ctx.lineWidth = 1; ctx.stroke();
+			ctx.textAlign = 'left'; ctx.font = '600 13px system-ui'; ctx.fillStyle = colors.muted;
+			ctx.fillText(short(r.title, r.w - 50), r.x + 14, r.y + 18);
+			ctx.textAlign = 'right'; ctx.fillText(r.count, r.x + r.w - 14, r.y + 18);
+		} else { ctx.textAlign = 'center'; ctx.font = '600 12px system-ui'; ctx.fillStyle = colors.muted; ctx.fillText(r.note, r.x, r.y); }
+	}
+	const near = new Set([lit]);
+	for (const l of state.view === 'map' ? (lit === null ? [] : around[lit]) : links) {
+		const a = scene.places.get(l.from), b = scene.places.get(l.to);
+		if (!a || !b) continue;
+		near.add(l.from); near.add(l.to);
+		// Lines within one column would run behind its cards.
+		if (a.card && a.x === b.x && l.from !== lit && l.to !== lit) continue;
+		// A line past the next column would run behind the card between them.
+		if (a.card && Math.abs(a.x - b.x) > STEP) continue;
+		const half = a.card && a.x !== b.x ? 76 * Math.sign(b.x - a.x) : 0;
+		ctx.globalAlpha = state.view === 'chain' && lit !== null && l.from !== lit && l.to !== lit ? 0.2 : 0.8;
+		ctx.strokeStyle = l.relation === 'instead' ? colors.warn : l.inferred ? colors.muted : colors.accent;
+		ctx.setLineDash(l.relation === 'instead' ? [6, 4] : l.inferred ? [3, 3] : []);
+		ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a.x + half, a.y);
+		if (half) { const m = (a.x + b.x) / 2; ctx.bezierCurveTo(m, a.y, m, b.y, b.x - half, b.y); }
+		else ctx.quadraticCurveTo((a.x + b.x) / 2 + (a.x === b.x ? 60 : 0), (a.y + b.y) / 2 - 18, b.x, b.y);
+		ctx.stroke();
+	}
+	ctx.setLineDash([]); ctx.textAlign = 'center';
+	const filters = state.filter !== 'all' || state.text;
+	for (const [i, p] of scene.places) {
+		const n = nodes[i], color = tone(n), gap = n.kind === 'technology' && !n.verdict;
+		ctx.globalAlpha = filters ? (passes(n) || i === lit ? 1 : 0.18) : state.view === 'map' && lit !== null && !near.has(i) ? 0.35 : 1;
+		if (p.card) {
+			const root = i === state.at;
+			ctx.beginPath(); ctx.roundRect(p.x - 76, p.y - 18, 152, 36, 11);
+			ctx.fillStyle = root ? colors.accent : colors.surface; ctx.fill();
+			ctx.strokeStyle = root ? colors.accent : n.urgent ? colors.danger : gap ? colors.warn : colors.line; ctx.setLineDash(gap ? [4, 3] : []);
+			ctx.lineWidth = i === state.over ? 2.5 : 1.25; ctx.stroke(); ctx.setLineDash([]);
+			ctx.font = '550 13px system-ui'; ctx.fillStyle = root ? colors['on-accent'] : colors.text; ctx.fillText(short(n.label, 118), p.x, p.y + 0.5);
+			if (n.findings) dot(p.x + 66, p.y - 9, n);
+			continue;
+		}
+		const r = 6 + Math.min(5, around[i].length / 5);
+		ctx.beginPath();
+		if (isPlace(n)) ctx.roundRect(p.x - 8, p.y - 8, 16, 16, 4); else ctx.arc(p.x, p.y, r, 0, 7);
+		ctx.fillStyle = gap ? colors.surface : color; ctx.fill();
+		if (gap || n.proposed) {
+			if (!gap) { ctx.beginPath(); ctx.arc(p.x, p.y, r + 3.5, 0, 7); }
+			ctx.strokeStyle = gap ? colors.warn : color; ctx.lineWidth = gap ? 2 : 1.25; ctx.setLineDash([3, 2.5]); ctx.stroke(); ctx.setLineDash([]);
+		}
+		if (i === lit) { ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, 7); ctx.strokeStyle = colors.accent; ctx.lineWidth = 2; ctx.stroke(); }
+		if (n.findings) dot(p.x + r, p.y - r, n);
+		ctx.font = `${i === lit ? 650 : 500} 12px system-ui`;
+		const text = short(n.label, p.w - 6);
+		ctx.strokeStyle = colors.surface; ctx.lineWidth = 3; ctx.strokeText(text, p.x, p.y + 24);
+		ctx.fillStyle = colors.text; ctx.fillText(text, p.x, p.y + 24);
+	}
+	ctx.globalAlpha = 1;
+}
+function dot(x, y, n) {
+	ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = n.urgent ? colors.danger : colors.warn; ctx.fill();
+	ctx.strokeStyle = colors.surface; ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function row(n, note = '') {
+	const button = make('button', { className: 'item', type: 'button', onclick: () => choose(n.i) }, make('span', { textContent: n.label }),
+		make('span', { className: n.urgent ? 'small bad' : 'small', textContent: [note, n.findings ? counted(n.findings, 'finding') : ''].filter(Boolean).join(' · ') }));
+	return make('li', {}, button);
+}
+const RELATIONS = {
+	instead: ['Instead of', 'Replaced by'], connects: ['Works with', 'Works with'], includes: ['Packages', 'Part of'], uses: ['Uses', 'Used in']
+};
+function about() {
+	const n = nodes[state.at], box = $('about');
+	if (!n) {
+		// Before a choice: what needs a look. The areas already say the rest.
+		const found = nodes.filter((o) => o.findings && !isCovered(o.i, new Set(nodes.map((x) => x.i))) && o.kind !== 'mac').sort(ranked);
+		box.classList.add('idle');
+		return box.replaceChildren(make('h1', { textContent: 'Map' }), make('p', { className: 'small', textContent: 'Choose one to see its connections. A dashed ring has no verdict yet.' }),
+			found.length ? make('h2', { textContent: `Open findings ${found.length}` }) : '', make('ul', { role: 'list' }, ...found.slice(0, 12).map((o) => row(o))));
+	}
+	box.classList.remove('idle');
+	const groups = new Map();
+	const there = new Set(around[n.i].flatMap((l) => [l.from, l.to]));
+	for (const l of around[n.i]) {
+		if (n.kind !== 'technology' && isCovered(l.to, there)) continue;
+		const ahead = l.from === n.i, other = nodes[ahead ? l.to : l.from], title = RELATIONS[l.relation]?.[ahead ? 0 : 1] ?? 'Other';
+		if (!groups.has(title)) groups.set(title, new Map());
+		groups.get(title).set(other.i, [other, [l.version, l.inferred ? 'not stated' : ''].filter(Boolean).join(' · ')]);
+	}
+	const verdict = n.kind === 'technology' ? (n.verdict ? n.verdict[0].toUpperCase() + n.verdict.slice(1) + (n.proposed ? ', to confirm' : '') : 'No verdict yet') : '';
+	const facts = [verdict, n.group, n.findings ? counted(n.findings, 'open finding') + (n.urgent ? ', urgent' : '') : ''].filter(Boolean).join(' · ');
+	const open = n.kind === 'project' || n.kind === 'technology';
+	box.replaceChildren(
+		make('h1', { textContent: n.label }), n.detail === n.label ? '' : make('p', { textContent: n.detail }), make('p', { className: n.urgent ? 'small bad' : 'small', textContent: facts }),
+		make('div', { className: 'actions' },
+			state.view === 'chain' ? '' : make('button', { type: 'button', className: 'first', textContent: 'Connections', onclick: () => view('chain') }),
+			open ? make('button', { type: 'button', textContent: 'Open the details', onclick: () => openPage(n) }) : '',
+			...(state.view === 'chain' ? [1, 2, 3].map((d) => make('button', { type: 'button', className: d === state.depth ? 'first' : '', textContent: counted(d, 'step'), ariaPressed: String(d === state.depth), onclick: () => { state.depth = d; about(); arrange(); } })) : [])),
+		...[...groups].flatMap(([title, members]) => {
+			const all = [...members.values()].sort(([a], [b]) => ranked(a, b)), rest = all.slice(8);
+			return [make('h2', { textContent: `${title} ${all.length}` }), make('ul', { role: 'list' }, ...all.slice(0, 8).map(([o, note]) => row(o, note))),
+				rest.length ? make('details', {}, make('summary', { textContent: `${rest.length} more` }), make('ul', { role: 'list' }, ...rest.map(([o, note]) => row(o, note)))) : ''];
+		}));
+	box.scrollTop = 0;
+}
+function list() {
+	const groups = Map.groupBy(nodes.filter((n) => passes(n) && (state.text || state.filter !== 'all' || n.kind !== 'package')), (n) => isPlace(n) ? 'Projects' : n.group);
+	const sorted = [...groups].sort(([a], [b]) => (b === 'Projects') - (a === 'Projects') || a.localeCompare(b));
+	$('list').replaceChildren(...(sorted.length ? sorted.flatMap(([title, members]) => [make('h2', { textContent: `${title} ${members.length}` }),
+		make('ul', { role: 'list' }, ...members.sort((a, b) => a.label.localeCompare(b.label)).map((n) => row(n, n.kind === 'technology' ? n.verdict || 'no verdict' : '')))])
+		: [make('p', { className: 'small', textContent: 'Nothing matches.' })]));
+}
+function chips() {
+	const text = state.text; state.text = '';
+	const kept = state.filter, buttons = FILTERS.map(([id, title]) => {
+		state.filter = id;
+		const count = nodes.filter((n) => n.kind !== 'package' || id === 'findings' ).filter(passes).length;
+		return count || id === kept ? make('button', { type: 'button', className: 'chip', textContent: `${title} ${count}`, ariaPressed: String(id === kept), onclick: () => { state.filter = id; chips(); update(); } }) : '';
+	});
+	[state.filter, state.text] = [kept, text];
+	$('chips').replaceChildren(...buttons.filter(Boolean));
+}
+function update() {
+	if (state.view === 'list') list(); else draw();
+	if (state.text || state.filter !== 'all') $('said').textContent = counted(nodes.filter(passes).length, 'match', 'matches');
+}
+function view(name) {
+	if (name === 'chain') state.at ??= nodes.filter((n) => n.kind === 'project').sort((a, b) => around[b.i].length - around[a.i].length)[0]?.i ?? 0;
+	$('chips').hidden = name === 'chain';
+	state.view = name; state.over = null;
+	for (const b of document.querySelectorAll('[data-view]')) b.ariaPressed = String(b.dataset.view === name);
+	$('list').hidden = name !== 'list'; $('zoom').hidden = canvas.hidden = name === 'list';
+	about();
+	if (name === 'list') list(); else arrange();
+}
+function choose(i) {
+	const same = state.at === i;
+	state.at = i; state.over = null;
+	$('said').textContent = `${nodes[i].label}, ${counted(around[i].length, 'connection')}`;
+	if (state.view === 'map' && (same || nodes[i].kind === 'package')) return view('chain');
+	about();
+	if (state.view === 'chain') arrange(); else draw();
+}
+/** The native app catches this address and opens its own page. */
+const isNative = !location.protocol.startsWith('http');
+function openPage(n) {
+	const name = n.id.slice(n.id.indexOf(':') + 1);
+	location.href = isNative ? `sjel-screen://open?id=${encodeURIComponent(n.id)}`
+		: n.kind === 'project' ? `/projects/${name.split('/').map(encodeURIComponent).join('/')}` : `/tools/technology/${encodeURIComponent(name)}`;
+}
+
+function show(data, at = null) {
+	if (data.schema !== 1) throw new Error('Unknown format');
+	const before = at ?? nodes[state.at]?.id;
+	nodes = data.nodes.map((n, i) => ({ verdict: '', proposed: false, ...n, i }));
+	links = data.links; around = nodes.map(() => []);
+	for (const l of links) { around[l.from].push(l); around[l.to].push(l); }
+	const known = nodes.findIndex((n) => n.id === before);
+	state.at = known >= 0 ? known : null;
+	readColors(); chips(); view(at && known >= 0 ? 'chain' : state.view);
+	return nodes.length;
+}
+
+const fingers = new Map();
+let moved = false, spread = 0;
+const point = (e) => { const b = canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+function hit({ x, y }) {
+	const at = { x: (x - camera.x) / camera.k, y: (y - camera.y) / camera.k };
+	let best = null, least = Infinity;
+	for (const [i, p] of scene.places) {
+		const dx = Math.abs(p.x - at.x), dy = Math.abs(p.y + (p.card ? 0 : 8) - at.y), d = Math.hypot(dx, dy);
+		if (dx < (p.card ? 78 : p.w / 2) && dy < (p.card ? 22 : 30) && d < least) [best, least] = [i, d];
+	}
+	return best;
+}
+function zoom(factor, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
+	const k = Math.min(3, Math.max(0.35, camera.k * factor)), ratio = k / camera.k;
+	camera = { k, x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio };
+	draw();
+}
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); if (!fingers.size) moved = false; fingers.set(e.pointerId, point(e)); spread = 0; });
+canvas.addEventListener('pointermove', (e) => {
+	const to = point(e), from = fingers.get(e.pointerId);
+	if (!from) {
+		const over = e.pointerType === 'mouse' ? hit(to) : null;
+		if (over !== state.over) { state.over = over; canvas.style.cursor = over === null ? 'grab' : 'pointer'; draw(); }
+		return;
+	}
+	if (fingers.size === 1 && !moved && Math.hypot(to.x - from.x, to.y - from.y) < 6) return;
+	moved = true; fingers.set(e.pointerId, to);
+	const all = [...fingers.values()];
+	camera.x += (to.x - from.x) / all.length; camera.y += (to.y - from.y) / all.length;
+	if (all.length === 2) {
+		const now = Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y);
+		if (spread) zoom(now / spread, (all[0].x + all[1].x) / 2, (all[0].y + all[1].y) / 2);
+		spread = now;
+	}
+	draw();
+});
+const lift = (e) => {
+	if (fingers.delete(e.pointerId) && !fingers.size && !moved && e.type === 'pointerup') {
+		const i = hit(point(e));
+		if (i !== null) choose(i); else if (state.view === 'map' && state.at !== null) { state.at = null; about(); draw(); }
+	}
+	spread = 0;
+};
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('pointerleave', () => { state.over = null; draw(); });
+canvas.addEventListener('wheel', (e) => {
+	e.preventDefault();
+	if (e.ctrlKey) { const p = point(e); return zoom(Math.exp(-e.deltaY * 0.01), p.x, p.y); }
+	camera.x -= e.deltaX; camera.y -= e.deltaY; draw();
+}, { passive: false });
+for (const b of document.querySelectorAll('[data-zoom]')) b.onclick = () => b.dataset.zoom === 'fit' ? fitCamera() : zoom(Number(b.dataset.zoom));
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view(b.dataset.view);
+$('find').oninput = (e) => { state.text = e.target.value.trim().toLowerCase(); update(); };
+$('find').onkeydown = (e) => {
+	if (e.key !== 'Enter' || !state.text) return;
+	const best = nodes.filter(passes).sort((a, b) => b.label.toLowerCase().startsWith(state.text) - a.label.toLowerCase().startsWith(state.text) || (a.kind === 'package') - (b.kind === 'package') || ranked(a, b))[0];
+	if (best) { e.target.value = state.text = ''; e.target.blur(); state.at = best.i; view('chain'); }
+};
+document.addEventListener('keydown', (e) => {
+	if (e.target === $('find')) return;
+	if (e.key === '/') { e.preventDefault(); $('find').focus(); }
+	if (e.key === 'Escape') { if (state.view === 'map') { state.at = null; about(); arrange(); } else view('map'); }
+});
+let size = '';
+new ResizeObserver(() => {
+	// The details open below the map on a phone. Only a new width arranges it again.
+	const width = canvas.clientWidth, fit = size !== `${state.view} ${width}`;
+	size = `${state.view} ${width}`; arrange(fit);
+}).observe(canvas);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); draw(); });
+if (!isNative) fetch('/api/map').then((r) => r.json()).then((data) => show(data, new URLSearchParams(location.search).get('at')))
+	.catch(() => { $('about').textContent = 'The map does not load. Try again later.'; });
+</script>
+</body>
+</html>

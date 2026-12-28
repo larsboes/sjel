@@ -428,6 +428,16 @@ test('the copies for the native apps are read-only and need a login', async () =
 	expect([schema, projects.map(({ name }) => name).includes('own/auto')]).toEqual([1, true]);
 });
 
+test('the map screen needs a login and the map knows the verdicts', async () => {
+	expect((await get('/api/screens/map')).status).toBe(403);
+	const page = await get('/api/screens/map', { headers: ME });
+	expect(page.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+	expect(await page.text()).toContain('<meta name="sjel-screen" content="1">');
+	const { nodes } = (await (await get('/api/map', { headers: ME })).json()) as { nodes: { kind: string; verdict?: string }[] };
+	expect(nodes.some(({ kind, verdict }) => kind === 'technology' && verdict)).toBe(true);
+	expect(nodes.every(({ kind, verdict }) => kind === 'technology' || verdict === undefined)).toBe(true);
+});
+
 test('gear is read-only while the vault owns it, and then takes a change with the right revision', async () => {
 	const text = async (path: string) => (await get(path, { headers: ME })).text();
 	const database = new Database(join(data, 'sjel.sqlite'));

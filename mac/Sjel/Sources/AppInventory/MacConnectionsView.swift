@@ -6,6 +6,8 @@ import SwiftUI
 struct MacConnectionsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: SavedAnswerModel<HomelabMap>
+    /// The web page of the map. Until this Mac has it, and when it fails, the native map stands in.
+    var screen: SavedAnswerModel<HomelabMapScreen>?
     /// The text in the search field of the page.
     let search: String
     let open: (SjelRoute) -> Void
@@ -13,6 +15,7 @@ struct MacConnectionsView: View {
     @State var chosen: String?
     /// The search that was answered with a click.
     @State private var answered = ""
+    @State private var webFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SjelSpacing.m) {
@@ -20,6 +23,12 @@ struct MacConnectionsView: View {
             if let map = model.answer {
                 if !search.isEmpty, search != answered {
                     HomelabMapResults(map: map, search: search) { answered = search; move(to: $0) }
+                } else if !webFailed, let page = screen?.answer {
+                    HomelabMapWebView(screen: page, map: map, chosen: chosen) { id in
+                        if let route = map.node(id)?.route { open(route) }
+                    } failed: { webFailed = true }
+                    .frame(height: 680)
+                    .clipShape(.rect(cornerRadius: 16))
                 } else if let middle = chosen.flatMap(map.node) ?? map.mostLinkedProject {
                     connections(map, middle)
                 } else {
@@ -30,6 +39,7 @@ struct MacConnectionsView: View {
             }
         }
         .task { await model.refreshIfOld() }
+        .task { await screen?.refreshIfOld() }
     }
 
     private func connections(_ map: HomelabMap, _ middle: HomelabMap.Node) -> some View {

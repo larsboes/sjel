@@ -15,6 +15,7 @@ extension AppInventoryView {
     }
 
     static let connections = SavedAnswerModel(SjelPaths.map)
+    static let connectionsScreen = SavedAnswerModel(SjelPaths.mapScreen)
     static let stackModeDefaultsKey = "sjel.stack.mode"
 
     /// Shows the last result at once, then measures again. `stack.py` takes about a second.
@@ -68,7 +69,7 @@ extension AppInventoryView {
     @ViewBuilder
     var stackContent: some View {
         switch stackMode {
-        case .connections: MacConnectionsView(model: Self.connections, search: search) { navigator.open($0) }
+        case .connections: MacConnectionsView(model: Self.connections, screen: Self.connectionsScreen, search: search) { navigator.open($0) }
         case .map: starMapContent
         case .curated: starCuratedContent
         case .packages: starPackagesContent

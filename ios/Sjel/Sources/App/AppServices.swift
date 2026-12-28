@@ -57,6 +57,7 @@ final class AppServices {
     /// Only their pages load these, because they are large and change rarely.
     let tools: SavedAnswerModel<HomelabTools>
     let map: SavedAnswerModel<HomelabMap>
+    let mapScreen: SavedAnswerModel<HomelabMapScreen>
     let search: SavedAnswerModel<HomelabSearch>
     /// The last Today, shown until the trip notes are read.
     private(set) var savedToday: SjelTodaySnapshot?
@@ -94,7 +95,7 @@ final class AppServices {
             func model<Answer: HomelabAnswer>() -> SavedAnswerModel<Answer> {
                 SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: sample.send))
             }
-            (queue, projects, tools, map, search) = (model(), model(), model(), model(), model())
+            (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
             queueControl = QueueControl(server: SampleHomelabServer.address, send: sample.send)
             answers = DecisionAnswers(DecisionControl(server: SampleHomelabServer.address, send: sample.send))
             // No request for the invented leg.
@@ -120,7 +121,7 @@ final class AppServices {
                 SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))
             })
         }
-        (queue, projects, tools, map, search) = (model(), model(), model(), model(), model())
+        (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
         queueControl = Vault.webApp.map { QueueControl(server: $0) }
         answers = DecisionAnswers(Vault.webApp.map { DecisionControl(server: $0) })
         tripTracker = TripTracker()

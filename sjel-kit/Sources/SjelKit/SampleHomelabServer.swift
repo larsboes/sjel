@@ -28,6 +28,10 @@ public final class SampleHomelabServer: Sendable {
         case "/api/projects": return answer(Self.projects())
         case "/api/tools": return answer(Self.tools())
         case "/api/map": return answer(Self.map())
+        case "/api/screens/map":
+            // The page of this checkout, when a test names it. Without it the app shows the native map.
+            guard let file = ProcessInfo.processInfo.environment["SJEL_MAP_SCREEN"], let page = try? Data(contentsOf: URL(filePath: file)) else { return answer(Data(), 404) }
+            return answer(page)
         case "/api/decisions/answers": return answer(Data(#"{"answer":null}"#.utf8))
         case "/api/queue/actions":
             guard let body = try? JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data()) else { return answer(Data(), 400) }

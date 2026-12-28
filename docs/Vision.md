@@ -2,12 +2,12 @@
 type: reference
 status: active
 summary: "What Sjel is for, and how to tell whether a change fits."
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Vision
 
-Approved by the owner on 2026-12-23, updated at their request on 2026-12-24 and 2026-12-27. Only the owner changes it.
+Approved by the owner on 2026-12-23, updated at their request on 2026-12-24, 2026-12-27 and 2026-12-28. Only the owner changes it.
 
 Sjel exists so that its owner's information, devices and media work for them, in apps shaped around one person.
 The code is public, and each push publishes it. It stays just as personal. Notes, plans and personal values stay private.
@@ -39,7 +39,9 @@ It owns one thing: the tools and structured data around the owner's life. The ho
 - The iPhone comes first, then the Mac. Both show the same records and share their parts. The Watch and widgets carry the moments that need no app.
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.
 - What the owner needs on the way also works without a network, from a copy that shows its age. That part starts small and grows.
-- The web app gets fixes, no new features. A web page goes when a native screen does its whole job, not before.
+- A screen for exploring, such as a map or a chart, may be a web page inside the Swift apps, because it changes without a release.
+  It works from a copy without a network and shows its age.
+- Everything else in the web app gets only fixes. A web page goes when a screen in the apps does its whole job, not before.
 
 ## Trust is earned by a trial
 

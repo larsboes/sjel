@@ -8,11 +8,15 @@ struct MapPage: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     let model: SavedAnswerModel<HomelabMap>
+    /// The web page of the map. Until this device has it, and when it fails, the native map stands in.
+    let screen: SavedAnswerModel<HomelabMapScreen>
+    let open: (LibraryPage) -> Void
     /// The ID of the node in the middle. Without one, the project with the most links is there.
     @State var chosen: String?
     /// Nil follows VoiceOver and the text size.
     @State private var wantsList: Bool?
     @State private var finding = false
+    @State private var webFailed = false
 
     var body: some View {
         let map = model.answer, middle = map.flatMap { map in chosen.flatMap(map.node) ?? map.mostLinkedProject }
@@ -25,6 +29,14 @@ struct MapPage: View {
                         AnswerLine(model: model)
                         MapCard(node: middle)
                         HomelabMapGroups(groups, move: move)
+                    }
+                } else if !webFailed, let page = screen.answer {
+                    VStack(spacing: SjelSpacing.s) {
+                        AnswerLine(model: model).padding(.horizontal, SjelSpacing.l)
+                        HomelabMapWebView(screen: page, map: map, chosen: chosen) { id in
+                            if let page = map.node(id)?.page { open(page) }
+                        } failed: { webFailed = true }
+                        .ignoresSafeArea(edges: .bottom)
                     }
                 } else {
                     VStack(spacing: SjelSpacing.m) {
@@ -63,6 +75,7 @@ struct MapPage: View {
         }
         .sensoryFeedback(.selection, trigger: chosen)
         .task { await model.refreshIfOld() }
+        .task { await screen.refreshIfOld() }
     }
 
     private func move(to id: String) {

@@ -71,6 +71,7 @@ enum SjelPaths {
     static let queue: SavedAnswer<HomelabQueue>? = homelabAnswer()
     /// How projects, tools and packages connect.
     static let map: SavedAnswer<HomelabMap>? = homelabAnswer()
+    static let mapScreen: SavedAnswer<HomelabMapScreen>? = homelabAnswer()
     private static func homelabAnswer<Answer: HomelabAnswer>() -> SavedAnswer<Answer>? {
         webApp.map { app in
             SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))

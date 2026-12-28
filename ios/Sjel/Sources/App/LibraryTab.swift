@@ -23,7 +23,7 @@ struct LibraryTab: View {
                     case .tool(let name): ToolsPage(model: services.tools, open: name)
                     case .packages: PackagesPage(model: services.tools)
                     case .repositories: RepositoriesPage(model: services.tools)
-                    case .map(let id): MapPage(model: services.map, chosen: id)
+                    case .map(let id): MapPage(model: services.map, screen: services.mapScreen, open: { navigator.libraryPath.append($0) }, chosen: id)
                     }
                 }
         }

@@ -5,9 +5,10 @@ import XCTest
 final class HomelabUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch(_ link: String, _ more: String...) -> XCUIApplication {
+    private func launch(_ link: String, _ more: String..., environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"] + more
+        app.launchEnvironment = environment
         app.launch()
         XCTAssertTrue(app.navigationBars["Today"].appears(within: 10))
         app.tabBars.firstMatch.buttons["Library"].tap()
@@ -161,6 +162,23 @@ final class HomelabUITests: XCTestCase {
         capture("map-dark")
         app.buttons["sjel.map.open"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["tide-clock"].appears(within: 5))
+    }
+
+    /// The page of the web app inside the app, as the owner gets it from the homelab.
+    func testTheMapOpensAsAWebPageAndLeadsBack() {
+        let page = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../web/src/lib/screens/map.html").standardized
+        let app = launch("map", environment: ["SJEL_MAP_SCREEN": page.path])
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.buttons["Connections"].firstMatch.appears(within: 20))
+        capture("map-web")
+        web.buttons["List"].firstMatch.tap()
+        let svelte = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Svelte'")).firstMatch
+        XCTAssertTrue(svelte.appears(within: 5))
+        svelte.tap()
+        web.buttons["Connections"].firstMatch.tap()
+        capture("map-web-connections")
+        web.buttons["Open the details"].firstMatch.tap()
+        XCTAssertTrue(text(app, "instead of React").appears(within: 10))
     }
 
     func testTheMapIsAListAtTheLargestText() {

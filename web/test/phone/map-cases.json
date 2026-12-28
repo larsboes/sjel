@@ -24,7 +24,8 @@
 				"detail": "harbour orchard lantern whistle",
 				"group": "Area 0",
 				"findings": 1,
-				"urgent": false
+				"urgent": false,
+				"verdict": "adopt"
 			},
 			{
 				"id": "technology:Harbour 1",
@@ -33,7 +34,8 @@
 				"detail": "meadow copper velvet velvet",
 				"group": "Area 1",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "trial"
 			},
 			{
 				"id": "technology:Whistle 2",
@@ -42,7 +44,9 @@
 				"detail": "lantern copper harbour saffron",
 				"group": "Area 2",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "assess",
+				"proposed": true
 			},
 			{
 				"id": "technology:Copper 3",
@@ -51,7 +55,8 @@
 				"detail": "tunnel velvet lantern meadow",
 				"group": "Area 3",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "hold"
 			},
 			{
 				"id": "technology:Copper 4",
@@ -69,7 +74,8 @@
 				"detail": "orchard whistle velvet harbour",
 				"group": "Area 5",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "adopt"
 			},
 			{
 				"id": "technology:Harbour 6",
@@ -78,7 +84,8 @@
 				"detail": "meadow whistle glacier whistle",
 				"group": "Area 6",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "trial"
 			},
 			{
 				"id": "technology:Signal 7",
@@ -87,7 +94,9 @@
 				"detail": "velvet lantern lantern orchard",
 				"group": "Area 7",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "assess",
+				"proposed": true
 			},
 			{
 				"id": "technology:Harbour 8",
@@ -96,7 +105,8 @@
 				"detail": "whistle saffron harbour orchard",
 				"group": "Area 8",
 				"findings": 0,
-				"urgent": false
+				"urgent": false,
+				"verdict": "hold"
 			},
 			{
 				"id": "project:own/granite-5",
