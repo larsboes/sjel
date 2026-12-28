@@ -84,40 +84,23 @@ private struct VaultPage<Content: View>: View {
     .accessibilityIdentifier("sjel.vault.capture")
 }
 
-/// The rooms of the web app, with the plan, the 3D model and the layouts. New scans and "Will it fit?" are on this iPhone.
+/// The flats with their floor plans and scans.
 struct RoomsPage: View {
-    /// Nil in a test and in a build without the address. Then the scans on this iPhone are the whole page.
-    let server: URL?
-    let contents: VaultContents
-    let present: (AppSheet) -> Void
-
-    var body: some View {
-        if let server {
-            SjelWebScreen(server: server, path: "rooms")
-                .navigationTitle("Rooms")
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        NavigationLink { ScannedRoomsPage(contents: contents, present: present) } label: { Label("Scans on This iPhone", systemImage: "cube.transparent") }
-                            .accessibilityIdentifier("sjel.rooms.scans")
-                        CaptureMenu(present: present)
-                    }
-                }
-        } else {
-            ScannedRoomsPage(contents: contents, present: present)
-        }
-    }
-}
-
-/// The flats in the vault with their floor plans and scans, also before the web app has them.
-private struct ScannedRoomsPage: View {
     @Environment(Vault.self) private var vault
+    /// The web app. Nil in a test and in a build without the address.
+    let server: URL?
     let contents: VaultContents
     let present: (AppSheet) -> Void
 
     var body: some View {
         VaultPage(title: "Rooms", present: present) {
             captureCard("Scan a room, or photograph what is in it.", present: present)
+            if let server {
+                linkCard("Rooms on the Web", detail: "Plan, 3D model, photo view and layouts", systemImage: "globe") {
+                    SjelWebScreen(server: server, path: "rooms").navigationTitle("Rooms").toolbarTitleDisplayMode(.inline)
+                }
+                .accessibilityIdentifier("sjel.rooms.web")
+            }
             if !RoomCaptureSession.isSupported {
                 Label { Text("Room scans need an iPhone with LiDAR. Saved floor plans still open.") } icon: {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)

@@ -1,23 +1,23 @@
 import SjelKit
 import SwiftUI
 
-/// The rooms of the web app. Training, own item models and clearance checks are in the scans on this Mac, until the web page has them.
+/// The scans on this Mac, and beside them the same rooms in the web app, with its photo view and layouts.
 struct RoomsPage: View {
     private enum Source: String, CaseIterable {
-        case rooms = "Rooms"
-        case scans = "Scans on This Mac"
+        case mac = "This Mac"
+        case web = "Web"
     }
 
     /// Nil with a test vault and on a Mac without the address. Then the scans are the whole page.
     let server: URL?
-    @AppStorage("rooms.source") private var source = Source.rooms
+    @AppStorage("rooms.source") private var source = Source.mac
 
     var body: some View {
         if let server {
             Group {
                 switch source {
-                case .rooms: SjelWebScreen(server: server, path: "rooms")
-                case .scans: RoomsView()
+                case .mac: RoomsView()
+                case .web: SjelWebScreen(server: server, path: "rooms")
                 }
             }
             .toolbar {
