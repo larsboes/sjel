@@ -4,6 +4,7 @@
 The change is every file that differs from the merge base with origin/main: commits, edits and new files.
 A suite is reached when one of its own files changed, or a file in a folder it builds from. Those folders come
 from `path:` in its Package.swift or project.yml, followed through the packages, and from READS.
+For a suite in STARTS, the files are the ones that its web code imports.
 Without a merge base, or when the gate itself changed, every suite is printed.
 
 The light checks have a list of what they read, CHECKS. A check without an entry there runs every time.
@@ -48,8 +49,24 @@ SUITES = {
     # The UI flows. deploy.py selects them, and remembers each one that passed.
     "ios/flows": "ios/Sjel",
     # The Swift record store against the real web app (shell/record-contract).
-    "record-contract": "web",
+    "record-contract": "shell/record-contract",
 }
+# Suites that run a part of the web app: the files where that part starts, and what the build reads besides code.
+STARTS = {
+    "record-contract": [
+        "web/src/hooks.server.ts",
+        "web/src/routes/healthz",
+        "web/src/routes/api/records",
+        "web/test/demo.ts",
+        "web/test/serve.ts",
+    ],
+}
+WEB_BUILD = [
+    "web/package.json",
+    "web/bun.lock",
+    "web/vite.config.ts",
+    "web/tsconfig.json",
+]
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
 # A page, a style or a test of the web app cannot change an answer that the native apps read. Its own check covers it.
@@ -69,7 +86,7 @@ def build_input(name: str) -> bool:
 
 # Folders whose files a suite reads or runs without building them (`TestPaths.repo` in the Mac tests).
 READS = {
-    "record-contract": ["sjel-kit", "shell/record-contract"],
+    "record-contract": ["sjel-kit", *WEB_BUILD],
     # The furniture that the web planner and the Mac both test.
     "mac/Sjel": ["music", "security", "web/test/phone"],
     # The sample record that Swift and Python both read, and the searches that the web tests too.
@@ -79,6 +96,7 @@ READS = {
         "web/test/offline-trip-v1.json",
         "web/test/trip-change-v1.json",
         "web/test/phone",
+        "web/src/routes/api/today/today-v1.json",
         # HomelabMapScreenTests opens the real page.
         "web/src/lib/screens",
     ],
@@ -182,6 +200,7 @@ PASSED = (
 )
 # Tests can depend on the date or on this Mac, so a result does not count for long.
 PASSED_SECONDS = 24 * 3600
+IMPORT = re.compile(r"""\b(?:from|import)\s*\(?\s*["']((?:\.\.?|#lib)/[^"']+)["']""")
 LOCAL_PATH = re.compile(r"""\bpath:\s*"?(\.\.?/[^"\s,)]+)""")
 
 
@@ -204,11 +223,46 @@ def sources(root: Path, folder: str) -> set[str]:
     return found
 
 
+def imported(root: Path, starts: list[str]) -> set[str]:
+    """The web files that `starts` import, themselves included, relative to `root`.
+    An import without a file, other than the types that SvelteKit generates, counts the whole web app."""
+    todo = [
+        file
+        for name in starts
+        for file in (
+            (root / name).rglob("*.ts") if (root / name).is_dir() else [root / name]
+        )
+        if not file.name.endswith(".test.ts")
+    ]
+    found: set[str] = set(starts)
+    while todo:
+        file = todo.pop()
+        name = str(file.relative_to(root))
+        if name in found and name not in starts:
+            continue
+        found.add(name)
+        if not file.is_file() or file.suffix not in (".ts", ".js", ".svelte"):
+            continue
+        for path in IMPORT.findall(file.read_text()):
+            if path == "./$types.js":
+                continue
+            base = root / "web/src/lib" if path.startswith("#lib/") else file.parent
+            target = (base / path.removeprefix("#lib/")).resolve()
+            code = [target.with_suffix(".ts")] if target.suffix == ".js" else []
+            real = next((f for f in [*code, target] if f.is_file()), None)
+            if real is None or not real.is_relative_to(root):
+                return {"web"}
+            if str(real.relative_to(root)) not in found:
+                todo.append(real)
+    return found
+
+
 def read_by(root: Path, suite: str) -> set[str]:
     """The folders and files that a suite is built from, or that a check reads."""
     if suite in CHECKS:
         return set(CHECKS[suite])
-    return sources(root, SUITES[suite]) | set(READS.get(suite, []))
+    found = sources(root, SUITES[suite]) | set(READS.get(suite, []))
+    return found | imported(root, STARTS[suite]) if suite in STARTS else found
 
 
 def affected(root: Path, changed: list[str] | None) -> list[str]:

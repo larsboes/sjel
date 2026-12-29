@@ -67,6 +67,33 @@ class Affected(unittest.TestCase):
             reach("web/src/routes/api/records/+server.ts"), {"record-contract"}
         )
 
+    def test_the_contract_follows_the_imports_of_the_web_app(self):
+        self.assertEqual(reach("web/src/lib/server/database.ts"), {"record-contract"})
+        self.assertEqual(
+            reach(
+                "web/src/lib/finance-format.ts",
+                "web/src/routes/tools/view.ts",
+                "web/unlock-node",
+            ),
+            set(),
+        )
+        for name in [*affected.STARTS["record-contract"], *affected.WEB_BUILD]:
+            self.assertTrue((ROOT / name).exists(), name)
+
+    def test_an_import_without_a_file_counts_the_whole_web_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "web").mkdir()
+            start = root / "web/start.ts"
+            (root / "web/part.ts").write_text("export const a = 1;")
+            start.write_text("import { a } from './part.js';")
+            self.assertEqual(
+                affected.imported(root, ["web/start.ts"]),
+                {"web/start.ts", "web/part.ts"},
+            )
+            start.write_text("import { b } from './gone.js';")
+            self.assertEqual(affected.imported(root, ["web/start.ts"]), {"web"})
+
     def test_a_web_page_reaches_no_swift(self):
         self.assertEqual(
             reach(
@@ -80,6 +107,7 @@ class Affected(unittest.TestCase):
 
     def test_a_web_file_that_the_swift_tests_read_reaches_them(self):
         self.assertIn("sjel-kit", reach("web/src/lib/screens/map.html"))
+        self.assertIn("sjel-kit", reach("web/src/routes/api/today/today-v1.json"))
 
     def test_prose_and_unrelated_tools_reach_nothing(self):
         self.assertEqual(
