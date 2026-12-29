@@ -304,7 +304,7 @@ async (page, { origin, trip, engine }) => {
 			const asked = [];
 			tab.on('request', (request) => asked.push(new URL(request.url()).pathname));
 			await tab.getByRole('searchbox', { name: 'Search gear' }).pressSequentially('jacket');
-			await tab.getByText('1 of 10 items').or(tab.getByText('1 of 11 items')).waitFor();
+			await tab.getByText('1 of 12 items').or(tab.getByText('1 of 13 items')).waitFor();
 			is('the address holds the filter', new URL(tab.url()).searchParams.get('q'), 'jacket');
 			is('requests for the letters', asked.filter((path) => path.includes('__data')).length, 0);
 			// The first visit has no copy until the page is left, so its copy has to arrive first.
@@ -397,6 +397,25 @@ async (page, { origin, trip, engine }) => {
 			await tab.reload();
 			await tab.getByRole('button', { name: /Find Oak Shelf/ }).tap();
 			await tab.getByRole('heading', { name: 'Oak Shelf' }).waitFor();
+		},
+		async 'decide on wishes'(tab) {
+			await tab.goto(`${origin}/gear/wishlist`);
+			await tab.getByRole('link', { name: 'Decide on 2 wishes' }).tap();
+			await tab.getByRole('heading', { name: 'Reading Lamp' }).waitFor();
+			await tab.getByRole('button', { name: 'Drop' }).tap();
+			await tab.getByRole('heading', { name: 'Trail Tent' }).waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await tab.getByRole('heading', { name: 'Reading Lamp' }).waitFor();
+			await tab.getByRole('button', { name: 'Skip' }).tap();
+			await tab.getByRole('heading', { name: 'Trail Tent' }).waitFor();
+			await tab.getByRole('button', { name: 'Buy next' }).tap();
+			await tab.getByText('You skipped 1 wish.').waitFor();
+			await tab.getByRole('button', { name: 'Go through them again' }).tap();
+			await tab.getByRole('button', { name: 'Later' }).tap();
+			await tab.getByText('Every wish has a decision.').waitFor();
+			await tab.goto(`${origin}/gear/wishlist`);
+			await tab.getByText('Trail Tent').waitFor();
+			is('no open wish', await tab.getByRole('link', { name: /^Decide on/ }).count(), 0);
 		},
 		async 'review holdings'(tab) {
 			await tab.goto(`${origin}/finance/investments`);

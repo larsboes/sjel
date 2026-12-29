@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { wishlist } from '#lib/gear/lists.js';
+	import { openWishes, wishlist } from '#lib/gear/lists.js';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { listQuery } from '#lib/ui/query.js';
 	import { counted } from '#lib/ui/text.js';
@@ -11,12 +11,16 @@
 	const { search, get } = $derived(listQuery(page.url));
 	const only = $derived(get('only'));
 	const list = $derived(wishlist(data.items, search, only, (id) => data.pictures[id] ?? ''));
+	const open = $derived(data.editable ? openWishes(data.items).length : 0);
 	const isQueue = (title: string) => title === 'Buy next';
 	const host = (address: string) => new URL(address).hostname.replace(/^www\./, '');
 </script>
 
 <GearHead title="Wishlist" editable={data.editable} />
 
+{#if open}
+	<p><a class="button" href="/gear/wishlist/decide">Decide on {counted(open, 'wish', 'wishes')}</a></p>
+{/if}
 {#if list.total}
 	<Filters
 		label="Search the wishlist"

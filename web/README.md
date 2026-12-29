@@ -516,6 +516,9 @@ Items change through the [shared editor](#records). One address is only for gear
 | `PUT /api/gear/pictures/<id>` | A JPEG, PNG or WebP file, with its type in `Content-Type`. It works for both owners, because it does not change the item. |
 
 `packingItems(db)` gives the packable items with category, weight, bag and kinds of trip to the packing list of a trip.
+**Decide on wishes** on the wishlist shows the wishes without a decision one by one, with the owned items of the same kind.
+**Buy next** adds the wish to the end of the buying order. **Later** sets the decision `Deferred`. **Drop** retires the item, so it stays in Gear. Each has an undo.
+
 **Try in a room** on a measured item or wish opens a scan. Place it in the local draft or find it there.
 Undo reverses placement. Only Save writes a layout. Neither changes the item.
 

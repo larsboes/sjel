@@ -150,7 +150,9 @@ sample.items.push(
 	gear('g-headphones', 'Headphones', 'electronics', 'carry-on', 254),
 	gear('g-wash', 'Wash Bag', 'care', 'main', null),
 	gear('g-bottle', 'Water Bottle', 'kitchen', 'carry-on', 210, { trip_types: ['hiking'] }),
-	gear('g-shelf', 'Oak Shelf', 'furniture', '', null, { status: 'wishlist', packable: 'no', trip_types: [], width_cm: 80, depth_cm: 30, height_cm: 180, priority: 1, price_eur: 149 })
+	gear('g-shelf', 'Oak Shelf', 'furniture', '', null, { status: 'wishlist', packable: 'no', trip_types: [], width_cm: 80, depth_cm: 30, height_cm: 180, priority: 1, price_eur: 149 }),
+	gear('g-lamp', 'Reading Lamp', 'furniture', '', null, { status: 'wishlist', packable: 'no', trip_types: [], price_eur: 39 }),
+	gear('g-tent', 'Trail Tent', 'outdoor', '', null, { status: 'wishlist', packable: 'no', trip_types: [] })
 );
 sample.people.push(
 	record('People', 'h-ada', 'Ada Example', { relation: 'Friend', role: 'Engineer', company: 'Example Works', last_contact: '2026-05-01', interests: ['Maps', 'Boats'], linkedin: 'https://people.example/ada', summary: 'Invented person.' }),

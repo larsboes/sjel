@@ -11,7 +11,7 @@ import { hashOf, importBundle, parseBundle } from '../records/import.js';
 import { canEdit, changeRecords, undoChange } from '../records/edit.js';
 import { records } from '../records/migrations.js';
 import { packingItems, readItems, readRecord } from './items.js';
-import { gearList, itemPage, NONE, packing, Places, wishlist } from '#lib/gear/lists.js';
+import { answers, gearList, itemPage, NONE, openWishes, packing, Places, wishlist } from '#lib/gear/lists.js';
 import { gear } from './migrations.js';
 import { pictures, readPicture, storePicture } from './pictures.js';
 
@@ -204,6 +204,32 @@ test('the wishlist starts with the buying order, then what is watched', () => {
 	expect(list.groups[1]!.rows[0]).toMatchObject({ shop: '', compare: 'https://compare.example/r' });
 	expect(wishlist(readItems(db), '', 'black-friday', noPicture).count).toBe(1);
 	expect(wishlist(readItems(db), '', 'plan:Study plan', noPicture).groups[0]!.rows.map((r) => r.name)).toEqual(['Arm chair']);
+});
+
+test('each answer closes an open wish, and undo opens it again', () => {
+	own();
+	const open = () => openWishes(readItems(db)).map(({ item }) => item.name);
+	expect(open()).toEqual(['Radio']);
+	for (const choice of ['buy', 'later', 'drop'] as const) {
+		const { batch } = change(edit('Radio', answers(readItems(db))[choice]));
+		expect(open()).toEqual([]);
+		const groups = wishlist(readItems(db), '', '', noPicture).groups.map((g) => [g.title, g.rows.map((r) => r.name)]);
+		if (choice === 'buy') expect(groups[0]).toEqual(['Buy next', ['Arm chair', 'Desk mat', 'Radio']]);
+		if (choice === 'later') expect(groups).toContainEqual(['Audio', ['Drone', 'Radio']]);
+		if (choice === 'drop') {
+			expect(groups.flat(2)).not.toContain('Radio');
+			expect(read('Radio').item.status).toBe('retired');
+		}
+		undoChange(db, 'me@example.com', batch);
+		expect(open()).toEqual(['Radio']);
+	}
+});
+
+test('a wish shows the owned items of its kind, first the ones with a word in common', () => {
+	const wish = { ...read('Radio').item, name: 'New rain jacket', kind: 'clothing' };
+	const own = (name: string) => ({ ...read('Rain jacket').item, id: name, name });
+	const [open] = openWishes([wish, own('Belt'), own('Rain jacket'), { ...own('Rain sensor'), kind: 'audio' }]);
+	expect(open!.mine.map((i) => i.name)).toEqual(['Rain jacket', 'Belt']);
 });
 
 test('the packing list has what fits the kind of trip, with the weight of each bag', () => {

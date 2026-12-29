@@ -209,6 +209,31 @@ export type WishRow = Row & {
 	compare: string;
 };
 
+const wordsOf = (name: string) => new Set(name.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []);
+
+/** The wishes without a decision, by name, each with the owned items of its kind. Items with a word in common come first. */
+export function openWishes(items: GearItem[]) {
+	const owned = Map.groupBy(items.filter((i) => i.status === 'owned').sort((a, b) => collator.compare(a.name, b.name)), (i) => i.kind);
+	return items
+		.filter((i) => i.status === 'wishlist' && !i.wish.decision && !i.wish.priority)
+		.sort((a, b) => collator.compare(a.name, b.name))
+		.map((item) => {
+			const words = wordsOf(item.name);
+			const shared = (other: GearItem) => wordsOf(other.name).intersection(words).size;
+			return { item, mine: (owned.get(item.kind) ?? []).toSorted((a, b) => shared(b) - shared(a)) };
+		});
+}
+
+/** What each answer writes. `wishlist` lists "Deferred" after what is watched. A retired item leaves the wishlist but stays in Gear. */
+export function answers(items: GearItem[]) {
+	const last = Math.max(0, ...items.filter((i) => i.status === 'wishlist').map((i) => i.wish.priority ?? 0));
+	return {
+		buy: { priority: String(last + 1), purchase_decision: 'Buy' },
+		later: { purchase_decision: 'Deferred' },
+		drop: { status: 'retired', purchase_decision: 'Dropped' }
+	};
+}
+
 export function wishlist(items: GearItem[], search: string, filter: string, picture: Pictures) {
 	const places = new Places(items);
 	const wishes = items.filter((i) => i.status === 'wishlist');
