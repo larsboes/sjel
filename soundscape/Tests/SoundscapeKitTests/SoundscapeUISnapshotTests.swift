@@ -294,8 +294,12 @@ struct SoundscapeUISnapshotTests {
                 night.watchConnected = scheme == .dark
                 let panel = SleepPlanPanel(player: player, night: night, nap: NapOptions(), edit: {})
                     .environment(\.dynamicTypeSize, size)
-                let image = try #require(render(panel, width: 390, height: 900, scheme: scheme))
-                #expect(pixelStats(image).distinctSamples > 20, "\(scheme), \(size)")
+                // GitHub's virtual Mac sometimes returns an empty first picture. A page without content stays empty.
+                var colors = 0
+                for _ in 0..<3 where colors <= 20 {
+                    colors = pixelStats(try #require(render(panel, width: 390, height: 900, scheme: scheme))).distinctSamples
+                }
+                #expect(colors > 20, "\(scheme), \(size)")
             }
         }
         #expect(player.mode == .focus)
