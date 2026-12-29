@@ -17,6 +17,7 @@ caf = "caf"          # Core Audio Format
 thm = "thm"          # camera thumbnail sidecar
 flate = "flate"      # PDF /FlateDecode
 itms = "itms"        # Apple URL scheme "itms-services"
+metalness = "metalness" # material property of three.js
 mappin = "mappin"    # SF Symbol "mappin.circle.fill"
 
 # Short code identifiers and regex fragments
