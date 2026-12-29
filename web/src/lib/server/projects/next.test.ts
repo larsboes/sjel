@@ -1,0 +1,95 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { projectNotes, writeSteps } from '../../../../notes.js';
+import { migrate } from '../database.js';
+import { projects } from './migrations.js';
+import { giveStep, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
+
+const id = 'Projects/Shed/Shed';
+const note = { id, vault: '', status: 'active', priority: null, next: 'Paint', summary: '', body: '' };
+let db: Database;
+let folder: string;
+beforeEach(() => {
+	db = new Database(':memory:', { strict: true });
+	migrate(db, [projects]);
+	folder = mkdtempSync(join(tmpdir(), 'sjel-steps-'));
+	mkdirSync(join(folder, 'Shed'));
+});
+afterEach(() => rmSync(folder, { recursive: true }));
+
+const give = (next: string | null, was = 'Paint') => giveStep(db, [note], { note: id, was, next });
+const status = (work: () => unknown) => {
+	try {
+		work();
+	} catch (error) {
+		return (error as { status: number }).status;
+	}
+	return 200;
+};
+
+test('a new step shows until the Mac wrote it, and can be taken back', () => {
+	expect(status(() => give('Oil', 'Sand'))).toBe(409);
+	expect(status(() => give('x'.repeat(501)))).toBe(422);
+	expect(status(() => giveStep(db, [], { note: id, was: 'Paint', next: 'Oil' }))).toBe(409);
+	expect(give('  Oil\nthe door ')).toEqual({ next: 'Oil the door' });
+	expect(withSteps(db, [note])[0]!.next).toBe('Oil the door');
+	expect(waitingSteps(db)).toEqual([{ note: id, was: 'Paint', next: 'Oil the door' }]);
+	expect(give(null)).toEqual({ next: 'Paint' });
+	expect(status(() => give(null))).toBe(409);
+	give('Oil');
+	give('Paint');
+	expect(waitingSteps(db)).toEqual([]);
+});
+
+test('settling keeps a newer step, and a problem goes to the owner', () => {
+	give('Oil');
+	give('Sand');
+	expect(settleSteps(db, { settled: [{ note: id, next: 'Oil' }] })).toEqual({ settled: 0 });
+	settleSteps(db, { settled: [{ note: id, next: 'Sand', problem: 'It changed.' }] });
+	expect(waitingSteps(db)).toEqual([]);
+	expect(withSteps(db, [note])).toEqual([note]);
+	expect(stepFor(db, note)).toEqual({ next: 'Sand', problem: 'It changed.' });
+	give('Sand');
+	expect(settleSteps(db, { settled: [{ note: id, next: 'Sand' }] })).toEqual({ settled: 1 });
+	expect(stepFor(db, note)).toBeNull();
+});
+
+test('the Mac changes only the line of the step, and only when it is the one that the owner saw', () => {
+	const file = join(folder, 'Shed/Shed.md');
+	const write = (next: string, was = 'Paint', of = id) => writeSteps([['Projects', folder]], [{ note: of, was, next }]).settled[0]!.problem ?? '';
+	const start = '---\ntype: project\nnext: "Paint" # soon\ntags: [a, b]\n---\n\nnext: stays\n---\nEnd\n';
+	writeFileSync(file, start);
+	expect(write('Say "hi": $& [[Door|it]] # 1')).toBe('');
+	expect(readFileSync(file, 'utf8')).toBe(start.replace('"Paint" # soon', () => '"Say \\"hi\\": $& [[Door|it]] # 1"'));
+	expect(projectNotes([['Projects', folder]]).notes[0]!.next).toBe('Say "hi": $& [[Door|it]] # 1');
+	// The same step again is done. An older one is refused.
+	expect(write('Say "hi": $& [[Door|it]] # 1')).toBe('');
+	expect(write('Oil')).toBe('The note changed on the Mac.');
+
+	const crlf = '---\r\ntype: project\r\n---\r\nText\r\n';
+	writeFileSync(file, crlf);
+	expect(write('Oil', '')).toBe('');
+	expect(readFileSync(file, 'utf8')).toBe('---\r\ntype: project\r\nnext: "Oil"\r\n---\r\nText\r\n');
+
+	const folded = '---\ntype: project\nnext: >-\n  Paint\nstatus: active\n---\n';
+	writeFileSync(file, folded);
+	expect(write('Oil')).toContain('only an editor');
+	expect(readFileSync(file, 'utf8')).toBe(folded);
+	expect(readdirSync(join(folder, 'Shed'))).toEqual(['Shed.md']);
+});
+
+test('the Mac writes nowhere else', () => {
+	const outside = mkdtempSync(join(tmpdir(), 'sjel-outside-'));
+	try {
+		writeFileSync(join(outside, 'Note.md'), '---\nnext: Paint\n---\n');
+		symlinkSync(outside, join(folder, 'Link'));
+		for (const note of ['Projects/Link/Note', `Projects/../${outside.split('/').at(-1)}/Note`, 'Other/Shed/Shed', 'Projects/None', 'Projects'])
+			expect(writeSteps([['Projects', folder]], [{ note, was: 'Paint', next: 'Oil' }]).settled[0]!.problem).toBe('The note is not there any more.');
+		expect(readFileSync(join(outside, 'Note.md'), 'utf8')).toContain('Paint');
+	} finally {
+		rmSync(outside, { recursive: true });
+	}
+});

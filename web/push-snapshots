@@ -11,6 +11,7 @@ still sends the last file. The security scan makes decisions.json on its own sch
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
+Before that it writes the next steps that the owner changed in the app into those notes.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
 Tailscale adds the login. A file that is missing or refused does not stop the others. Exit 1 when one failed.
@@ -124,9 +125,33 @@ def push_atlas(url: str, setting: Path) -> str:
     return send(url, "atlas", json.dumps(body).encode())
 
 
+def notes_command(setting: Path) -> list[str]:
+    return ["bun", str(Path(__file__).resolve().with_name("notes.ts")), str(setting)]
+
+
+def write_steps(url: str, setting: Path) -> tuple[bytes, str]:
+    """Writes the waiting next steps into their notes. Returns what the app must know and an error text."""
+    steps, error = ask(f"{url}/api/projects/next", "GET")
+    try:
+        if error or not json.loads(steps)["steps"]:
+            return b"", error
+        done = subprocess.run(
+            [*notes_command(setting), "--write"],
+            input=steps,
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT,
+        )
+    except (ValueError, KeyError, TypeError):
+        return b"", "the app sent no list of next steps"
+    except (OSError, subprocess.SubprocessError):
+        return b"", "not written, the next run tries again"
+    return done.stdout, ""
+
+
 def push_notes(url: str, setting: Path) -> str:
     """Sends the notes of the open projects. notes.ts reads them. It names a wrong note when you run it alone."""
-    command = ["bun", str(Path(__file__).resolve().with_name("notes.ts")), str(setting)]
+    command = notes_command(setting)
     try:
         notes = subprocess.run(
             command, check=True, capture_output=True, timeout=TIMEOUT
@@ -243,9 +268,21 @@ def main(argv: list[str] | None = None) -> int:
         failed |= bool(error)
         print(f"atlas: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
     if PROJECTS_SETTING.exists():
+        written, error = write_steps(args.url, PROJECTS_SETTING)
+        failed |= bool(error)
+        if error:
+            print(f"next steps: {error}", file=sys.stderr)
         error = push_notes(args.url, PROJECTS_SETTING)
         failed |= bool(error)
         print(f"notes: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+        # Not before the app has the new notes. Until then the old step would come back.
+        if written and not error:
+            _, error = ask(f"{args.url}/api/projects/next/settle", "POST", written)
+            failed |= bool(error)
+            print(
+                f"next steps: {error or 'settled'}",
+                file=sys.stderr if error else sys.stdout,
+            )
     if args.tasks_from:
         try:
             task_file = Path(__file__).resolve().with_name("tasks.ts")

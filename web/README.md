@@ -322,9 +322,24 @@ SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock b
 - **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
 - **One project:** `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
-- **Read only:** the note stays the source. To move a project to another folder, name both folders in the setting.
+- **Next step:** the page can change it. The note stays the source, and its text changes only there. [Below](#next-steps) is how the step gets into it.
+- **Two folders:** to move a project to another folder, name both folders in the setting.
 
-**Repositories:** the address holds the search and the filter, such as
+### Next steps
+
+The app keeps a new step and shows it at once. The hourly `web/push-snapshots` writes it into the note on the Mac, so it takes up to an hour while the Mac is awake.
+[notes.ts](notes.ts) changes only the line `next:`, and only while it still says what the owner saw. Otherwise the page says why and keeps the text until **Dismiss**.
+In a Git repository the change waits there for a commit.
+
+| Request | Effect |
+|---|---|
+| `POST /api/projects/next` with `{ note, was, next }` | Keeps the step. 409 when the last notes do not say `was`. `next: null` takes it back, or gives 409 when the Mac has settled it. |
+| `GET /api/projects/next` | The steps that wait for the Mac |
+| `POST /api/projects/next/settle` with `{ settled: [{ note, next, problem? }] }` | Deletes each step. One with a `problem` stays for the owner. |
+
+### Repositories
+
+The address holds the search and the filter, such as
 `/projects?q=app&filter=updates` or `filter=findings`.
 
 `GET /api/projects` gives the native apps the list and each project with its updates, findings and tasks in one answer, so
@@ -578,7 +593,7 @@ To restore for real, use a new private folder:
 
 | Path | Content |
 |---|---|
-| `sjel.sqlite` | The records, trip plans, packing lists, settings and waiting answers to decisions |
+| `sjel.sqlite` | The records, trip plans, packing lists, settings, and the answers to decisions and next steps that wait for the Mac |
 | `snapshots/` | The last valid `decisions`, `stack`, `stars` and optional `tasks` |
 | `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records and each move of the trips. Nothing deletes them. |
 | `media/gear/` | Pictures of items. They are copies. |

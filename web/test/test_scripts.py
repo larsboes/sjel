@@ -372,6 +372,7 @@ class PushTests(unittest.TestCase):
         self.requests = requests = []
         self.answer = answer = {"code": 200, "headers": {}, "body": b"{}"}
         self.waiting = waiting = []
+        self.steps = steps = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_PUT(self):
@@ -387,7 +388,9 @@ class PushTests(unittest.TestCase):
             do_POST = do_PUT
 
             def do_GET(self):
-                body = json.dumps({"schema": 1, "answers": waiting}).encode()
+                body = json.dumps(
+                    {"schema": 1, "answers": waiting, "steps": steps}
+                ).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -486,6 +489,28 @@ class PushTests(unittest.TestCase):
         code, err = self.run_main(self.url, runs=runs)
         self.assertEqual((code, len(self.requests)), (1, 3))
         self.assertIn("Run web/notes.ts", err)
+
+    def test_next_steps_are_written_first_and_settled_after_the_new_notes(self):
+        (self.file.parent / "project-folders").write_text("Projects = ~/none\n")
+        self.steps.append({"note": "Projects/A", "was": "", "next": "Go"})
+        done = mock.Mock(stdout=b'{"settled":[{"note":"Projects/A","next":"Go"}]}')
+        runs = mock.Mock(side_effect=[done, mock.Mock(stdout=b'{"notes":[]}')])
+        self.assertEqual(self.run_main(self.url, runs=runs), (0, ""))
+        write = runs.call_args_list[0]
+        self.assertEqual(write.args[0][-1], "--write")
+        self.assertEqual(json.loads(write.kwargs["input"])["steps"], self.steps)
+        self.assertEqual(
+            [(path, body) for path, _, body in self.requests[-2:]],
+            [
+                ("/api/snapshots/notes", b'{"notes":[]}'),
+                ("/api/projects/next/settle", done.stdout),
+            ],
+        )
+        # When the notes do not arrive, the app keeps the step and the next run settles it.
+        self.requests.clear()
+        runs.side_effect = [done, OSError()]
+        self.assertEqual(self.run_main(self.url, runs=runs)[0], 1)
+        self.assertFalse([p for p, _, _ in self.requests if "settle" in p])
 
     def test_task_headers_are_opt_in_and_sent_only_after_a_successful_read(self):
         runs = mock.Mock(

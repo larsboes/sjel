@@ -5,6 +5,7 @@
 	import NoteText from '#lib/note/NoteText.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import PlanRow from '../../PlanRow.svelte';
+	import NextStep from './NextStep.svelte';
 
 	let { data } = $props();
 	const plan = $derived(data.plan);
@@ -21,12 +22,7 @@
 	{#if data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
 </div>
 
-{#if plan.next.length}
-	<section class="block">
-		<h2>Next step</h2>
-		<div class="panel"><NoteText of={[{ type: 'text', spans: plan.next }]} /></div>
-	</section>
-{/if}
+{#key data.step.note}<NextStep {...data.step} spans={plan.next} />{/key}
 
 <section class="block">
 	<div class="page-head">

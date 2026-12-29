@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { around } from '#lib/atlas/data.js';
 import { answers } from '../answers/migrations.js';
+import { projects } from '../projects/migrations.js';
 import { migrate, openDatabase } from '../database.js';
 import { gear } from '../gear/migrations.js';
 import { SnapshotStore } from '../overview/snapshots.js';
@@ -31,7 +32,7 @@ test('an atlas with a mistake never replaces the last one', () => {
 
 test('the data view describes every table of the app and invents none', () => {
 	const db = openDatabase(join(folder, 'sjel.sqlite'));
-	migrate(db, [records, trips, gear, rooms, settings, answers]);
+	migrate(db, [records, trips, gear, rooms, settings, answers, projects]);
 	const real = db.query<{ name: string }, []>("select name from sqlite_schema where type = 'table' and name <> 'migrations'").all();
 	expect(Object.values(ABOUT).flatMap((t) => Object.keys(t)).sort()).toEqual(real.map((r) => r.name).sort());
 

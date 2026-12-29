@@ -104,6 +104,20 @@ async (page, { origin, trip, engine }) => {
 			await tab.goto(origin);
 			await tab.getByRole('link', { name: 'Send the invented tax form' }).waitFor();
 		},
+		async 'change the next step of a project and take it back'(tab) {
+			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);
+			const step = tab.locator('section', { has: tab.getByRole('heading', { name: 'Next step' }) });
+			const old = await step.locator('.panel').innerText();
+			await step.getByRole('button', { name: 'Edit' }).click();
+			await step.getByRole('textbox', { name: 'Next step' }).fill('Call the [[Garden]] shop');
+			await step.getByRole('button', { name: 'Save' }).click();
+			await step.getByText('The Mac writes this').waitFor();
+			await tab.reload();
+			is('new step', await step.locator('.panel').innerText(), 'Call the Garden shop');
+			await step.getByRole('button', { name: 'Take back' }).click();
+			await step.getByText('The Mac writes this').waitFor({ state: 'hidden' });
+			is('old step', await step.locator('.panel').innerText(), old);
+		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);
 			await tab.getByRole('button', { name: 'New trip' }).click();
