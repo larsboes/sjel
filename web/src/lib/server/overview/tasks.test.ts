@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blocksOf, tick } from '#lib/note/note.js';
+import { blocksOf, inApp, spansOf, tick } from '#lib/note/note.js';
 import { migrate } from '../database.js';
 import { changeRecords, createRecord, undoChange } from '../records/edit.js';
 import { records } from '../records/migrations.js';
@@ -61,6 +61,11 @@ test('the phone gets the tasks of the app with whole addresses, also without a s
 	} finally {
 		rmSync(folder, { recursive: true });
 	}
+});
+
+test('a task links to notes and pages, and to nothing else inside', () => {
+	const hrefs = spansOf('[a](obsidian://open?vault=V) [b](/tasks/1) [c](//other.example) [d](javascript:x) [e](https://f.example)', inApp).map((s) => s.href).filter(Boolean);
+	expect(hrefs).toEqual(['obsidian://open?vault=V', '/tasks/1', 'https://f.example']);
 });
 
 test('a tick changes only its own line', () => {

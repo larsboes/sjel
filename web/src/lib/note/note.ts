@@ -15,6 +15,9 @@ export type Block =
 /** `mark` is the number of the item, `done` the state of its checkbox, and `line` where that box is in the text. */
 export type Item = { spans: Span[]; depth: number; mark?: string; done?: boolean; line?: number };
 
+/** For a text of the app itself: a link to a note opens Obsidian, and one to a page of the app stays here. */
+export const inApp: Resolve = (target) => (/^obsidian:\/\/|^\/(?![/\\])/.test(target) ? target : null);
+
 const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|(!?)\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^\s)]+)\)|(https?:\/\/[^\s<>|)]+)/g;
 
 export function spansOf(text: string, resolve?: Resolve): Span[] {

@@ -437,7 +437,7 @@ A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `pl
 Small errands without steps belong in Apple Reminders.
 
 - **Project:** the task names it, and shows on the page of the project note with that name. A project needs no note.
-- **Steps:** a line `- [ ] …` in the text is a box that the page can tick.
+- **Steps:** a line `- [ ] …` in the text is a box that the page can tick. A link can lead to a web address, a note (`obsidian://`) or a page of the app (`/tasks/…`).
 - **Finished:** a task with the state `done` or `cancelled` leaves the lists and stays under **Finished**. **Undo** takes the last change back.
 - **Names:** two tasks can have the same name, unlike other records.
 - **Notes of the vault:** they stand in the same list, marked **In the vault**, and change only there.

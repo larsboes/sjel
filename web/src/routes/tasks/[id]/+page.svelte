@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import NoteText from '#lib/note/NoteText.svelte';
-	import { tick } from '#lib/note/note.js';
+	import { blocksOf, inApp, tick } from '#lib/note/note.js';
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import { send } from '#lib/records/send.js';
@@ -67,7 +67,7 @@
 
 {#if record.text.trim()}
 	<section class="panel" aria-label="Steps and notes">
-		<NoteText of={record.text} sections ontick={(line, done) => change({ text: tick(record.text, line, done) }, 'Saved.')} />
+		<NoteText of={blocksOf(record.text, inApp)} sections ontick={(line, done) => change({ text: tick(record.text, line, done) }, 'Saved.')} />
 	</section>
 {/if}
 
