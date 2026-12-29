@@ -26,6 +26,8 @@ NEIGHBOURS = 8
 LOOP_STEP = 3
 FILM_DIAGONAL_MM = 43.267
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
+# Longer handheld exposures indoors often introduce motion blur.
+MAX_EXPOSURE_S = 1 / 30
 # Below these values the position in the scan is a guess.
 MIN_NEAR = 0.25
 MIN_INSIDE = 0.9
@@ -57,7 +59,14 @@ def tool(*command: object, log: Path | None = None) -> str:
 
 def read_photos(paths: list[Path]) -> list[dict]:
     """Return the photos in the order of the walk, with one lens group for each camera."""
-    fields = ["-FocalLength", "-FocalLengthIn35mmFormat", "-ImageWidth", "-ImageHeight"]
+    fields = [
+        "-FocalLength",
+        "-FocalLengthIn35mmFormat",
+        "-ImageWidth",
+        "-ImageHeight",
+        "-ExposureTime",
+        "-ISO",
+    ]
     rows = json.loads(
         tool(
             "exiftool",
@@ -75,15 +84,80 @@ def read_photos(paths: list[Path]) -> list[dict]:
         if not focal:
             raise PhotoError(f"{Path(row['SourceFile']).name} has no focal length")
         size = sorted((row["ImageWidth"], row["ImageHeight"]))
+        exposure = row.get("ExposureTime")
+        iso = row.get("ISO")
         photos.append(
             {
                 "path": Path(row["SourceFile"]),
                 "time": f"{row.get('DateTimeOriginal', '')}.{row.get('SubSecTimeOriginal', 0)}",
                 "focal": float(focal),
                 "lens": f"{row.get('FocalLength')}-{focal}-{size[1]}x{size[0]}",
+                "exposure_s": float(exposure) if exposure else None,
+                "iso": int(iso) if iso else None,
             }
         )
     return sorted(photos, key=lambda p: (p["time"], p["path"].name))
+
+
+def filter_photos(
+    photos: list[dict],
+    *,
+    max_exposure: float | None = None,
+    single_lens: bool = False,
+) -> tuple[list[dict], list[str], dict]:
+    """Inspect exposure and lens mix, optionally dropping slow or secondary-lens frames."""
+    lens_counts: dict[str, int] = {}
+    for p in photos:
+        lens_counts[p["lens"]] = lens_counts.get(p["lens"], 0) + 1
+    slow_threshold = max_exposure if max_exposure is not None else MAX_EXPOSURE_S
+    slow_count = sum(
+        1
+        for p in photos
+        if p.get("exposure_s") is not None and p["exposure_s"] > slow_threshold
+    )
+    warnings: list[str] = []
+    kept = list(photos)
+    dropped_other_lens = 0
+    dropped_slow = 0
+
+    if single_lens and len(lens_counts) > 1:
+        dominant = max(lens_counts, key=lambda k: lens_counts[k])
+        before = len(kept)
+        kept = [p for p in kept if p["lens"] == dominant]
+        dropped_other_lens = before - len(kept)
+    elif len(lens_counts) > 1:
+        warnings.append(
+            f"Mixed lenses or image sizes detected ({len(lens_counts)} groups). "
+            "Use --single-lens to keep only the dominant lens."
+        )
+
+    if max_exposure is not None:
+        before = len(kept)
+        kept = [
+            p
+            for p in kept
+            if p.get("exposure_s") is None or p["exposure_s"] <= max_exposure
+        ]
+        dropped_slow = before - len(kept)
+    elif slow_count > 0:
+        warnings.append(
+            f"{slow_count} photos have exposure slower than 1/{round(1 / slow_threshold)}s "
+            "and may add motion blur. Use --max-exposure to drop them."
+        )
+
+    if len(kept) < 3:
+        raise PhotoError(
+            f"Only {len(kept)} photos remain after filtering; need at least 3."
+        )
+    quality = {
+        "total": len(photos),
+        "kept": len(kept),
+        "lens_groups": len(lens_counts),
+        "slow_exposure": slow_count,
+        "dropped_other_lens": dropped_other_lens,
+        "dropped_slow": dropped_slow,
+    }
+    return kept, warnings, quality
 
 
 def convert(photo: dict, images: Path) -> str:
@@ -411,6 +485,9 @@ def import_photos(
     target: Path,
     work: Path,
     report: Callable[..., None],
+    *,
+    max_exposure: float | None = None,
+    single_lens: bool = False,
 ) -> dict:
     """Write `target`, a room capture that `check` and `train` read like one from the iPhone app."""
     if target.exists():
@@ -424,7 +501,9 @@ def import_photos(
     if not walls.get("walls") or not walls.get("floors"):
         raise PhotoError(f"{model.name} has no walls or no floor")
     work.mkdir(parents=True, exist_ok=True)
-    photos = read_photos(paths)
+    photos, quality_warnings, quality = filter_photos(
+        read_photos(paths), max_exposure=max_exposure, single_lens=single_lens
+    )
     with ThreadPoolExecutor(THREADS) as pool:
         names = []
         for name in pool.map(lambda p: convert(p, work / "images"), photos):
@@ -436,4 +515,8 @@ def import_photos(
     solved = solve(photos, names, work, report)
     report("place", 0, 1)
     result = build(solved, work, walls, flat, stamp, "photos", target)
-    return result | {"photos_not_placed": unplaced(names, solved)}
+    return result | {
+        "photos_not_placed": unplaced(names, solved),
+        "quality": quality,
+        "warnings": [*quality_warnings, *result["warnings"]],
+    }

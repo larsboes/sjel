@@ -139,5 +139,38 @@ class ModelTests(TemporaryRoot):
             )
 
 
+class QualityFilterTests(unittest.TestCase):
+    def _sample(self) -> list[dict]:
+        return [
+            {"path": Path("1.jpg"), "lens": "wide", "exposure_s": 0.01},
+            {"path": Path("2.jpg"), "lens": "wide", "exposure_s": 0.02},
+            {"path": Path("3.jpg"), "lens": "wide", "exposure_s": 0.05},
+            {"path": Path("4.jpg"), "lens": "wide", "exposure_s": 0.015},
+            {"path": Path("5.jpg"), "lens": "main", "exposure_s": 0.02},
+        ]
+
+    def test_warns_without_dropping_by_default(self) -> None:
+        kept, warnings, quality = photos.filter_photos(self._sample())
+        self.assertEqual(len(kept), 5)
+        self.assertEqual(quality["lens_groups"], 2)
+        self.assertEqual(quality["slow_exposure"], 1)
+        self.assertEqual(quality["dropped_other_lens"], 0)
+        self.assertEqual(quality["dropped_slow"], 0)
+        self.assertEqual(len(warnings), 2)
+
+    def test_drops_slow_and_secondary_lens_when_requested(self) -> None:
+        kept, warnings, quality = photos.filter_photos(
+            self._sample(), max_exposure=0.033, single_lens=True
+        )
+        self.assertEqual([p["path"].name for p in kept], ["1.jpg", "2.jpg", "4.jpg"])
+        self.assertEqual(quality["dropped_other_lens"], 1)
+        self.assertEqual(quality["dropped_slow"], 1)
+        self.assertEqual(warnings, [])
+
+    def test_refuses_when_too_few_remain(self) -> None:
+        with self.assertRaisesRegex(photos.PhotoError, "at least 3"):
+            photos.filter_photos(self._sample(), max_exposure=0.012)
+
+
 if __name__ == "__main__":
     unittest.main()

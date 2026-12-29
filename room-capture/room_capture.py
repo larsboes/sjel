@@ -1231,6 +1231,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("flat")
     p.add_argument("stamp", help="the scan folder that the photos belong to")
     p.add_argument("photo", type=Path, nargs="+")
+    p.add_argument(
+        "--max-exposure",
+        type=float,
+        help="drop photos slower than this many seconds (for example 0.033)",
+    )
+    p.add_argument(
+        "--single-lens",
+        action="store_true",
+        help="keep only the most common lens and image size group",
+    )
     p = commands.add_parser(
         "setup", parents=[shared], help="install the pinned Brush binary"
     )
@@ -1288,7 +1298,15 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
         target = root / "Rooms" / flat / stamp
         os.nice(10)
         return photos.import_photos(
-            args.photo, scan, flat, stamp, target, PHOTO_WORK / flat / stamp, report
+            args.photo,
+            scan,
+            flat,
+            stamp,
+            target,
+            PHOTO_WORK / flat / stamp,
+            report,
+            max_exposure=args.max_exposure,
+            single_lens=args.single_lens,
         ), 0
     folder = find_room(root, args.flat, args.stamp)
     if args.command == "check":
