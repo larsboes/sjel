@@ -75,12 +75,14 @@ extension SjelWindow {
             CalendarReviewView().navigationTitle("Calendar Review")
         case .documents:
             DocumentReviewView().navigationTitle("Document Review")
+        case .web:
+            SjelWebScreen(server: SjelPaths.webApp).navigationTitle("Web")
         case .finance:
-            FinancePage(server: SjelPaths.webApp).navigationTitle("Finance")
+            FinanceView().navigationTitle("Finance")
         case .trip:
             TripView().navigationTitle("Trip")
         case .rooms:
-            RoomsPage(server: SjelPaths.webApp).navigationTitle("Rooms")
+            RoomsView().navigationTitle("Rooms")
         case .gear:
             MacGearGalleryView().navigationTitle("Gear")
         case .media:

@@ -87,20 +87,12 @@ private struct VaultPage<Content: View>: View {
 /// The flats with their floor plans and scans.
 struct RoomsPage: View {
     @Environment(Vault.self) private var vault
-    /// The web app. Nil in a test and in a build without the address.
-    let server: URL?
     let contents: VaultContents
     let present: (AppSheet) -> Void
 
     var body: some View {
         VaultPage(title: "Rooms", present: present) {
             captureCard("Scan a room, or photograph what is in it.", present: present)
-            if let server {
-                linkCard("Rooms on the Web", detail: "Plan, 3D model, photo view and layouts", systemImage: "globe") {
-                    SjelWebScreen(server: server, path: "rooms").navigationTitle("Rooms").toolbarTitleDisplayMode(.inline)
-                }
-                .accessibilityIdentifier("sjel.rooms.web")
-            }
             if !RoomCaptureSession.isSupported {
                 Label { Text("Room scans need an iPhone with LiDAR. Saved floor plans still open.") } icon: {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)

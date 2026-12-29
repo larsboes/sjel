@@ -22,6 +22,7 @@ final class AppNavigatorTests: XCTestCase {
             (.bike, SjelPlace(tab: .travel, page: .bike)),
             (.transit, SjelPlace(tab: .travel, page: .trips)),
             (.homelab, SjelPlace(sheet: .homelab)),
+            (.web, SjelPlace(tab: .library, page: .library(.web))),
             (.photos, nil),
             (.documents, nil),
             (.media(link: "https://example.com"), nil),

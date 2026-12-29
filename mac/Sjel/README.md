@@ -79,7 +79,7 @@ For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 
 The sidebar groups the tools by job: **Review** (Photos ⌘1, Calendar ⌘2, Documents ⌘3, Finance),
 **Home** (Soundscape ⌘4, Trip, Rooms ⌘5, Gear, Media ⌘6) and **System** (Apps & Security ⌘7, Ports & Services,
-AI Agents). **Today** is ⌘0. The Soundscape toolbar switches between Soundscape and Headphones.
+AI Agents). **Today** is ⌘0. **Web** (⌘8) shows the whole [web app](../../web/README.md#the-web-app-in-the-apps) with its own menu. The Soundscape toolbar switches between Soundscape and Headphones.
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.

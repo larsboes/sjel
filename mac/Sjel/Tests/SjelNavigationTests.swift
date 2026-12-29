@@ -27,7 +27,7 @@ enum SjelNavigationTests {
         #expect(Set(rows.map(\.name)).count == rows.count)
         #expect(Set(rows.map(\.route)).count == rows.count - 1, "only Settings shares the route of Today")
         #expect(SjelTool.systemPermissions.info.route == .today)
-        #expect(SjelTool.allCases.filter { $0.info.group == nil } == [.today, .systemPermissions], "every other tool is in the sidebar")
+        #expect(SjelTool.allCases.filter { $0.info.group == nil } == [.today, .web, .systemPermissions], "every other tool is in the sidebar")
     }
 
     @Test static func settingsIsSearchableByContent() {

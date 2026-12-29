@@ -22,17 +22,21 @@ import WebKit
         #expect(SjelWebModel.Problem(status: 404) == .status(404))
     }
 
-    /// The page must know that it is in the app before its own first script runs.
-    @Test func marksThePageBeforeItDraws() async throws {
-        let model = SjelWebModel(server: Self.server, path: "rooms")
-        let html = "<!doctype html><html><head><script>window.first = 'app' in document.documentElement.dataset</script></head><body></body></html>"
-        for try await event in model.page.load(simulatedRequest: URLRequest(url: Self.server.appending(path: "rooms")), responseHTML: html) where event == .finished { break }
-        #expect(try await model.page.callJavaScript("return window.first") as? Bool == true)
+    /// The view goes when the owner opens another part of the app. The next one starts where it was.
+    @Test func opensThePageThatWasOpenLast() async throws {
+        let server = try #require(URL(string: "https://last.example"))
+        let first = SjelWebModel(server: server)
+        #expect(first.wanted == server)
+        let html = "<!doctype html><script>history.pushState({}, '', '/rooms')</script>"
+        for try await event in first.page.load(simulatedRequest: URLRequest(url: server), responseHTML: html) where event == .finished { break }
+        _ = try await first.page.callJavaScript("return location.pathname")
+        first.remember()
+        #expect(SjelWebModel(server: server).wanted.path() == "/rooms")
     }
 
     @Test func showsThatTheHomelabIsAway() async throws {
         // Nothing listens on port 9.
-        let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")), path: "rooms")
+        let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")))
         await model.run()
         #expect(model.state == .problem(.away))
     }

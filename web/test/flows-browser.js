@@ -56,6 +56,33 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('button', { name: 'Show all', exact: true }).click();
 			await tab.getByText('Market day', { exact: true }).waitFor();
 		},
+		async 'load a new release, but never over input'(tab) {
+			let asked = 0;
+			tab.on('request', (request) => (asked += request.url().endsWith('/version.json') ? 1 : 0));
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			await tab.evaluate(() => (window.old = true));
+			const isOld = () => tab.evaluate(() => window.old === true);
+			const comeBack = async () => {
+				await tab.evaluate(() => window.dispatchEvent(new Event('focus')));
+				await tab.waitForLoadState('networkidle');
+				await tab.waitForTimeout(500);
+			};
+			await comeBack();
+			is('asks for the version', asked > 0, true);
+			is('no release, no reload', await isOld(), true);
+			await tab.route(/version\.json/, (route) => route.fulfill({ json: { version: 'next' } }));
+			await tab.evaluate(() => document.querySelector('main').append(document.createElement('textarea')));
+			await tab.locator('main textarea').last().fill('Half a sentence');
+			await comeBack();
+			is('the input stays', await tab.locator('main textarea').last().inputValue(), 'Half a sentence');
+			await tab.getByRole('link', { name: 'Home', exact: true }).click();
+			await tab.waitForURL(`${origin}/`);
+			await tab.waitForFunction(() => window.old === undefined);
+			await tab.waitForLoadState('networkidle');
+			await tab.evaluate(() => (window.old = true));
+			await Promise.all([tab.waitForEvent('load'), tab.evaluate(() => window.dispatchEvent(new Event('focus')))]);
+			is('a new page after a release', await isOld(), false);
+		},
 		async 'choose a date in the calendar'(tab) {
 			await tab.goto(`${origin}/calendar?date=2031-05-07&view=week`);
 			const dates = tab.getByRole('button', { name: /choose another date/ });

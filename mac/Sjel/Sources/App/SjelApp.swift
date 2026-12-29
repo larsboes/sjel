@@ -494,6 +494,7 @@ struct SjelWindow: View {
         NavigationSplitView {
             List(selection: sidebarSelection) {
                 sidebarRow(.today)
+                sidebarRow(.web)
                 ForEach(SjelTool.Group.allCases, id: \.self) { group in
                     Section(group.rawValue) {
                         ForEach(group.tools.filter { $0.sidebarRow == $0 }, id: \.self) { sidebarRow($0) }

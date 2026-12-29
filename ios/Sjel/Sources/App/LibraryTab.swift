@@ -11,10 +11,14 @@ struct LibraryTab: View {
             LibraryView(services: services, picking: $navigator.pickingVault, present: { navigator.sheet = $0 })
                 .navigationDestination(for: LibraryPage.self) { page in
                     switch page {
+                    case .web:
+                        // The web app brings its own menu at the bottom.
+                        SjelWebScreen(server: Vault.webApp).navigationTitle("Web").toolbarTitleDisplayMode(.inline)
+                            .toolbarVisibility(.hidden, for: .tabBar)
                     case .inbox: InboxTriageView()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
-                    case .rooms: RoomsPage(server: Vault.webApp, contents: services.vaultContents, present: { navigator.sheet = $0 })
+                    case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
                     case .homelab: HomelabPage(services: services)
                     case .projects: ProjectsPage(model: services.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)
@@ -48,6 +52,7 @@ private struct LibraryView: View {
         let contents = services.vaultContents
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
+            SjelGroup { row("Web", "globe", .web, value: nil) }
             SjelGroup {
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
                 row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))

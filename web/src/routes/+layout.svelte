@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { afterNavigate, beforeNavigate, onNavigate, refreshAll } from '$app/navigation';
-	import { navigating, page } from '$app/state';
+	import { navigating, page, updated } from '$app/state';
 	import { arrived, connection, leave, noteAnswer } from '#lib/memory/browser.svelte.js';
 	import { formatClock, ZONE } from '#lib/overview-time.js';
 	import { groupsWith, SETTINGS } from '#lib/search/areas.js';
@@ -28,9 +28,12 @@
 
 	// A visited page shows its last content at once, and then loads again: lib/memory/pages.ts.
 	beforeNavigate(({ from, to, willUnload }) => {
+		// After a release, the next page comes from the new version.
+		if (updated.current && !willUnload && to?.url) return void (location.href = to.url.href);
 		if (from && !willUnload && from.url.pathname !== to?.url.pathname) leave(from.url);
 	});
 	afterNavigate(({ to }) => {
+		typed = false;
 		if (to) void arrived(new URL(to.url), refreshAll).catch(() => noteAnswer(false));
 	});
 
@@ -50,10 +53,19 @@
 	// The phone keeps the page open for days. It loads the data again when the owner comes back to it.
 	const RELOAD_AFTER = 60_000;
 	let hiddenAt = 0;
-	function visibilityChanged() {
+	async function visibilityChanged() {
 		sky = skyNow();
 		if (document.hidden) hiddenAt = Date.now();
-		else if (Date.now() - hiddenAt > RELOAD_AFTER) void reload();
+		else if (!(await renew()) && Date.now() - hiddenAt > RELOAD_AFTER) void reload();
+	}
+	/** Something was typed or chosen on this page and may not be saved. */
+	let typed = false;
+	/** Loads the new version after a release, when the owner comes back. Never over input: then the next page does it. */
+	async function renew(): Promise<boolean> {
+		const isNew = await updated.check().catch(() => false);
+		if (!isNew || typed || document.querySelector('dialog[open]')) return false;
+		location.reload();
+		return true;
 	}
 	/** Without the server the page stays as it is, also with a form that is half filled in. */
 	async function reload() {
@@ -65,8 +77,8 @@
 	const shownAgain = (event: PageTransitionEvent) => event.persisted && void reload();
 </script>
 
-<svelte:document onvisibilitychange={visibilityChanged} />
-<svelte:window onpageshow={shownAgain} />
+<svelte:document onvisibilitychange={visibilityChanged} oninputcapture={() => (typed = true)} onchangecapture={() => (typed = true)} />
+<svelte:window onpageshow={shownAgain} onfocus={renew} />
 
 <div class="sky" data-time={sky} aria-hidden="true"></div>
 <a class="skip" href="#content">Skip to the content</a>
@@ -383,17 +395,5 @@
 		main:has(> :global([data-wide], [data-full])) {
 			max-width: 88rem;
 		}
-	}
-
-	/* In the Swift apps, which bring their own menu: README, "Pages in the apps". */
-	:global(html[data-app]) {
-		--dock: env(safe-area-inset-bottom);
-		--bar: env(safe-area-inset-bottom);
-	}
-	:global(html[data-app]) header {
-		display: none;
-	}
-	:global(html[data-app]) .shell {
-		display: block;
 	}
 </style>

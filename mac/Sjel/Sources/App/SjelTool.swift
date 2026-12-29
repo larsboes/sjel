@@ -12,7 +12,7 @@ extension Notification.Name {
 
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
-    case today
+    case today, web
     case photoReview, calendarReview, documents, finance
     case soundscape, sonyHeadphones, trip, rooms, gear, media
     case appsInventory, services, homelab, agents
@@ -33,6 +33,9 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .today:
             SjelToolInfo(name: "today", title: "Today", symbol: "sparkles.rectangle.stack", group: nil, shortcut: SjelShortcut("0"), route: .today,
                          palette: .init(title: "Today Dashboard", subtitle: "Workspace overview"))
+        case .web:
+            SjelToolInfo(name: "web", title: "Web", symbol: "globe", group: nil, shortcut: SjelShortcut("8"), route: .web,
+                         help: "The web app with all its pages", palette: .init(subtitle: "All pages of the web app"))
         case .photoReview:
             SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .review, shortcut: SjelShortcut("1"), route: .photos,
                          handoff: .photos, palette: .init(id: "nav.photo", subtitle: "Review Photos or build a trip journal"))
@@ -114,7 +117,7 @@ struct SjelToolInfo {
     let name: String
     let title: String
     let symbol: String
-    /// Nil for Today, which stands above the groups, and for Settings.
+    /// Nil for Today and Web, which stand above the groups, and for Settings.
     let group: SjelTool.Group?
     var shortcut: SjelShortcut?
     let route: SjelRoute

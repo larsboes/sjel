@@ -154,6 +154,9 @@ final class SjelIOSUITests: XCTestCase {
         let fixtureItem = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Desk Lamp")).firstMatch
         XCTAssertTrue(fixtureItem.appears(within: 5), "Expected the Desk Lamp item in Gear")
 
+        // A scroll in the Library shrinks the tab bar to the open tab. A tap on it brings all tabs back.
+        if !tabBar.buttons["Travel"].exists { tabBar.buttons["Library"].tap() }
+        XCTAssertTrue(tabBar.buttons["Travel"].appears(within: 5), "All tabs come back")
         tabBar.buttons["Travel"].tap()
         XCTAssertTrue(app.navigationBars["Travel"].appears(within: 5))
     }

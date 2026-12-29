@@ -158,6 +158,7 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Calendar", symbol: "calendar", words: "events appointments today", place: SjelPlace(tab: .today, page: .todayList(.calendar))),
         SearchPlace(title: "Tasks", symbol: "checklist", words: "todo due projects", place: SjelPlace(tab: .today, page: .todayList(.tasks))),
         SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions failed jobs", place: SjelPlace(tab: .today, page: .todayList(.needs))),
+        SearchPlace(title: "Web", symbol: "globe", words: "website pages finance rooms map", place: SjelPlace(tab: .library, page: .library(.web))),
         SearchPlace(title: "Inbox", symbol: "tray.fill", words: "notes triage", place: SjelPlace(tab: .library, page: .library(.inbox))),
         SearchPlace(title: "Sleep", symbol: "bed.double.fill", words: "night alarm wake", place: SjelPlace(tab: .soundscape, page: .sleepPlan)),
         SearchPlace(title: "Journal and Study", symbol: "book.closed.fill", words: "reflect mood cards vocabulary insights", place: SjelPlace(tab: .library, page: .library(.reflect))),

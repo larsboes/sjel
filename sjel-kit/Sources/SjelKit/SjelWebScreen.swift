@@ -1,22 +1,34 @@
 import SwiftUI
 import WebKit
 
-/// Any page of the web app inside the Swift apps. The page hides its own menu there, because the app has one.
-/// `web/README.md#pages-in-the-apps` owns the contract. For a page that must open without a connection, see `HomelabMapScreen`.
+/// The whole web app inside the Swift apps, with its own menu. A new page there needs no new version of the apps.
+/// `web/README.md#the-web-app-in-the-apps` owns the contract. For a page that must open without a connection, see `HomelabMapScreen`.
 public struct SjelWebScreen: View {
+    /// The address of the web app. Nil in a test and on a device without the address.
+    let server: URL?
+
+    public init(server: URL?) { self.server = server }
+
+    public var body: some View {
+        if let server {
+            SjelWebPage(server: server)
+        } else {
+            ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
+        }
+    }
+}
+
+private struct SjelWebPage: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: SjelWebModel
     @State private var attempt = 0
 
-    /// - Parameters:
-    ///   - server: the address of the web app.
-    ///   - path: the page, such as `rooms`.
-    public init(server: URL, path: String) {
-        _model = State(initialValue: SjelWebModel(server: server, path: path))
+    init(server: URL) {
+        _model = State(initialValue: SjelWebModel(server: server))
     }
 
-    public var body: some View {
+    var body: some View {
         WebView(model.page)
             .opacity(model.state == .shown ? 1 : 0)
             .overlay {
@@ -41,15 +53,28 @@ public struct SjelWebScreen: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, case .problem = model.state { attempt += 1 }
             }
-            #if os(macOS)
+            .onDisappear { model.remember() }
             .toolbar {
+                #if os(macOS)
                 ToolbarItemGroup(placement: .navigation) {
-                    Button("Back", systemImage: "chevron.left") { model.goBack() }
-                        .disabled(model.page.backForwardList.backList.isEmpty)
+                    back("chevron.left").disabled(!model.canGoBack)
                 }
+                #else
+                // The arrow at the left leaves the web app, so this one looks different.
+                if model.canGoBack {
+                    ToolbarItem(placement: .topBarTrailing) { back("arrow.uturn.backward") }
+                }
+                #endif
             }
+            #if os(iOS)
+            // The menu of the page floats at the bottom edge. At the top the page would start below the bar and get no inset.
+            .ignoresSafeArea(edges: .bottom)
             #endif
             .accessibilityIdentifier("sjel.web")
+    }
+
+    private func back(_ symbol: String) -> some View {
+        Button("Previous Page", systemImage: symbol) { model.goBack() }
     }
 }
 
@@ -98,19 +123,18 @@ public struct SjelWebScreen: View {
     @ObservationIgnored var openOutside: (URL) -> Void = { _ in }
     @ObservationIgnored private let server: URL
     /// The page to load again after a problem.
-    @ObservationIgnored private var wanted: URL
+    @ObservationIgnored private(set) var wanted: URL
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    init(server: URL, path: String) {
+    /// The page that was open last, until the app quits. The view goes when the owner opens another part of the app.
+    private static var last: [URL: URL] = [:]
+
+    init(server: URL) {
         self.server = server
-        wanted = server.appending(path: path)
-        let configuration = WebPage.Configuration()
-        // Before the first line of the page draws, so its menu never flashes.
-        configuration.userContentController.addUserScript(
-            WKUserScript(source: "document.documentElement.dataset.app = ''", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        wanted = Self.last[server] ?? server
         let links = Links()
-        page = WebPage(configuration: configuration, navigationDecider: links)
+        page = WebPage(navigationDecider: links)
         links.model = self
         #if DEBUG
         page.isInspectable = true
@@ -129,6 +153,7 @@ public struct SjelWebScreen: View {
                 try await follow()
             } catch WebPage.NavigationError.webContentProcessTerminated {
                 // iOS ends the process of a page in the background to free memory. Load it again.
+                wanted = shownPage ?? wanted
                 continue
             } catch {
                 if !Task.isCancelled { state = .problem(stopped ?? .away) }
@@ -153,6 +178,18 @@ public struct SjelWebScreen: View {
         let error = error as NSError
         // 102 is WebKit's "frame load interrupted by a policy change", which has no public name.
         return (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) || (error.domain == "WebKitErrorDomain" && error.code == 102)
+    }
+
+    /// The menu of the web app changes the address without a load, so no navigation decision reports it.
+    private var shownPage: URL? {
+        page.url.flatMap { Self.way(to: $0, from: server, tapped: false) == .page ? $0 : nil }
+    }
+
+    func remember() { Self.last[server] = shownPage ?? wanted }
+
+    /// The list of WebKit reports no change when the page changes its address by itself. The address does.
+    var canGoBack: Bool {
+        page.url != nil && !page.backForwardList.backList.isEmpty
     }
 
     func goBack() {

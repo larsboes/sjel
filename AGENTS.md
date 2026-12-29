@@ -34,7 +34,8 @@ Decide for each feature, not for each app:
 
 If both fit, choose the web. A feature can be split: the iPhone scans a room, and the web page shows it.
 
-- **Native screens stay.** Add the web page beside them, as in Rooms. Never remove a native screen or make a web page its default unless the owner asks.
+- **Both apps show the whole web app** as [Web](web/README.md#the-web-app-in-the-apps). A new page needs no work in Swift, so add no switch or card for one page.
+- **Native screens stay.** Never remove a native screen or make a web page its default unless the owner asks.
 - **Native work now:** what only a device can do, repairs, small improvements, and updates for new system and package versions.
 - **Later** a settled web page may move into the native app. The owner decides when.
 

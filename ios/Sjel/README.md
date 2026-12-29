@@ -12,7 +12,7 @@ stay on the Mac.
 | **[Today](#today)** | What is next, then calendar with the next trip, homelab with what needs you, tasks, me (sleep and check-in) and inbox |
 | **Travel** | The running trip with its days, stops and map, booked trips, live tracking, route search, ticket import and the bike |
 | **Sound** | The player, tonight's sleep plan and the headphone alarm |
-| **Library** | Inbox, journal and study, gear, rooms, projects, security, tools, GitHub, the project map and the [homelab](#homelab-and-projects) |
+| **Library** | The whole [web app](../../web/README.md#the-web-app-in-the-apps), inbox, journal and study, gear, rooms, projects, security, tools, GitHub, the project map and the [homelab](#homelab-and-projects) |
 | **Search** | Every page by its name or another word for it, the gear by name, brand, room and shelf, and the projects by name. It runs on the iPhone |
 
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The

@@ -8,7 +8,7 @@
 	},
 	"scripts": {
 		"dev": "bun --bun vite dev",
-		"build": "bun --bun vite build",
+		"build": "NODE_ENV=production bun --bun vite build",
 		"check": "bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p src/service-worker",
 		"test": "bun test src test"
 	},
