@@ -362,7 +362,7 @@
 											<tr>
 												<th scope="row">{gap.side}</th>
 												{#each [gap.before, gap.after] as cm, i (i)}
-													<td class:warning={cm != null && cm < 0}>{cm ?? '—'}</td>
+													<td class={{ warning: cm != null && cm < 0 }}>{cm ?? '—'}</td>
 												{/each}
 											</tr>
 										{/each}

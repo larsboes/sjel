@@ -73,7 +73,7 @@ function tasks({ now, snapshots }: Input) {
 }
 
 /** `problem` says why the Mac did not apply the answer of the owner. */
-function line(need: Exclude<Need, { kind: 'job' }>, problem?: string | null) {
+function line(need: Extract<Need, { kind: 'decision' | 'update' }>, problem?: string | null) {
 	if (need.kind === 'decision') {
 		const { title, target, why, urgent, answers, evidence } = need.decision;
 		return {
@@ -94,7 +94,7 @@ function decisions({ snapshots, answered }: Input) {
 	if (!source) return { ...missing, partial: false, count: null };
 	const found = security(source);
 	const all = needsOf(found, [], 0).flatMap((need) => {
-		if (need.kind === 'job') return [];
+		if (need.kind !== 'decision' && need.kind !== 'update') return [];
 		const answer = need.kind === 'decision' ? answered(need.decision) : undefined;
 		return answer && answer.problem === null ? [] : [line(need, answer?.problem)];
 	});
