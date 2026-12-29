@@ -610,6 +610,22 @@ are in [release](release). A cleanup that fails prints a line and does not fail 
 
 A rollback changes the program, not the database. So a released migration never changes, and a new one only adds.
 
+## Unlock after a restart
+
+Each restart of the node locks the storage, and the app then answers 502. [unlock-node](unlock-node) opens it again with a key of this Mac.
+
+| Job | Command |
+|---|---|
+| Give this Mac a key, once | `web/unlock-node --setup`. It asks for the passphrase of the storage |
+| Unlock after each restart while the Mac is awake | `shell/schedules/install.sh local.sjel.web-unlock`. Log: `~/Library/Logs/sjel-web-unlock.log` |
+| Show the state | `web/unlock-node --status` |
+| Take the key away, for example before you sell the Mac | `web/unlock-node --remove` |
+
+- The key is random and only in the keychain of this Mac. The disk of the node alone stays unreadable.
+- It opens the storage once per restart, so a storage that you lock by hand stays locked.
+- **A lost Mac:** on the node, `sudo cryptsetup luksDump /var/lib/sjel-disk/data.luks` lists the key slots.
+  Remove the one of the Mac with `sudo cryptsetup luksKillSlot`. It asks for your passphrase.
+
 ## Backup
 
 The node makes an encrypted [Restic](https://restic.net) backup each night on its USB disk. The homelab repository owns

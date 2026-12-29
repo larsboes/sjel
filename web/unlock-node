@@ -1,0 +1,230 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Open the web app's encrypted storage after the node restarted, with a key of this Mac.
+
+Usage: web/unlock-node            unlock it when it is locked. The LaunchAgent local.sjel.web-unlock runs this
+       web/unlock-node --setup    make a key for this Mac. Cryptsetup asks for the passphrase of the storage once
+       web/unlock-node --status   say if the storage is open and if this Mac has a key
+       web/unlock-node --remove   take the key of this Mac away again. The passphrase keeps working
+
+The key is random and only in the keychain of this Mac. The node's disk alone stays unreadable.
+It opens the storage once per restart. A storage that somebody locked by hand afterwards stays locked.
+No key appears in an argument, a log or the output.
+"""
+
+from __future__ import annotations
+
+import argparse
+import secrets
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+URL_FILE = Path.home() / ".config/sjel/web-url"
+# The restart after which the storage was open. It is no secret.
+SEEN = Path.home() / "Library/Application Support/Sjel/web-unlock-boot"
+SERVICE = "sjel-web-storage"
+# modules/sjel-data.sh in the homelab repository owns both names.
+IMAGE = "/var/lib/sjel-disk/data.luks"
+MAPPING = "sjel-data"
+NEW_KEY = "/run/sjel-data-new"
+SSH = ("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15")
+NO_CONNECTION = 255
+NOT_FOUND = 44
+
+
+class Failed(Exception):
+    """A problem with a text for the owner."""
+
+
+class Away(Failed):
+    """The node does not answer, for example while it restarts. The next run tries again."""
+
+
+def node_name() -> str:
+    """The SSH name of the node: the first part of the app's address."""
+    try:
+        host = urlsplit(URL_FILE.read_text().strip()).hostname
+    except OSError as exc:
+        raise Failed(f"Write the app's address to {URL_FILE}.") from exc
+    if not host:
+        raise Failed(f"{URL_FILE} holds no address.")
+    return host.split(".")[0]
+
+
+def ssh(node: str, command: str, text: str = "") -> str:
+    run = subprocess.run(
+        [*SSH, node, command], input=text, capture_output=True, text=True
+    )
+    if run.returncode == NO_CONNECTION:
+        raise Away(f"{node} does not answer.")
+    if run.returncode:
+        raise Failed(f"{node}: {run.stderr.strip() or run.stdout.strip()}")
+    return run.stdout
+
+
+def read_key(node: str) -> str | None:
+    run = subprocess.run(
+        ["security", "find-generic-password", "-s", SERVICE, "-a", node, "-w"],
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode == NOT_FOUND:
+        return None
+    if run.returncode:
+        raise Failed("The keychain did not give the key. Is it locked?")
+    return run.stdout.strip()
+
+
+def save_key(node: str, key: str) -> None:
+    # Through stdin, because other programs can read the arguments of a command.
+    run = subprocess.run(
+        ["security", "-i"],
+        input=f"add-generic-password -U -s {SERVICE} -a {node} -w {key}\n",
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode or read_key(node) != key:
+        raise Failed("The keychain did not take the key.")
+
+
+def forget_key(node: str) -> None:
+    subprocess.run(
+        ["security", "delete-generic-password", "-s", SERVICE, "-a", node],
+        capture_output=True,
+    )
+
+
+def state(node: str) -> tuple[bool, str]:
+    """If the storage is open, and the ID of the node's last start."""
+    lines = ssh(node, "cat /proc/sys/kernel/random/boot_id; sjel-data status")
+    boot, storage, *_ = [*lines.splitlines(), "", ""]
+    if not storage.startswith("Storage: "):
+        raise Failed(f"{node} did not say if its storage is open.")
+    return storage.startswith("Storage: unlocked"), boot
+
+
+def remember(boot: str) -> None:
+    SEEN.parent.mkdir(parents=True, exist_ok=True)
+    SEEN.write_text(boot)
+
+
+def seen() -> str:
+    return SEEN.read_text() if SEEN.exists() else ""
+
+
+def fits(node: str, key: str) -> bool:
+    try:
+        ssh(
+            node,
+            f"sudo -n cryptsetup open --test-passphrase --type luks2 --key-file - {IMAGE}",
+            key,
+        )
+    except Away:
+        raise
+    except Failed:
+        return False
+    return True
+
+
+def unlock(node: str) -> str:
+    """An empty text when there was nothing to do, so the log holds only what happened."""
+    is_open, boot = state(node)
+    if is_open:
+        if seen() != boot:
+            remember(boot)
+        return ""
+    if seen() == boot:
+        return ""
+    key = read_key(node)
+    if key is None:
+        raise Failed("This Mac has no key. Run web/unlock-node --setup.")
+    # `sjel-data unlock` checks the file system, mounts it and starts the app. It asks for nothing when the image is open.
+    ssh(
+        node,
+        f"(test -e /dev/mapper/{MAPPING} || sudo -n cryptsetup open --type luks2 --key-file - {IMAGE} {MAPPING})"
+        " && sudo -n sjel-data unlock",
+        key,
+    )
+    is_open, boot = state(node)
+    if not is_open:
+        raise Failed("The storage is still locked.")
+    remember(boot)
+    return f"Unlocked the storage of {node}."
+
+
+def setup(node: str) -> str:
+    key = read_key(node)
+    if key and fits(node, key):
+        return "This Mac has a working key already."
+    if not sys.stdin.isatty():
+        raise Failed("Run --setup in a terminal. It asks for the passphrase.")
+    key = secrets.token_urlsafe(48)
+    save_key(node, key)
+    try:
+        # /run is in memory, so the key never reaches the node's disk.
+        ssh(node, f"sudo -n sh -c 'umask 077 && cat > {NEW_KEY}'", key)
+        print("Type the passphrase of the storage. Cryptsetup on the node reads it.")
+        added = subprocess.run(
+            [
+                "ssh",
+                "-t",
+                node,
+                f"sudo -n cryptsetup luksAddKey --type luks2 {IMAGE} {NEW_KEY}",
+            ]
+        )
+        if added.returncode or not fits(node, key):
+            raise Failed("The storage did not take the key. Run --setup again.")
+    except BaseException:
+        forget_key(node)
+        raise
+    finally:
+        ssh(node, f"sudo -n rm -f {NEW_KEY}")
+    return "Done. This Mac can open the storage. Your passphrase keeps working."
+
+
+def remove(node: str) -> str:
+    key = read_key(node)
+    if key is None:
+        return "This Mac has no key."
+    if fits(node, key):
+        ssh(node, f"sudo -n cryptsetup luksRemoveKey {IMAGE} --key-file -", key)
+    forget_key(node)
+    return "Removed the key of this Mac. The passphrase still opens the storage."
+
+
+def status(node: str) -> str:
+    key = read_key(node)
+    if key is None:
+        mine = "no key"
+    else:
+        mine = "a key that fits" if fits(node, key) else "a key that does NOT fit"
+    return f"Storage: {'open' if state(node)[0] else 'locked'}\nThis Mac: {mine}"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    choice = parser.add_mutually_exclusive_group()
+    for action in (setup, status, remove):
+        choice.add_argument(
+            f"--{action.__name__}", dest="action", action="store_const", const=action
+        )
+    action = parser.parse_args().action or unlock
+    try:
+        if text := action(node_name()):
+            print(text)
+    except Failed as error:
+        if action is unlock and isinstance(error, Away):
+            return 0
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
