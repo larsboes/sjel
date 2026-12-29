@@ -22,9 +22,9 @@
 						<div class="picture"><SmallPlan walls={plan.walls} pieces={plan.pieces} {ground} /></div>
 						<div class="about">
 							<h3><a class="name" href={address(flat, stamp)}>Scan of {when(stamp)}</a></h3>
-							<p class="muted small">{counted(plan.pieces.length, 'piece')} of furniture{photo ? ', with a photo view' : ''}</p>
+							<p class="muted small">{counted(plan.pieces.length, 'piece')} of furniture{photo ? ' · Gaussian splat' : ''}</p>
 							<!-- The name covers the card and opens the same page. -->
-							{#if i === 0}<p class="button primary" aria-hidden="true">Explore in 3D</p>{/if}
+							{#if i === 0 || photo}<p class="button primary" aria-hidden="true">{photo ? 'Walk inside' : 'Explore in 3D'}</p>{/if}
 							{#if layouts.length}
 								<ul class="layouts" role="list" aria-label="Layouts">
 									{#each layouts as { id, name } (id)}

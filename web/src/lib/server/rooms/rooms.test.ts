@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 import planCases from '../../../../test/phone/plan-cases.json';
 import { beforeEach, expect, test } from 'bun:test';
 import { bundle, scan } from '../../../../test/fixtures.js';
-import { changesOf, freePlace, frontOf, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
+import { changesOf, compareGaps, freePlace, frontOf, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
 import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
 import { importBundle, parseBundle } from '../records/import.js';
@@ -262,4 +262,13 @@ test('a tried piece starts where it fits, close to the middle', () => {
 	// Too large for the room: it starts in the middle and says what is wrong.
 	expect(freePlace(box({ w: 9 }), room, [])).toMatchObject({ x: 2, y: 1.5 });
 	expect(gapWords(box(), room, [])).toEqual(['1.50 m right', '1.25 m below', '1.50 m left', '1.25 m above']);
+});
+
+test('the comparison ignores the original piece but measures a nearby obstacle and a wall overlap', () => {
+	storeScan(db, ME, scan());
+	const here = box();
+	const rows = compareGaps(here, { ...here, w: 2, d: 3.2 }, plan(), [here, box({ id: 'b', x: 3.2 })]);
+	expect(rows[0]).toEqual({ side: 'right', before: 20, after: -30 });
+	expect(rows[1]).toEqual({ side: 'below', before: 125, after: -10 });
+	expect(rows[2]).toEqual({ side: 'left', before: 150, after: 100 });
 });

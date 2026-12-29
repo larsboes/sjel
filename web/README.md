@@ -531,13 +531,14 @@ It also sends a compressed copy of each [trained splat](../room-capture/README.m
 
 | View | Shows |
 |---|---|
-| Photo | The splat. From outside, it is cut at the walls and below the ceiling. |
-| Both | The splat with the outlines of the scan. Furniture that the layout moved or added has a body. |
+| Splat | The trained Gaussian splat. This view opens first when available. From outside, it is cut at the walls and below the ceiling. |
+| Overlay | The splat with the outlines of the scan. Furniture that the layout moved or added has a body. |
 | Model | The measured walls, floor and furniture in 3D. A tap selects a piece, and then it can be dragged. |
 | Plan | The floor plan. The only view that moves furniture with the keyboard. |
 
-All views show the same layout, with the same undo. In the photo, **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
-It is the photo that sees the most measured furniture (`find_start` in [send-scans](send-scans)).
+All views show the same layout, with the same undo. In **Splat**, **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
+If the file cannot load, **Retry splat** tries again. Model and Plan remain available.
+The starting photo sees the most measured furniture (`find_start` in [send-scans](send-scans)).
 In the model, it starts at the free place with the widest view.
 The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geometry in [space.ts](src/routes/rooms/space.ts).
 
@@ -556,6 +557,8 @@ The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geo
 - The same scan again answers `stored: false`. Another content under the same flat and stamp answers 409.
 - Positions are metres of the scan from above: `x` is its x axis and `y` its z axis.
 - [plan.ts](src/routes/rooms/plan.ts) has the geometry: distances, snapping and the checks for overlaps, walls and doors.
+- **Compare at this spot** checks a measured item or wish at the centre and angle of the selected piece. The dashed outline on Plan and the gaps
+  in centimetres are a preview. The 75 cm walking reference and 90 cm minimum door clearance match the Mac. A gap measures from the middle of a side.
 - An unsaved plan stays in the browser until it is saved or discarded.
 
 ## Trains

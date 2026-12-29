@@ -3,13 +3,13 @@
 
 	type View = 'plan' | Look;
 	/** Another layout keeps the view. Only the browser writes it. */
-	let lastView: View | null = null;
+	let lastView: { scan: string; view: View } | null = null;
 </script>
 
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
-	import { changesOf, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
+	import { changesOf, compareGaps, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
 	import { when } from '../../when.js';
 	import PlanView from './PlanView.svelte';
 	import Room3D from './Room3D.svelte';
@@ -32,19 +32,22 @@
 	let view = $state<{ nudgeOf: (way: Point) => Point }>();
 	let shown = $state<View>(untrack(() => {
 		// The trained photos come first, as on the Mac. A scan without them has only the model and the plan.
-		if (data.splat) return lastView ?? 'photo';
-		return lastView === 'plan' ? 'plan' : 'model';
+		const previous = lastView?.scan === base ? lastView.view : null;
+		if (data.splat) return previous ?? 'photo';
+		return previous === 'plan' ? 'plan' : 'model';
 	}));
 	const VIEWS = $derived<[View, string][]>([
-		...(data.splat ? ([['photo', 'Photo'], ['both', 'Both']] as [View, string][]) : []),
+		...(data.splat ? ([['photo', 'Splat'], ['both', 'Overlay']] as [View, string][]) : []),
 		['model', 'Model'],
 		['plan', 'Plan']
 	]);
 	/** The room covers the whole window. */
 	let large = $state(false);
+	let room = $state<HTMLDivElement>();
 	const here = $derived(pieces.filter((p) => !p.away));
 	function show(next: View) {
-		shown = lastView = next;
+		shown = next;
+		lastView = { scan: base, view: next };
 	}
 	let message = $state('');
 	let problem = $state('');
@@ -63,6 +66,16 @@
 	const wrong = $derived(new Set(warnings.map((t) => t.id)));
 	const otherWarnings = $derived(warnings.filter((t) => t.id !== selected));
 	const free = $derived(current ? gapWords(current, data.plan, pieces) : []);
+	let alternative = $state('');
+	const other = $derived(data.things.find((t) => t.id === alternative));
+	// Keep the anchor and rotation. Comparing never touches the draft or its undo history.
+	const comparison = $derived(current && other && other.id !== current.item
+		? { ...current, label: other.name, w: other.w, d: other.d, h: other.h }
+		: null);
+	$effect(() => {
+		void selected;
+		alternative = '';
+	});
 	const away = $derived(pieces.filter((p) => p.away));
 
 	// An unsaved plan survives a reload or a closed app. It stays in this browser.
@@ -271,7 +284,7 @@
 {/if}
 
 <div class="planner">
-	<div class={['room', { large }]}>
+	<div bind:this={room} class={['room', { large }]}>
 		<fieldset class="segments">
 			<legend class="visually-hidden">View of the room</legend>
 			{#each VIEWS as [key, label] (key)}
@@ -285,6 +298,7 @@
 			<PlanView
 				bind:this={view}
 				plan={data.plan}
+				{comparison}
 				{pieces}
 				{selected}
 				{wrong}
@@ -327,6 +341,40 @@
 				</p>
 				{#if free.length}<p class="small number">Free: {free.join(', ')}</p>{/if}
 				{#each found as text (text)}<p class="warning small">{text}</p>{/each}
+				{#if data.things.some((t) => t.id !== current.item)}
+					<details ontoggle={(e) => { if (!e.currentTarget.open) alternative = ''; }}>
+						<summary>Compare at this spot</summary>
+						<select class="input" aria-label="Compare furniture" bind:value={alternative}>
+							<option value="">Choose an item or wish…</option>
+							{#each data.things.filter((t) => t.id !== current.item) as t (t.id)}
+								<option value={t.id}>{t.name} · {size(t)}</option>
+							{/each}
+						</select>
+						{#if comparison}
+							{const issues = $derived(problems(comparison, data.plan, pieces))}
+							{const gaps = $derived(compareGaps(current, comparison, data.plan, pieces))}
+							<div class="small" role="status">
+								<p>{issues.length ? issues.join(', ') : 'No overlap detected in the plan'}</p>
+								<table class="number">
+									<thead><tr><th>Gap in cm</th><th>Now</th><th>Instead</th></tr></thead>
+									<tbody>
+										{#each gaps as gap (gap.side)}
+											<tr>
+												<th scope="row">{gap.side}</th>
+												{#each [gap.before, gap.after] as cm, i (i)}
+													<td class:warning={cm != null && cm < 0}>{cm ?? '—'}</td>
+												{/each}
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+								<p class="muted">Allow 75 cm where you walk. Gaps are measured from each side’s centre on the plan.</p>
+								{#if shown === 'plan'}<p>Dashed outline · {comparison.label}</p>
+								{:else}<button class="button quiet" onclick={() => { show('plan'); room?.scrollIntoView({ block: 'center' }); }}>See outline on plan</button>{/if}
+							</div>
+						{/if}
+					</details>
+				{/if}
 				<div class="moves">
 					<div class="arrows" role="group" aria-label="Move by 5 centimetres">
 						{#each ARROWS as [way, by, icon] (way)}
@@ -493,11 +541,14 @@
 	}
 	.segments {
 		left: 0.75rem;
+		max-width: calc(100% - var(--target) - 2.25rem);
+		min-width: 0;
+		flex-wrap: wrap;
 		margin: 0;
 		border: 0;
 	}
 	.segments > label {
-		padding-inline: 0.8125rem;
+		padding-inline: clamp(0.375rem, 1.8vw, 0.8125rem);
 	}
 	.size {
 		right: 0.75rem;
@@ -533,6 +584,18 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
+	}
+	table {
+		width: 100%;
+		margin-block: 0.5rem;
+		text-align: end;
+	}
+	th:first-child {
+		text-align: start;
+	}
+	th[scope] {
+		font-weight: normal;
+		text-transform: capitalize;
 	}
 	.moves {
 		display: flex;

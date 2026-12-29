@@ -217,19 +217,31 @@ export function freePlace(piece: Piece, plan: Pick<Plan, 'walls' | 'doors'>, oth
 	return start;
 }
 
-/** The gaps in words, as they lie on the screen. */
-export function gapWords(piece: Piece, plan: Pick<Plan, 'walls'>, others: Piece[]): string[] {
+const directions = ['right', 'below', 'left', 'above'];
+/** Centre-line measurements along the four sides, in the order shown on the plan. */
+function clearances(piece: Piece, plan: Pick<Plan, 'walls'>, others: Piece[]) {
 	const angle = mainAngle(plan.walls);
-	const NAMES = ['right', 'below', 'left', 'above'];
 	return gaps(piece, plan.walls, others)
-		.filter((g) => g.metres >= 0)
 		.map((g) => {
 			const way = rotate(g.way, -angle);
 			const quarter = Math.round(Math.atan2(way.y, way.x) / (Math.PI / 2));
 			return { quarter: (quarter + 4) % 4, metres: g.metres };
 		})
-		.sort((a, b) => a.quarter - b.quarter)
-		.map((g) => `${g.metres.toFixed(2)} m ${NAMES[g.quarter]}`);
+		.sort((a, b) => a.quarter - b.quarter);
+}
+
+export function gapWords(piece: Piece, plan: Pick<Plan, 'walls'>, others: Piece[]): string[] {
+	return clearances(piece, plan, others)
+		.filter((g) => g.metres >= 0)
+		.map((g) => `${g.metres.toFixed(2)} m ${directions[g.quarter]}`);
+}
+
+/** Both pieces occupy the same spot in turn. Neither is an obstacle to the other. */
+export function compareGaps(current: Piece, option: Piece, plan: Pick<Plan, 'walls'>, others: Piece[]) {
+	const bySide = (p: Piece) => new Map(clearances(p, plan, others).map((g) => [g.quarter, Math.round(g.metres * 100)]));
+	const before = bySide(current);
+	const after = bySide(option);
+	return directions.map((side, i) => ({ side, before: before.get(i), after: after.get(i) }));
 }
 
 /** What a layout stores: only what differs from the scan. */

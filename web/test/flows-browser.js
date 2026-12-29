@@ -429,7 +429,7 @@ async (page, { origin, trip, engine }) => {
 		},
 		async 'plan a room'(tab) {
 			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
-			is('no photoreal view without a splat', await tab.getByRole('radio', { name: 'Photo', exact: true }).count(), 0);
+			is('no photoreal view without a splat', await tab.getByRole('radio', { name: 'Splat', exact: true }).count(), 0);
 			await tab.getByText('Model', { exact: true }).tap();
 			const stage = tab.locator('.stage[data-look="model"][data-ready]');
 			await stage.waitFor();
@@ -441,6 +441,12 @@ async (page, { origin, trip, engine }) => {
 			for (let y = 0.25; y < 0.75 && (await title.textContent()).startsWith('In the room'); y += 0.05)
 				await stage.tap({ position: { x: width / 2, y: height * y } });
 			is('a tap selects a piece in 3D', /^(Table|Sofa)$/.test(await title.textContent()), true);
+			await tab.getByText('Compare at this spot').tap();
+			await tab.getByLabel('Compare furniture').selectOption('g-shelf');
+			await tab.locator('.side details [role="status"]').waitFor();
+			await tab.getByRole('button', { name: 'See outline on plan' }).click();
+			await tab.locator('polygon.alternative').waitFor();
+			is('comparison does not move furniture', await tab.getByRole('button', { name: 'Undo' }).count(), 0);
 			await tab.getByLabel('A wish or an item with a size').selectOption({ index: 1 });
 			await tab.getByLabel('Name', { exact: true }).last().fill('Invented layout');
 			await saved(tab, () => tab.getByRole('button', { name: 'Save', exact: true }).click());

@@ -37,6 +37,7 @@ Beauty is a reason of its own. A lovely element may stay although it has no othe
 - **Large groups first.** A page with many entries starts with a few groups that open in place, never with a cloud of small names.
 - **Tools and Security share an interactive graph.** Follow a package to its versions, the projects that use them and the findings the scan reports there.
 - **A room looks like a room.** The 3D view has light, shadows, a wood floor and furniture, and its controls float on it.
+  A trained room opens inside the Gaussian splat. Switch to the measured outlines, model or plan without losing the layout.
 - **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.
 - **Dark mode is designed, not inverted:** deep colours behind the glass, not flat grey.

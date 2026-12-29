@@ -28,6 +28,8 @@
 	let problem = $state('');
 	let loading = $state(false);
 	let asked = false;
+	let failed = $state(false);
+	const unavailable = $derived(failed && look !== 'model');
 
 	const PALETTE = {
 		line: 'var(--control-line)',
@@ -91,14 +93,14 @@
 	$effect(() => scene?.setLook(look));
 	$effect(() => scene?.setInside(inside));
 	$effect(() => {
-		if (!scene || look === 'model' || asked) return;
+		if (!scene || look === 'model' || asked || failed) return;
 		asked = true;
 		loading = true;
 		scene
 			.loadSplat(splat)
 			.catch((error) => {
 				console.warn(error);
-				problem = 'The photoreal view did not load. Try again later.';
+				failed = true;
 				asked = false;
 			})
 			.finally(() => (loading = false));
@@ -107,14 +109,19 @@
 	export const nudgeOf = (way: Point): Point => scene?.nudgeOf(way) ?? way;
 </script>
 
-<div class="stage" data-look={look} data-ready={scene && !loading && !problem ? '' : undefined}>
+<div class="stage" data-look={look} data-ready={scene && !problem && !unavailable && (look === 'model' || !loading) ? '' : undefined}>
 	<span bind:this={probe} hidden></span>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<canvas bind:this={canvas} tabindex="0" aria-label="The room in 3D" aria-describedby="space-help"></canvas>
 	{#if problem}
 		<p class="notice over" role="alert">{problem}</p>
-	{:else if loading || !scene}
-		<p class="over small muted" role="status">Loading the room…</p>
+	{:else if unavailable}
+		<div class="notice over" role="alert">
+			<p>The Gaussian splat could not load. Model and Plan still work.</p>
+			<button class="button" onclick={() => (failed = false)}>Retry splat</button>
+		</div>
+	{:else if !scene || (loading && look !== 'model')}
+		<p class="over small muted" role="status">{look === 'model' ? 'Loading the room…' : 'Loading the Gaussian splat…'}</p>
 	{/if}
 	<div class="tools">
 		<button class="button quiet" aria-pressed={inside} onclick={() => (inside = !inside)}>{inside ? 'From outside' : 'Walk inside'}</button>
@@ -164,6 +171,9 @@
 		inset: 50% 0.75rem auto;
 		text-align: center;
 		pointer-events: none;
+	}
+	.over button {
+		pointer-events: auto;
 	}
 	.hint {
 		position: absolute;

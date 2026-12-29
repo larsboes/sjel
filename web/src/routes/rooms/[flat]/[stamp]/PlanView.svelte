@@ -4,6 +4,7 @@
 	type Props = {
 		plan: Plan;
 		pieces: Piece[];
+		comparison: Piece | null;
 		selected: string;
 		wrong: Set<string>;
 		onselect: (id: string) => void;
@@ -14,7 +15,7 @@
 		onnudge: (id: string, by: Point) => void;
 		onturn: (id: string, by: number) => void;
 	};
-	let { plan, pieces, selected, wrong, onselect, ondrag, ondrop, onnudge, onturn }: Props = $props();
+	let { plan, pieces, comparison, selected, wrong, onselect, ondrag, ondrop, onnudge, onturn }: Props = $props();
 
 	/** Turns the plan so that its longest wall is straight. All positions stay in metres of the scan. */
 	const angle = $derived(-mainAngle(plan.walls));
@@ -172,6 +173,9 @@
 			{#each shown as piece (piece.id)}
 				{@render furniture(piece, screen(piece), normal(piece.turn + angle))}
 			{/each}
+			{#if comparison}
+				<polygon class="alternative" points={corners(comparison).map(screen).map(({ x, y }) => `${x},${y}`).join(' ')} />
+			{/if}
 			{#each distances as gap, i (i)}
 				{@render distance(screen(gap.from), screen(gap.to), gap.metres)}
 			{/each}
@@ -222,6 +226,13 @@
 {/snippet}
 
 <style>
+	.alternative {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 2.5;
+		stroke-dasharray: 6 4;
+		pointer-events: none;
+	}
 	.stage {
 		position: relative;
 		overflow: hidden;
