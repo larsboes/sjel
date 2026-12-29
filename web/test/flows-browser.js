@@ -426,6 +426,33 @@ async (page, { origin, trip, engine }) => {
 			await review.uncheck();
 			await tab.getByText('Harbor ETF', { exact: true }).waitFor();
 		},
+		async 'make an investment plan'(tab) {
+			await tab.goto(`${origin}/finance/investments`);
+			await tab.getByRole('img', { name: /^Value from/ }).waitFor();
+			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).tap();
+			const next = tab.getByRole('button', { name: 'Next' });
+			await tab.getByLabel(/How many euros/).fill('9000');
+			is('falls over the limit', await tab.getByText('Over your limit').count(), 2);
+			await next.tap();
+			await tab.getByLabel('What is the money for?').fill('A house');
+			await tab.getByLabel('Needed by').fill('2045-01-01');
+			await next.tap();
+			await tab.getByLabel('Living costs a month').fill('1200');
+			await tab.getByLabel('Months the reserve should last').fill('6');
+			await tab.getByLabel('To invest each month').fill('500');
+			await tab.getByLabel('Percent of part 1').fill('70');
+			await tab.getByLabel('Percent of part 2').fill('20');
+			await next.tap();
+			await tab.getByText('The parts add up to 90%. They need 100%.').waitFor();
+			await tab.getByLabel('Percent of part 2').fill('30');
+			await next.tap();
+			await tab.getByRole('button', { name: 'Show my plan' }).tap();
+			await tab.getByText(/tolerable_loss_eur = 9000/).waitFor();
+			await tab.reload();
+			await tab.getByText(/"bonds" = 30/).waitFor();
+			await tab.getByRole('button', { name: 'Discard' }).tap();
+			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).waitFor();
+		},
 		async 'focus the queue'(tab) {
 			await tab.goto(`${origin}/queue`);
 			const machines = tab.getByLabel('Jobs by machine');

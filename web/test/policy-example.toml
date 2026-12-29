@@ -1,0 +1,22 @@
+tolerable_loss_eur = 3000.5
+custodians = ["Example \"Bank\""]
+review_by = 2099-12-31
+currency = "EUR"
+cash_reserve = 7000
+monthly_living_expenses = 1200
+target_reserve_months = 6
+upcoming_expenses = 0
+monthly_contribution = 1000
+
+[targets]
+"equity" = 33.3
+"world bonds" = 66.7
+
+[[goals]]
+name = "A house"
+needed_by = 2099-01-01
+amount_eur = 20000
+
+[[goals]]
+name = "Later"
+needed_by = 2099-06-01

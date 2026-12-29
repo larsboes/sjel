@@ -8,10 +8,12 @@ from datetime import date
 from decimal import Decimal, DecimalException
 from pathlib import Path
 
+import accounts_file
 from finance_io import eur_amount
 from planning import compute_contribution_plan
 
 SNAPSHOT_MAX_DAYS = 35
+FILE = "policy.toml"
 # What the owner decides. The planner checks its own required fields.
 DECISIONS = ("goals", "tolerable_loss_eur", "custodians", "review_by")
 PLANNER_KEYS = (
@@ -141,11 +143,51 @@ def allocation_blockers(policy, holdings, position_check, budget_check):
     return blockers
 
 
+def _decided(policy):
+    """What the owner decided, for a complete policy."""
+    weights = {k.strip(): Decimal(str(v)) for k, v in policy["targets"].items()}
+    scale = Decimal(100) / sum(weights.values())
+    reserve = (
+        Decimal(policy["monthly_living_expenses"]) * policy["target_reserve_months"]
+    )
+    return {
+        "tolerable_loss_eur": f"{policy['tolerable_loss_eur']:.2f}",
+        "review_by": policy["review_by"].isoformat(),
+        "reserve_eur": f"{reserve + policy['upcoming_expenses']:.2f}",
+        "monthly_eur": f"{policy['monthly_contribution']:.2f}",
+        "targets": [
+            {"name": name, "weight_pct": f"{weight * scale:.1f}"}
+            for name, weight in weights.items()
+        ],
+        "goals": [
+            {
+                "name": goal["name"].strip(),
+                "needed_by": goal["needed_by"].isoformat(),
+                "amount_eur": f"{goal['amount_eur']:.2f}"
+                if "amount_eur" in goal
+                else None,
+            }
+            for goal in policy["goals"]
+        ],
+    }
+
+
 def cmd_policy_check(args: argparse.Namespace) -> int:
     """Exit 0 when the policy is complete, 1 when something blocks it."""
-    blockers = policy_blockers(load_policy(args.policy), today())
+    if args.policy:
+        policy = load_policy(args.policy)
+    else:
+        _, accounts = accounts_file.paths(args)
+        path = accounts.parent / FILE
+        # No file is the same as no decision yet.
+        policy = load_policy(path) if path.exists() else {}
+    blockers = policy_blockers(policy, today())
     if args.json:
-        report = {"ready": not blockers, "blockers": blockers}
+        report = {
+            "ready": not blockers,
+            "blockers": blockers,
+            "decided": None if blockers else _decided(policy),
+        }
         print(json.dumps(report, indent=2, ensure_ascii=False))
     elif blockers:
         print("The policy is not ready:")

@@ -208,6 +208,27 @@ def _detail(positions, owners, securities):
     }
 
 
+def _securities(accounts, positions, value):
+    """One line for the history: what the securities are worth and what the held units cost."""
+    own = [row for row in accounts if row["kind"] == "securities"]
+    known = [row for row in own if row["value_eur"] is not None]
+    typed = {row["account"] for row in positions}
+    gains = [row["gain"] for row in positions]
+    # An account with only a total has no cost, and neither has a position with an unknown one.
+    if None in gains or any(row["id"] not in typed for row in known):
+        cost = None
+    else:
+        cost = value - sum(gains, ZERO)
+    return {
+        "as_of": max((row["as_of"] for row in known), default=None),
+        "value_eur": _money(value),
+        "cost_eur": _money(cost),
+        # Totals of different accounts do not compare.
+        "accounts": sorted(row["id"] for row in known),
+        "missing": [row["name"] for row in own if row["value_eur"] is None],
+    }
+
+
 def net_worth(accounts_path, ledger_dir, today, detail=False):
     config, sources = accounts_file.load(accounts_path)
     entries = config["accounts"]
@@ -290,7 +311,10 @@ def net_worth(accounts_path, ledger_dir, today, detail=False):
         "gaps": gaps,
     }
     if detail:
-        report |= _detail(positions, owners, by_kind.get("securities", ZERO))
+        securities = by_kind.get("securities", ZERO)
+        # First, because the detail fills in a company for each position.
+        report["securities"] = _securities(accounts, positions, securities)
+        report |= _detail(positions, owners, securities)
     return report
 
 

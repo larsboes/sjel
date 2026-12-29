@@ -75,11 +75,15 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 `/finance`, `/finance/investments`, `/finance/taxes` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
 Without a snapshot, each page says how to send one.
+**How it develops** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
+A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
+**Your plan** shows the investment policy and marks each modelled fall over the accepted loss. Without a policy, four steps write a draft of `policy.toml`.
+The draft stays in the browser tab. Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | The answers of seven read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, taxes, tax returns and spending |
+| `--finance` | The answers of eight read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, the investment policy, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when

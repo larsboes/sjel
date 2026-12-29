@@ -58,6 +58,33 @@ const netWorth = object({
 			gain_eur: nullable(text),
 			share_pct: nullable(text)
 		})
+	),
+	securities: optional(
+		nullable(
+			object({
+				as_of: nullable(text),
+				value_eur: text,
+				cost_eur: nullable(text),
+				accounts: list(text),
+				missing: list(text)
+			})
+		),
+		null
+	)
+});
+
+const policy = object({
+	ready: flag,
+	blockers: list(text),
+	decided: nullable(
+		object({
+			tolerable_loss_eur: text,
+			review_by: text,
+			reserve_eur: text,
+			monthly_eur: text,
+			targets: list(object({ name: text, weight_pct: text })),
+			goals: list(object({ name: text, needed_by: text, amount_eur: nullable(text) }))
+		})
 	)
 });
 
@@ -323,6 +350,7 @@ export const finance = object({
 	tax_year: optional(nullable(taxYear), null),
 	tax_returns: optional(nullable(taxReturns), null),
 	plan: optional(nullable(plan), null),
+	policy: optional(nullable(policy), null),
 	overview: optional(nullable(overview), null)
 });
 
@@ -333,6 +361,7 @@ export type FinanceGuide = Of<typeof guide>;
 export type FinanceTaxYear = Of<typeof taxYear>;
 export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
 export type FinancePlan = Of<typeof plan>;
+export type FinancePolicy = Of<typeof policy>;
 export type FinanceOverview = Of<typeof overview>;
 export type GuidePosition = FinanceGuide['positions'][number];
 export type NetWorthPosition = FinanceNetWorth['positions'][number];

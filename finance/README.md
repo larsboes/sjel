@@ -369,7 +369,8 @@ needed_by = 2040-01-01
 amount_eur = 20000
 ```
 
-[`policy-check`](policy.py) lists each missing decision, unknown field and planner error. `amount_eur` is optional.
+[`policy-check`](policy.py) lists each missing decision, unknown field and planner error. Without a path it reads `policy.toml` beside the accounts file, and without that file every decision is open.
+For a complete policy, `--json` also gives the decisions under `decided`. `amount_eur` is optional.
 `custodians` names every institution that holds assets, spelled as in the holdings `broker` field.
 
 `allocate` prints order amounts only when nothing blocks them. It needs:

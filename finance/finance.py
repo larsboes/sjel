@@ -738,12 +738,24 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Show where money came from and where it went",
     )
-    for command in (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows):
+    p_policy = sub.add_parser(
+        "policy-check",
+        parents=[sub_common],
+        help="List what is missing or wrong in an investment policy. Exit 1 if anything is",
+    )
+    p_policy.add_argument(
+        "policy",
+        nargs="?",
+        help="Path to investment policy TOML file (default: policy.toml beside the accounts file)",
+    )
+
+    own_files = (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows, p_policy)
+    for command in own_files:
         command.add_argument(
             "--ledger-dir",
             help="Ledger directory holding YYYY.csv (default: $SJEL_FINANCE_DATA, else the Sjel data folder)",
         )
-    for command in (p_ov, p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows):
+    for command in (p_ov, *own_files):
         command.add_argument(
             "--accounts",
             help="Accounts file (default: accounts.toml in the ledger directory)",
@@ -862,13 +874,6 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print example orders although blockers remain. Do not act on them",
     )
-
-    p_policy = sub.add_parser(
-        "policy-check",
-        parents=[sub_common],
-        help="List what is missing or wrong in an investment policy. Exit 1 if anything is",
-    )
-    p_policy.add_argument("policy", help="Path to investment policy TOML file")
 
     p_sub = sub.add_parser(
         "subscriptions",

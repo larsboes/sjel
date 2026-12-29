@@ -205,6 +205,7 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "tax_year": ["tax-year", "--json"],
         "tax_returns": ["tax-returns", "--json"],
         "plan": ["plan", "--json"],
+        "policy": ["policy-check", "--json"],
         "overview": ["overview", "--json"],
     }
     parts: dict[str, object] = {}
@@ -220,7 +221,8 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
                     "finance.py",
                     *args,
                 ],
-                check=True,
+                # An open policy exits 1 and still prints its answer. An error prints no JSON.
+                check=key != "policy",
                 capture_output=True,
                 timeout=TIMEOUT,
             )

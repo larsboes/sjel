@@ -14,6 +14,9 @@ import { sample as financeSample } from './finance-sample.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
 import { createRecord } from '../src/lib/server/records/edit.js';
+import { recordDay } from '../src/lib/server/finance/history.js';
+import { finance as financeArea } from '../src/lib/server/finance/migrations.js';
+import { finance as financeShape } from '../src/lib/server/overview/finance.js';
 import { records } from '../src/lib/server/records/migrations.js';
 import { rooms } from '../src/lib/server/rooms/migrations.js';
 import { storeScan } from '../src/lib/server/rooms/store.js';
@@ -29,7 +32,7 @@ const file = join(folder, 'sjel.sqlite');
 if (existsSync(file)) throw new Error('This folder has a database already.');
 mkdirSync(folder, { recursive: true });
 const db = openDatabase(file);
-migrate(db, [records, trips, rooms]);
+migrate(db, [records, trips, rooms, financeArea]);
 
 mkdirSync(join(folder, 'snapshots'));
 const snapshots = new SnapshotStore(join(folder, 'snapshots'));
@@ -199,5 +202,12 @@ createRecord(db, 'tasks', 'demo', {
 	values: { project: 'Demo', priority: 'now', due: addDays(today, -1), summary: 'An invented task with steps.' },
 	text: '- [ ] Find the papers\n- [ ] Fill in the form\n\nThe **blue** folder has them.'
 });
+// Invented broker days, with a deposit and one day without a run.
+for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {
+	const cost = back > 15 ? 26000 : 29500;
+	const value = cost + 5500 - back * 60 + Math.round(Math.sin(back / 4) * 700);
+	const securities = { as_of: addDays(today, -back), value_eur: `${value}.00`, cost_eur: `${cost}.00`, accounts: ['broker-a'], missing: ['Old depot'] };
+	recordDay(db, financeShape({ ...financeSample, net_worth: { ...financeSample.net_worth, securities } }, ''));
+}
 db.close();
 console.log(`/trips/${id}`);

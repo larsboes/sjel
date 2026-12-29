@@ -58,7 +58,23 @@ class PolicyGate(TemporaryLedger):
         )
 
     def test_complete_policy_is_ready(self):
-        self.assertEqual(self.check(COMPLETE), (0, {"ready": True, "blockers": []}))
+        rc, data = self.check(COMPLETE)
+        self.assertEqual((rc, data["ready"], data["blockers"]), (0, True, []))
+        decided = data["decided"]
+        self.assertEqual(decided["tolerable_loss_eur"], "100.00")
+        self.assertEqual(sum(float(t["weight_pct"]) for t in decided["targets"]), 100)
+        self.assertEqual(
+            decided["goals"],
+            [{"name": "Example", "needed_by": "2040-01-01", "amount_eur": None}],
+        )
+
+    def test_without_a_file_every_decision_is_open(self):
+        accounts = self.ledger / "accounts.toml"
+        rc, data = cli("policy-check", "--accounts", accounts)
+        self.assertEqual((rc, data["ready"], data["decided"]), (1, False, None))
+        self.assertIn("Missing decision: goals.", data["blockers"])
+        accounts.with_name("policy.toml").write_text(COMPLETE)
+        self.assertEqual(cli("policy-check", "--accounts", accounts)[0], 0)
 
     def test_each_gap_blocks(self):
         for old, new, expected in [

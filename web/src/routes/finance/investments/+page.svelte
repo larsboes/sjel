@@ -2,13 +2,23 @@
 	import { formatDay, formatEur, formatPct, toNumber } from '#lib/finance-format.js';
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
+	import Plan from './Plan.svelte';
 	import PriceChart from './PriceChart.svelte';
+	import ValueChart from './ValueChart.svelte';
 
 	let { data } = $props();
 
 	const risk = $derived(data.finance?.risk ?? null);
 	const guide = $derived(data.finance?.guide ?? null);
 	const holdings = $derived(data.holdings ?? []);
+
+	const custodians = $derived([
+		...new Set(
+			(data.finance?.net_worth?.accounts ?? [])
+				.filter((a) => a.kind === 'securities' && a.value_eur !== null)
+				.map((a) => a.institution ?? a.name)
+		)
+	]);
 
 	const review = $derived(holdings.filter((h) => h.overLimit || h.reachedSteps > 0));
 	let reviewing = $state(false);
@@ -57,6 +67,8 @@
 				<dd>{guide?.limit_pct ? `${guide.limit_pct}%` : '–'}</dd>
 			</div>
 		</dl>
+
+		<ValueChart history={data.history} missing={data.finance.net_worth?.securities?.missing ?? []} />
 
 		<section class="panel block">
 			<div class="row">
@@ -170,6 +182,10 @@
 				</div>
 			{/if}
 		</section>
+
+		{#if data.finance.policy}
+			<Plan policy={data.finance.policy} {risk} {custodians} reserve={toNumber(guide?.money?.reserve?.have_eur)} />
+		{/if}
 
 		{#if hasStressTests && risk}
 			<details class="panel block stress">

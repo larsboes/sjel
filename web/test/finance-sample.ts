@@ -33,7 +33,13 @@ export const sample = {
 		positions: [
 			{ name: 'Northwind Share', isin: 'US0000000001', account: 'broker-a', company: 'Northwind Corp', value_eur: '15000.00', gain_eur: '2500.00', share_pct: '42.9' },
 			{ name: 'Harbor World ETF', isin: 'IE0000000002', account: 'broker-a', company: 'Harbor ETF', value_eur: '20000.00', gain_eur: '3000.00', share_pct: '57.1' }
-		]
+		],
+		securities: { as_of: '2026-12-28', value_eur: '35000.00', cost_eur: '29500.00', accounts: ['broker-a'], missing: ['Old depot'] }
+	},
+	policy: {
+		ready: false,
+		blockers: ['Missing decision: goals.', 'Missing decision: tolerable_loss_eur.', 'Missing decision: custodians.', 'Missing decision: review_by.', 'Missing policy fields: targets'],
+		decided: null
 	},
 	risk: {
 		as_of: '2026-12-28',
@@ -46,7 +52,11 @@ export const sample = {
 			{ name: 'Harbor ETF', value_eur: '20000.00', share_pct: '57.1', exposure_eur: '20000.00', exposure_pct: '57.1', fund: true }
 		],
 		derivatives: [],
-		crashes: [],
+		crashes: [
+			{ fall_pct: '20', securities_after_eur: '26800.00', loss_eur: '8200.00', loss_pct: '19.5', net_worth_after_eur: '33800.00', knocked_out: [] },
+			{ fall_pct: '40', securities_after_eur: '18600.00', loss_eur: '16400.00', loss_pct: '39.0', net_worth_after_eur: '25600.00', knocked_out: [] },
+			{ fall_pct: '60', securities_after_eur: '10400.00', loss_eur: '24600.00', loss_pct: '58.6', net_worth_after_eur: '17400.00', knocked_out: [] }
+		],
 		single_falls: [],
 		gaps: []
 	},

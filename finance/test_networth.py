@@ -126,6 +126,26 @@ class NetWorth(unittest.TestCase):
             ],
         )
 
+    def test_the_securities_line_for_the_history(self):
+        self.write_held(f"Fund,{C},300,250,EUR")
+        self.assertEqual(
+            self.run_report(DEPOT, HELD, SAVINGS, OTHER)["securities"],
+            {
+                "as_of": "2026-04-20",
+                "value_eur": "800.00",
+                "cost_eur": "650.00",
+                "accounts": ["depot-a", "depot-b"],
+                "missing": ["The other"],
+            },
+        )
+        # A depot with only a total has no cost, and one without figures is named.
+        total = account("depot-c", "value_eur = 70")
+        lost = account("depot-d", 'missing = "No statement yet"', as_of=None)
+        line = self.run_report(DEPOT, total, lost)["securities"]
+        self.assertEqual((line["value_eur"], line["cost_eur"]), ("570.00", None))
+        self.assertEqual(len(line["missing"]), 1)
+        self.assertIsNone(self.run_report(SAVINGS)["securities"]["as_of"])
+
     def test_share_and_derivative_form_one_company(self):
         report = self.run_report(DEPOT, HELD, COMPANIES)
         group, fund = report["companies"]
@@ -323,7 +343,7 @@ class NetWorth(unittest.TestCase):
         self.assertEqual(
             list(report),
             "as_of complete total_eur assets_eur debts_eur sale_plan by_kind"
-            " accounts gaps companies positions".split(),
+            " accounts gaps securities companies positions".split(),
         )
         rows = {
             "by_kind": "kind total_eur share_pct",
