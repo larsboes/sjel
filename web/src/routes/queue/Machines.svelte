@@ -45,7 +45,7 @@
 						<span class="name">{name}</span>
 						<span class={['state small', state]}><i></i>{stateText}</span>
 						{#if figures}
-							<span class="figures small number">
+							<span class="readings small number">
 								<span>Load {@render figure(figures.load)}</span>
 								<span class={figures.heat}>{@render figure(figures.temperature)} °C</span>
 								<span>{@render figure(figures.freeGb)} GB free</span>
@@ -127,17 +127,18 @@
 		border-style: dashed;
 		border-radius: 0;
 	}
-	.figures {
+	.readings {
 		display: flex;
-		gap: 0.625rem;
+		flex-wrap: wrap;
+		gap: 0.125rem 0.625rem;
 		margin-left: auto;
 		white-space: nowrap;
 	}
-	.figures .hold {
+	.readings .hold {
 		color: var(--warn);
 		font-weight: 600;
 	}
-	.figures .stop {
+	.readings .stop {
 		color: var(--danger);
 		font-weight: 600;
 	}
@@ -192,7 +193,7 @@
 		.state {
 			margin-left: auto;
 		}
-		.figures {
+		.readings {
 			flex-basis: 100%;
 			gap: 0.75rem;
 			margin: 0;

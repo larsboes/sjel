@@ -434,6 +434,12 @@
 		align-items: center;
 		gap: 0.625rem;
 	}
+	.segments, .chip {
+		max-width: 100%;
+		flex-wrap: wrap;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	.meta > p, .chips {
 		flex-basis: 100%;
 	}

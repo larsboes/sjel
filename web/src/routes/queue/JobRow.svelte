@@ -108,6 +108,7 @@
 
 <style>
 	li {
+		container-type: inline-size;
 		padding-block: 0;
 	}
 	summary {
@@ -248,6 +249,20 @@
 	}
 	.note {
 		padding: 0 0 0.75rem 1.75rem;
+	}
+	@container (width < 20rem) {
+		summary {
+			grid-template-columns: 1.25rem minmax(0, 1fr) 0.5rem;
+			gap: 0 0.5rem;
+			padding-block: 0.5rem;
+		}
+		.text {
+			grid-area: 2 / 2;
+			min-width: 0;
+		}
+		.main {
+			white-space: normal;
+		}
 	}
 	@media (width < 56rem) {
 		.group {

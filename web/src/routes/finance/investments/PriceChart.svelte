@@ -123,7 +123,11 @@
 </div>
 
 <style>
+	.segments {
+		flex-wrap: wrap;
+	}
 	.chart-wrap {
+		grid-template-columns: minmax(0, 1fr);
 		display: grid;
 		gap: 0.5rem;
 	}

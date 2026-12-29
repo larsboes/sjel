@@ -251,6 +251,13 @@
 		display: grid;
 		gap: 1.25rem;
 	}
+	.chip, .legend {
+		flex-wrap: wrap;
+		white-space: normal;
+	}
+	.holdings, .holding-summary, .holding-body, .sub {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	.legend {
 		display: inline-flex;
 		align-items: center;
