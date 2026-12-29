@@ -10,6 +10,12 @@ describe('finance snapshot schema & mergeHoldings', () => {
 		expect(parsed.net_worth?.accounts[0]?.name).toBe('Example Broker');
 	});
 
+	test('keeps a company limit breach even without positions or price steps', () => {
+		const { guide } = finance(sample, '');
+		const holdings = mergeHoldings({ risk: null, net_worth: null, guide: { ...guide!, positions: [] } });
+		expect(holdings).toMatchObject([{ name: 'Northwind Corp', exposurePct: '60.0', overLimit: true, reachedSteps: 0 }]);
+	});
+
 	test('deduplicates companies, positions, and guide steps into one sorted list', () => {
 		const parsed = finance(sample, '');
 		const holdings = mergeHoldings(parsed);

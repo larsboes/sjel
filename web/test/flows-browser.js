@@ -337,6 +337,61 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('link', { name: 'Back to the trip' }).click();
 			is('back from map keeps the chosen day', await tab.locator('[data-day][aria-current]').getAttribute('data-day'), cliffs);
 		},
+		async 'try a wish in a room'(tab) {
+			await tab.goto(`${origin}/gear/g-shelf`);
+			await tab.getByText('Try in a room').tap();
+			await tab.getByRole('link', { name: /Demo flat/ }).tap();
+			const place = tab.getByRole('button', { name: /Place Oak Shelf/ });
+			await place.tap();
+			await tab.getByRole('heading', { name: 'Oak Shelf' }).waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await place.waitFor();
+			await place.tap();
+			await tab.reload();
+			await tab.getByRole('button', { name: /Find Oak Shelf/ }).tap();
+			await tab.getByRole('heading', { name: 'Oak Shelf' }).waitFor();
+		},
+		async 'review holdings'(tab) {
+			await tab.goto(`${origin}/finance/investments`);
+			const review = tab.getByRole('checkbox', { name: /Over limit or step reached/ });
+			await review.check();
+			await tab.getByText(/above the company limit/).waitFor();
+			is('only the holding to review', await tab.locator('details.holding').count(), 1);
+			await review.uncheck();
+			await tab.getByText('Harbor ETF', { exact: true }).waitFor();
+		},
+		async 'focus the queue'(tab) {
+			await tab.goto(`${origin}/queue`);
+			const machines = tab.getByLabel('Jobs by machine');
+			await machines.selectOption('node-a');
+			await tab.getByRole('heading', { name: 'Running 1' }).waitFor();
+			await tab.getByRole('heading', { name: 'Waiting 1' }).waitFor();
+			await machines.selectOption('');
+			await tab.getByRole('heading', { name: 'Running 3' }).waitFor();
+		},
+		async 'follow a package from Security'(tab) {
+			await tab.goto(`${origin}/security`);
+			await tab.getByRole('link', { name: /Explore .*package/ }).tap();
+			const graph = tab.getByRole('group', { name: 'alpha and what it connects to' });
+			await graph.getByText('Reported here').waitFor();
+			await tab.getByText('Scan details').tap();
+			await tab.getByText(/GHSA-alpha/).waitFor();
+			const versions = tab.getByRole('navigation', { name: 'Installed versions' });
+			await versions.getByText('1.1.0').tap();
+			await tab.waitForURL(/version=1.1.0/);
+			await graph.getByText('Reported here').waitFor({ state: 'detached' });
+			await graph.locator('[data-id="mac:This Mac"]').waitFor();
+			await versions.getByText('All versions').tap();
+			await graph.locator('[data-id="project:own/auto"]').tap();
+			await tab.getByRole('group', { name: 'auto and what it connects to' }).waitFor();
+			await tab.goto(`${origin}/tools/packages`);
+			await tab.getByText('Multiple versions').tap();
+			await tab.waitForURL(/state=mixed/);
+			await tab.getByText('2 places · 2 known versions').tap();
+			await tab.getByRole('link', { name: '1.0.0', exact: true }).tap();
+			await tab.waitForURL(/version=1.0.0/);
+			await graph.getByText('Reported here').waitFor();
+		},
 		async 'plan a room'(tab) {
 			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
 			is('no photoreal view without a splat', await tab.getByRole('radio', { name: 'Photo', exact: true }).count(), 0);

@@ -350,9 +350,6 @@ export function mergeHoldings(
 	const accountNames = new Map(
 		(snapshot.net_worth?.accounts ?? []).map((a) => [a.id, a.name])
 	);
-	const overLimitNames = new Set(
-		(snapshot.guide?.over_limit ?? []).map((item) => item.company.toLowerCase())
-	);
 
 	const getOrCreate = (name: string): UnifiedHolding => {
 		const key = name.toLowerCase();
@@ -368,7 +365,7 @@ export function mergeHoldings(
 				gainEur: null,
 				leveragedExtra: 0,
 				reachedSteps: 0,
-				overLimit: overLimitNames.has(key),
+				overLimit: false,
 				positions: [],
 				guides: []
 			};
@@ -402,6 +399,13 @@ export function mergeHoldings(
 			...pos,
 			accountName: accountNames.get(pos.account) ?? pos.account
 		});
+	}
+
+	// A partial snapshot can carry a limit breach without a chart or a portfolio row.
+	for (const breach of snapshot.guide?.over_limit ?? []) {
+		const entry = getOrCreate(breach.company);
+		entry.overLimit = true;
+		entry.exposurePct ??= breach.exposure_pct;
 	}
 
 	for (const guidePos of snapshot.guide?.positions ?? []) {

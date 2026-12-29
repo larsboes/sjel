@@ -10,10 +10,13 @@
 	const guide = $derived(data.finance?.guide ?? null);
 	const holdings = $derived(data.holdings ?? []);
 
+	const review = $derived(holdings.filter((h) => h.overLimit || h.reachedSteps > 0));
+	let reviewing = $state(false);
+	const visible = $derived(reviewing && review.length ? review : holdings);
 	const maxExposure = $derived(
 		Math.max(1, ...holdings.map((h) => toNumber(h.exposureEur) ?? toNumber(h.valueEur) ?? 0))
 	);
-	const hasLeverage = $derived(holdings.some((h) => h.leveragedExtra > 0));
+	const hasLeverage = $derived(visible.some((h) => h.leveragedExtra > 0));
 	const hasStressTests = $derived(
 		Boolean(risk && (risk.crashes.length || risk.single_falls.length || risk.derivatives.length))
 	);
@@ -57,7 +60,7 @@
 
 		<section class="panel block">
 			<div class="row">
-				<h2>Holdings <span class="count">{holdings.length}</span></h2>
+				<h2>Holdings <span class="count">{visible.length < holdings.length ? `${visible.length} of ` : ''}{holdings.length}</span></h2>
 				{#if hasLeverage}
 					<div class="legend small muted">
 						<span class="swatch base"></span> Market value
@@ -65,20 +68,30 @@
 					</div>
 				{/if}
 			</div>
-			<p class="muted small">
-				Open a company to see its positions and price steps.
-				{#if risk?.as_of}As of {formatDay(risk.as_of)}.{/if}
-			</p>
+			<div class="row">
+				{#if review.length}
+					<label class="chip">
+						<input type="checkbox" bind:checked={reviewing} />
+						Over limit or step reached <span class="number">{review.length}</span>
+					</label>
+				{/if}
+				<p class="muted small">
+					{#if risk?.as_of}As of {formatDay(risk.as_of)}{/if}
+					{#if risk?.as_of && guide?.as_of !== risk.as_of} · {/if}
+					{#if !guide}Price steps unavailable
+					{:else if guide.as_of !== risk?.as_of}Guide of {formatDay(guide.as_of)}{/if}
+				</p>
+			</div>
 
 			{#if !holdings.length}
 				<p class="empty">No positions yet.</p>
 			{:else}
 				<div class="holdings">
-					{#each holdings as h (h.name)}
+					{#each visible as h (h.name)}
 						{const baseVal = $derived(Math.max(0, (toNumber(h.exposureEur) ?? toNumber(h.valueEur) ?? 0) - h.leveragedExtra))}
 						{const basePct = $derived((baseVal / maxExposure) * 100)}
 						{const levPct = $derived((h.leveragedExtra / maxExposure) * 100)}
-						<details class="holding">
+						<details class="holding" name="holding" open={reviewing && visible.length === 1}>
 							<summary class="holding-summary">
 								<div class="holding-main">
 									<div class="holding-title">
@@ -124,6 +137,9 @@
 
 								{#each h.guides as g (g.isin)}
 									<section class="sub">
+										{#if g.over_limit_eur && (toNumber(g.over_limit_eur) ?? 0) > 0}
+											<p class="small">{formatEur(g.over_limit_eur)} above the company limit</p>
+										{/if}
 										<PriceChart position={g} />
 										{#if g.steps.length}
 											<h3>Price steps</h3>

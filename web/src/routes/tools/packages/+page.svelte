@@ -4,15 +4,14 @@
 	import Places from '#lib/ui/Places.svelte';
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
-	import { counted, someOf } from '#lib/ui/text.js';
+	import { versionGroups } from '#lib/package-versions.js';
+	import { counted } from '#lib/ui/text.js';
 
 	let { data } = $props();
 	const { list, filters } = $derived(data);
 
 	/** Unique places that use the package. */
 	const placesOf = (uses: { by: string; version: string }[]) => [...new Set(uses.map((u) => u.by))];
-	const versions = (uses: { version: string }[]) =>
-		[...new Set(uses.map((u) => u.version).filter(Boolean))].join(', ');
 </script>
 
 <div data-wide>
@@ -49,6 +48,8 @@
 		<ul class="rows" role="list" data-wide>
 			{#each list.rows as item (item.id)}
 				{const places = $derived(placesOf(item.uses))}
+				{const versions = $derived(versionGroups(item.uses))}
+				{const map = $derived(`/map?view=drawing&at=${encodeURIComponent(`package:${item.id}`)}`)}
 				<li>
 					<div class="row">
 						{#if item.repository}
@@ -65,19 +66,29 @@
 							{#if item.technology}
 								<a href="/tools/technology/{encodeURIComponent(item.technology)}">{item.technology}</a>
 							{/if}
-							<a href="/map?at={encodeURIComponent(`package:${item.id}`)}">Map</a>
+							<a href={map}>Map</a>
 							<span>{item.kind}</span>
 							<Verdict of={item.verdict} />
 						</span>
 					</div>
 					{#if item.description}<p class="muted small">{item.description}</p>{/if}
-					<p class="small">
-						{#if places.length === 1}
-							<Places {places} pages={data.pages} />
-						{:else}
-							{places.length} places ({someOf(places)})
-						{/if}{versions(item.uses) && ` · ${versions(item.uses)}`}
-					</p>
+					{#if places.length > 1 || versions.length > 1}
+						<details class="small">
+							<summary>{counted(places.length, 'place')} · {counted(versions.filter((v) => v.version).length, 'known version')}</summary>
+							{#each versions as group (group.version)}
+								<div class="release">
+									{#if group.version}
+										<a class="number" href="{map}&version={encodeURIComponent(group.version)}">{group.version}</a>
+									{:else}<span class="muted">Version unknown</span>{/if}
+									<span><Places places={group.places} pages={data.pages} limit={group.places.length} /></span>
+								</div>
+							{/each}
+						</details>
+					{:else if places.length}
+						<p class="small"><Places {places} pages={data.pages} /> · {versions[0]?.version || 'Version unknown'}</p>
+					{:else}
+						<p class="small muted">No recorded use</p>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -86,3 +97,21 @@
 		<p class="empty">No package matches. <a href="/tools/packages">Clear the filters</a></p>
 	{/if}
 {/if}
+
+<style>
+	details {
+		margin-top: 0.375rem;
+	}
+	summary {
+		color: var(--accent);
+		padding-block: 0.5rem;
+	}
+	.release {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		gap: 0.75rem;
+		padding-block: 0.625rem;
+		border-top: 1px solid var(--line);
+		overflow-wrap: anywhere;
+	}
+</style>

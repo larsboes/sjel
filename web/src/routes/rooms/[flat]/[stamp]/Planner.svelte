@@ -135,6 +135,18 @@
 	}
 
 	// Trying something out.
+	// A link from Gear never changes an existing draft until the owner places the item.
+	const trial = $derived(data.things.find((t) => t.id === data.trial));
+	const placed = $derived(trial && here.find((piece) => piece.item === trial.id));
+	function tryItem() {
+		if (!trial) return;
+		show('plan');
+		if (placed) selected = placed.id;
+		else {
+			thing = 'i' + trial.id;
+			addThing();
+		}
+	}
 	let thing = $state('');
 	let own = $state({ label: '', w: '', d: '' });
 	const metres = (text: string | number) => Number(String(text).replace(',', '.')) / 100;
@@ -244,6 +256,19 @@
 		</div>
 	{/if}
 </div>
+
+{#if data.trial && (!placed || selected !== placed.id)}
+	<div class="row" data-wide>
+		{#if trial}
+			<button class="button primary" onclick={tryItem} disabled={!ready}>
+				{placed ? 'Find' : 'Place'} {trial.name} · {size(trial)}
+			</button>
+		{:else}
+			<p role="status">This item is no longer available with a width and depth.</p>
+			<a class="small" href={base}>Dismiss</a>
+		{/if}
+	</div>
+{/if}
 
 <div class="planner">
 	<div class={['room', { large }]}>

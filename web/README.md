@@ -72,7 +72,9 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 ## Finance and Mac
 
-`/finance`, `/finance/investments` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac. Without a snapshot, each page says how to send one.
+`/finance`, `/finance/investments` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
+Without a snapshot, each page says how to send one.
+The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
@@ -306,6 +308,9 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 
 ## Live dispatch
 
+Select a machine to narrow the job lists. The timeline, summary and recent failures still cover the whole queue.
+A waiting job follows its estimate. Without an assignment or estimate it appears under each machine it waits for.
+
 `/queue` shows the job broker of the homelab: the machines, and the failed, running, waiting and finished jobs. Projects has one line
 with a link to it, which names failed jobs with an icon. The code is in [src/lib/queue](src/lib/queue), [src/lib/server/queue](src/lib/server/queue) and
 [src/routes/queue](src/routes/queue).
@@ -393,6 +398,11 @@ updates and open decisions from `decisions`. It has no table and no data of its 
 - `GET /api/map` gives the native apps every node and link without a layout. A link names its ends by their place in `nodes`.
   `inferred`, `version`, `verdict` and `proposed` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
 - `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
+
+From Security or the map, open the packages with findings, urgent first. Select a version to see where it runs.
+A package link accepts `&version=`. **Reported here** requires a match on technology, package, place and version in the scan.
+**Used in** only says where the package appears. The package totals always cover all versions.
+In Packages, **Multiple versions** finds packages with two or more known versions. Expand the row for the places that use each one.
 
 ## Atlas
 
@@ -493,6 +503,9 @@ Items change through the [shared editor](#records). One address is only for gear
 | `PUT /api/gear/pictures/<id>` | A JPEG, PNG or WebP file, with its type in `Content-Type`. It works for both owners, because it does not change the item. |
 
 `packingItems(db)` gives the packable items with category, weight, bag and kinds of trip to the packing list of a trip.
+**Try in a room** on a measured item or wish opens a scan. Place it in the local draft or find it there.
+Undo reverses placement. Only Save writes a layout. Neither changes the item.
+
 The page `/gear/packing` saves no ticks.
 
 ## Rooms

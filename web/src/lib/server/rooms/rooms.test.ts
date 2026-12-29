@@ -203,6 +203,8 @@ test('only things with a size can be tried, wishes first', () => {
 		}),
 		() => {}
 	);
+	expect(thingsToTry(db, 'Case').map((t) => t.id)).toEqual(['Case']);
+	expect(thingsToTry(db, 'Gone')).toEqual([]);
 	expect(thingsToTry(db).map((t) => [t.name, t.wish, t.w, t.d])).toEqual([['Case', true, 1.2, 0.3], ['Desk', false, 1.6, 0.8]]);
 });
 

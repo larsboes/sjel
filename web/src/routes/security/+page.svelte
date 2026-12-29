@@ -10,7 +10,14 @@
 
 <div class="block" data-wide>
 	<ToolsHead heading="Security" age={data.age} />
-	{#if data.headline}<p>{data.headline}</p>{/if}
+	<div class="row">
+		{#if data.headline}<p>{data.headline}</p>{/if}
+		{#if data.firstPackage}
+			<a class="button" href="/map?view=drawing&at={encodeURIComponent(data.firstPackage)}">
+				Explore {counted(data.packageCount, 'package')} with findings
+			</a>
+		{/if}
+	</div>
 </div>
 
 {#if security}

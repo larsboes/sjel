@@ -97,11 +97,26 @@ export function group(jobs: Job[], now: number): Groups {
 	return groups;
 }
 
+// Filter after grouping so a later success anywhere still resolves an earlier failure.
+export function jobsOn(groups: Groups, machine: string): Groups {
+	if (!machine) return groups;
+	const here = (job: Job) => job.node === machine;
+	return {
+		failed: groups.failed,
+		running: groups.running.filter(here),
+		waiting: groups.waiting.filter((job) =>
+			(job.node ?? job.estimate?.node) === machine ||
+			(!job.node && !job.estimate && job.waiting.some((w) => w.node === machine))
+		),
+		finished: groups.finished.filter(here)
+	};
+}
+
 /** The short text at the end of a row, and a second one that only a wide screen has room for. */
-export function rowText(job: Job, now: number): { main: string; more: string } {
+export function rowText(job: Job, now: number, machine = ''): { main: string; more: string } {
 	const { state, estimate, startedAt, endedAt } = job;
 	if (state === 'queued') {
-		const why = job.waiting.find(({ node }) => node === estimate?.node) ?? job.waiting[0];
+		const why = job.waiting.find(({ node }) => node === (machine || estimate?.node)) ?? job.waiting[0];
 		const main = why ? waitingText(why) : job.reason || 'Waiting';
 		return { main, more: estimate ? `starts ${estimate.startAt > now ? inAbout(estimate.startAt - now) : 'about now'}` : '' };
 	}

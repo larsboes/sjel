@@ -368,6 +368,7 @@
 			node.label,
 			node.kind === 'mac' ? '' : node.kind,
 			node.detail,
+			'version' in node && node.version ? String(node.version) : '',
 			'uses' in node && node.kind === 'technology' && node.uses
 				? `used in ${node.uses} ${node.uses === 1 ? 'project' : 'projects'}`
 				: '',
@@ -386,7 +387,12 @@
 	const titleSize = $derived(focus ? 13 : Math.min(26, Math.max(14, 13 / camera.k)));
 </script>
 
-<div class={['map', { narrow }]} bind:clientWidth={width} bind:clientHeight={stageHeight}>
+<div
+	class={['map', { narrow }]}
+	bind:clientWidth={width}
+	bind:clientHeight={stageHeight}
+	style:max-height={!narrow && focus && scene ? `max(18rem, ${naturalHeight(scene, width)}px)` : undefined}
+>
 	{#if scene}
 		<svg
 			bind:this={svg}

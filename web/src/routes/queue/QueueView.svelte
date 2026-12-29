@@ -2,7 +2,7 @@
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { DONE, FOLLOW_MS, PROBLEMS } from '#lib/queue/actions.js';
 	import type { Action, Job, Problem, Queue } from '#lib/queue/model.js';
-	import { ago, counts, group, headline } from '#lib/queue/view.js';
+	import { ago, counts, group, headline, jobsOn } from '#lib/queue/view.js';
 	import JobRow from './JobRow.svelte';
 	import Machines from './Machines.svelte';
 
@@ -19,7 +19,10 @@
 	/** Seconds that the answer to an action stays on the page. */
 	const NOTE_FOR = 30;
 
-	const groups = $derived(queue && group(queue.jobs, now));
+	let selected = $state('');
+	const machine = $derived(queue && queue.nodes.length > 1 && queue.nodes.some((n) => n.name === selected) ? selected : '');
+	const all = $derived(queue && group(queue.jobs, now));
+	const groups = $derived(all && jobsOn(all, machine));
 	const controls = $derived(queue?.jobs.some(({ actions }) => actions.length) ?? false);
 
 	// By job ID and outside the rows, so they survive a job that moves to another section.
@@ -76,6 +79,7 @@
 {#snippet row(job: Job)}
 	<JobRow
 		{job}
+		{machine}
 		{now}
 		{controls}
 		note={shownNote?.id === job.id ? shownNote.text : ''}
@@ -108,8 +112,8 @@
 				<span class="small muted number live"><i></i>Live, {ago(now - lastContact)}</span>
 			{/if}
 		</div>
-		{#if groups}
-			<p class="summary">{headline(groups, now)}</p>
+		{#if all}
+			<p class="summary">{headline(all, now)}</p>
 		{:else if queue === null}
 			<p class="notice">
 				<strong>No live data.</strong>
@@ -125,9 +129,25 @@
 		{shownNote?.text}
 	</p>
 
-	{#if queue && groups}
+	{#if queue && groups && all}
 		{@render section('Failed', groups.failed, true)}
-		{#if queue.nodes.length}<Machines {queue} {groups} {now} />{/if}
+		{#if queue.nodes.length}<Machines {queue} groups={all} {now} />{/if}
+		{#if queue.nodes.length > 1}
+			<div class="row tight">
+				<select class="input" aria-label="Jobs by machine" value={machine} onchange={(e) => {
+					selected = e.currentTarget.value;
+					confirming = undefined;
+				}}>
+					<option value="">All machines</option>
+					{#each queue.nodes as node (node.name)}
+						<option value={node.name}>{node.name}</option>
+					{/each}
+				</select>
+				{#if machine && !groups.running.length && !groups.waiting.length}
+					<span class="small muted">No active jobs</span>
+				{/if}
+			</div>
+		{/if}
 		{@render section('Running', groups.running)}
 		{@render section('Waiting', groups.waiting)}
 		{#if groups.finished.length}

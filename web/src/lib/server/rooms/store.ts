@@ -44,11 +44,14 @@ export function readRoom(db: Database, flat: string, stamp: string): { plan: Pla
 }
 
 export type LayoutName = { id: string; name: string; updated: string };
-export function listScans(db: Database): { flat: string; stamp: string; layouts: LayoutName[] }[] {
+export function scanNames(db: Database) {
 	return db
 		.query<{ flat: string; stamp: string }, []>('select flat, stamp from room_scans order by flat collate nocase, stamp desc')
-		.all()
-		.map((scan) => ({ ...scan, layouts: listLayouts(db, scan.flat, scan.stamp) }));
+		.all();
+}
+
+export function listScans(db: Database): { flat: string; stamp: string; layouts: LayoutName[] }[] {
+	return scanNames(db).map((scan) => ({ ...scan, layouts: listLayouts(db, scan.flat, scan.stamp) }));
 }
 
 /** The scans with a small plan of each one. */
@@ -59,16 +62,16 @@ export const listRooms = (db: Database) =>
 	});
 
 /** Measured things to try in a room: wishes first. The rooms read the records and not the gear pages. */
-export function thingsToTry(db: Database): { id: string; name: string; wish: boolean; w: number; d: number; h: number }[] {
+export function thingsToTry(db: Database, item: string | null = null): { id: string; name: string; wish: boolean; w: number; d: number; h: number }[] {
 	type Row = { id: string; name: string; status: string | null; w: number; d: number; h: number | null };
 	return db
-		.query<Row, []>(
+		.query<Row, [string | null]>(
 			`select id, name, lower(fields ->> 'status') as status, cast(fields ->> 'width_cm' as real) as w,
 				cast(fields ->> 'depth_cm' as real) as d, cast(fields ->> 'height_cm' as real) as h
-			from items where w between 1 and 2000 and d between 1 and 2000 and coalesce(status, '') <> 'retired'
+			from items where (?1 is null or id = ?1) and w between 1 and 2000 and d between 1 and 2000 and coalesce(status, '') <> 'retired'
 			order by coalesce(status, '') <> 'wishlist', name collate nocase`
 		)
-		.all()
+		.all(item)
 		.map((r) => ({ id: r.id, name: r.name, wish: r.status === 'wishlist', w: r.w / 100, d: r.d / 100, h: (r.h ?? 0) / 100 }));
 }
 

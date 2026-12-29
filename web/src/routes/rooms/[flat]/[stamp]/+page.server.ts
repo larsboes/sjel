@@ -12,5 +12,5 @@ export const load: PageServerLoad = ({ params: { flat, stamp }, url }) => {
 	const id = url.searchParams.get('layout');
 	const layout = id ? readLayout(db, plan, flat, stamp, id) : null;
 	if (id && !layout) error(404, 'This layout does not exist.');
-	return { flat, stamp, plan, space, splat: splatOf(db, flat, stamp), layout, layouts: listLayouts(db, flat, stamp), things: thingsToTry(db) };
+	return { trial: url.searchParams.get('try'), flat, stamp, plan, space, splat: splatOf(db, flat, stamp), layout, layouts: listLayouts(db, flat, stamp), things: thingsToTry(db) };
 };

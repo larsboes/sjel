@@ -5,6 +5,7 @@
 
 	type Props = {
 		job: Job;
+		machine: string;
 		now: number;
 		/** Some job in the list takes actions, so each row keeps the room for them. */
 		controls: boolean;
@@ -15,7 +16,7 @@
 		confirm: (ask: boolean) => void;
 		act: (action: Action) => void;
 	};
-	let { job, now, controls, note, pending, confirming, open = $bindable(), confirm, act }: Props = $props();
+	let { job, machine, now, controls, note, pending, confirming, open = $bindable(), confirm, act }: Props = $props();
 
 	const LABELS: Record<Action, string> = { cancel: 'Cancel', retry: 'Retry', 'move-up': 'Move up' };
 	const BUSY: Record<Action, string> = { cancel: 'Cancelling…', retry: 'Adding…', 'move-up': 'Moving…' };
@@ -23,7 +24,7 @@
 
 	/** A phone shows the name without its group, as the Projects page does. The details have all of it. */
 	const group = $derived(job.project.slice(0, job.project.lastIndexOf('/') + 1));
-	const text = $derived(rowText(job, now));
+	const text = $derived(rowText(job, now, machine));
 	const actions = $derived(ORDER.filter((action) => job.actions.includes(action)));
 	/** The pressed button stays until the answer, also when the job does not offer it any more. */
 	const buttons = $derived(pending && !actions.includes(pending) ? [pending] : actions);

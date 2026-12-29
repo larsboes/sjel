@@ -213,6 +213,7 @@ test('packages filter by kind, project and state', () => {
 	expect(names({ kind: 'brew' })).toEqual(['delta']);
 	expect(names({ project: 'own/auto' })).toEqual(['alpha']);
 	expect(names({ state: 'findings' })).toEqual(['alpha']);
+	expect(names({ state: 'mixed' })).toEqual(['alpha']);
 	expect(names({ state: 'undecided' })).toEqual(['delta']);
 	const [alpha] = views.packages(stars!, 'alpha', { state: '', kind: '', project: '' }, 50).rows;
 	expect(alpha).toMatchObject({ findings: 2, urgent: 1 });

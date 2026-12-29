@@ -9,6 +9,7 @@
 		vuln: string;
 		route: string;
 		reason: string;
+		mapHref?: string;
 		packageHref?: string;
 		technology?: string;
 	};
@@ -25,6 +26,7 @@
 					></span
 				>
 				<span class="facts">
+					{#if update.mapHref}<a class="small" href={update.mapHref}>Map</a>{/if}
 					{#if update.technology}<a class="small" href="/tools/technology/{encodeURIComponent(update.technology)}">{update.technology}</a>{/if}
 					<span>{update.route}</span><Severity of={update.severity} />
 				</span>

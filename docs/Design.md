@@ -35,6 +35,7 @@ Beauty is a reason of its own. A lovely element may stay although it has no othe
 - **Content sits on translucent cards** with a fine bright edge. Text keeps its contrast on every background colour.
 - **Navigation floats.** On a wide screen it is a glass panel beside the page, on a phone a glass bar in reach of the thumb.
 - **Large groups first.** A page with many entries starts with a few groups that open in place, never with a cloud of small names.
+- **Tools and Security share an interactive graph.** Follow a package to its versions, the projects that use them and the findings the scan reports there.
 - **A room looks like a room.** The 3D view has light, shadows, a wood floor and furniture, and its controls float on it.
 - **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.

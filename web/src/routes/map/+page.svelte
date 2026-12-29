@@ -14,9 +14,10 @@
 	const troubles = $derived(data.ages.filter((age) => age.state !== 'ok'));
 	const allNodes = $derived(data.overview.regions.flatMap((r) => r.nodes));
 	/** An address of this page. What is not named stays out, except the filter and the view. */
-	function address({ at = '', q = '', filter = data.filter, drawing = data.drawing } = {}) {
+	function address({ at = '', q = '', version = '', filter = data.filter, drawing = data.drawing } = {}) {
 		const query = new URLSearchParams();
 		if (at) query.set('at', at);
+		if (version) query.set('version', version);
 		if (filter) query.set('filter', filter);
 		if (drawing) query.set('view', 'drawing');
 		if (q) query.set('q', q);
@@ -100,7 +101,7 @@
 		const text = String(new FormData(form).get('q') ?? '');
 		const first = data.results.nodes[0];
 		if (sent && first && text.trim() === data.search) goto(href(first));
-		else goto(address({ at: data.at, q: text }), { replace: true, reset: false });
+		else goto(address({ at: data.at, version: data.version, q: text }), { replace: true, reset: false });
 	}
 </script>
 
@@ -119,6 +120,14 @@
 			{#if node.version}<span class="muted small number">{node.version}</span>{/if}
 			{#if node.inferred}<span class="muted small">not stated in a note</span>{/if}
 			{@render mark(node)}
+			{#if node.reports?.length}
+				<details class="reports small">
+					<summary>Scan details</summary>
+					{#each node.reports as report, i (i)}
+						<p>{report.advisory} · {report.version} <Severity of={report.severity} /></p>
+					{/each}
+				</details>
+			{/if}
 		</li>
 	{/each}
 {/snippet}
@@ -160,15 +169,55 @@
 </div>
 
 <div class="meta" data-wide>
+	{#if !focus}
 	<p class="muted small">
 		{counted(counts.projects, 'project')}, {counted(counts.technologies, 'technology', 'technologies')},
 		{counted(counts.packages, 'package')}{#if counts.decisions}{' · '}<a href="/security">{counted(counts.decisions, 'decision')}</a>{/if}{#if counts.updates}{' · '}<a href="/security#projects">{counted(counts.updates, 'update')}</a>{/if}
 	</p>
-	{#if data.overview.regions.length}
+	{/if}
+	{#if data.overview.regions.length || focus}
 		<nav class="segments" aria-label="View of the map" data-sveltekit-reset="false">
-			<a href={address({ at: data.at, drawing: false })} aria-current={data.drawing ? undefined : 'true'}>Groups</a>
-			<a href={address({ at: data.at, drawing: true })} aria-current={data.drawing ? 'true' : undefined}>Drawing</a>
+			<a href={address({ at: data.at, version: data.version, drawing: false })} aria-current={data.drawing ? undefined : 'true'}>Groups</a>
+			<a href={address({ at: data.at, version: data.version, drawing: true })} aria-current={data.drawing ? 'true' : undefined}>Drawing</a>
 		</nav>
+	{/if}
+	{#if data.packages.length && (!focus || focus.node.findings)}
+		<div class="review">
+			{#if focus && data.packages.length > 1}
+				<select class="input" aria-label="Packages with findings" value={data.at} onchange={(e) => goto(address({ at: e.currentTarget.value }), { reset: false })}>
+					{#each data.packages as pkg (pkg.id)}
+						<option value={pkg.id}>{pkg.name} · {pkg.kind} · {counted(pkg.findings, 'finding')}{pkg.urgent ? ', urgent' : ''}</option>
+					{/each}
+				</select>
+			{:else if focus}
+				<a class="small" href="/security">Security · {counted(focus.node.findings, 'finding')}</a>
+			{:else}
+				<a class="button" href={address({ at: data.packages[0]!.id, drawing: true })}>Explore {counted(data.packages.length, 'package')} with findings</a>
+			{/if}
+		</div>
+	{/if}
+	{#if focus?.versions && focus.versions.length > 5}
+		<select class="input release" aria-label="Installed version" value={data.version}
+			onchange={(e) => goto(address({ at: data.at, version: e.currentTarget.value }), { reset: false })}>
+			<option value="">All versions</option>
+			{#each focus.versions as v (v.version)}
+				{#if v.version}<option value={v.version}>{v.version} · {counted(v.count, 'place')}</option>{/if}
+			{/each}
+		</select>
+	{:else if focus?.versions && (focus.versions.length > 1 || data.version)}
+		<nav class="chips" aria-label="Installed versions" data-sveltekit-reset="false">
+			<a class="chip" href={address({ at: data.at, version: '' })} aria-current={data.version ? undefined : 'true'}>All versions</a>
+			{#each focus.versions as v (v.version)}
+				{#if v.version}
+					<a class="chip" href={address({ at: data.at, version: v.version })} aria-current={data.version === v.version ? 'true' : undefined}>
+						{v.version} <span class="number">· {counted(v.count, 'place')}</span>
+					</a>
+				{/if}
+			{/each}
+		</nav>
+	{/if}
+	{#if data.version && focus?.versions && !focus.versions.some((v) => v.version === data.version)}
+		<p class="notice">No recorded use of this version. <a href={address({ at: data.at })}>All versions</a></p>
 	{/if}
 	{#if !focus && data.overview.regions.length}
 		<nav class="chips" aria-label="Filter the map" data-sveltekit-reset="false">
@@ -190,7 +239,7 @@
 	<p class="notice">The data no longer has this entry. <a href={address({ filter: '' })}>Show the whole map</a></p>
 {/if}
 
-{#if data.drawing && data.overview.regions.length}
+{#if data.drawing && (data.overview.regions.length || focus)}
 	<div data-wide>
 		<MapView regions={data.overview.regions} links={data.overview.links} {focus} {matched} hrefOf={(at) => address({ at })} />
 	</div>
@@ -201,7 +250,7 @@
 	</p>
 	<div class={['focus', { both: sides.left.length && sides.right.length }]} data-wide>
 		<div class="hub">
-			<a class="back" href={address()} data-sveltekit-reset="false">Whole map</a>
+			{#if !data.drawing}<a class="back" href={address()} data-sveltekit-reset="false">Whole map</a>{/if}
 			<div class="panel about">
 				<h2>{focus.node.label}</h2>
 				{#if focus.node.kind !== 'project'}<p>{focus.node.detail}</p>{/if}
@@ -246,7 +295,7 @@
 			{/if}
 			{#if focus.node.findings}
 				<section class="panel">
-					<h3>{counted(focus.node.findings, 'open finding')}</h3>
+					<h3>{counted(focus.node.findings, 'open finding')}{focus.node.kind === 'package' ? ' across all versions' : ''}</h3>
 					<ul class="problems" role="list">
 						{#each focus.problems.slice(0, PROBLEMS) as problem, i (i)}
 							<li>
@@ -380,9 +429,35 @@
 		gap: 1rem 2rem;
 	}
 	.meta {
-		display: grid;
-		justify-items: start;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: 0.625rem;
+	}
+	.meta > p, .chips {
+		flex-basis: 100%;
+	}
+	.reports {
+		flex-basis: 100%;
+		overflow-wrap: anywhere;
+	}
+	.reports summary {
+		color: var(--accent);
+	}
+	.reports p {
+		padding-block: 0.375rem;
+	}
+	.release {
+		max-width: 20rem;
+	}
+	.release,
+	.review select {
+		border-radius: 2rem;
+	}
+	.review,
+	.review select {
+		max-width: 100%;
+		min-width: 0;
 	}
 	.chips {
 		display: flex;

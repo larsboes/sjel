@@ -420,12 +420,13 @@ const KIND_LABELS: Record<string, string> = {
 };
 export const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
-const findingCount = (p: Package) =>
+export const findingCount = (p: Package) =>
 	Object.entries(p.findings).reduce((sum, [key, n]) => sum + (key === 'urgent' ? 0 : n), 0);
 
 const PACKAGE_STATES: Record<string, [string, (p: Package) => boolean]> = {
 	'': ['All', () => true],
 	findings: ['With findings', (p) => findingCount(p) > 0],
+	mixed: ['Multiple versions', (p) => new Set(p.uses.map((u) => u.version.trim()).filter(Boolean)).size > 1],
 	undecided: ['No verdict', (p) => !p.verdict]
 };
 

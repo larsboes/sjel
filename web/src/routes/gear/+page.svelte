@@ -10,7 +10,7 @@
 	import Filters from '#lib/ui/Filters.svelte';
 	import { listQuery } from '#lib/ui/query.js';
 	import { counted } from '#lib/ui/text.js';
-	import type { itemPage } from '#lib/gear/lists.js';
+	import type { PageData as ItemData } from './[id]/$types.js';
 	import Beside from '#lib/ui/Beside.svelte';
 	import { Beside as Open } from '#lib/ui/beside.svelte.js';
 	import GearHead from './GearHead.svelte';
@@ -265,7 +265,7 @@
 		<p class="empty">No item matches. <a href="/gear?state=all">Show all items</a></p>
 	{/each}
 	</div></div>
-	{#snippet detail(data: ReturnType<typeof itemPage>)}<ItemFacts {data} narrow />{/snippet}
+	{#snippet detail(data: ItemData)}<ItemFacts {data} narrow />{/snippet}
 	</Beside>
 
 	{#if selecting}

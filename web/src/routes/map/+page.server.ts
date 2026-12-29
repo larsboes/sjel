@@ -1,5 +1,5 @@
 import { getApp } from '#lib/server/app.js';
-import { focus, overview, search } from '#lib/server/map/map.js';
+import { focus, overview, reviewPackages, search } from '#lib/server/map/map.js';
 import { listQuery } from '#lib/ui/query.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import type { PageServerLoad } from './$types.js';
@@ -13,9 +13,12 @@ export const load: PageServerLoad = ({ url }) => {
 	const filter = get('filter');
 	const drawing = get('view') === 'drawing';
 	const sources = { stack: all.stack, stars: all.stars, decisions: all.decisions };
-	const found = at ? focus(sources, at) : null;
+	const version = at.startsWith('package:') ? get('version') : '';
+	const found = at ? focus(sources, at, version) : null;
 	return {
 		at,
+		version,
+		packages: !found || found.node.kind === 'package' ? reviewPackages(all.stars) : [],
 		filter,
 		drawing,
 		search: text,

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import type { itemPage } from '#lib/gear/lists.js';
+	import type { PageData as ItemData } from './[id]/$types.js';
 	import { counted } from '#lib/ui/text.js';
+	import { when } from '../rooms/when.js';
 	import { euro, weight } from './format.js';
 
 	/** What an item is and where it is, for its page and for the panel beside the list. */
-	let { data, narrow = false }: { data: ReturnType<typeof itemPage>; narrow?: boolean } = $props();
+	let { data, narrow = false }: { data: ItemData; narrow?: boolean } = $props();
 	const { item } = $derived(data);
 	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 	const facts = $derived(
@@ -64,6 +65,18 @@
 	</dl>
 {/if}
 
+{#if data.scans.length}
+	<details class="panel" data-sveltekit-reload>
+		<summary class="name">Try in a room</summary>
+		<ul class="rows" role="list">
+			{#each data.scans as { flat, stamp } (flat + '/' + stamp)}
+				<li class="row opens">
+					<a href="/rooms/{encodeURIComponent(flat)}/{stamp}?try={encodeURIComponent(item.id)}">{flat} · {when(stamp)}</a>
+				</li>
+			{/each}
+		</ul>
+	</details>
+{/if}
 </div>
 </div>
 

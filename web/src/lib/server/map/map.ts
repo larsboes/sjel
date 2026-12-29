@@ -1,5 +1,6 @@
 import type { Decisions, Stack, Stars } from '../overview/schemas.js';
-import { kindLabel, matcher, severityRank, THIS_MAC } from '../overview/views.js';
+import { versionGroups } from '#lib/package-versions.js';
+import { findingCount, kindLabel, matcher, severityRank, THIS_MAC } from '../overview/views.js';
 
 /** Projects, this Mac, technologies and packages. A package with a technology note is part of that technology. */
 export type Kind = 'project' | 'mac' | 'technology' | 'package';
@@ -18,7 +19,11 @@ export type MapNode = {
 export type Relation = 'connects' | 'instead' | 'uses' | 'includes';
 type Edge = { from: string; to: string; relation: Relation; inferred: boolean; version: string };
 
-export type Neighbour = MapNode & { inferred: boolean; version: string };
+export type Neighbour = MapNode & {
+	inferred: boolean;
+	version: string;
+	reports?: { advisory: string; version: string; severity: string }[];
+};
 export type Side = 'left' | 'right';
 export type Group = { title: string; side: Side; nodes: Neighbour[] };
 export type FocusUpdate = {
@@ -38,6 +43,7 @@ export type FocusDecision = {
 };
 export type Focus = {
 	node: MapNode;
+	versions?: { version: string; count: number }[];
 	verdict: string;
 	proposed: boolean;
 	facts: { label: string; value: string }[];
@@ -70,8 +76,16 @@ const folderOf = (name: string) => {
 	return Object.hasOwn(FOLDERS, folder) ? FOLDERS[folder]! : folder.charAt(0).toUpperCase() + folder.slice(1);
 };
 const placeOf = (f: { project: string; target: string }) => f.project || f.target;
-const packageFindings = (findings: Record<string, number>) =>
-	Object.entries(findings).reduce((sum, [key, n]) => sum + (key === 'urgent' ? 0 : n), 0);
+/** Include packages even when the overview folds them into a technology. */
+export function reviewPackages(stars: Stars | null) {
+	return (stars?.packages ?? [])
+		.filter((p) => findingCount(p) > 0)
+		.map((p) => ({
+			id: nodeId('package', p.id), name: p.name, kind: kindLabel(p.kind),
+			findings: findingCount(p), urgent: p.findings.urgent ?? 0
+		}))
+		.sort((a, b) => b.urgent - a.urgent || b.findings - a.findings || a.name.localeCompare(b.name));
+}
 
 function build({ stack, stars }: Sources): Index {
 	const nodes = new Map<string, MapNode>();
@@ -137,7 +151,7 @@ function build({ stack, stars }: Sources): Index {
 			label: p.name,
 			detail: p.description || kindLabel(p.kind),
 			group: kindLabel(p.kind),
-			findings: packageFindings(p.findings),
+			findings: findingCount(p),
 			urgent: (p.findings.urgent ?? 0) > 0
 		});
 		if (known) link(technology, id, 'includes');
@@ -283,7 +297,7 @@ export function overview(sources: Sources) {
 const hasTechnology = (index: Index, id: string) =>
 	(index.around.get(id) ?? []).some((e) => e.relation === 'includes' && e.to === id);
 
-export function focus(sources: Sources, id: string): Focus | null {
+export function focus(sources: Sources, id: string, version = ''): Focus | null {
 	const index = indexOf(sources);
 	const node = index.nodes.get(id);
 	if (!node) return null;
@@ -394,8 +408,28 @@ export function focus(sources: Sources, id: string): Focus | null {
 		};
 	}
 	const p = sources.stars!.packages.find((x) => nodeId('package', x.id) === id)!;
+	const versions = versionGroups(p.uses);
+	const uses = Map.groupBy(p.uses.filter((u) => !version || u.version.trim() === version), (u) => placeId(u.by));
+	// Package totals alone cannot identify the projects with findings.
+	const sameName = sources.stars!.packages.filter((other) => other.name === p.name && other.technology === p.technology);
+	const findings = sameName.length === 1 && p.technology
+		? sources.stack?.technologies.find((t) => t.name === p.technology)?.findings.filter((f) => f.package === p.name && f.version) ?? []
+		: [];
+	const byPlace = Map.groupBy(findings, (f) => placeId(placeOf(f)));
+	const places = pick((_, n) => isPlace(n) && uses.has(n.id)).map((place) => {
+		const installed = new Set(uses.get(place.id)!.map((u) => u.version.trim()));
+		const reported = (byPlace.get(place.id) ?? []).filter((f) => installed.has(f.version));
+		return {
+			...place,
+			version: [...installed].map((v) => v || 'Version unknown').join(', '),
+			findings: reported.length,
+			urgent: reported.some((f) => f.urgent),
+			reports: reported.map((f) => ({ advisory: f.vuln, version: f.version, severity: f.severity }))
+		};
+	});
 	return {
 		...base,
+		versions: versions.map((group) => ({ version: group.version, count: group.places.length })),
 		verdict: p.verdict,
 		facts: [
 			{ label: 'Kind', value: kindLabel(p.kind) },
@@ -412,7 +446,8 @@ export function focus(sources: Sources, id: string): Focus | null {
 		page: `/tools/packages?q=${encodeURIComponent(p.name)}`,
 		groups: shown([
 			group('Part of', 'left', (e) => e.relation === 'includes'),
-			group('Used in', 'right', (_, n) => isPlace(n))
+			{ title: 'Reported here', side: 'right', nodes: places.filter((n) => n.findings) },
+			{ title: 'Used in', side: 'right', nodes: places.filter((n) => !n.findings) }
 		])
 	};
 }

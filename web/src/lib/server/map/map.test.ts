@@ -6,7 +6,7 @@ import { fitText, focusScene, linesFrom, naturalHeight, overviewScene, share, ST
 import { stack, stars } from '../../../../test/fixtures.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { loadAll } from '../overview/views.js';
-import { focus, overview, search } from './map.js';
+import { focus, overview, reviewPackages, search } from './map.js';
 
 let folder: string;
 let store: SnapshotStore;
@@ -52,6 +52,26 @@ test('a technology shows what it works with, where it runs and what is wrong', (
 		['Replaced by', 'technology:Alpha/UI'],
 		['Used in', 'mac:This Mac']
 	]);
+});
+
+test('package review links only findings at the recorded place and version', () => {
+	const copy = structuredClone(stars);
+	const pkg = copy.packages[0]!;
+	pkg.uses.push({ by: 'own/auto', version: '2' }, ...pkg.uses);
+	const all = load({ stack, stars: copy });
+	const id = 'package:npm:alpha';
+	expect(reviewPackages(all.stars)).toMatchObject([{ id, urgent: 1, findings: 2 }]);
+	const view = focus(all, id)!;
+	expect(view.versions?.map((v) => v.count)).toEqual([1, 1, 1]);
+	expect(view.groups.find((g) => g.title === 'Reported here')?.nodes).toMatchObject([
+		{ id: 'project:own/auto', version: '1.0.0, 2', findings: 2, urgent: true }
+	]);
+	expect(focus(all, id, '2')!.groups.at(-1)).toMatchObject({
+		title: 'Used in', nodes: [{ id: 'project:own/auto', version: '2', findings: 0, urgent: false }]
+	});
+	expect(focus(all, id, 'gone')!.groups.map((g) => g.title)).toEqual(['Part of']);
+	copy.packages.push({ ...pkg, id: 'other:alpha' });
+	expect(focus(load({ stack, stars: copy }), id)!.groups.some((g) => g.title === 'Reported here')).toBe(false);
 });
 
 test('a project shows a package once, under its technology', () => {

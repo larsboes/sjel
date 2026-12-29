@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { job as liveJob, node as liveNode, scenario } from '../../../test/queue.js';
 import { matchesExample } from '../../../test/phone/example.js';
 import type { Job, Node, Queue } from './model.js';
-import { ago, counts, duration, group, headline, machine, needsOwner, rowText, timeline } from './view.js';
+import { ago, counts, duration, group, headline, jobsOn, machine, needsOwner, rowText, timeline } from './view.js';
 
 const now = 1_800_000_000;
 const job = (index: number, state: string, more: object = {}) => liveJob(now, index, 'own/app', 'check', state, more) as Job;
@@ -13,6 +13,19 @@ const queue = (name: string): Queue => {
 };
 const groups = (name: string) => group(queue(name).jobs, now);
 const ids = (jobs: Job[]) => jobs.map(({ id }) => Number.parseInt(id, 16));
+
+test('machine focus follows estimates and blockers but keeps failures from every machine', () => {
+	const all = groups('busy');
+	all.failed.push(job(11, 'failed', { node: 'node-b' }));
+	const a = jobsOn(all, 'node-a');
+	expect(ids(a.failed)).toEqual([11]);
+	expect(ids(a.running)).toEqual([3]);
+	expect(ids(a.waiting)).toEqual([6]);
+	expect(rowText(a.waiting[0]!, now, 'node-b').main).toContain('node-b');
+	expect(ids(a.finished)).toEqual([]);
+	expect(ids(jobsOn(all, 'node-b').waiting)).toEqual([4, 5, 6, 7]);
+	expect(jobsOn(all, '')).toBe(all);
+});
 
 test('failed, timed out and interrupted jobs come first, the newest on top', () => {
 	const ended = (index: number, state: string, minutes: number) => job(index, state, { endedAt: now - minutes * 60 });

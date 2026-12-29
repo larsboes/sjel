@@ -16,7 +16,7 @@
 		evidence?: string;
 		saved?: Saved | null;
 	};
-	type LinkedFix = Fix & { packageHref?: string; technology?: string };
+	type LinkedFix = Fix & { mapHref?: string; packageHref?: string; technology?: string };
 	type Props = {
 		items: Item[];
 		fixes: LinkedFix[];
@@ -113,6 +113,7 @@
 					from {fix.current} to {fix.latest}
 				</h3>
 				<div class="facts">
+					{#if fix.mapHref}<a class="small" href={fix.mapHref}>Map</a>{/if}
 					{#if fix.technology}
 						<a class="small" href="/tools/technology/{encodeURIComponent(fix.technology)}">{fix.technology}</a>
 					{/if}
