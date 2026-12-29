@@ -6,25 +6,25 @@
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import { counted, someOf } from '#lib/ui/text.js';
 	import Verdict from '#lib/ui/Verdict.svelte';
+	import MapView from './MapView.svelte';
 
 	let { data } = $props();
 	const focus = $derived(data.focus);
 	const counts = $derived(data.overview.counts);
 	const troubles = $derived(data.ages.filter((age) => age.state !== 'ok'));
 	const allNodes = $derived(data.overview.regions.flatMap((r) => r.nodes));
-	const href = (node: MapNode) => {
-		const query = new URLSearchParams({ at: node.id });
-		if (data.filter) query.set('filter', data.filter);
-		return `/map?${query}`;
-	};
-	const filterHref = (value: string) => {
+	/** An address of this page. What is not named stays out, except the filter and the view. */
+	function address({ at = '', q = '', filter = data.filter, drawing = data.drawing } = {}) {
 		const query = new URLSearchParams();
-		if (data.at) query.set('at', data.at);
-		if (data.search) query.set('q', data.search);
-		if (value) query.set('filter', value);
+		if (at) query.set('at', at);
+		if (filter) query.set('filter', filter);
+		if (drawing) query.set('view', 'drawing');
+		if (q) query.set('q', q);
 		const text = query.toString();
 		return text ? `/map?${text}` : '/map';
-	};
+	}
+	const href = (node: MapNode) => address({ at: node.id });
+	const filterHref = (filter: string) => address({ at: data.at, q: data.search, filter });
 
 	const FILTER_TESTS: Record<string, (n: OverviewNode) => boolean> = {
 		urgent: (n) => n.urgent,
@@ -78,7 +78,11 @@
 		left: focus?.groups.filter((g) => g.side === 'left') ?? [],
 		right: focus?.groups.filter((g) => g.side === 'right') ?? []
 	});
-	const backHref = $derived(data.filter ? `/map?filter=${data.filter}` : '/map');
+	/** The drawing dims what the filter leaves out. */
+	const matched = $derived.by(() => {
+		const test = data.filter ? FILTER_TESTS[data.filter] : undefined;
+		return test ? new Set(allNodes.filter(test).map((n) => n.id)) : null;
+	});
 	const PROBLEMS = 5;
 	const NAMES = 12;
 
@@ -94,13 +98,9 @@
 	}
 	function apply(sent = false) {
 		const text = String(new FormData(form).get('q') ?? '');
-		const query = new URLSearchParams();
-		if (data.at) query.set('at', data.at);
-		if (data.filter) query.set('filter', data.filter);
-		if (text) query.set('q', text);
 		const first = data.results.nodes[0];
 		if (sent && first && text.trim() === data.search) goto(href(first));
-		else goto(`/map?${query}`, { replace: true, reset: false });
+		else goto(address({ at: data.at, q: text }), { replace: true, reset: false });
 	}
 </script>
 
@@ -164,6 +164,12 @@
 		{counted(counts.projects, 'project')}, {counted(counts.technologies, 'technology', 'technologies')},
 		{counted(counts.packages, 'package')}{#if counts.decisions}{' · '}<a href="/security">{counted(counts.decisions, 'decision')}</a>{/if}{#if counts.updates}{' · '}<a href="/security#projects">{counted(counts.updates, 'update')}</a>{/if}
 	</p>
+	{#if data.overview.regions.length}
+		<nav class="segments" aria-label="View of the map" data-sveltekit-reset="false">
+			<a href={address({ at: data.at, drawing: false })} aria-current={data.drawing ? undefined : 'true'}>Groups</a>
+			<a href={address({ at: data.at, drawing: true })} aria-current={data.drawing ? 'true' : undefined}>Drawing</a>
+		</nav>
+	{/if}
 	{#if !focus && data.overview.regions.length}
 		<nav class="chips" aria-label="Filter the map" data-sveltekit-reset="false">
 			{#each filterOptions as opt (opt.value)}
@@ -181,16 +187,21 @@
 
 <DataAges of={troubles} />
 {#if data.unknown}
-	<p class="notice">The data no longer has this entry. <a href="/map">Show the whole map</a></p>
+	<p class="notice">The data no longer has this entry. <a href={address({ filter: '' })}>Show the whole map</a></p>
 {/if}
 
+{#if data.drawing && data.overview.regions.length}
+	<div data-wide>
+		<MapView regions={data.overview.regions} links={data.overview.links} {focus} {matched} hrefOf={(at) => address({ at })} />
+	</div>
+{/if}
 {#if focus}
 	<p class="visually-hidden" role="status">
 		{focus.node.label}: {focus.groups.map((g) => `${g.title} ${g.nodes.length}`).join(', ') || 'no connections'}
 	</p>
 	<div class={['focus', { both: sides.left.length && sides.right.length }]} data-wide>
 		<div class="hub">
-			<a class="back" href={backHref} data-sveltekit-reset="false">Whole map</a>
+			<a class="back" href={address()} data-sveltekit-reset="false">Whole map</a>
 			<div class="panel about">
 				<h2>{focus.node.label}</h2>
 				{#if focus.node.kind !== 'project'}<p>{focus.node.detail}</p>{/if}
@@ -276,45 +287,47 @@
 		{#if !focus.groups.length}<p class="muted">Nothing is connected to it.</p>{/if}
 	</div>
 {:else if data.overview.regions.length}
-	<div class="stage">
-		<div class="parts">
-			{#each parts as part (part.kind)}
-				<section aria-labelledby="part-{part.kind}">
-					<h2 id="part-{part.kind}">{part.title}</h2>
-					<div class="groups">
-						{#each part.groups as region (region.title)}
-							<details
-								class="panel group"
-								open={Boolean(data.filter) || open.includes(keyOf(region))}
-								ontoggle={(event) => toggled(region, event.currentTarget.open)}
-							>
-								<summary>
-									<span class="title">{region.title} <span class="muted number">{region.nodes.length}</span></span>
-									{#if urgentIn(region)}<span class="tag danger">{urgentIn(region)} urgent</span>{/if}
-									<span class="preview muted small">{someOf(region.nodes.map((n) => n.label), PREVIEW)}</span>
-								</summary>
-								<ul class="entries" role="list" data-sveltekit-reset="false">
-									{#each region.nodes as node (node.id)}
-										<li>
-											<a class="name" href={href(node)}>{node.label}</a>
-											<span class="muted small what">{node.detail}</span>
-											<span class="marks small">
-												{#if useOf(node)}<span class="muted number">{useOf(node)}</span>{/if}
-												{#if node.updates}<span class="count">{counted(node.updates, 'update')}</span>{/if}
-												{#if node.decisions}<span class="count">{counted(node.decisions, 'decision')}</span>{/if}
-												{@render mark(node)}
-												{#if node.verdict}<Verdict of={node.verdict} proposed={node.proposed} />{/if}
-											</span>
-										</li>
-									{/each}
-								</ul>
-							</details>
-						{/each}
-					</div>
-				</section>
-			{/each}
-			{#if !regions.length}<p class="empty">Nothing matches this filter. <a href="/map">Show everything</a></p>{/if}
-		</div>
+	<div class={['stage', { drawn: data.drawing }]}>
+		{#if !data.drawing}
+			<div class="parts">
+				{#each parts as part (part.kind)}
+					<section aria-labelledby="part-{part.kind}">
+						<h2 id="part-{part.kind}">{part.title}</h2>
+						<div class="groups">
+							{#each part.groups as region (region.title)}
+								<details
+									class="panel group"
+									open={Boolean(data.filter) || open.includes(keyOf(region))}
+									ontoggle={(event) => toggled(region, event.currentTarget.open)}
+								>
+									<summary>
+										<span class="title">{region.title} <span class="muted number">{region.nodes.length}</span></span>
+										{#if urgentIn(region)}<span class="tag danger">{urgentIn(region)} urgent</span>{/if}
+										<span class="preview muted small">{someOf(region.nodes.map((n) => n.label), PREVIEW)}</span>
+									</summary>
+									<ul class="entries" role="list" data-sveltekit-reset="false">
+										{#each region.nodes as node (node.id)}
+											<li>
+												<a class="name" href={href(node)}>{node.label}</a>
+												<span class="muted small what">{node.detail}</span>
+												<span class="marks small">
+													{#if useOf(node)}<span class="muted number">{useOf(node)}</span>{/if}
+													{#if node.updates}<span class="count">{counted(node.updates, 'update')}</span>{/if}
+													{#if node.decisions}<span class="count">{counted(node.decisions, 'decision')}</span>{/if}
+													{@render mark(node)}
+													{#if node.verdict}<Verdict of={node.verdict} proposed={node.proposed} />{/if}
+												</span>
+											</li>
+										{/each}
+									</ul>
+								</details>
+							{/each}
+						</div>
+					</section>
+				{/each}
+				{#if !regions.length}<p class="empty">Nothing matches this filter. <a href={address({ filter: '' })}>Show everything</a></p>{/if}
+			</div>
+		{/if}
 		<aside>
 			{#if data.overview.decisions.length}
 				<section class="panel">
@@ -368,6 +381,7 @@
 	}
 	.meta {
 		display: grid;
+		justify-items: start;
 		gap: 0.625rem;
 	}
 	.chips {
@@ -442,6 +456,9 @@
 	}
 	.stage {
 		gap: 1.75rem 1.25rem;
+	}
+	.drawn aside {
+		grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
 	}
 	.parts {
 		gap: 2rem;
@@ -659,7 +676,7 @@
 		cursor: pointer;
 	}
 	@media (width >= 68rem) {
-		.stage {
+		.stage:not(.drawn) {
 			grid-template-columns: minmax(0, 1fr) 19rem;
 		}
 	}

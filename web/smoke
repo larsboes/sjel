@@ -72,7 +72,7 @@ EXAMPLES = {
     "/people": ["/people?sort=recent"],
     "/people/[id]": ["/people/h-ada"],
     "/places/[id]": ["/places/p-market"],
-    "/map": ["/map?at=technology:Alpha/UI"],
+    "/map": ["/map?at=technology:Alpha/UI", "/map?view=drawing"],
     "/projects": ["/projects?q=auto"],
     "/projects/[...name]": ["/projects/own/auto"],
     "/projects/plan/[...id]": ["/projects/plan/Projects/Demo/Demo"],

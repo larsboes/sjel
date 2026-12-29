@@ -387,6 +387,8 @@ updates and open decisions from `decisions`. It has no table and no data of its 
 - **Groups:** the projects by folder and the technologies by area. A group opens in its place and shows for each entry what it is for,
   how many projects use it, its findings and its verdict. The most used come first. Packages appear only beside what uses them.
 - `?filter=` shows only the groups and entries that match, all open: `urgent`, `findings`, `updates`, `undecided`, `adopt`, `trial`, `assess` or `hold`.
+- `?view=drawing` draws the same entries as a map to move and zoom, and one entry with lines to its neighbours.
+  [scene.ts](src/routes/map/scene.ts) places them. A filter dims what does not match. The links on the page keep the view.
 - **One entry** stands between what it works with and what uses it. Each neighbour opens the same way.
 - `GET /api/map` gives the native apps every node and link without a layout. A link names its ends by their place in `nodes`.
   `inferred`, `version`, `verdict` and `proposed` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.

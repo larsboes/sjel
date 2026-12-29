@@ -207,6 +207,7 @@ const projectDecisionsOf = (decisions: Decisions | null | undefined, name: strin
 export function overview(sources: Sources) {
 	const index = indexOf(sources);
 	const all = [...index.nodes.values()];
+	const onMap = (n: MapNode) => n.kind !== 'package';
 	const other = (e: Edge, id: string) => index.nodes.get(e.from === id ? e.to : e.from)!;
 	const usesOf = (n: MapNode) => {
 		const wanted: Kind = n.kind === 'technology' ? 'project' : 'technology';
@@ -255,6 +256,10 @@ export function overview(sources: Sources) {
 	const totalUpdates = (sources.decisions?.projects ?? []).reduce((sum, p) => sum + p.updates.length, 0);
 	return {
 		regions: allRegions,
+		/** What connects to what on the drawing, for the lines of one node. */
+		links: index.edges
+			.filter((e) => onMap(index.nodes.get(e.from)!) && onMap(index.nodes.get(e.to)!))
+			.map((e): [string, string] => [e.from, e.to]),
 		counts: {
 			projects: count('project'),
 			technologies: count('technology'),
