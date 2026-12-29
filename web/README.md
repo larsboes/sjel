@@ -601,7 +601,7 @@ A release needs committed changes in `web/` and `rail/`, and unlocked storage on
 the train search and restarts `sjel-rail` where that service exists. A problem of the search never stops a release. If the new release does not answer,
 the old one is started again.
 
-After a good start, [check-live](check-live) reads the whole app at the address in `~/.config/sjel/web-url`. When it finds a problem, the release
+After a good start, [check-live](check-live) checks the file signature of every advertised splat and reads the whole app at the address in `~/.config/sjel/web-url`. When it finds a problem, the release
 ends with an error and deletes nothing. The new release keeps running, and the output names the command to go back.
 
 Without a problem, the release deletes old folders in `/var/lib/sjel-web/releases`. It keeps the running release, the one that

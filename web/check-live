@@ -8,7 +8,7 @@ Usage: web/check-live [<url>] [--commit <hash>] [--map]
 
 It follows every link of the app from Home and reads each page: the status, one main heading, a strict content
 security policy, and each script and style. It then compares the data that belongs together: the places and the
-gear of each trip, and the furniture and the walls of each room. It prints totals and addresses, no names.
+gear of each trip, and each room with its furniture, walls and any trained splat. It prints totals and addresses, no names.
 --commit also checks which release runs. web/release does that after each release.
 --map opens the map of the trip with the most places in Safari with Interceptor, in the background, and counts its
 pins. That is one map load at Google.
@@ -44,13 +44,13 @@ ASSET = re.compile(r'(?:href|src)="([^"]+\.(?:js|css))"')
 HEADING = re.compile(r"<h1[\s>]")
 
 
-def fetch(url: str) -> tuple[int, dict[str, str], bytes]:
+def fetch(url: str, limit: int | None = None) -> tuple[int, dict[str, str], bytes]:
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT) as answer:
-            return answer.status, dict(answer.headers), answer.read()
+            return answer.status, dict(answer.headers), answer.read(limit)
     except urllib.error.HTTPError as error:
         with error:
-            return error.code, dict(error.headers), error.read()
+            return error.code, dict(error.headers), error.read(limit)
 
 
 def label(path: str) -> str:
@@ -172,7 +172,7 @@ def check_room(plan: dict) -> list[str]:
 def read_room(origin: str, path: str) -> dict:
     nodes = json.loads(fetch(f"{origin}{path}/__data.json")[2])["nodes"]
     return next(
-        data["plan"]
+        data
         for node in nodes
         if node and node.get("type") == "data"
         for data in [unpack(node["data"])]
@@ -196,10 +196,17 @@ def check_data(origin: str) -> tuple[Counter, Counter, list[dict]]:
         if len(path.strip("/").split("/")) == 3
     }
     for path in sorted(rooms):
-        plan = read_room(origin, path)
+        room = read_room(origin, path)
+        plan = room["plan"]
         totals["rooms"] += 1
         totals["pieces of furniture"] += len(plan["pieces"])
         problems.update(f"room: {problem}" for problem in check_room(plan))
+        if room.get("splat"):
+            totals["trained views"] += 1
+            # A SOG file starts with the ZIP signature. Do not download the rest on every release.
+            status, _, signature = fetch(f"{origin}{path}/splat", 4)
+            if status != 200 or signature != b"PK\x03\x04":
+                problems["room: missing or invalid splat file"] += 1
     return problems, totals, views
 
 

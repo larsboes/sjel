@@ -63,6 +63,7 @@ class LiveTests(unittest.TestCase):
             "/rooms/Invented%20flat/2026-01-31": "<h1>Plan</h1>",
         }
         self.script = ("text/javascript", "run()")
+        self.splat = None
         self.asked = []
         test = self
 
@@ -86,7 +87,7 @@ class LiveTests(unittest.TestCase):
         self.url = f"http://127.0.0.1:{server.server_port}"
 
     def answer(self, path):
-        data = {"type": "data", "data": pack({"plan": self.plan})}
+        data = {"type": "data", "data": pack({"plan": self.plan, "splat": self.splat})}
         answers = {
             "/healthz": {"commit": "abc1234"},
             "/api/trips": [{"id": "t1"}],
@@ -111,6 +112,19 @@ class LiveTests(unittest.TestCase):
         self.assertEqual((code, "no problem" in text), (0, True), text)
         self.assertLessEqual(self.pages.keys(), set(self.asked))
         self.assertIn("1 trips, 1 stops, 2 packed lines, 1 rooms, 1 pieces", text)
+
+    def test_only_a_trained_room_needs_a_readable_splat(self):
+        path = "/rooms/Invented%20flat/2026-01-31/splat"
+        self.assertEqual(self.check()[0], 0)
+        self.assertNotIn(path, self.asked)
+        self.splat = {"source": "a" * 64}
+        for content in [None, "not a splat", "PK\x03\x04archive"]:
+            self.pages[path] = content
+            code, text = self.check()
+            self.assertIn("1 trained views", text)
+            self.assertEqual(
+                code, 0 if content and content.startswith("PK") else 1, text
+            )
 
     def test_each_fault_is_found(self):
         def item(test):
