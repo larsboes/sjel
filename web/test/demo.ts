@@ -10,6 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate, openDatabase } from '../src/lib/server/database.js';
 import { SnapshotStore } from '../src/lib/server/overview/snapshots.js';
+import { sample as financeSample } from './finance-sample.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
 import { createRecord } from '../src/lib/server/records/edit.js';
@@ -59,51 +60,34 @@ const atlas = {
 	files: [{ name: 'atlas.yaml', content: await Bun.file(join(import.meta.dir, '../samples/atlas.yaml')).text() }]
 };
 const finance = {
-	schema_version: 1,
+	...financeSample,
 	generated: new Date().toISOString(),
-	net_worth: {
+	tax_year: {
+		year: 2026,
 		as_of: '2026-12-28',
-		complete: true,
-		total_eur: '42000.00',
-		assets_eur: '43000.00',
-		debts_eur: '-1000.00',
-		by_kind: [
-			{ kind: 'cash', total_eur: '8000.00', share_pct: '19.0' },
-			{ kind: 'securities', total_eur: '35000.00', share_pct: '81.0' }
+		complete: false,
+		allowance_eur: '1000.00',
+		ordered_eur: '800.00',
+		used_eur: '300.00',
+		unassigned_eur: '200.00',
+		institutions: [
+			{ name: 'Example Bank', interest_eur: '300.00', dividends_eur: '0.00', tax_booked_eur: '0.00', income_to: '2026-12-28', order_eur: '800.00', used_eur: '300.00', left_eur: '500.00', stock_loss_eur: null, other_loss_eur: null, status_as_of: null, months: [] }
 		],
-		accounts: [
-			{ id: 'bank-a', name: 'Checking', kind: 'cash', value_eur: '8000.00', as_of: '2026-12-28', days_old: 0, source: 'csv', stale: false, institution: 'Example Bank' },
-			{ id: 'broker-a', name: 'Brokerage', kind: 'securities', value_eur: '35000.00', as_of: '2026-12-28', days_old: 0, source: 'snapshot', stale: false, institution: 'Example Broker' }
-		],
-		gaps: [],
-		companies: [
-			{ name: 'Harbor ETF', value_eur: '20000.00', share_pct: '57.1', gain_eur: '3000.00', positions: 1 },
-			{ name: 'Northwind Corp', value_eur: '15000.00', share_pct: '42.9', gain_eur: '2500.00', positions: 1 }
-		],
-		positions: [
-			{ name: 'Harbor World ETF', isin: 'IE0000000002', account: 'broker-a', company: 'Harbor ETF', value_eur: '20000.00', gain_eur: '3000.00', share_pct: '57.1' },
-			{ name: 'Northwind Share', isin: 'US0000000001', account: 'broker-a', company: 'Northwind Corp', value_eur: '15000.00', gain_eur: '2500.00', share_pct: '42.9' }
-		]
+		gaps: [{ institution: null, text: 'Example Broker has no exemption order.' }]
 	},
-	risk: {
+	plan: {
 		as_of: '2026-12-28',
-		complete: true,
-		securities_eur: '35000.00',
-		net_worth_eur: '42000.00',
-		effective_holdings: '1.9',
-		companies: [
-			{ name: 'Harbor ETF', value_eur: '20000.00', share_pct: '57.1', exposure_eur: '20000.00', exposure_pct: '57.1', fund: true },
-			{ name: 'Northwind Corp', value_eur: '15000.00', share_pct: '42.9', exposure_eur: '15000.00', exposure_pct: '42.9', fund: false }
+		from: '2026-12-01',
+		decisions: [
+			{ id: 'reserve', title: 'Fill the reserve first?', state: 'open', due: '2026-12-31', days_left: 3, choice: null, note: null, options: [{ name: 'Yes', recommended: true, pros: ['Safe'], cons: ['Slower'] }] }
 		],
-		derivatives: [],
-		crashes: [{ fall_pct: '20.0', securities_after_eur: '28000.00', loss_eur: '7000.00', loss_pct: '20.0', net_worth_after_eur: '35000.00', knocked_out: [] }],
-		single_falls: [{ name: 'Northwind Corp', fall_pct: '30.0', loss_eur: '4500.00', loss_pct: '10.7', knocked_out: [] }],
 		gaps: []
 	},
-	guide: null,
-	tax_year: null,
-	plan: null,
-	overview: null
+	overview: {
+		months: [{ month: '2026-11', income: '3000.00', spending: '2000.00', net: '1000.00', savings_rate: 33.3, rows: 40, statement_checked: true }],
+		categories: [{ category: 'Groceries', monthly_avg: '300.00', total: '900.00', change_pct: null }],
+		upcoming: []
+	}
 };
 const machine = {
 	schema_version: 1,

@@ -60,6 +60,17 @@ bun test/demo.ts /tmp/sjel-web-demo
 bun test/serve.ts /tmp/sjel-web-demo
 ```
 
+## Finance and Mac
+
+`/finance`, `/finance/investments` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac. Without a snapshot, each page says how to send one.
+
+| Option of `web/push-snapshots` | Sends |
+|---|---|
+| `--finance` | The answers of six read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, taxes and spending |
+| `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
+
+The hourly job uses neither option. `--finance` copies account names and amounts to the disk of the node, so use it only when you accept that.
+
 ## Home
 
 Home combines the current trip and decisions with [worker status](#live-dispatch) and optional project tasks.

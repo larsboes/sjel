@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatDay, formatEur, formatPct, toNumber } from '#lib/finance-format.js';
+	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 	import PriceChart from './PriceChart.svelte';
 
@@ -84,7 +85,7 @@
 										<span class="name">{h.name}</span>
 										{#if h.fund}<span class="tag">Fund</span>{/if}
 										{#if h.overLimit}<span class="tag danger">Over limit</span>{/if}
-										{#if h.reachedSteps > 0}<span class="tag strong">{h.reachedSteps} step reached</span>{/if}
+										{#if h.reachedSteps > 0}<span class="tag strong">{h.reachedSteps} {h.reachedSteps === 1 ? 'step' : 'steps'} reached</span>{/if}
 									</div>
 									<span class="facts number">
 										<span>{formatPct(h.exposurePct ?? h.sharePct)}</span>
@@ -96,12 +97,7 @@
 										<strong>{formatEur(h.exposureEur ?? h.valueEur)}</strong>
 									</span>
 								</div>
-								<div class="track" aria-hidden="true">
-									<div class="fill base" style="width: {basePct}%;"></div>
-									{#if h.leveragedExtra > 0}
-										<div class="fill lev" style="width: {levPct}%;"></div>
-									{/if}
-								</div>
+								<Bar parts={[{ share: basePct }, { share: levPct, tone: 'warn' }]} />
 							</summary>
 
 							<div class="holding-body">
@@ -295,19 +291,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.375rem;
-	}
-	.track {
-		display: flex;
-		height: 0.5rem;
-		border-radius: 999px;
-		background: var(--fill);
-		overflow: hidden;
-	}
-	.fill.base {
-		background: var(--accent);
-	}
-	.fill.lev {
-		background: var(--warn);
 	}
 	.holding-body {
 		display: grid;

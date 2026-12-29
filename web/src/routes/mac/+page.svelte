@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Bar from '#lib/ui/Bar.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 
 	let { data } = $props();
@@ -130,7 +131,7 @@
 											<strong>{formatBytes(row.bytes)}</strong>
 										</span>
 									</div>
-									<div class="track"><div class="fill" style="width: {pct}%;"></div></div>
+									<Bar parts={[{ share: pct }]} />
 								</div>
 							{/each}
 						</div>
@@ -166,16 +167,5 @@
 	.storage-row {
 		display: grid;
 		gap: 0.25rem;
-	}
-	.track {
-		height: 0.4375rem;
-		border-radius: 999px;
-		background: var(--fill);
-		overflow: hidden;
-	}
-	.fill {
-		height: 100%;
-		border-radius: 999px;
-		background: var(--accent);
 	}
 </style>

@@ -280,7 +280,7 @@ def push_machine(url: str) -> str:
 
 
 def push_storage(url: str) -> str:
-    """Sends Mac storage usage from mac/Sjel/storage-report --json."""
+    """Sends the names and sizes from mac/Sjel/storage-report --json, without their paths."""
     script = Path(__file__).resolve().parent.parent / "mac/Sjel/storage-report"
     try:
         done = subprocess.run(
@@ -292,27 +292,22 @@ def push_storage(url: str) -> str:
         raw = json.loads(done.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return "cannot read storage-report --json"
-    rows = [
-        {
-            "label": str(r.get("label", r.get("name", ""))),
-            "bytes": int(r.get("bytes", 0)),
-            "group": str(r.get("group", "")),
-            "delta_bytes": (
-                int(r["delta_bytes"]) if r.get("delta_bytes") is not None else None
-            ),
-        }
-        for r in raw.get("rows", [])
-    ]
+    changes = raw.get("changes") or {}
+    deltas = {e["name"]: e["bytes"] for e in changes.get("entries", [])}
     body = {
         "schema_version": 1,
         "generated": datetime.now().isoformat(timespec="seconds"),
-        "rows": rows,
-        "free_bytes": (
-            int(raw["free_bytes"]) if raw.get("free_bytes") is not None else None
-        ),
-        "total_bytes": (
-            int(raw["total_bytes"]) if raw.get("total_bytes") is not None else None
-        ),
+        "rows": [
+            {
+                "label": item["name"],
+                "bytes": item["bytes"],
+                "group": item["kind"],
+                "delta_bytes": deltas.get(item["name"]),
+            }
+            for item in raw["items"]
+        ],
+        "free_bytes": raw["volumeFree"],
+        "total_bytes": raw["volumeCapacity"],
     }
     return send(url, "storage", json.dumps(body).encode())
 

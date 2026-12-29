@@ -417,6 +417,61 @@ class PushTests(unittest.TestCase):
         missing = self.file.with_name("none.json")
         self.assertIn("cannot read", self.push.push(self.url, "stack", missing))
 
+    def answers_of(self, **outputs):
+        """Stands in for the tools: each output belongs to a command that contains its key."""
+
+        def run(command, **_):
+            line = " ".join(command)
+            found = next(v for k, v in outputs.items() if k in line)
+            return mock.Mock(stdout=json.dumps(found).encode())
+
+        return mock.patch.object(self.push.subprocess, "run", run)
+
+    def test_storage_sends_names_and_sizes_without_paths(self):
+        report = {
+            "items": [
+                {
+                    "name": "Caches",
+                    "bytes": 5,
+                    "kind": "Rebuildable",
+                    "path": "/secret",
+                },
+                {"name": "Photos", "bytes": 3, "kind": "Personal data", "path": "/p"},
+            ],
+            "changes": {"entries": [{"name": "Caches", "bytes": 2, "path": "/secret"}]},
+            "volumeFree": 10,
+            "volumeCapacity": 20,
+        }
+        with self.answers_of(storage=report):
+            self.assertEqual(self.push.push_storage(self.url), "")
+        path, _, body = self.requests[0]
+        sent = json.loads(body)
+        self.assertEqual(path, "/api/snapshots/storage")
+        self.assertEqual(
+            [(r["label"], r["bytes"], r["delta_bytes"]) for r in sent["rows"]],
+            [("Caches", 5, 2), ("Photos", 3, None)],
+        )
+        self.assertEqual((sent["free_bytes"], sent["total_bytes"]), (10, 20))
+        self.assertNotIn(b"/secret", body)
+
+    def test_machine_leaves_out_commands_paths_and_process_ids(self):
+        service = {"title": "Job", "label": "x.job", "command": "/secret", "pid": 4711}
+        port = {"title": "Dev", "endpoints": ["127.0.0.1:1"], "path": "/secret"}
+        with self.answers_of(
+            services={"ports": [port], "services": [service]},
+            brew={"formulae": [], "casks": []},
+        ):
+            self.assertEqual(self.push.push_machine(self.url), "")
+        body = self.requests[0][2]
+        self.assertEqual(json.loads(body)["services"][0]["label"], "x.job")
+        for private in (b"/secret", b"4711"):
+            self.assertNotIn(private, body)
+
+    def test_finance_is_sent_only_when_asked(self):
+        (self.file.parent / "web-url").write_text(f"{self.url}\n")
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertNotIn("/api/snapshots/finance", [r[0] for r in self.requests])
+
     def test_a_redirect_is_not_followed(self):
         self.answer.update(code=307, headers={"Location": f"{self.url}/other"})
         self.assertIn("307", self.push.push(self.url, "stack", self.file))

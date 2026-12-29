@@ -8,6 +8,7 @@
 		kindLabel,
 		toNumber
 	} from '#lib/finance-format.js';
+	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 
 	let { data } = $props();
@@ -21,16 +22,16 @@
 
 	const kindParts = $derived.by(() => {
 		if (!netWorth) return [];
-		const palette: Record<string, string> = {
-			cash: 'var(--accent-soft)',
-			savings: 'color-mix(in oklab, var(--accent) 55%, transparent)',
-			securities: 'var(--accent)'
-		};
+		const tones = {
+			cash: 'soft',
+			savings: 'mid',
+			securities: 'accent'
+		} as const;
 		const items = netWorth.by_kind
-			.map((k) => ({ ...k, num: Math.max(0, toNumber(k.total_eur) ?? 0), color: palette[k.kind] ?? 'var(--fill-strong)' }))
+			.map((k) => ({ ...k, num: Math.max(0, toNumber(k.total_eur) ?? 0), tone: tones[k.kind as keyof typeof tones] ?? ('plain' as const) }))
 			.filter((k) => k.num > 0);
 		const total = items.reduce((sum, k) => sum + k.num, 0);
-		return total > 0 ? items.map((k) => ({ ...k, widthPct: (k.num / total) * 100 })) : [];
+		return total > 0 ? items.map((k) => ({ tone: k.tone, share: (k.num / total) * 100 })) : [];
 	});
 
 	const nextItems = $derived.by(() => {
@@ -160,11 +161,7 @@
 						{/if}
 					</div>
 					{#if kindParts.length}
-						<div class="stacked-bar" aria-hidden="true">
-							{#each kindParts as part (part.kind)}
-								<div class="bar-seg" style="width: {part.widthPct}%; background: {part.color};"></div>
-							{/each}
-						</div>
+						<Bar parts={kindParts} tall />
 						<ul class="legend-rows" role="list">
 							{#each netWorth.by_kind as kind (kind.kind)}
 								<li class="row">
@@ -228,7 +225,7 @@
 								<span class="small"><strong>Emergency reserve</strong> · {r.account}</span>
 								<span class="facts number">{formatEur(r.have_eur)} of {formatEur(r.target_eur)}</span>
 							</div>
-							<div class="track"><div class="fill" style="width: {pct}%;"></div></div>
+							<Bar parts={[{ share: pct }]} />
 							{#if (toNumber(r.missing_eur) ?? 0) > 0}
 								<p class="muted small">{formatEur(r.missing_eur)} missing</p>
 							{/if}
@@ -242,7 +239,7 @@
 								<span class="small"><strong>Kept for card bills</strong> · {k.account}</span>
 								<span class="facts number">{formatEur(k.have_eur)} of {formatEur(k.target_eur)}</span>
 							</div>
-							<div class="track"><div class="fill" style="width: {pct}%;"></div></div>
+							<Bar parts={[{ share: pct }]} />
 						</div>
 					{/if}
 					{#if guide.money}
@@ -282,7 +279,7 @@
 									</span>
 								</div>
 								{#if orderNum > 0}
-									<div class="track"><div class="fill" style="width: {pct}%;"></div></div>
+									<Bar parts={[{ share: pct }]} />
 								{/if}
 								<p class="muted small">
 									Interest {formatEur(inst.interest_eur)} · Dividends {formatEur(inst.dividends_eur)}
@@ -393,7 +390,7 @@
 										<span class="small">{c.category}</span>
 										<span class="facts number">{formatEur(c.monthly_avg)}/mo · <strong>{formatEur(c.total)}</strong></span>
 									</div>
-									<div class="track"><div class="fill warn-fill" style="width: {pct}%;"></div></div>
+									<Bar parts={[{ share: pct, tone: 'warn' }]} />
 								</div>
 							{/each}
 						</div>
@@ -454,18 +451,6 @@
 		font-size: 1.125rem;
 		font-weight: 600;
 	}
-	.stacked-bar {
-		display: flex;
-		gap: 2px;
-		height: 0.875rem;
-		border-radius: 0.375rem;
-		overflow: hidden;
-		background: var(--fill);
-	}
-	.bar-seg {
-		min-width: 2px;
-		height: 100%;
-	}
 	.legend-rows {
 		display: grid;
 		gap: 0.25rem;
@@ -500,20 +485,6 @@
 	.rule-row {
 		display: grid;
 		gap: 0.25rem;
-	}
-	.track {
-		height: 0.4375rem;
-		border-radius: 999px;
-		background: var(--fill);
-		overflow: hidden;
-	}
-	.fill {
-		height: 100%;
-		border-radius: 999px;
-		background: var(--accent);
-	}
-	.warn-fill {
-		background: var(--warn);
 	}
 	.group-title {
 		margin-top: 0.5rem;
