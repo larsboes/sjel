@@ -217,3 +217,9 @@ test('packages filter by kind, project and state', () => {
 	const [alpha] = views.packages(stars!, 'alpha', { state: '', kind: '', project: '' }, 50).rows;
 	expect(alpha).toMatchObject({ findings: 2, urgent: 1 });
 });
+
+test('a vault without projects has no tasks, and a missing vault is an error', () => {
+	const vault = mkdtempSync(join(tmpdir(), 'sjel-snapshots-'));
+	expect(projectTasks(vault).tasks).toEqual([]);
+	expect(() => projectTasks(join(vault, 'gone'))).toThrow();
+});

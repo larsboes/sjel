@@ -5,7 +5,7 @@ Read [Design](docs/Design.md) before you change or design a screen. Save new wis
 
 The README says [which data has which home](README.md#data-ownership-and-retiring-old-systems), and how to move a kind of data.
 The private repository `~/Developer/sjel-private` is the overlay for data and settings. Its `docs/README.md` names the current focus and holds workstreams, tasks, experiments and research.
-The direction and the long-term plans are in the owner's vault, in `Projects/LifeOS/LifeOS.md`, until they move there too. A machine without the vault works from `sjel-private`.
+The direction and the long-term plans are there too, in `Projects/LifeOS/LifeOS.md`.
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
 build and dependencies independent.
 

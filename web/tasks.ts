@@ -25,8 +25,10 @@ function header(file: string) {
 
 export function projectTasks(vault: string) {
 	const root = join(vault, 'Projects');
-	if (!lstatSync(root).isDirectory()) throw new Error('Expected a Projects folder.');
-	const tasks = [];
+	// The vault itself must answer. Its Projects folder is gone once all projects have moved out.
+	if (!lstatSync(vault).isDirectory()) throw new Error('Expected a vault.');
+	const tasks: { path: string; priority: number; doing: boolean; due: unknown }[] = [];
+	if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return { schema_version: 1, generated: new Date().toISOString(), tasks };
 	for (const project of readdirSync(root, { withFileTypes: true })) {
 		if (!project.isDirectory() || !allowed(project.name)) continue;
 		const folder = join(root, project.name);

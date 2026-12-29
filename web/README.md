@@ -67,7 +67,7 @@ Worker status describes the dispatch machines, not the health of every service. 
 
 `web/push-snapshots --tasks-from "<vault>"` adds a read-only task snapshot to the usual upload. It requires Bun.
 The hourly `local.sjel.web-snapshots` job includes this option. The task path reveals project and task names.
-Only enable this for the private homelab. The vault stays authoritative for these tasks. Each link opens the original note.
+Only enable this for the private homelab. The vault stays authoritative for these tasks. Each link opens the original note. A vault without a `Projects` folder sends an empty list.
 They join the [tasks of the app](#tasks) in one list.
 The [reader](tasks.ts) sends only paths, priorities, due dates and doing flags for open project tasks.
 Home ranks overdue tasks first, then priority, date and work in progress. It marks data older than 24 hours.
