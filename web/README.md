@@ -400,7 +400,8 @@ updates and open decisions from `decisions`. It has no table and no data of its 
 - `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
 
 From Security or the map, open the packages with findings, urgent first. Select a version to see where it runs.
-A package link accepts `&version=`. **Reported here** requires a match on technology, package, place and version in the scan.
+A package link accepts `&version=`. Following its neighbours keeps a link back to that version until you open another package or the whole map.
+**Reported here** requires a match on technology, package, place and version in the scan.
 **Used in** only says where the package appears. The package totals always cover all versions.
 In Packages, **Multiple versions** finds packages with two or more known versions. Expand the row for the places that use each one.
 

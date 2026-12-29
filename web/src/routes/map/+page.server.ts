@@ -15,9 +15,16 @@ export const load: PageServerLoad = ({ url }) => {
 	const sources = { stack: all.stack, stars: all.stars, decisions: all.decisions };
 	const version = at.startsWith('package:') ? get('version') : '';
 	const found = at ? focus(sources, at, version) : null;
+	// Keep one package as the return point across any number of hops. Resolve the name
+	// from the current snapshot, so a stale link cannot invent a package or a destination.
+	const from = get('from');
+	const origin = from && found && found.node.kind !== 'package'
+		? all.stars?.packages.find((pkg) => pkg.id === from)
+		: null;
 	return {
 		at,
 		version,
+		origin: origin ? { id: origin.id, name: origin.name, version: get('fromVersion') } : null,
 		packages: !found || found.node.kind === 'package' ? reviewPackages(all.stars) : [],
 		filter,
 		drawing,

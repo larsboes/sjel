@@ -10,6 +10,9 @@
 
 	let { data } = $props();
 	const focus = $derived(data.focus);
+	const origin = $derived(focus?.node.kind === 'package'
+		? { id: focus.node.id.slice('package:'.length), name: focus.node.label, version: data.version }
+		: data.origin);
 	const counts = $derived(data.overview.counts);
 	const troubles = $derived(data.ages.filter((age) => age.state !== 'ok'));
 	const allNodes = $derived(data.overview.regions.flatMap((r) => r.nodes));
@@ -18,6 +21,10 @@
 		const query = new URLSearchParams();
 		if (at) query.set('at', at);
 		if (version) query.set('version', version);
+		if (at && !at.startsWith('package:') && origin) {
+			query.set('from', origin.id);
+			if (origin.version) query.set('fromVersion', origin.version);
+		}
 		if (filter) query.set('filter', filter);
 		if (drawing) query.set('view', 'drawing');
 		if (q) query.set('q', q);
@@ -180,6 +187,11 @@
 			<a href={address({ at: data.at, version: data.version, drawing: false })} aria-current={data.drawing ? undefined : 'true'}>Groups</a>
 			<a href={address({ at: data.at, version: data.version, drawing: true })} aria-current={data.drawing ? 'true' : undefined}>Drawing</a>
 		</nav>
+	{/if}
+	{#if data.origin}
+		<a class="back small" href={address({ at: `package:${data.origin.id}`, version: data.origin.version })}>
+			Back to {data.origin.name}{data.origin.version ? ` · ${data.origin.version}` : ''}
+		</a>
 	{/if}
 	{#if data.packages.length && (!focus || focus.node.findings)}
 		<div class="review">
@@ -643,6 +655,8 @@
 		gap: 0.75rem;
 	}
 	.back {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		justify-self: start;
 		display: inline-flex;
 		align-items: center;

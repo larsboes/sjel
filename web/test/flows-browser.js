@@ -391,6 +391,14 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('link', { name: '1.0.0', exact: true }).tap();
 			await tab.waitForURL(/version=1.0.0/);
 			await graph.getByText('Reported here').waitFor();
+			await graph.locator('[data-id="project:own/auto"]').tap();
+			const project = tab.getByRole('group', { name: 'auto and what it connects to' });
+			await project.locator('[data-id="technology:Alpha/UI"]').tap();
+			await tab.getByRole('group', { name: 'Alpha/UI and what it connects to' }).waitFor();
+			await tab.reload();
+			await tab.getByRole('link', { name: 'Back to alpha · 1.0.0' }).tap();
+			await tab.waitForURL(/version=1.0.0/);
+			await graph.getByText('Reported here').waitFor();
 		},
 		async 'plan a room'(tab) {
 			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
