@@ -38,6 +38,7 @@ final class TodayUITests: XCTestCase {
             }
             XCTAssertTrue(app.navigationBars[title].appears(within: 5))
             XCTAssertTrue(text(app, row).appears(within: 5), "\(title) must list \(row)")
+            if tile == "homelab" { XCTAssertTrue(text(app, "Nightly checks failed").appears(within: 5)) }
             capture("list-\(tile)")
             app.navigationBars[title].buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Today"].appears(within: 5))

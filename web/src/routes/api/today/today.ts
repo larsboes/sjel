@@ -147,6 +147,12 @@ function services({ now, health }: Input) {
 	};
 }
 
+function nightly({ snapshots }: Input): Source<string> | undefined {
+	if (!snapshots.nightly) return undefined;
+	const { state, at } = snapshots.freshness('nightly');
+	return { state: state === 'ok' ? 'ok' : 'old', at, items: snapshots.nightly.failed };
+}
+
 export const today = (input: Input) => ({
 	schema: SCHEMA,
 	saved_at: input.now,
@@ -155,5 +161,6 @@ export const today = (input: Input) => ({
 	decisions: decisions(input),
 	jobs: jobs(input),
 	nodes: nodes(input),
-	services: services(input)
+	services: services(input),
+	nightly: nightly(input)
 });

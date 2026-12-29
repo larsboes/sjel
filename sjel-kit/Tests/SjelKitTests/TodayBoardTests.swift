@@ -74,6 +74,25 @@ struct TodayBoardTests {
         #expect(board.lead.title == "Dentist" && board.lead.detail == "\(MomentComposer.clock(at("11:00"), context(now))) · \(left)")
     }
 
+    @Test("A failed run is one need. A pass clears it, and an old copy never reads as a fresh pass")
+    func nightly() throws {
+        var day = feed("09:00", decisions: [.init(id: "a", title: "Check now", urgent: true)])
+        day.nightly = .init(at: at("05:00"), items: ["web", "app"])
+        let board = TodayBoard(context: context("09:00"), feed: day)
+        #expect(board.needs.map(\.kind) == [.decision, .nightly])
+        #expect(board.needsCount == 2 && board.homelab.level == .attention)
+        #expect(board.needs.last?.detail.contains("web, app") == true)
+        let alone = TodayFeed(savedAt: at("09:00"), nightly: day.nightly)
+        let onlyNightly = TodayBoard(context: context("09:00"), feed: alone)
+        #expect(onlyNightly.needsTrust == .current && onlyNightly.needsCount == 1)
+        let copy = feed("09:00").over(day)
+        #expect(copy.nightly?.state == .old && copy.nightly?.items == ["web", "app"])
+        day.nightly?.items = []
+        #expect(TodayBoard(context: context("09:00"), feed: day.over(copy)).needsCount == 1)
+        day.nightly?.at = at("05:00").addingTimeInterval(-37 * 3600)
+        #expect(TodayBoard(context: context("09:00"), feed: day).needs.last?.title == "Nightly checks out of date")
+    }
+
     @Test("An empty day with fresh answers is free")
     func emptyDay() {
         let board = TodayBoard(context: context("09:00"), feed: feed("08:58"))

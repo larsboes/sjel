@@ -144,6 +144,7 @@ The [example](src/routes/api/today/today-v1.json) has every field. `schema` is 1
 - **`partial`:** a calendar did not answer, or the scan has gaps. Then a short list is not proof that nothing else is open.
 - **`count`:** the number of all tasks or decisions. `items` holds only the first ones.
 - **`answers`** and **`evidence`:** only on a decision that can be [answered](#answers-to-decisions). An answered one is left out.
+- The optional `nightly` source lists failed checks from the last full run. A fresh empty list means the checks passed.
 - **Left out:** trips, which have [their own copy](#offline-copy), addresses of events and the commands of decisions.
 - **Slow calendar:** after `CALENDAR_WAIT` the answer goes out without it.
 
@@ -521,6 +522,11 @@ The page `/gear/packing` saves no ticks.
 
 `/rooms` shows a small plan of each scan, the newest one first and large. Its page opens with the trained photos, as in the Mac app, or with the 3D model of a scan without them. The planner moves, turns and puts away
 furniture and tries an item by its size. A named layout stores only what differs from the scan. The scan never changes.
+
+**Compare at this spot** keeps the position and turn. The gaps include an estimate above the piece when at least three walls
+agree on their tops and bases within 10 cm. The lowest top counts. The original keeps its measured height above the floor,
+while the alternative stands on the floor. A dash means a measurement is missing. Measure tight fits on site,
+especially under beams or sloping ceilings.
 
 `PUT /api/rooms/scans` takes one scan. [scan.ts](src/lib/server/rooms/scan.ts) checks it.
 

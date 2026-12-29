@@ -14,6 +14,21 @@ export type Space = {
 	low: Record<string, number>;
 };
 
+/** A scan has no ceiling surface. Use the lowest wall top only when the walls agree. */
+export function ceilingHeight({ walls, floor }: Space): number | null {
+	if (walls.length < 3 || !walls.every((w) => Math.abs(w.low - floor) <= 0.1)) return null;
+	const tops = walls.map((w) => w.high - floor);
+	const lowest = Math.min(...tops);
+	return lowest > 0 && Math.max(...tops) - lowest <= 0.1 ? lowest : null;
+}
+
+/** Centimetres above the piece. An item tried in place of a hanging piece stands on the floor. */
+export function headroom(piece: Piece, space: Space, ceiling: number | null): number | null {
+	if (ceiling === null || !(piece.h > 0) || piece.away) return null;
+	const bottom = piece.added ? 0 : (space.low[piece.id] ?? 0);
+	return Math.round((ceiling - bottom - piece.h) * 100) || 0;
+}
+
 /** The splat of a room. `start` is where one of its photos was taken, with the turns in radians. */
 export type Photoreal = { source: string; start: (Point & { z: number; yaw: number; pitch: number }) | null };
 

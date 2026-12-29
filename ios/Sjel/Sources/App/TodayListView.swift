@@ -73,7 +73,7 @@ struct TodayListView: View {
         case .needs: ForEach(board.needs) { need in
                 VStack(alignment: .leading, spacing: SjelSpacing.s) {
                     row(need.title, detail: need.detail, warning: need.urgent ? "Urgent" : nil,
-                        open: Vault.webApp?.appending(path: need.kind == .job ? "queue" : "security"))
+                        open: destination(need.kind))
                     if let question = need.question { DecisionAnswerButtons(decision: question, answers: answers, refresh: refresh) }
                 }
             }
@@ -85,6 +85,15 @@ struct TodayListView: View {
             }
         }
         if isEmpty { Text(emptyText).foregroundStyle(SjelText.secondary) }
+    }
+
+    private func destination(_ kind: TodayBoard.Need.Kind) -> URL? {
+        guard let server = Vault.webApp else { return nil }
+        switch kind {
+        case .decision: return server.appending(path: "security")
+        case .job: return server.appending(path: "queue")
+        case .nightly: return URL(string: "/#nightly", relativeTo: server)?.absoluteURL
+        }
     }
 
     @ViewBuilder private func row(_ title: String, detail: String, warning: String?, open: URL?) -> some View {

@@ -10,6 +10,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { changesOf, compareGaps, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
+	import { ceilingHeight, headroom } from '../../space.js';
 	import { when } from '../../when.js';
 	import PlanView from './PlanView.svelte';
 	import Room3D from './Room3D.svelte';
@@ -57,8 +58,23 @@
 	const content = $derived(changesOf(pieces, data.plan.pieces));
 	const dirty = $derived(JSON.stringify(content) !== saved);
 	const current = $derived(pieces.find((p) => p.id === selected && !p.away));
+	const ceiling = $derived(ceilingHeight(data.space));
+	const above = (piece: Piece) => headroom(piece, data.space, ceiling);
+
+	function heightWarning(cm: number | null) {
+		if (cm === null || cm > 5) return '';
+		if (cm < 0) return 'About ' + Math.abs(cm) + ' cm too tall for the scanned walls';
+		return 'Within 5 cm of the estimated ceiling. Measure before moving.';
+	}
+
+	function checks(piece: Piece) {
+		const found = problems(piece, data.plan, pieces);
+		const warning = heightWarning(above(piece));
+		if (warning) found.push(warning);
+		return found;
+	}
 	const troubles = $derived(
-		pieces.map((p) => ({ id: p.id, label: p.label, found: problems(p, data.plan, pieces) })).filter((t) => t.found.length)
+		here.map((p) => ({ id: p.id, label: p.label, found: checks(p) })).filter((t) => t.found.length)
 	);
 	/** The scan can already have furniture that touches. Only what this layout changed is worth a warning. */
 	const changed = $derived(new Set([...content.moved, ...content.added].map((p) => p.id)));
@@ -70,7 +86,7 @@
 	const other = $derived(data.things.find((t) => t.id === alternative));
 	// Keep the anchor and rotation. Comparing never touches the draft or its undo history.
 	const comparison = $derived(current && other && other.id !== current.item
-		? { ...current, label: other.name, w: other.w, d: other.d, h: other.h }
+		? { ...current, added: true, label: other.name, w: other.w, d: other.d, h: other.h }
 		: null);
 	$effect(() => {
 		void selected;
@@ -339,6 +355,14 @@
 				<p class="muted small">
 					{size(current)}{#if current.item}. <a href="/gear/{encodeURIComponent(current.item)}">Open the item</a>{/if}
 				</p>
+				{#if !comparison}
+					{const gap = $derived(above(current))}
+					<p class="small number">
+						{#if !current.h}Height unknown
+						{:else}{Math.round(current.h * 100)} cm tall{#if gap === null} · Ceiling unknown{:else if !heightWarning(gap)} · About {gap} cm above{/if}
+						{/if}
+					</p>
+				{/if}
 				{#if free.length && !comparison}<p class="small number">Free: {free.join(', ')}</p>{/if}
 				{#each found as text (text)}<p class="warning small">{text}</p>{/each}
 				{#if data.things.some((t) => t.id !== current.item)}
@@ -352,6 +376,7 @@
 						</select>
 						{#if comparison}
 							{const issues = $derived(problems(comparison, data.plan, pieces))}
+							{const warning = $derived(heightWarning(above(comparison)))}
 							{const gaps = $derived(compareGaps(current, comparison, data.plan, pieces))}
 							<div class="small comparison" role="status">
 								<p><strong>{size(comparison)}</strong> · {issues.length ? issues.join(', ') : 'No overlap detected in the plan'}</p>
@@ -366,8 +391,20 @@
 												{/each}
 											</tr>
 										{/each}
+										<tr>
+											<th scope="row">Above (est.)</th>
+											{#each [current, comparison] as piece, i (i)}
+												{const cm = $derived(above(piece))}
+												<td class={{ warning: cm != null && cm <= 5 }}>{cm ?? '—'}</td>
+											{/each}
+										</tr>
 									</tbody>
 								</table>
+								{#if warning}<p class="warning">{warning}</p>{/if}
+								<p class="muted">
+									{#if !comparison.h}New height unknown.{:else}New item stands {Math.round(comparison.h * 100)} cm tall on the floor.{/if}
+									{#if ceiling === null}No reliable ceiling estimate.{:else}Wall height ≈ {Math.round(ceiling * 100)} cm.{/if}
+								</p>
 								<p class="muted">Allow 75 cm where you walk. Gaps are measured from each side’s centre on the plan.</p>
 								{#if shown === 'plan'}<p>Dashed outline · {comparison.label}</p>
 								{:else}<button class="button quiet" onclick={() => { show('plan'); room?.scrollIntoView({ block: 'center' }); }}>See outline on plan</button>{/if}

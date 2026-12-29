@@ -8,7 +8,7 @@ import { migrate, openDatabase } from '../database.js';
 import { importBundle, parseBundle } from '../records/import.js';
 import { records } from '../records/migrations.js';
 import { rooms } from './migrations.js';
-import { holesOf, hull, outward, standing } from '../../../routes/rooms/space.js';
+import { ceilingHeight, headroom, holesOf, hull, outward, standing } from '../../../routes/rooms/space.js';
 import { Box3 } from 'three';
 import { bodyOf, kindOf } from '../../../routes/rooms/[flat]/[stamp]/furniture.js';
 import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, readRoom, storeScan, thingsToTry } from './store.js';
@@ -47,6 +47,26 @@ test('a scan becomes a plan from above, and an object without a place is named',
 	expect(pieces[1]!.turn).toBe(90);
 	expect(unplaced).toMatchObject([{ id: 'chair-1', label: 'Office chair' }]);
 	expect(listScans(db)).toEqual([{ flat: FLAT, stamp: STAMP, layouts: [] }]);
+});
+
+test('headroom needs consistent walls and a measured height, and uses the right starting height', () => {
+	storeScan(db, ME, scan());
+	const { space } = readRoom(db, FLAT, STAMP)!;
+	const shelf = { ...plan().pieces[0]!, h: 1.8 };
+	space.low[shelf.id] = 0.9;
+	const ceiling = ceilingHeight(space);
+	expect(ceiling).toBe(2.5);
+	expect(headroom(shelf, space, ceiling)).toBe(-20);
+	expect(headroom({ ...shelf, added: true }, space, ceiling)).toBe(70);
+	expect(headroom({ ...shelf, added: true, h: 2.5 }, space, ceiling)).toBe(0);
+	expect(headroom({ ...shelf, h: 0 }, space, ceiling)).toBeNull();
+	expect(headroom({ ...shelf, away: true }, space, ceiling)).toBeNull();
+	expect(ceilingHeight({ ...space, walls: space.walls.slice(0, 2) })).toBeNull();
+	space.walls[0]!.high -= 0.3;
+	expect(headroom(shelf, space, ceilingHeight(space))).toBeNull();
+	space.walls[0]!.high += 0.3;
+	space.walls[0]!.low += 0.3;
+	expect(ceilingHeight(space)).toBeNull();
 });
 
 test('the heights of a scan give walls with holes and furniture above the floor', () => {

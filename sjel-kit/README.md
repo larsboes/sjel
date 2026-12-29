@@ -48,6 +48,7 @@ of the [web app's records](../web/README.md#records). Mac security and project s
 - **An old source** keeps its items and their time. Machines and services are not kept, because an old state misleads.
 - **`DeviceCalendar`** reads today and tomorrow from the calendars of the device, for the app and its widgets. It leaves out declined events and the calendars that `CalendarChoice` hides, at first only the birthdays.
 - **`TodayBoard`** joins the feed with the phone's own facts, without I/O. A booked journey replaces the same calendar event.
+  It ages the nightly report on the device too. After 36 hours the last result reads as out of date.
   A node's own answer replaces the web app's report about it. `notice` says once why homelab data is missing or old.
 
 ## Records

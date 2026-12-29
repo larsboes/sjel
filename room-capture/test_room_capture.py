@@ -498,6 +498,53 @@ class CaptureTests(TemporaryRoot):
         self.assertEqual(self.states(), ["trained"])
         self.assertEqual(list(self.root.glob(".train-*/")), [])
 
+    def train_pair(self) -> tuple[str, str]:
+        with self.trainer(some_splats()):
+            self.run_train()
+        first = rc.version_id(self.folder)
+        with self.trainer(some_splats(20)):
+            self.run_train()
+        return first, rc.version_id(self.folder)
+
+    def test_restore_keeps_both_trainings(self) -> None:
+        first, second = self.train_pair()
+        for key, count in [(first, 50), (first, 50), (second, 20)]:
+            active = rc.restore(self.root, self.folder, key)
+            self.assertEqual(active["active"], key)
+            self.assertEqual(rc.version_id(self.folder), key)
+            self.assertEqual(len(gs.read_splats(self.folder / "splat.ply")), count)
+            rows = rc.versions(self.folder)
+            self.assertEqual({r["id"] for r in rows}, {first, second})
+            self.assertEqual([r["active"] for r in rows], [True, False])
+            self.assertEqual(rows[0]["splat"]["splat_count"], count)
+
+    def test_restore_refuses_busy_or_damaged_versions(self) -> None:
+        first, second = self.train_pair()
+        with rc.exclusive(self.root, "train", "busy"), self.assertRaises(rc.BusyError):
+            rc.restore(self.root, self.folder, first)
+        (self.folder / "Splats" / first / "splat.ply").write_bytes(b"broken")
+        for key in [first, "../" + first]:
+            with self.assertRaises(rc.CaptureError):
+                rc.restore(self.root, self.folder, key)
+        self.assertEqual(rc.version_id(self.folder), second)
+
+    def test_manifest_failure_restores_both_files(self) -> None:
+        first, second = self.train_pair()
+        replace = Path.replace
+
+        def fail_manifest(path: Path, target: Path) -> Path:
+            if target == self.folder / "splat.json" and path.name == "splat.json":
+                raise OSError("disk full")
+            return replace(path, target)
+
+        with (
+            mock.patch.object(Path, "replace", fail_manifest),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            rc.restore(self.root, self.folder, first)
+        self.assertEqual(rc.version_id(self.folder), second)
+        self.assertEqual(self.states(), ["trained"])
+
     def test_second_training_is_refused(self) -> None:
         with rc.exclusive(self.root, "train", "busy"), self.assertRaises(rc.BusyError):
             self.run_train()

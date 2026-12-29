@@ -50,6 +50,7 @@ When an event leads, its card holds the rest of the day and there is no calendar
 - **From the iPhone:** trips, sleep, inbox and check-in. They need no connection.
 - **From the calendars of this iPhone:** the events, also without a connection. Without access, the calendar of the homelab counts. **Open Calendar** can ask for access.
 - **From the homelab:** what needs you and tasks, through [`/api/today`](../../web/README.md#today-on-the-iphone).
+  **Needs You** groups failed nightly checks in one row. A tap opens the report on the web. A fresh pass clears the row.
   The app shows its saved copy at once. It asks again when it becomes active, on pull to refresh, and every few minutes while Today is open.
 - **Old or unknown:** one line above the cards gives the age of old data, and names the places when others are current. A tile without data says "Unknown", never "Nothing".
 - **Without the homelab** the best thing that the iPhone knows leads, such as the next trip. One line says why, with **Try Again**.

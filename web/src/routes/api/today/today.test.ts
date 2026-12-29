@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
-const put = (name: 'decisions' | 'tasks', value: unknown) => store.put(name, new TextEncoder().encode(JSON.stringify(value)));
+const put = (name: 'decisions' | 'tasks' | 'nightly', value: unknown) => store.put(name, new TextEncoder().encode(JSON.stringify(value)));
 const task = (name: string, more: object = {}) => ({ path: `Projects/Garden/Tasks/${name}.md`, priority: 2, doing: false, due: null, ...more });
 const queue = (jobs: unknown[]): Report => ({
 	checkedAt: seconds, updatedAt: seconds - 1,
@@ -128,6 +128,16 @@ test('the queue gives failed jobs and machines, and an expired report gives neit
 	expect(expired.jobs.at).toBe(now - 900_000);
 });
 
+test('the nightly result is independent of the queue, security and node health', () => {
+	expect(answer().nightly).toBeUndefined();
+	const send = (at: number, failed: string[]) => put('nightly', { schema_version: 1, generated: new Date(at).toISOString(), failed });
+	send(now, ['web']);
+	expect(answer().nightly).toEqual({ state: 'ok', at: now, items: ['web'] });
+	const old = now - 37 * 3600_000;
+	send(old, []);
+	expect(answer().nightly).toEqual({ state: 'old', at: old, items: [] });
+});
+
 test('services hide old states, and a backup without evidence is old', () => {
 	const backups = [{ label: 'USB backup', stamp: now - 3600_000, days: 2 }, { label: 'Mac copy', stamp: null, days: 14 }];
 	const report = { at: now - 1000, failures: 1, services: [{ name: 'sjel-web', state: 'active' }, { name: 'sjel-rail', state: 'failed' }] };
@@ -142,6 +152,7 @@ test('services hide old states, and a backup without evidence is old', () => {
 test('the example for clients has every field and no other', () => {
 	put('decisions', { ...decisions, action_items: decisions.action_items.map((item: object) => ({ ...item, hard_gate: true })) });
 	put('tasks', { schema_version: 1, generated: new Date(now).toISOString(), tasks: [task('Seeds')] });
+	put('nightly', { schema_version: 1, generated: new Date(now).toISOString(), failed: ['web'] });
 	const full = answer({
 		queue: queue([job(seconds, 1, 'own/app', 'build', 'failed', { endedAt: seconds - 60 })]),
 		health: { report: { at: now, failures: 0, services: [{ name: 'sjel-web', state: 'active' }] }, backups: [{ label: 'USB backup', stamp: now, days: 2 }] },

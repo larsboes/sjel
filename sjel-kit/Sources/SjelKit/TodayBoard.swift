@@ -47,7 +47,7 @@ public struct TodayBoard: Sendable, Equatable {
     }
 
     public struct Need: Sendable, Equatable, Identifiable {
-        public enum Kind: Sendable { case decision, job }
+        public enum Kind: Sendable { case decision, job, nightly }
         public var id: String
         public var kind: Kind
         public var title, detail: String
@@ -92,7 +92,7 @@ public struct TodayBoard: Sendable, Equatable {
     /// The same without the one that leads.
     public var events: [TodayFeed.Event]
     public var eventsTrust: Trust
-    /// Urgent decisions, failed jobs, then the other decisions.
+    /// Urgent decisions, nightly checks, failed jobs, then the other decisions.
     public var needs: [Need]
     public var needsCount: Int
     public var needsTrust: Trust
@@ -161,10 +161,11 @@ public struct TodayBoard: Sendable, Equatable {
                  question: $0.evidence != nil && $0.answers?.isEmpty == false ? $0 : nil)
         }
         let jobs = (feed?.jobs.items ?? []).map { Need(id: $0.id, kind: .job, title: "\($0.title) failed", detail: $0.detail, urgent: false) }
-        needs = decisions.filter(\.urgent) + jobs + decisions.filter { !$0.urgent }
-        needsCount = max(feed?.decisions.count ?? 0, decisions.count) + jobs.count
+        let nightly = Self.nightlyNeed(feed?.nightly, now: now)
+        needs = decisions.filter(\.urgent) + [nightly].compactMap { $0 } + jobs + decisions.filter { !$0.urgent }
+        needsCount = max(feed?.decisions.count ?? 0, decisions.count) + jobs.count + (nightly == nil ? 0 : 1)
         switch (trust(feed?.decisions), trust(feed?.jobs)) {
-        case (.unknown(let reason), .unknown): needsTrust = .unknown(reason)
+        case (.unknown(let reason), .unknown): needsTrust = nightly == nil ? .unknown(reason) : trust(feed?.nightly)
         case (.unknown, _): needsTrust = needs.isEmpty ? .unknown("No security scan") : .current
         case (let known, .unknown): needsTrust = needs.isEmpty ? .unknown("No live queue") : known
         case (.old(let time), _), (_, .old(let time)): needsTrust = .old(time)
@@ -187,6 +188,15 @@ public struct TodayBoard: Sendable, Equatable {
         // Homelab
         homelab = Self.homelab(feed: feed, isCurrent: feed.map { now.timeIntervalSince($0.savedAt) <= currentFor } ?? false,
                                problem: problem, hasServer: hasServer, nodes: nodes)
+
+        // The needs list carries the failed suites. Keep machine and backup problems visible beside them.
+        if nightly != nil, homelab.level == .fine {
+            homelab.level = .attention
+            if let nodes, !nodes.names.isEmpty {
+                homelab.title = "\(nodes.answered) of \(nodes.names.count) responding"
+                homelab.detail = nodes.names.joined(separator: ", ")
+            }
+        }
 
         // Moments
         var context = context
@@ -272,6 +282,20 @@ public struct TodayBoard: Sendable, Equatable {
         default: break
         }
         return lead
+    }
+
+    /// Recheck the measurement time on the device. An offline copy can cross the web app's 36-hour limit.
+    private static func nightlyNeed(_ report: TodayFeed.Source<String>?, now: Date) -> Need? {
+        guard let report else { return nil }
+        let age = report.at.map { now.timeIntervalSince($0) } ?? .infinity
+        let fresh = report.state == .ok && age >= -3600 && age <= 36 * 3600
+        let failures = report.items ?? []
+        guard !fresh || !failures.isEmpty || report.items == nil else { return nil }
+        let title = !fresh || report.items == nil ? "Nightly checks out of date" : "Nightly checks failed"
+        let time = report.at?.formatted(.dateTime.day().month(.abbreviated).hour().minute()) ?? "Time unknown"
+        let names = failures.prefix(3).joined(separator: ", ") + (failures.count > 3 ? " +\(failures.count - 3)" : "")
+        let detail = failures.isEmpty ? time : "\(fresh ? "" : "Last failure · ")\(names) · \(time)"
+        return Need(id: "nightly-gate", kind: .nightly, title: title, detail: detail, urgent: false)
     }
 
     private static func homelab(feed: TodayFeed?, isCurrent: Bool, problem: HomelabFailure?, hasServer: Bool, nodes: Nodes?) -> Homelab {

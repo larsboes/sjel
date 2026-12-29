@@ -22,9 +22,16 @@ Run them in `room-capture/` as `uv run --locked room_capture.py …`.
 | `pull [--device <name>]` | Copies new complete captures. Without `--device`, it asks each paired iPhone. Unlock the iPhone first. |
 | `photos <flat> <stamp> <photo>…` | Makes a capture from ordinary photos of a flat that has a RoomPlan scan |
 | `check <flat> <stamp>` | Counts frames and seed points, and compares cameras and points with the scanned walls |
-| `train <flat> <stamp>` | Writes `splat.ply`, then `splat.json` |
+| `train <flat> <stamp>` | Saves the old pair, writes `splat.ply`, then `splat.json` |
+| `versions <flat> <stamp>` | Lists the active and saved views with their IDs, trainer, steps, splat count and held-out PSNR |
+| `restore <flat> <stamp> <id>` | Checks the saved pair, saves the current pair and makes the chosen view active |
 
 `train` accepts `--trainer msplat|brush`, `--iterations <n>` and `--preview` (small images, few iterations).
+Training and restore share one lock. Earlier views stay under `Splats/<id>/` beside the active files.
+The ID covers the points and the measurements. Identical runs share one entry. Each distinct training takes space
+until you remove its folder. Keep a separate backup because the history is on the same disk.
+Only the active view goes to the web with `web/send-scans --write`.
+
 Only one training runs at a time. Ctrl-C or SIGTERM stops it, removes the temporary files and keeps the previous splat.
 Both `check` and `train` return `warnings`. A warning about the alignment is a hint and never stops training.
 
@@ -49,7 +56,7 @@ Captures live in `~/Library/Application Support/Sjel/Captures`. `SJEL_CAPTURES` 
   The folder is outside iCloud, the vault and Git. The vault backup does not cover it.
 - **Pull** never deletes on the iPhone and never replaces a capture on the Mac. It copies to a hidden
   folder, checks the manifest and the image count, then renames the folder.
-- **Space:** `pull` and `train` stop when less than 5 GB would stay free.
+- **Space:** `pull`, `train` and `restore` stop when less than 5 GB would stay free.
 
 ## Photos without a recorded walk
 

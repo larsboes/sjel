@@ -16,7 +16,7 @@ Look here before you make something new. The global section "Use what exists" ha
 | You need | It is in |
 |---|---|
 | A tool | The table in the [README](README.md) |
-| A trained room, its photos and cameras | `~/Library/Application Support/Sjel/Captures`. `uv run --locked room_capture.py list` in `room-capture/` shows them. `train` replaces `splat.ply`, so copy the old one first. |
+| A trained room, its photos and cameras | `~/Library/Application Support/Sjel/Captures`. `uv run --locked room_capture.py list` in `room-capture/` shows them. `train` keeps the previous pair. Use `versions` and `restore` for earlier trainings. |
 | A room scan | The vault, as the [Room capture](room-capture/README.md#data) and [Rooms](web/README.md#rooms) sections say |
 | Live records, scans and trained views | The [web app](web/README.md) on the homelab |
 | A screen, its logic or its look | The native app and `web/`. Compare both before you design a third version, and keep the same default view. |

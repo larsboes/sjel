@@ -33,6 +33,7 @@
 			{ "name": "beta", "state": "off", "blocked": null, "temperature": null, "hot": false }
 		]
 	},
+	"nightly": { "state": "ok", "at": 1893463200000, "items": ["web"] },
 	"services": {
 		"state": "ok", "at": 1893484700000, "failed": 1,
 		"items": [{ "name": "sjel-web", "active": true }],

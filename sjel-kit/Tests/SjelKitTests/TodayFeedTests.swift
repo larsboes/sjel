@@ -39,6 +39,7 @@ struct TodayFeedTests {
         let example = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../web/src/routes/api/today/today-v1.json")
         let feed = try TodayFeed.read(Data(contentsOf: example), askedAt: nil)
         #expect(feed.savedAt == start)
+        #expect(feed.nightly?.items == ["web"] && feed.nightly?.at == start.addingTimeInterval(-6 * 3600))
         #expect(feed.calendar.items?.map(\.allDay) == [true, false])
         #expect(feed.calendar.date == "2030-01-01")
         #expect(feed.tasks.count == 14 && feed.tasks.items?.first?.due == "2029-12-31")

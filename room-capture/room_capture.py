@@ -1052,12 +1052,126 @@ def signals_deferred() -> Iterator[None]:
         signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
+def version_id(folder: Path) -> str:
+    """Identify both files. A trainer can produce identical points with different measurements."""
+    with (folder / "splat.ply").open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256")
+    digest.update(json.dumps(read_json(folder / "splat.json"), sort_keys=True).encode())
+    return digest.hexdigest()[:16]
+
+
+def local_pair(folder: Path) -> bool:
+    return not folder.is_symlink() and all(
+        not (folder / name).is_symlink() for name in ("splat.ply", "splat.json")
+    )
+
+
+def versions(folder: Path) -> list[dict]:
+    rows = []
+    history = folder / "Splats"
+    saved = [] if history.is_symlink() else subfolders(history)
+    for path in [folder, *saved]:
+        if not local_pair(path) or (
+            path != folder and not re.fullmatch(r"[a-f0-9]{16}", path.name)
+        ):
+            continue
+        data = splat_manifest(path)
+        if data is None:
+            continue
+        active = path == folder
+        key = version_id(path) if active else path.name
+        if rows and rows[0]["id"] == key:
+            continue
+        rows.append({"id": key, "active": active, "splat": data})
+    return rows
+
+
+def keep_version(folder: Path) -> Path | None:
+    """Link the previous pair into its own folder before replacing either active file."""
+    files = ("splat.ply", "splat.json")
+    if local_pair(folder) and not any((folder / name).exists() for name in files):
+        return None
+    if not local_pair(folder) or not splat_manifest(folder):
+        raise CaptureError(
+            "The current splat is incomplete. Check its files before replacing it."
+        )
+    history = folder / "Splats"
+    if history.is_symlink():
+        raise CaptureError("The splat history must be a local folder.")
+    history.mkdir(exist_ok=True)
+    saved = history / version_id(folder)
+    if saved.exists() or saved.is_symlink():
+        if (
+            not local_pair(saved)
+            or not splat_manifest(saved)
+            or version_id(saved) != saved.name
+        ):
+            raise CaptureError("The saved splat changed. The current files were kept.")
+        return saved
+    # Training and restore always replace files, so the links keep the old bytes without copying.
+    with tempfile.TemporaryDirectory(dir=history, prefix=".saving-") as stage:
+        pair = Path(stage) / "pair"
+        pair.mkdir()
+        for name in files:
+            (pair / name).hardlink_to(folder / name)
+        pair.rename(saved)
+    return saved
+
+
 def publish(folder: Path, ply: Path, manifest: dict) -> None:
-    """Put the splat in place, manifest last. A reader never sees a new file with an old manifest."""
-    with signals_deferred():
-        (folder / "splat.json").unlink(missing_ok=True)
-        ply.replace(folder / "splat.ply")
-        write_json(folder / "splat.json", manifest)
+    """Put the manifest last. If either replacement fails, reinstate the previous pair."""
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".publish-") as temp:
+        stage = Path(temp)
+        write_json(stage / "splat.json", manifest)
+        saved = keep_version(folder)
+        with signals_deferred():
+            if saved:
+                (folder / "splat.json").replace(stage / "old.json")
+            try:
+                ply.replace(folder / "splat.ply")
+                (stage / "splat.json").replace(folder / "splat.json")
+            except OSError:
+                if saved:
+                    previous = stage / "old.ply"
+                    previous.hardlink_to(saved / "splat.ply")
+                    previous.replace(folder / "splat.ply")
+                    (stage / "old.json").replace(folder / "splat.json")
+                else:
+                    (folder / "splat.ply").unlink(missing_ok=True)
+                raise
+
+
+def restore(root: Path, folder: Path, key: str) -> dict:
+    """Make an earlier training active without losing the current one."""
+    with exclusive(root, "train", "Another training is running"):
+        history = folder / "Splats"
+        saved = history / key
+        if (
+            not re.fullmatch(r"[a-f0-9]{16}", key)
+            or history.is_symlink()
+            or not local_pair(saved)
+        ):
+            raise CaptureError("Choose a version from this room's history.")
+        active = splat_manifest(folder) if local_pair(folder) else None
+        if active and version_id(folder) == key:
+            return {"active": key, "splat": active}
+        manifest = splat_manifest(saved)
+        if not manifest or version_id(saved) != key:
+            raise CaptureError("The saved splat is missing or changed.")
+        if (manifest.get("flat"), manifest.get("stamp")) != (
+            nfc(folder.parent.name),
+            nfc(folder.name),
+        ):
+            raise CaptureError("The saved splat belongs to another scan.")
+        source = saved / "splat.ply"
+        if shutil.disk_usage(folder).free < source.stat().st_size + SPARE_DISK_BYTES:
+            raise CaptureError("Not enough space to restore the splat.")
+        with tempfile.TemporaryDirectory(dir=folder, prefix=".restore-") as temp:
+            # A fresh modification time tells the Mac viewer to reload.
+            copy = Path(temp) / "splat.ply"
+            shutil.copyfile(source, copy)
+            publish(folder, copy, manifest)
+        return {"active": key, "splat": manifest}
 
 
 def train(
@@ -1208,6 +1322,15 @@ def parser() -> argparse.ArgumentParser:
         "pull", parents=[shared], help="copy new captures from the iPhone"
     )
     p.add_argument("--device", help="name or identifier; default: each paired iPhone")
+    for name, help_text in (
+        ("versions", "list the current and previous trainings"),
+        ("restore", "activate a saved training"),
+    ):
+        p = commands.add_parser(name, parents=[shared], help=help_text)
+        p.add_argument("flat")
+        p.add_argument("stamp")
+        if name == "restore":
+            p.add_argument("version")
     p = commands.add_parser("train", parents=[shared], help="train a splat of one room")
     p.add_argument("flat")
     p.add_argument("stamp")
@@ -1269,6 +1392,15 @@ def show(command: str, result: dict) -> None:
             )
         if not result["captures"]:
             print("No captures")
+    elif command == "versions":
+        for row in result["versions"]:
+            data = row["splat"]
+            label = "active" if row["active"] else "saved"
+            print(
+                f"{label:<8}{row['id']}  {data.get('trainer', '?')}  {data.get('iterations', '?')} steps  {data.get('splat_count', '?')} splats  {data.get('held_out_psnr', '?')} dB"
+            )
+        if not result["versions"]:
+            print("No trained view")
     elif command == "pull":
         for state in ("pulled", "present", "failed", "unavailable"):
             for row in result[state]:
@@ -1309,6 +1441,10 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
             single_lens=args.single_lens,
         ), 0
     folder = find_room(root, args.flat, args.stamp)
+    if args.command == "versions":
+        return {"versions": versions(folder)}, 0
+    if args.command == "restore":
+        return restore(root, folder, args.version), 0
     if args.command == "check":
         return check_room(folder, vault_root()), 0
     os.nice(10)

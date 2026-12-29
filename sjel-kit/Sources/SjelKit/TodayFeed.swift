@@ -148,15 +148,18 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
     public var jobs: Source<Job>
     public var nodes: Source<Node>
     public var services: Services
+    /// Suite names from the last full run. Earlier servers omit this source.
+    public var nightly: Source<String>?
 
     public init(savedAt: Date, calendar: Source<Event> = .init(state: .missing), tasks: Source<Task> = .init(state: .missing),
                 decisions: Source<Decision> = .init(state: .missing), jobs: Source<Job> = .init(state: .missing),
-                nodes: Source<Node> = .init(state: .missing), services: Services = .init()) {
+                nodes: Source<Node> = .init(state: .missing), services: Services = .init(), nightly: Source<String>? = nil) {
         (self.savedAt, self.calendar, self.tasks, self.decisions) = (savedAt, calendar, tasks, decisions)
         (self.jobs, self.nodes, self.services) = (jobs, nodes, services)
+        self.nightly = nightly
     }
 
-    enum CodingKeys: String, CodingKey { case schema, savedAt = "saved_at", calendar, tasks, decisions, jobs, nodes, services }
+    enum CodingKeys: String, CodingKey { case schema, savedAt = "saved_at", calendar, tasks, decisions, jobs, nodes, services, nightly }
 
     /// Machines and services change by the minute, so their old figures go. The owner's lists stay, with their age.
     func over(_ saved: TodayFeed?) -> TodayFeed {
@@ -165,6 +168,9 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
         next.tasks = tasks.over(saved?.tasks)
         next.decisions = decisions.over(saved?.decisions)
         next.jobs = jobs.over(saved?.jobs)
+        if let prior = saved?.nightly {
+            next.nightly = (nightly ?? Source<String>(state: .missing)).over(prior)
+        }
         return next
     }
 
