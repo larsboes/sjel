@@ -19,14 +19,20 @@ const MAX_AGE: Record<Measured, number> = {
 	notes: 24 * HOUR,
 	decisions: 48 * HOUR,
 	stack: 7 * 24 * HOUR,
-	stars: 7 * 24 * HOUR
+	stars: 7 * 24 * HOUR,
+	finance: 24 * HOUR,
+	machine: 3 * HOUR,
+	storage: 48 * HOUR
 };
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
 	notes: 'Project notes',
 	decisions: 'Security scan',
 	stack: 'Technologies and projects',
-	stars: 'Repositories and packages'
+	stars: 'Repositories and packages',
+	finance: 'Finance ledger',
+	machine: 'Mac services & packages',
+	storage: 'Mac storage'
 };
 /** The scopes that a full scan covers. A scan of one repository does not renew their times. */
 const SCOPES = ['repos', 'apps', 'installed', 'posture'];
@@ -65,12 +71,15 @@ export function freshness(
 
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
 export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
-	const [decisions, stack, stars, tasks, notes] = [
+	const [decisions, stack, stars, tasks, notes, finance, machine, storage] = [
 		snapshots.get('decisions'),
 		snapshots.get('stack'),
 		snapshots.get('stars'),
 		snapshots.get('tasks'),
-		snapshots.get('notes')
+		snapshots.get('notes'),
+		snapshots.get('finance'),
+		snapshots.get('machine'),
+		snapshots.get('storage')
 	];
 	return {
 		decisions: decisions.state === 'ok' ? decisions.data : null,
@@ -78,8 +87,11 @@ export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
 		tasks: tasks.state === 'ok' ? { ...tasks.data, tasks: [...tasks.data.tasks, ...own] } : own.length ? { schema_version: 1 as const, generated: '', tasks: own } : null,
 		notes: notes.state === 'ok' ? notes.data : null,
 		stars: stars.state === 'ok' ? stars.data : null,
+		finance: finance.state === 'ok' ? finance.data : null,
+		machine: machine.state === 'ok' ? machine.data : null,
+		storage: storage.state === 'ok' ? storage.data : null,
 		freshness: (name: Measured) =>
-			freshness(name, { decisions, stack, stars, tasks, notes }[name], Date.now())
+			freshness(name, { decisions, stack, stars, tasks, notes, finance, machine, storage }[name], Date.now())
 	};
 }
 

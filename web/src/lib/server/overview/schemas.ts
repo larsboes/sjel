@@ -1,6 +1,8 @@
 import { complete, problems } from '#lib/atlas/model.js';
 import type { Atlas } from '#lib/atlas/types.js';
 import { combine, read } from '../atlas/parse.js';
+import { finance } from './finance.js';
+import { machine, storage } from './mac.js';
 import { note } from './notes.js';
 import { task } from './tasks.js';
 import {
@@ -164,7 +166,7 @@ const things: Shape<Atlas> = (value, path) => {
 };
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
-export const SCHEMAS = { decisions, stack, stars, tasks, notes, atlas };
+export const SCHEMAS = { decisions, stack, stars, tasks, notes, atlas, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

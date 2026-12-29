@@ -25,7 +25,8 @@ const GROUPS: Group[] = [
 			{ href: '/gear', label: 'Gear', phone: true, icon: 'M6.5 20V10a5.5 5.5 0 0 1 11 0v10ZM9.5 5V3.500h5V5M9.500 14h5v6h-5Z' },
 			{ href: '/places', label: 'Places', icon: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z' },
 			{ href: '/people', label: 'People', icon: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500a6.500 6.500 0 0 1 13 0M16 4.900a3.500 3.500 0 0 1 0 6.200M18 14.200a6.500 6.500 0 0 1 3.500 5.300' },
-			{ href: '/rooms', label: 'Rooms', icon: 'M4 4h16v16H4ZM12 4v6M12 14v6M4 13h4' }
+			{ href: '/rooms', label: 'Rooms', icon: 'M4 4h16v16H4ZM12 4v6M12 14v6M4 13h4' },
+			{ href: '/finance', label: 'Finance', icon: 'M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5ZM4 10.5h16M8 15h3' }
 		]
 	},
 	{
@@ -36,6 +37,7 @@ const GROUPS: Group[] = [
 			{ href: '/security', label: 'Security', icon: 'M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z' },
 			{ href: '/tools', label: 'Tools', icon: 'm12 3.5 8.5 4.5-8.5 4.5L3.5 8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5' },
 			{ href: '/atlas', label: 'Atlas', icon: 'M4 4.500h16M4 9.500h16M4 14.500h16M4 19.500h16M8 4.500v5M15 9.500v5M10 14.500v5' },
+			{ href: '/mac', label: 'Mac', icon: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM9 20h6M12 16v4' },
 			{ href: '/map', label: 'Map', icon: 'M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.250 7.250l7.500 3.500M6.250 8.500l1.250 7M10 16.500l6-3' }
 		]
 	}

@@ -76,7 +76,7 @@ extension SjelWindow {
         case .documents:
             DocumentReviewView().navigationTitle("Document Review")
         case .finance:
-            FinanceView().navigationTitle("Finance")
+            FinancePage(server: SjelPaths.webApp).navigationTitle("Finance")
         case .trip:
             TripView().navigationTitle("Trip")
         case .rooms:

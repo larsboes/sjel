@@ -58,7 +58,71 @@ const atlas = {
 	generated: new Date().toISOString(),
 	files: [{ name: 'atlas.yaml', content: await Bun.file(join(import.meta.dir, '../samples/atlas.yaml')).text() }]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, atlas }) as [SnapshotName, object][])
+const finance = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	net_worth: {
+		as_of: '2026-12-28',
+		complete: true,
+		total_eur: '42000.00',
+		assets_eur: '43000.00',
+		debts_eur: '-1000.00',
+		by_kind: [
+			{ kind: 'cash', total_eur: '8000.00', share_pct: '19.0' },
+			{ kind: 'securities', total_eur: '35000.00', share_pct: '81.0' }
+		],
+		accounts: [
+			{ id: 'bank-a', name: 'Checking', kind: 'cash', value_eur: '8000.00', as_of: '2026-12-28', days_old: 0, source: 'csv', stale: false, institution: 'Example Bank' },
+			{ id: 'broker-a', name: 'Brokerage', kind: 'securities', value_eur: '35000.00', as_of: '2026-12-28', days_old: 0, source: 'snapshot', stale: false, institution: 'Example Broker' }
+		],
+		gaps: [],
+		companies: [
+			{ name: 'Harbor ETF', value_eur: '20000.00', share_pct: '57.1', gain_eur: '3000.00', positions: 1 },
+			{ name: 'Northwind Corp', value_eur: '15000.00', share_pct: '42.9', gain_eur: '2500.00', positions: 1 }
+		],
+		positions: [
+			{ name: 'Harbor World ETF', isin: 'IE0000000002', account: 'broker-a', company: 'Harbor ETF', value_eur: '20000.00', gain_eur: '3000.00', share_pct: '57.1' },
+			{ name: 'Northwind Share', isin: 'US0000000001', account: 'broker-a', company: 'Northwind Corp', value_eur: '15000.00', gain_eur: '2500.00', share_pct: '42.9' }
+		]
+	},
+	risk: {
+		as_of: '2026-12-28',
+		complete: true,
+		securities_eur: '35000.00',
+		net_worth_eur: '42000.00',
+		effective_holdings: '1.9',
+		companies: [
+			{ name: 'Harbor ETF', value_eur: '20000.00', share_pct: '57.1', exposure_eur: '20000.00', exposure_pct: '57.1', fund: true },
+			{ name: 'Northwind Corp', value_eur: '15000.00', share_pct: '42.9', exposure_eur: '15000.00', exposure_pct: '42.9', fund: false }
+		],
+		derivatives: [],
+		crashes: [{ fall_pct: '20.0', securities_after_eur: '28000.00', loss_eur: '7000.00', loss_pct: '20.0', net_worth_after_eur: '35000.00', knocked_out: [] }],
+		single_falls: [{ name: 'Northwind Corp', fall_pct: '30.0', loss_eur: '4500.00', loss_pct: '10.7', knocked_out: [] }],
+		gaps: []
+	},
+	guide: null,
+	tax_year: null,
+	plan: null,
+	overview: null
+};
+const machine = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	ports: [{ title: 'Dev server', process: 'bun', endpoints: ['127.0.0.1:5180'], exposure: 'local', owner: 'user', attention: false }],
+	services: [{ title: 'Snapshot job', label: 'local.sjel.web-snapshots', kind: 'LaunchAgent', state: 'running', owner: 'sjel', attention: false }],
+	outdated: [{ name: 'example-cli', kind: 'formula', current: '1.0.0', latest: '1.1.0' }]
+};
+const storage = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	free_bytes: 180_000_000_000,
+	total_bytes: 500_000_000_000,
+	rows: [
+		{ label: 'Developer caches', bytes: 42_000_000_000, group: 'Caches', delta_bytes: 1_200_000_000 },
+		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
+	]
+};
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, atlas, finance, machine, storage }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 SECURITY = Path(__file__).resolve().parent.parent / "security"
+FINANCE = Path(__file__).resolve().parent.parent / "finance"
 sys.path.insert(0, str(SECURITY))
 from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 
@@ -161,6 +162,161 @@ def push_notes(url: str, setting: Path) -> str:
     return send(url, "notes", notes.stdout)
 
 
+def push_finance(url: str) -> str:
+    """Runs the local read-only finance CLI commands and sends one snapshot. Failing parts become null."""
+    commands = {
+        "net_worth": ["networth", "--detail", "--json"],
+        "risk": ["risk", "--json"],
+        "guide": ["guide", "--json"],
+        "tax_year": ["tax-year", "--json"],
+        "plan": ["plan", "--json"],
+        "overview": ["overview", "--json"],
+    }
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "generated": datetime.now().isoformat(timespec="seconds"),
+    }
+    any_ok = False
+    for key, args in commands.items():
+        try:
+            done = subprocess.run(
+                [
+                    "uv",
+                    "run",
+                    "--directory",
+                    str(FINANCE),
+                    "python",
+                    "finance.py",
+                    *args,
+                ],
+                check=True,
+                capture_output=True,
+                timeout=TIMEOUT,
+            )
+            payload[key] = json.loads(done.stdout)
+            any_ok = True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            payload[key] = None
+    if not any_ok:
+        return (
+            "cannot read finance data. Run finance/finance overview --json to see why"
+        )
+    return send(url, "finance", json.dumps(payload).encode())
+
+
+def push_machine(url: str) -> str:
+    """Sends Mac ports/services (without command, path or PID) and outdated Homebrew packages."""
+    now = datetime.now().isoformat(timespec="seconds")
+    ports: list[dict[str, object]] = []
+    services: list[dict[str, object]] = []
+    outdated: list[dict[str, str]] | None = None
+    try:
+        done = subprocess.run(
+            ["python3", str(SECURITY / "services.py"), "--json"],
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT,
+        )
+        raw = json.loads(done.stdout)
+        for p in raw.get("ports", []):
+            ports.append(
+                {
+                    "title": str(p.get("title", "")),
+                    "process": str(p.get("process", "")),
+                    "endpoints": [str(e) for e in p.get("endpoints", [])],
+                    "exposure": str(p.get("exposure", "")),
+                    "owner": str(p.get("owner", "")),
+                    "attention": bool(p.get("attention", False)),
+                }
+            )
+        for s in raw.get("services", []):
+            services.append(
+                {
+                    "title": str(s.get("title", "")),
+                    "label": str(s.get("label", "")),
+                    "kind": str(s.get("kind", "")),
+                    "state": str(s.get("state", "")),
+                    "owner": str(s.get("owner", "")),
+                    "attention": bool(s.get("attention", False)),
+                }
+            )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "cannot read services.py --json"
+    try:
+        done = subprocess.run(
+            ["brew", "outdated", "--json=v2"],
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT,
+        )
+        brew_raw = json.loads(done.stdout)
+        outdated = [
+            {
+                "name": str(f.get("name", "")),
+                "kind": "formula",
+                "current": ",".join(str(v) for v in f.get("installed_versions", [])),
+                "latest": str(f.get("current_version", "")),
+            }
+            for f in brew_raw.get("formulae", [])
+        ] + [
+            {
+                "name": str(c.get("name", "")),
+                "kind": "cask",
+                "current": ",".join(str(v) for v in c.get("installed_versions", [])),
+                "latest": str(c.get("current_version", "")),
+            }
+            for c in brew_raw.get("casks", [])
+        ]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        outdated = None
+    body = {
+        "schema_version": 1,
+        "generated": now,
+        "ports": ports,
+        "services": services,
+        "outdated": outdated,
+    }
+    return send(url, "machine", json.dumps(body).encode())
+
+
+def push_storage(url: str) -> str:
+    """Sends Mac storage usage from mac/Sjel/storage-report --json."""
+    script = Path(__file__).resolve().parent.parent / "mac/Sjel/storage-report"
+    try:
+        done = subprocess.run(
+            [str(script), "--json"],
+            check=True,
+            capture_output=True,
+            timeout=REFRESH_TIMEOUT,
+        )
+        raw = json.loads(done.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "cannot read storage-report --json"
+    rows = [
+        {
+            "label": str(r.get("label", r.get("name", ""))),
+            "bytes": int(r.get("bytes", 0)),
+            "group": str(r.get("group", "")),
+            "delta_bytes": (
+                int(r["delta_bytes"]) if r.get("delta_bytes") is not None else None
+            ),
+        }
+        for r in raw.get("rows", [])
+    ]
+    body = {
+        "schema_version": 1,
+        "generated": datetime.now().isoformat(timespec="seconds"),
+        "rows": rows,
+        "free_bytes": (
+            int(raw["free_bytes"]) if raw.get("free_bytes") is not None else None
+        ),
+        "total_bytes": (
+            int(raw["total_bytes"]) if raw.get("total_bytes") is not None else None
+        ),
+    }
+    return send(url, "storage", json.dumps(body).encode())
+
+
 def ask(address: str, method: str, body: bytes | None = None) -> tuple[bytes, str]:
     """One request. Returns the answer and an error text, one of them empty."""
     request = urllib.request.Request(
@@ -235,6 +391,16 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Also send open project task paths, priorities, status and due dates from this vault.",
     )
+    parser.add_argument(
+        "--finance",
+        action="store_true",
+        help="Also send the read-only finance snapshot from the local finance CLI.",
+    )
+    parser.add_argument(
+        "--mac",
+        action="store_true",
+        help="Also send read-only Mac services, outdated packages and storage snapshots.",
+    )
     args = parser.parse_args(argv)
     if not args.url:
         try:
@@ -296,6 +462,17 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, subprocess.SubprocessError):
             error = "Cannot read project tasks. Check the vault path and task headers."
         print(f"tasks: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+        failed |= bool(error)
+    if args.finance:
+        error = push_finance(args.url)
+        print(f"finance: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+        failed |= bool(error)
+    if args.mac:
+        error = push_machine(args.url)
+        print(f"machine: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+        failed |= bool(error)
+        error = push_storage(args.url)
+        print(f"storage: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)
     return int(failed)
 

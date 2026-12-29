@@ -12,6 +12,39 @@ enum FinanceTab: String, CaseIterable, Identifiable {
     var title: String { rawValue.capitalized }
 }
 
+/// The native Finance view on this Mac, and beside it the same finance overview in the web app.
+struct FinancePage: View {
+    private enum Source: String, CaseIterable {
+        case mac = "This Mac"
+        case web = "Web"
+    }
+
+    let server: URL?
+    @AppStorage("finance.source") private var source = Source.mac
+
+    var body: some View {
+        if let server {
+            Group {
+                switch source {
+                case .mac: FinanceView()
+                case .web: SjelWebScreen(server: server, path: "finance")
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $source) {
+                        ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("sjel.finance.sourcePicker")
+                }
+            }
+        } else {
+            FinanceView()
+        }
+    }
+}
+
 /// Shows the finance figures, takes bank files in and lets the owner correct data. It never suggests or places an order.
 struct FinanceView: View {
     let store: FinanceStore

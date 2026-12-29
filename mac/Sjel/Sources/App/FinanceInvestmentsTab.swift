@@ -5,18 +5,12 @@ import SwiftUI
 /// Concentration, planned price steps, gains and what a fall would do.
 struct FinanceInvestmentsTab: View {
     let store: FinanceStore
+    @State private var showStressTests = false
+    @State private var showPortfolioBreakdown = false
 
     var body: some View {
         VStack(spacing: SjelSpacing.l) {
-            FinanceTwoColumns {
-                FinanceCardFrame("Companies", feed: store.risk, retry: store.risk.refresh) { FinanceExposureSection(risk: $0) }
-            } right: {
-                if let risk = store.risk.value {
-                    if !risk.crashes.isEmpty { FinanceCardFrame("If everything falls") { FinanceCrashSection(risk: risk) } }
-                    if !risk.singleFalls.isEmpty { FinanceCardFrame("If one company falls") { FinanceSingleFallsSection(falls: risk.singleFalls) } }
-                    if !risk.derivatives.isEmpty { FinanceCardFrame("Leveraged certificates") { FinanceDerivativesSection(derivatives: risk.derivatives) } }
-                }
-            }
+            FinanceCardFrame("Companies", feed: store.risk, retry: store.risk.refresh) { FinanceExposureSection(risk: $0) }
             if let guide = store.guide.value {
                 FinanceTwoColumns {
                     positions(guide, column: 0)
@@ -26,7 +20,26 @@ struct FinanceInvestmentsTab: View {
             } else {
                 FinanceCardFrame("Price steps", feed: store.guide, retry: store.guide.refresh) { _ in EmptyView() }
             }
-            FinanceCardFrame("Portfolio", feed: store.netWorth, retry: store.refreshNetWorth) { FinancePortfolioSection(netWorth: $0) }
+            if let risk = store.risk.value, !risk.crashes.isEmpty || !risk.singleFalls.isEmpty || !risk.derivatives.isEmpty {
+                SjelCard {
+                    DisclosureGroup("Stress tests & leverage", isExpanded: $showStressTests) {
+                        VStack(spacing: SjelSpacing.l) {
+                            if !risk.crashes.isEmpty { FinanceCardFrame("If everything falls") { FinanceCrashSection(risk: risk) } }
+                            if !risk.singleFalls.isEmpty { FinanceCardFrame("If one company falls") { FinanceSingleFallsSection(falls: risk.singleFalls) } }
+                            if !risk.derivatives.isEmpty { FinanceCardFrame("Leveraged certificates") { FinanceDerivativesSection(derivatives: risk.derivatives) } }
+                        }
+                        .padding(.top, SjelSpacing.s)
+                    }
+                    .font(.headline)
+                }
+            }
+            SjelCard {
+                DisclosureGroup("Portfolio breakdown by account", isExpanded: $showPortfolioBreakdown) {
+                    FinanceCardFrame("Portfolio", feed: store.netWorth, retry: store.refreshNetWorth) { FinancePortfolioSection(netWorth: $0) }
+                        .padding(.top, SjelSpacing.s)
+                }
+                .font(.headline)
+            }
         }
     }
 }

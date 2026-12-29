@@ -1,0 +1,418 @@
+import {
+	flag,
+	integer,
+	list,
+	nullable,
+	number,
+	object,
+	optional,
+	text,
+	type Of
+} from '../shape.js';
+
+const gap = object({ text });
+
+const netWorth = object({
+	as_of: text,
+	complete: flag,
+	total_eur: text,
+	assets_eur: text,
+	debts_eur: text,
+	by_kind: list(
+		object({
+			kind: text,
+			total_eur: text,
+			share_pct: nullable(text)
+		})
+	),
+	accounts: list(
+		object({
+			id: text,
+			name: text,
+			kind: text,
+			value_eur: nullable(text),
+			as_of: nullable(text),
+			days_old: nullable(integer),
+			source: text,
+			stale: flag,
+			institution: optional(nullable(text), null)
+		})
+	),
+	gaps: list(object({ account: text, reason: text, text })),
+	companies: list(
+		object({
+			name: text,
+			value_eur: nullable(text),
+			share_pct: nullable(text),
+			gain_eur: nullable(text),
+			positions: integer
+		})
+	),
+	positions: list(
+		object({
+			name: text,
+			isin: text,
+			account: text,
+			company: text,
+			value_eur: nullable(text),
+			gain_eur: nullable(text),
+			share_pct: nullable(text)
+		})
+	)
+});
+
+const risk = object({
+	as_of: text,
+	complete: flag,
+	securities_eur: text,
+	net_worth_eur: text,
+	effective_holdings: nullable(text),
+	companies: list(
+		object({
+			name: text,
+			value_eur: text,
+			share_pct: nullable(text),
+			exposure_eur: text,
+			exposure_pct: nullable(text),
+			fund: flag
+		})
+	),
+	derivatives: list(
+		object({
+			name: text,
+			isin: text,
+			company: text,
+			value_eur: text,
+			exposure_eur: text,
+			leverage: text,
+			knock_out_fall_pct: text,
+			stale: flag
+		})
+	),
+	crashes: list(
+		object({
+			fall_pct: text,
+			securities_after_eur: text,
+			loss_eur: text,
+			loss_pct: nullable(text),
+			net_worth_after_eur: text,
+			knocked_out: list(text)
+		})
+	),
+	single_falls: list(
+		object({
+			name: text,
+			fall_pct: text,
+			loss_eur: text,
+			loss_pct: nullable(text),
+			knocked_out: list(text)
+		})
+	),
+	gaps: list(gap)
+});
+
+const rule = object({
+	account: text,
+	target_eur: text,
+	have_eur: nullable(text),
+	missing_eur: nullable(text)
+});
+
+const candle = object({
+	start: text,
+	low_eur: text,
+	high_eur: text,
+	close_eur: text,
+	average_eur: nullable(text)
+});
+
+const guide = object({
+	as_of: text,
+	limit_pct: nullable(text),
+	money: nullable(
+		object({
+			reserve: nullable(rule),
+			keep: nullable(rule),
+			liquid_eur: text,
+			bills_eur: text,
+			bills_exceed_keep: flag,
+			free_eur: nullable(text)
+		})
+	),
+	over_limit: optional(
+		nullable(list(object({ company: text, exposure_pct: nullable(text) }))),
+		null
+	),
+	positions: list(
+		object({
+			name: text,
+			company: text,
+			isin: text,
+			certificate: flag,
+			quantity: text,
+			unit_eur: nullable(text),
+			value_eur: nullable(text),
+			cost_eur: nullable(text),
+			gain_eur: nullable(text),
+			exposure_pct: nullable(text),
+			over_limit_eur: nullable(text),
+			after_steps_pct: nullable(text),
+			chart: object({
+				name: text,
+				price_eur: nullable(text),
+				price_at: nullable(text),
+				high_eur: nullable(text),
+				low_eur: nullable(text),
+				below_high_pct: nullable(text),
+				averages: list(object({ weeks: integer, eur: text })),
+				average_weeks: integer,
+				knock_out_eur: nullable(text),
+				weeks: list(candle),
+				months: list(candle)
+			}),
+			trades: list(
+				object({
+					date: text,
+					side: text,
+					quantity: text,
+					price_eur: text
+				})
+			),
+			steps: list(
+				object({
+					when: text,
+					price_eur: text,
+					away_pct: nullable(text),
+					quantity: nullable(text),
+					unit_eur: nullable(text),
+					proceeds_eur: nullable(text),
+					gain_eur: nullable(text),
+					state: text,
+					reached: nullable(flag),
+					note: nullable(text)
+				})
+			)
+		})
+	),
+	gaps: list(gap)
+});
+
+const taxYear = object({
+	year: integer,
+	as_of: text,
+	complete: flag,
+	allowance_eur: nullable(text),
+	ordered_eur: text,
+	used_eur: text,
+	unassigned_eur: nullable(text),
+	institutions: list(
+		object({
+			name: text,
+			interest_eur: nullable(text),
+			dividends_eur: nullable(text),
+			tax_booked_eur: nullable(text),
+			income_to: nullable(text),
+			order_eur: nullable(text),
+			used_eur: nullable(text),
+			left_eur: nullable(text),
+			stock_loss_eur: nullable(text),
+			other_loss_eur: nullable(text),
+			status_as_of: nullable(text),
+			months: list(
+				object({
+					month: text,
+					interest_eur: text,
+					dividends_eur: text
+				})
+			)
+		})
+	),
+	gaps: list(object({ institution: nullable(text), text }))
+});
+
+const plan = object({
+	as_of: text,
+	from: text,
+	decisions: list(
+		object({
+			id: text,
+			title: text,
+			state: text,
+			due: nullable(text),
+			days_left: nullable(integer),
+			choice: nullable(text),
+			note: nullable(text),
+			options: list(
+				object({
+					name: text,
+					recommended: flag,
+					pros: list(text),
+					cons: list(text)
+				})
+			)
+		})
+	),
+	gaps: list(gap)
+});
+
+const overview = object({
+	months: optional(
+		list(
+			object({
+				month: text,
+				income: text,
+				spending: text,
+				net: text,
+				savings_rate: optional(nullable(number), null),
+				rows: integer,
+				statement_checked: flag
+			})
+		),
+		[]
+	),
+	categories: optional(
+		list(
+			object({
+				category: text,
+				monthly_avg: text,
+				total: text,
+				change_pct: optional(nullable(text), null)
+			})
+		),
+		[]
+	),
+	upcoming: optional(
+		list(
+			object({
+				description: text,
+				next_date: text,
+				last_eur: text
+			})
+		),
+		[]
+	)
+});
+
+export const finance = object({
+	schema_version: (value: unknown, path: string) => {
+		if (value !== 1) throw new Error(`${path}: expected schema_version 1`);
+		return 1 as const;
+	},
+	generated: text,
+	net_worth: optional(nullable(netWorth), null),
+	risk: optional(nullable(risk), null),
+	guide: optional(nullable(guide), null),
+	tax_year: optional(nullable(taxYear), null),
+	plan: optional(nullable(plan), null),
+	overview: optional(nullable(overview), null)
+});
+
+export type FinanceSnapshot = Of<typeof finance>;
+export type FinanceNetWorth = Of<typeof netWorth>;
+export type FinanceRisk = Of<typeof risk>;
+export type FinanceGuide = Of<typeof guide>;
+export type FinanceTaxYear = Of<typeof taxYear>;
+export type FinancePlan = Of<typeof plan>;
+export type FinanceOverview = Of<typeof overview>;
+export type GuidePosition = FinanceGuide['positions'][number];
+export type NetWorthPosition = FinanceNetWorth['positions'][number];
+
+/** One deduplicated holding row combining risk exposure, portfolio market value/gain, and guide price steps. */
+export type UnifiedHolding = {
+	name: string;
+	fund: boolean;
+	valueEur: string | null;
+	exposureEur: string | null;
+	exposurePct: string | null;
+	sharePct: string | null;
+	gainEur: string | null;
+	leveragedExtra: number;
+	reachedSteps: number;
+	overLimit: boolean;
+	positions: (NetWorthPosition & { accountName: string })[];
+	guides: GuidePosition[];
+};
+
+const num = (value: string | null | undefined): number | null => {
+	if (value == null || value === '') return null;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) ? parsed : null;
+};
+
+/**
+ * Merges `risk.companies`, `net_worth.companies`/`positions`, and `guide.positions`
+ * into a single list so each company appears once instead of three times.
+ */
+export function mergeHoldings(
+	snapshot: Pick<FinanceSnapshot, 'net_worth' | 'risk' | 'guide'>
+): UnifiedHolding[] {
+	const map = new Map<string, UnifiedHolding>();
+	const accountNames = new Map(
+		(snapshot.net_worth?.accounts ?? []).map((a) => [a.id, a.name])
+	);
+	const overLimitNames = new Set(
+		(snapshot.guide?.over_limit ?? []).map((item) => item.company.toLowerCase())
+	);
+
+	const getOrCreate = (name: string): UnifiedHolding => {
+		const key = name.toLowerCase();
+		let entry = map.get(key);
+		if (!entry) {
+			entry = {
+				name,
+				fund: false,
+				valueEur: null,
+				exposureEur: null,
+				exposurePct: null,
+				sharePct: null,
+				gainEur: null,
+				leveragedExtra: 0,
+				reachedSteps: 0,
+				overLimit: overLimitNames.has(key),
+				positions: [],
+				guides: []
+			};
+			map.set(key, entry);
+		}
+		return entry;
+	};
+
+	for (const company of snapshot.risk?.companies ?? []) {
+		const entry = getOrCreate(company.name);
+		entry.fund = company.fund;
+		entry.valueEur = company.value_eur;
+		entry.exposureEur = company.exposure_eur;
+		entry.exposurePct = company.exposure_pct;
+		entry.sharePct = company.share_pct;
+		const val = num(company.value_eur) ?? 0;
+		const exp = num(company.exposure_eur) ?? 0;
+		entry.leveragedExtra = Math.max(0, exp - val);
+	}
+
+	for (const company of snapshot.net_worth?.companies ?? []) {
+		const entry = getOrCreate(company.name);
+		if (entry.valueEur == null) entry.valueEur = company.value_eur;
+		if (entry.sharePct == null) entry.sharePct = company.share_pct;
+		entry.gainEur = company.gain_eur;
+	}
+
+	for (const pos of snapshot.net_worth?.positions ?? []) {
+		const entry = getOrCreate(pos.company);
+		entry.positions.push({
+			...pos,
+			accountName: accountNames.get(pos.account) ?? pos.account
+		});
+	}
+
+	for (const guidePos of snapshot.guide?.positions ?? []) {
+		const entry = getOrCreate(guidePos.company);
+		entry.guides.push(guidePos);
+		entry.reachedSteps += guidePos.steps.filter((s) => s.reached === true).length;
+	}
+
+	return [...map.values()].sort((a, b) => {
+		const aScore = num(a.exposureEur) ?? num(a.valueEur) ?? 0;
+		const bScore = num(b.exposureEur) ?? num(b.valueEur) ?? 0;
+		return bScore - aScore;
+	});
+}
