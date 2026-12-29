@@ -303,6 +303,7 @@ exec "$@"''',
         run, calls = self.gate("--changed")
         self.assertEqual((run.returncode, calls), (0, set()), run.stderr)
         self.assertRegex(run.stdout, r"SAME  rail ")
+        self.assertRegex(run.stdout, r"SKIP  ios/flows +\(runs each night")
         (self.root / "rail/rail.py").write_text("2")
         run, calls = self.gate("--changed")
         self.assertEqual((run.returncode, calls), (0, {"light slot="}), run.stderr)
@@ -312,9 +313,16 @@ exec "$@"''',
         self.assertEqual((run.returncode, calls), (0, set()), run.stderr)
         self.assertIn("SAME\ttravel\n", run.stdout)
         self.assertIn("CACHED\tmac/Sjel\n", run.stdout)
+        self.assertIn("TEST\tios/flows\n", run.stdout)
         (self.root / "rail/rail.py").write_text("3")
         run, calls = self.gate("--release")
-        self.assertEqual((run.returncode, calls), (0, {"light slot="}), run.stderr)
+        # No merge ran the UI flows, so the release does. The other suites have passed.
+        self.assertEqual(
+            (run.returncode, calls), (0, {"light slot=", "swift slot=1"}), run.stderr
+        )
+        self.assertRegex(run.stdout, r"PASS  ios/flows ")
+        self.assertRegex(run.stdout, r"SAME  mac/Sjel ")
+        self.assertRegex(run.stdout, r"SAME  ios/Sjel ")
         self.assertRegex(run.stdout, r"PASS  rail ")
         self.assertRegex(run.stdout, r"SAME  travel ")
         run, _ = self.gate("--all")

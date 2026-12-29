@@ -121,6 +121,22 @@ class Affected(unittest.TestCase):
         self.assertEqual(reach("shell/verify-all"), set(affected.SUITES))
         self.assertEqual(affected.affected(ROOT, None), list(affected.SUITES))
 
+    def test_only_the_check_of_a_merge_leaves_out_the_flows(self):
+        def printed(*argv):
+            output = io.StringIO()
+            changed = mock.patch.object(affected, "changed_files", lambda _: None)
+            passed = mock.patch.object(affected, "has_passed", lambda *_, **__: False)
+            with changed, passed, contextlib.redirect_stdout(output):
+                self.assertEqual(affected.main(list(argv)), 0)
+            return output.getvalue().split()
+
+        for mode in ("--release", "--all"):
+            self.assertEqual(printed(mode), list(affected.SUITES))
+            self.assertEqual(printed("--pending", mode), list(affected.SUITES))
+        rest = [suite for suite in affected.SUITES if suite != "ios/flows"]
+        self.assertEqual(printed("--changed"), rest)
+        self.assertEqual(printed("--pending", "--changed"), rest)
+
     def test_every_repo_folder_in_the_mac_tests_is_declared(self):
         text = "".join(p.read_text() for p in (ROOT / "mac/Sjel/Tests").glob("*.swift"))
         folders = set(re.findall(r'TestPaths\.repo\.appending\(path: "([^"/]+)/', text))
@@ -156,6 +172,12 @@ class Affected(unittest.TestCase):
                 sorted(affected.changed_files(root)),
                 ["committed", "edited", "moved", "new ü", "target"],
             )
+            git("add", ".")
+            git("commit", "-m", "c")
+            git("tag", "v1")
+            (root / "later").write_text("z")
+            self.assertEqual(affected.changed_files(root, "v1"), ["later"])
+            self.assertIsNone(affected.changed_files(root, "v0"))
 
 
 class Remembered(unittest.TestCase):
@@ -219,8 +241,10 @@ class Remembered(unittest.TestCase):
         self.assertFalse(affected.has_passed(self.root, "rooms", "--release"))
 
     def test_a_part_of_the_flows_counts_only_for_a_change(self):
-        affected.record(self.root, "rooms", ["true", "--changed"])
-        self.assertFalse(self.passed())
+        for part in ("--changed", "--since-release"):
+            affected.record(self.root, "rooms", ["true", part])
+            self.assertFalse(self.passed())
+            self.assertTrue(affected.has_passed(self.root, "rooms", "--release"))
         self.assertTrue(affected.has_passed(self.root, "rooms", "--changed"))
         self.write("rooms/Room.swift", "2")
         self.assertFalse(affected.has_passed(self.root, "rooms", "--changed"))

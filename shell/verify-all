@@ -2,7 +2,7 @@
 # Run each Sjel tool's own native test suite and print a summary table.
 # A check whose files did not change since it passed in the last day, in any worktree and with the same tools, shows SAME.
 # --all repeats every check. --plan lists the release checks without running or recording them.
-# --changed adds the Swift suites that the change can reach (shell/affected). --all adds every Swift suite.
+# --changed adds the Swift suites that the change can reach (shell/affected), without the UI flows. --all adds every Swift suite.
 # A Swift suite whose files did not change since it passed in the last day is not run again, except with --all.
 # --queue web|tools runs the checks that a guest of the homelab job queue can run (shell/queue), and names the others
 # with the reason. There, a check that can neither run nor has a reason fails.
@@ -451,6 +451,8 @@ must_run() {
         reason="  SKIP  %-20s ($no_contract)"
     elif in_list "$1" "$swift_suites"; then
         reason="  SAME  %-20s (these files passed in the last day)"
+    elif [[ "$1" == ios/flows && "$mode" == --changed ]]; then
+        reason="  SKIP  %-20s (runs each night and before a release)"
     fi
     skip=$((skip + 1))
     # shellcheck disable=SC2059  # The format is one of those above.
@@ -485,10 +487,10 @@ swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app
 finish_checks
 swift_check "ios/Sjel"         bash ios/Sjel/deploy.sh --test
 finish_checks
-# --changed and --release run the flows of the changed pages (or a short set for shared code).
-# --all (and the nightly run) runs every flow again.
+# --release runs the flows of the pages that changed since the last release (or a short set for shared code).
+# --all (and the nightly run) runs every flow again. --changed runs none.
 flows=()
-[[ "$mode" != --changed && "$mode" != --release ]] || flows=(--changed)
+[[ "$mode" != --release ]] || flows=(--since-release)
 [[ "$mode" != --all ]] || flows=(--again)
 swift_check "ios/flows"        bash ios/Sjel/deploy.sh --ui-test ${flows[@]+"${flows[@]}"}
 finish_checks

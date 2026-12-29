@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Print the Swift suites that a change can reach, one per line, for `shell/verify-all --changed`. --all and --release print every suite.
+--changed leaves out the suites in LATER. They run each night and before a release.
 
 The change is every file that differs from the merge base with origin/main: commits, edits and new files.
 A suite is reached when one of its own files changed, or a file in a folder it builds from. Those folders come
@@ -15,7 +16,8 @@ check fail, and no result can depend on the content of an unlisted file. UNCONFI
 --same FILE prints the light checks that passed in the last day with the content in this snapshot and the same tools.
 --pending MODE prints the suites of --changed, --release or --all that must run. Except with --all, that leaves out each
 suite whose same content passed in the last day, in any worktree, with the same tools.
---files SUITE prints the changed files that this suite is built from or reads. It fails without a merge base.
+--files SUITE [BASE] prints the changed files that this suite is built from or reads, since the merge base or since BASE.
+It fails without a base.
 --mark SUITE prints the file that remembers a pass of this suite with the present content.
 --snapshot FILE saves the content of every file in the checkout. --since FILE prints the files that differ from it now.
 With suites after FILE, --since prints only the files that these suites are built from or read.
@@ -67,6 +69,8 @@ WEB_BUILD = [
     "web/vite.config.ts",
     "web/tsconfig.json",
 ]
+# Too slow for each merge. A release tests what changed since the last one.
+LATER = {"ios/flows"}
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
 # A page, a style or a test of the web app cannot change an answer that the native apps read. Its own check covers it.
@@ -277,7 +281,7 @@ def affected(root: Path, changed: list[str] | None) -> list[str]:
     return result
 
 
-def changed_files(root: Path) -> list[str] | None:
+def changed_files(root: Path, since: str = "origin/main") -> list[str] | None:
     def git(*args: str) -> list[str] | None:
         run = subprocess.run(
             ["git", "-C", str(root), *args], capture_output=True, text=True
@@ -288,7 +292,7 @@ def changed_files(root: Path) -> list[str] | None:
             else None
         )
 
-    base = git("merge-base", "HEAD", "origin/main")
+    base = git("merge-base", "HEAD", since)
     if not base:
         return None
     # Without rename detection, a moved file counts in its old and its new folder.
@@ -480,8 +484,9 @@ def record(root: Path, names: str, command: list[str]) -> int:
         for s, file in before.items():
             # A file that changed during the run was perhaps not tested.
             if mark(root, s, tools[s]) == file:
-                # With --changed, deploy.py runs only some of the flows, which counts for --changed alone.
-                (selection(file) if "--changed" in command else file).touch()
+                # deploy.py then runs only some of the flows. This never counts as a complete pass.
+                part = {"--changed", "--since-release"} & set(command)
+                (selection(file) if part else file).touch()
     if status and confined:
         print(
             f"'Operation not permitted' for a file of this repository: add it to {names!r} in CHECKS, shell/affected."
@@ -499,9 +504,10 @@ def main(argv: list[str]) -> int:
         Path(argv[1]).write_text(json.dumps(contents(ROOT, set())))
         return 0
     if argv[:1] == ["--files"]:
-        changed = changed_files(ROOT)
+        since = argv[2] if len(argv) > 2 else "origin/main"
+        changed = changed_files(ROOT, since)
         if changed is None:
-            print("No merge base with origin/main.", file=sys.stderr)
+            print(f"No merge base with {since}.", file=sys.stderr)
             return 1
         watched = read_by(ROOT, argv[1])
         lines = [
@@ -515,6 +521,8 @@ def main(argv: list[str]) -> int:
     else:
         everything = {"--all", "--release"} & set(argv)
         lines = affected(ROOT, None if everything else changed_files(ROOT))
+        if "--changed" in argv:
+            lines = [suite for suite in lines if suite not in LATER]
         if argv[:1] == ["--pending"] and "--all" not in argv:
             tools = tool_versions() if lines else None
             lines = [

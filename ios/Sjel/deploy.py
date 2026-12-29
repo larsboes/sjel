@@ -47,7 +47,7 @@ PASSED_SECONDS = 24 * 3600
 SIMULATOR_EXTRAS = re.compile(
     r"\.appex/|diagnosticd|search|spotlight|suggestd|photoanalysisd|mediaanalysisd|newsd|weatherd|intelligence"
 )
-USAGE = "Usage: bash deploy.sh [--build-only | --link | --test | --ui-test [--changed | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
+USAGE = "Usage: bash deploy.sh [--build-only | --link | --test | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
 # The UI flows by page. A new flow gets its places here. Every flow runs each night and before a release.
 BIKE = (
     "testEverySjelLinkOpensItsPlace",
@@ -174,6 +174,9 @@ APP_GROUP = "group.io.github.larsboes.sjel"
 NIGHT_MARKER = "Library/night-active.json"
 # NightMarker.staleAfter: a marker this long past its end no longer blocks.
 NIGHT_STALE_SECONDS = 2 * 3600
+MAIN = "origin/main"
+# As in shell/release.
+RELEASE_TAGS = "v20[0-9][0-9].*"
 # devicectl reports a Watch the signing profile does not list yet with this code.
 UNREGISTERED_DEVICE = "0xe8008012"
 # devicectl's wording when the connection to a device drops. The next attempt often works.
@@ -616,6 +619,7 @@ class Request:
     run_ui_tests: bool = False
     ui_tests: list[str] = field(default_factory=list)
     changed: bool = False
+    since_release: bool = False
     again: bool = False
     watch_only: bool = False
     allow_during_night: bool = False
@@ -634,6 +638,7 @@ def parse(argv: list[str]) -> Request:
         "--test": "run_tests",
         "--ui-test": "run_ui_tests",
         "--changed": "changed",
+        "--since-release": "since_release",
         "--again": "again",
         "--watch-only": "watch_only",
         "--allow-during-night": "allow_during_night",
@@ -648,11 +653,10 @@ def parse(argv: list[str]) -> Request:
             request.ui_tests.append(ui_test_id(arg))
         else:
             request.phone = arg
-    if (request.changed or request.again) and (
-        not request.run_ui_tests or request.ui_tests
-    ):
+    choices = request.changed + request.since_release + request.again
+    if choices and (not request.run_ui_tests or request.ui_tests):
         raise SystemExit(usage())
-    allowed = 1 + len(request.ui_tests) + request.changed + request.again
+    allowed = 1 + len(request.ui_tests) + min(choices, 1)
     allowed += request.link and request.unreleased
     if (request.run_tests or request.run_ui_tests or request.link) and len(
         argv
@@ -677,18 +681,29 @@ def ui_test_id(name: str) -> str:
     raise SystemExit(f"error: No UI test is called {name}.")
 
 
-def changed_app_files() -> list[str] | None:
-    """The changed files that the app is built from. None when Git cannot tell."""
+def last_release() -> str | None:
+    """The tag of the release before this commit."""
     run = subprocess.run(
-        [str(HERE.parent.parent / "shell/affected"), "--files", "ios/Sjel"],
+        ["git", "describe", "--tags", "--abbrev=0", "--match", RELEASE_TAGS, "HEAD^"],
+        cwd=HERE,
+        capture_output=True,
+        text=True,
+    )
+    return run.stdout.strip() if run.returncode == 0 else None
+
+
+def changed_app_files(base: str) -> list[str] | None:
+    """The files that the app is built from and that differ from `base`. None when Git cannot tell."""
+    run = subprocess.run(
+        [str(HERE.parent.parent / "shell/affected"), "--files", "ios/Sjel", base],
         capture_output=True,
         text=True,
     )
     return run.stdout.splitlines() if run.returncode == 0 else None
 
 
-def changed_flows(file: str) -> set[str] | None:
-    """The flows of this file whose text differs from main, or all its flows when a helper of only this file differs.
+def changed_flows(file: str, since: str) -> set[str] | None:
+    """The flows of this file whose text differs from `since`, or all its flows when a helper of only this file differs.
     None when other code changed too, because flows in other files can use it."""
     root = HERE.parent.parent
 
@@ -702,7 +717,7 @@ def changed_flows(file: str) -> set[str] | None:
         found = re.split(r"(?m)^(?=.*\bfunc (\w+)\()", text)
         return {"": found[0], **dict(zip(found[1::2], found[2::2]))}
 
-    base = git("merge-base", "HEAD", "origin/main").strip()
+    base = git("merge-base", "HEAD", since).strip()
     path = root / file
     old = parts(git("show", f"{base}:{file}"))
     new = parts(path.read_text() if path.is_file() else "")
@@ -715,7 +730,7 @@ def changed_flows(file: str) -> set[str] | None:
     return flows if helpers else changed
 
 
-def flows_for(changed: list[str] | None) -> list[str] | None:
+def flows_for(changed: list[str] | None, since: str = MAIN) -> list[str] | None:
     """The UI flows for these files: those of a changed page, or the short set for shared code. None means all."""
     if changed is None:
         return None
@@ -724,7 +739,7 @@ def flows_for(changed: list[str] | None) -> list[str] | None:
         if name.endswith(".md"):
             continue
         if name.startswith("ios/Sjel/UITests/"):
-            flows = changed_flows(name)
+            flows = changed_flows(name, since)
             if flows is None:
                 return None
             found |= flows
@@ -817,8 +832,14 @@ def install_watch(request: Request, app: Path, build_options: list[str]) -> None
 
 def deploy(request: Request) -> int:
     if request.run_ui_tests:
-        if request.changed:
-            flows = flows_for(changed_app_files())
+        selected = request.changed or request.since_release
+        if selected:
+            since = last_release() if request.since_release else MAIN
+            flows = flows_for(changed_app_files(since) if since else None, since or "")
+            if request.since_release and flows is not None:
+                # A flow that failed in the nightly run must pass before a release.
+                known = {name.split("/")[-1] for name in all_ui_tests()}
+                flows = sorted({*flows, *(read_failed() & known)})
             if flows == []:
                 print("No iOS UI test opens a changed page.")
                 return 0
@@ -827,8 +848,8 @@ def deploy(request: Request) -> int:
         # Flows that someone names run in any case.
         status = ui_flows(
             request.ui_tests,
-            request.again or bool(request.ui_tests and not request.changed),
-            stop=request.changed,
+            request.again or bool(request.ui_tests and not selected),
+            stop=selected,
         )
         if status == 0:
             print("Passed iOS UI tests (SjelUITests).")

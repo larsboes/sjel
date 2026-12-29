@@ -45,6 +45,7 @@ Personal data and settings never go into this repository, also not as an example
 
 - **Run selective checks for what you changed.** Run the smallest type check, test or build that covers the files you edited (for example `bun run check` and focused `bun test` for `web/`, `ruff` for Python). Do not rebuild Swift or run unrelated suites when no Swift files changed.
 - **Swift changed:** test the changed package or app. `bash shell/verify-all --changed` picks the suites that a change can reach and skips each one that already passed.
+  It leaves out the [iPhone UI flows](ios/Sjel/README.md#build-and-install). They run each night and before a release.
   Leave `verify-all --all` to the nightly run, or run it when the owner asks.
 - When asked to test, run the smallest test that checks the change. App tests cannot pause to cool down.
 - Keep the [thermal limits](shell/README.md#build-load) on. Never use `SJEL_FAST=1` without explicit approval for that run.
@@ -128,7 +129,7 @@ Run a release only when the owner asks for one in this conversation.
 | `shell/release` | checks the pushed `main`, tags it, and installs that commit on the iPhone, the Watch and the Mac |
 | `shell/release --mac` or `--phone` | the same for one side |
 
-**Use plain `shell/release`.** It reuses each result of the last day whose files did not change, and runs only the page tests that the change can reach.
+**Use plain `shell/release`.** It reuses each result of the last day whose files did not change, and runs only the page tests that the changes since the last release can reach.
 Do not run `--check` or `verify-all --all` first: the nightly run already repeats everything. Use them only when the owner asks for a complete run,
 or after an Xcode or macOS update.
 

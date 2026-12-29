@@ -167,7 +167,7 @@ class DeployTests(unittest.TestCase):
             (None, [([], False, True)]),
         ):
             runs.clear()
-            files = patch.object(deploy, "changed_app_files", lambda c=changed: c)
+            files = patch.object(deploy, "changed_app_files", lambda _, c=changed: c)
             with tests, files:
                 self.assertEqual(self.run_deploy("--ui-test", "--changed")[0], 0)
             self.assertEqual(runs, expected)
@@ -180,8 +180,40 @@ class DeployTests(unittest.TestCase):
             [run[1:] for run in runs], [(False, False), (True, False), (True, False)]
         )
         self.assertEqual(self.run_deploy("--changed")[0], 2)
+        self.assertEqual(self.run_deploy("--since-release")[0], 2)
+        both = ("--ui-test", "--changed", "--since-release")
+        self.assertEqual(self.run_deploy(*both)[0], 2)
         self.assertEqual(self.run_deploy("--test", "--changed")[0], 2)
         self.assertEqual(self.run_deploy("--again")[0], 2)
+
+    def test_a_release_runs_what_changed_since_the_last_one_and_what_failed(self):
+        runs, asked = [], []
+
+        def files(base):
+            asked.append(base)
+            return ["ios/Sjel/Sources/Bike/New.swift"]
+
+        def release(tag, failed):
+            runs.clear()
+            with (
+                patch.object(
+                    deploy, "ui_flows", lambda only, *_, stop: runs.append(only) or 0
+                ),
+                patch.object(deploy, "changed_app_files", files),
+                patch.object(deploy, "last_release", lambda: tag),
+                patch.object(deploy, "read_failed", lambda: failed),
+            ):
+                self.assertEqual(self.run_deploy("--ui-test", "--since-release")[0], 0)
+            return {name.split("/")[-1] for name in runs[0]}
+
+        # A failed flow that no longer exists is no reason to stop.
+        failed = {"testAFullDayOpensEachList", "testGone"}
+        expected = {*deploy.BIKE, "testAFullDayOpensEachList"}
+        self.assertEqual(release("v2026.1.1", failed), expected)
+        self.assertEqual(asked, ["v2026.1.1"])
+        # Without an earlier release every flow runs.
+        self.assertEqual(release(None, failed), set())
+        self.assertEqual(runs, [[]])
 
     def flows(self, *given, statuses=(), passed=(), mark="app-1-"):
         """Runs `ui_flows` without Xcode. Returns its status and each command with its flows."""
