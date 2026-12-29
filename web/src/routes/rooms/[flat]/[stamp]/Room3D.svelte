@@ -29,22 +29,23 @@
 	let loading = $state(false);
 	let asked = false;
 
-	const NAMES: Record<keyof Colours, string> = {
-		wall: '--fill-strong',
-		floor: '--surface',
-		line: '--control-line',
-		piece: '--fill-strong',
-		accent: '--accent',
-		danger: '--danger',
-		text: '--text'
+	/** Solid colours only: the scene leaves out transparency, so a translucent grey would become nearly black. */
+	const PALETTE: Record<keyof Colours, string> = {
+		wall: 'light-dark(#dfe7e8, #46575a)',
+		floor: 'var(--surface)',
+		line: 'var(--control-line)',
+		piece: 'light-dark(#cfdadb, #5a6c6f)',
+		accent: 'var(--accent)',
+		danger: 'var(--danger)',
+		text: 'var(--text)'
 	};
 	/** The browser resolves light and dark, so the scene gets plain colours. */
 	function colours(): Colours {
-		const read = (name: string) => {
-			probe!.style.color = `var(${name})`;
+		const read = (value: string) => {
+			probe!.style.color = value;
 			return getComputedStyle(probe!).color;
 		};
-		return Object.fromEntries(Object.entries(NAMES).map(([key, name]) => [key, read(name)])) as Colours;
+		return Object.fromEntries(Object.entries(PALETTE).map(([key, value]) => [key, read(value)])) as Colours;
 	}
 
 	onMount(() => {
