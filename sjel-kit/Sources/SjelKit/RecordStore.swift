@@ -1,7 +1,7 @@
 import Foundation
 
 /// The kinds that have one format in the web app. `web/README.md#records` owns the format and the API.
-public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people }
+public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks }
 
 /// Any JSON value of a record. A value that the app does not know stays as it is.
 public enum RecordValue: Codable, Sendable, Equatable {

@@ -1,5 +1,6 @@
 import Foundation
 import RoomsKit
+import SjelKit
 import Testing
 @testable import Sjel
 
@@ -59,5 +60,59 @@ enum TodayTaskTests {
         #expect(TodayTask.load(root: root, now: now, calendar: calendar)!.contains { $0.title == "Edit" })
 
         print("Passed TodayTaskTests: deadlines, priority inheritance, status, symlinks and undoable edits.")
+    }
+
+    @Test static func tasksOfTheWebAppJoinTheNotes() async throws {
+        let app = URL(string: "https://sjel.example")!
+        let server = SampleRecordServer(
+            SharedRecord(id: "a", name: "Paint", revision: "1", fields: ["project": "Shed", "priority": "now", "due": "2030-01-05"]),
+            SharedRecord(id: "b", name: "Sand, then oil", revision: "1", fields: ["status": "doing"]),
+            SharedRecord(id: "c", name: "Sweep", revision: "1", fields: ["status": "done"])
+        )
+        let store = server.store()
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "Projects/Garden/Tasks")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("---\ntype: task\nstatus: open\npriority: 2\n---\n".utf8).write(to: folder.appending(path: "Water.md"))
+        func all() async -> [TodayTask] { await TodayTask.all(root: root, store: store, app: app) ?? [] }
+        func fields(_ id: String) -> [String: RecordValue]? { server.record(id)?.fields }
+
+        #expect(await all().map(\.title) == ["Water"])
+        try await store.refresh(.tasks)
+        let tasks = await all()
+        #expect(tasks.map(\.title) == ["Paint", "Water", "Sand, then oil"])
+        #expect(tasks[0].url.absoluteString == "https://sjel.example/tasks/a" && tasks[0].project == "Shed")
+        #expect(tasks[2].doing && tasks[2].snoozeID == "task:b" && tasks[1].snoozeID == "task:Projects/Garden/Tasks/Water.md")
+
+        // Two changes in a row. The second starts from the version that the first made.
+        _ = try await tasks[0].save(["status": "doing"], store: store)
+        let started = try #require(await all().first { $0.title == "Paint" })
+        #expect(started.doing)
+        _ = try await started.save(["due": ""], store: store)
+        #expect(fields("a")?["due"] == nil && fields("a")?["status"] == "doing")
+
+        // A finished task leaves the list, and undo brings it back.
+        let done = try await tasks[2].save(["status": "done"], store: store)
+        #expect(await all().map(\.title) == ["Paint", "Water"])
+        try await done()
+        #expect(await all().count == 3 && fields("b")?["status"] == "doing")
+
+        // Without a connection the change waits, and its undo too.
+        server.set { $0.line = .down }
+        let sand = try #require(await all().first { $0.title == "Sand, then oil" })
+        let waiting = try await sand.save(["status": "done"], store: store)
+        #expect(await all().count == 2)
+        try await waiting()
+        #expect(await all().count == 3)
+        server.set { $0.line = .up }
+        try await store.refresh(.tasks)
+        #expect(fields("b")?["status"] == "doing")
+        #expect(try await store.problems().isEmpty)
+
+        // Another device finished it first.
+        let old = try #require(await all().first { $0.title == "Sand, then oil" })
+        server.change("b", ["status": "done"])
+        await #expect(throws: RecordStore.Failure.stale) { _ = try await old.save(["status": "open"], store: store) }
     }
 }

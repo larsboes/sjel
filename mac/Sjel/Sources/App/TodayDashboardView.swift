@@ -805,7 +805,7 @@ struct TodayDashboardView: View {
 
     private var visibleTasks: [TodayTask] {
         let snoozed = activeSnoozedIDs
-        return (openTasks ?? []).filter { !snoozed.contains(Self.taskSnoozePrefix + $0.relativePath) }
+        return (openTasks ?? []).filter { !snoozed.contains($0.snoozeID) }
     }
 
     private func tasksCard(limit: Int) -> some View {
@@ -900,7 +900,7 @@ struct TodayDashboardView: View {
             if task.due != nil { Button("Clear Due Date") { setDue(task, to: nil) } }
             Divider()
             Button("Cancel Task", role: .destructive) { editTask(task, ["status": "cancelled"], done: "Cancelled") }
-            Button("Open in Obsidian") { openTask(task) }
+            Button(task.record == nil ? "Open in Obsidian" : "Open in Browser") { openTask(task) }
         }
         .popover(isPresented: Binding(get: { dueEditing == task.id }, set: { if !$0 { dueEditing = nil } })) {
             VStack(alignment: .leading, spacing: 10) {
@@ -948,7 +948,7 @@ struct TodayDashboardView: View {
     }
 
     private func openTask(_ task: TodayTask) {
-        SjelPaths.openInObsidian(task.relativePath)
+        if task.record == nil { SjelPaths.openInObsidian(task.relativePath) } else { NSWorkspace.shared.open(task.url) }
     }
 
     private func completeTask(_ task: TodayTask) {
@@ -966,12 +966,12 @@ struct TodayDashboardView: View {
 
     /// Snooze is local to this Mac and ends tomorrow. The Task rules keep `due:` for real deadlines.
     private func snoozeTask(_ task: TodayTask) {
-        snoozeForToday(Self.taskSnoozePrefix + task.relativePath)
+        snoozeForToday(task.snoozeID)
         lastTaskEdit = "Snoozed until tomorrow: \(task.title)"
         taskEditError = nil
         undoManager?.registerUndo(withTarget: undoTarget) { _ in
             MainActor.assumeIsolated {
-                let id = Self.taskSnoozePrefix + task.relativePath
+                let id = task.snoozeID
                 snoozedIDsRaw = activeSnoozedIDs.subtracting([id]).sorted().joined(separator: ",")
                 lastTaskEdit = nil
             }
@@ -979,51 +979,31 @@ struct TodayDashboardView: View {
         undoManager?.setActionName("Snooze Task")
     }
 
-    /// Writes the task note, then updates the list without a full reload. ⌘Z writes the previous values back.
+    /// Saves the change, then updates the list without a full reload. ⌘Z takes it back.
     private func editTask(_ task: TodayTask, _ changes: TaskNoteEdit.Fields, done label: String) {
-        let expected = Self.noteFields(of: task, keys: changes.keys)
-        let url = task.url
         Task {
             do {
-                let previous = try await Task.detached(priority: .userInitiated) {
-                    try TaskNoteEdit.apply(changes, expecting: expected, to: url)
-                }.value
+                let undo = try await task.save(changes, store: SjelPaths.records)
                 withAnimation(.snappy) { applyLocally(changes, to: task) }
                 lastTaskEdit = "\(label): \(task.title)"
                 taskEditError = nil
                 undoManager?.registerUndo(withTarget: undoTarget) { _ in
-                    MainActor.assumeIsolated { undoTaskEdit(task, restore: previous, over: changes) }
+                    MainActor.assumeIsolated { undoTaskEdit(undo) }
                 }
                 undoManager?.setActionName(label)
+                // The next change of a record starts from its new version.
+                if task.record != nil { await reloadTasks() }
             } catch {
                 taskEditError = error.localizedDescription
             }
         }
     }
 
-    private func undoTaskEdit(_ task: TodayTask, restore previous: TaskNoteEdit.Fields, over changes: TaskNoteEdit.Fields) {
-        let url = task.url
+    private func undoTaskEdit(_ undo: @escaping TodayTask.Undo) {
         lastTaskEdit = nil
         Task {
-            do {
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try TaskNoteEdit.apply(previous, expecting: changes, to: url)
-                }.value
-                await reloadTasks()
-            } catch {
-                taskEditError = error.localizedDescription
-            }
-        }
-    }
-
-    /// The note's current values as Today read them, in the frontmatter's spelling.
-    private static func noteFields(of task: TodayTask, keys: some Sequence<String>) -> TaskNoteEdit.Fields {
-        keys.reduce(into: [:]) { fields, key in
-            switch key {
-            case "status": fields[key] = task.doing ? "doing" : "open"
-            case "due": fields[key] = task.due.map { TodayTask.dayFormatter().string(from: $0) } ?? ""
-            default: break
-            }
+            do { try await undo() } catch { taskEditError = error.localizedDescription }
+            await reloadTasks()
         }
     }
 
@@ -1104,9 +1084,17 @@ struct TodayDashboardView: View {
     }
 
     private func reloadTasks() async {
-        let root = SjelPaths.vault
-        let tasks = await Task.detached(priority: .userInitiated) { TodayTask.load(root: root) }.value
+        let tasks = await TodayTask.all(root: SjelPaths.vault, store: SjelPaths.records, app: SjelPaths.webApp)
         withAnimation(.snappy) { openTasks = tasks }
+    }
+
+    /// Sends what waits and names a change that the web app refused. Without a connection the copy stays.
+    private static func refreshTaskRecords() async -> String? {
+        guard let store = SjelPaths.records else { return nil }
+        try? await store.refresh(.tasks)
+        guard let problem = try? await store.problems().first(where: { $0.kind == .tasks }) else { return nil }
+        try? await store.dismissProblem(problem.id)
+        return "Not saved: \(problem.change.record.name). \(problem.message)"
     }
 
     /// Later today and tomorrow, after the event the hero card already shows.
@@ -1144,19 +1132,21 @@ struct TodayDashboardView: View {
         briefText = ""
         let vaultRoot = SjelPaths.vault
         async let queue = DecisionQueueSnapshot.load(weekly: false)
+        async let tasks = TodayTask.all(root: vaultRoot, store: SjelPaths.records, app: SjelPaths.webApp)
         let worker = Task.detached(priority: .utility) {
             let calendar = Calendar.current
             let endOfTomorrow = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: .now)) ?? .now
             let events = CommuteSnapshot.upcomingEvents(until: endOfTomorrow)
-            let tasks = TodayTask.load(root: vaultRoot)
-            return (events, CommuteSnapshot.allDayEvents(), tasks)
+            return (events, CommuteSnapshot.allDayEvents())
         }
         let loaded = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         await trips.load(root: vaultRoot)
         let snapshot = await queue
+        let tasksRead = await tasks
         guard !Task.isCancelled else { return }
         let events: [UpcomingEventLeaveBy]?
-        (events, allDay, openTasks) = loaded
+        (events, allDay) = loaded
+        openTasks = tasksRead
         showTrips()
         (securitySummary, reviewSession, queueFacts) = (snapshot.security, snapshot.reviewSession, snapshot.facts)
         agenda = events
@@ -1165,10 +1155,15 @@ struct TodayDashboardView: View {
         loadedAt = .now
         refreshing = false
         publishWidgetSnapshots()
-        // The saved trip shows above already. The homelab can take a while to answer.
+        // The saved trip and tasks show above already. The homelab can take a while to answer.
+        async let refusedTask = Self.refreshTaskRecords()
         await trips.refresh()
+        let refused = await refusedTask
         guard !Task.isCancelled else { return }
-        if showTrips() { publishWidgetSnapshots() }
+        showTrips()
+        await reloadTasks()
+        if let refused { taskEditError = refused }
+        publishWidgetSnapshots()
         if let next = [nextLeg?.time.starts, nextAppointment?.startDate].compactMap({ $0 }).min() {
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
             if !Task.isCancelled { refreshID += 1 }

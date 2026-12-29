@@ -2,7 +2,7 @@
 import Foundation
 import Synchronization
 
-/// A stand-in for the web app in tests: the items, revisions that count up, and a connection that can fail.
+/// A stand-in for the web app in tests: one list for every kind, revisions that count up, and a connection that can fail.
 /// It answers as `web/README.md#records` says, but knows only the rules that a test needs.
 public final class SampleRecordServer: Sendable {
     public enum Line: Sendable { case up, down, losesAnswers }
@@ -52,7 +52,7 @@ public final class SampleRecordServer: Sendable {
         }
     }
 
-    private struct All: Encodable { let schema: Int; let kind = "items"; let editable: Bool; let records: [SharedRecord] }
+    private struct All: Encodable { let schema: Int; let kind: String; let editable: Bool; let records: [SharedRecord] }
     private struct Edits: Decodable {
         struct Edit: Decodable { let id, revision: String; let values: [String: RecordValue]; let name, text: String? }
         let edits: [Edit]
@@ -63,7 +63,7 @@ public final class SampleRecordServer: Sendable {
         func refuse(_ status: Int, _ message: String) throws -> (Int, Data) { (status, try JSONEncoder().encode(["error": message])) }
         let id = request.url!.lastPathComponent
         if method == "GET" {
-            if id == "items" { return (200, try JSONEncoder().encode(All(schema: state.schema, editable: state.editable, records: state.records))) }
+            if RecordKind(rawValue: id) != nil { return (200, try JSONEncoder().encode(All(schema: state.schema, kind: id, editable: state.editable, records: state.records))) }
             return try state.records.first { $0.id == id }.map { (200, try JSONEncoder().encode($0)) } ?? refuse(404, "gone")
         }
         guard request.value(forHTTPHeaderField: "X-Sjel") == "1" else { return try refuse(403, "The header X-Sjel is missing.") }

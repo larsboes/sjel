@@ -124,8 +124,8 @@ The event card shows the next appointment of today. For a physical destination, 
 requests the travel estimate. It does not run when you open Today. The other events of today and
 tomorrow are listed below it.
 
-**Priorities** reads open and in-progress task notes in the personal vault’s project task
-folders. Overdue tasks come first, then priority and due date. A missing priority inherits the
+**Priorities** joins the [tasks of the web app](../../web/README.md#tasks) with the open and in-progress task notes in the
+personal vault’s project task folders. Overdue tasks come first, then priority and due date. A missing priority inherits the
 project’s priority. Click a task, then use the keyboard:
 
 | Key | Action |
@@ -134,17 +134,18 @@ project’s priority. Click a task, then use the keyboard:
 | X or the circle | Set `status: done` |
 | D | Switch between `open` and `doing` |
 | S | Hide the task on this Mac until tomorrow |
-| Return or the arrow button | Open the note in Obsidian |
+| Return or the arrow button | Open the note in Obsidian, or the task’s page in the browser |
 | ⌘Z or **Undo** | Write the previous values back |
 
 The context menu also sets or clears `due:` and cancels a task. Sjel writes only `status` and
 `due`, as the vault’s Task rules define them. It refuses an edit when the note changed after
-Today read it. Snooze never writes `due:`, because `due:` holds real deadlines only.
+Today read it. A task of the web app also changes without a connection: Sjel keeps the change and sends it
+with the next refresh. If another device changed the same value first, Sjel saves nothing and says so. Snooze never writes `due:`, because `due:` holds real deadlines only.
 
 Below the tasks, Priorities lists Apple Reminders that are open and due by tonight, overdue
 first ([TodayReminders](Sources/App/TodayReminders.swift)). The first time, **Show Reminders due
 today** asks macOS for access. The circle marks a reminder done in Reminders; ⌘Z reopens it.
-Small to-dos live in Reminders and project work in vault task notes; Sjel stores neither.
+Small to-dos live in Reminders.
 
 **Needs you** combines [security decisions](../../security/README.md#output) with reminders.
 The count beside the title adds up each row, so the security rows match the sidebar badge.
