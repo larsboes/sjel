@@ -230,6 +230,24 @@ const taxYear = object({
 	gaps: list(object({ institution: nullable(text), text }))
 });
 
+const taxReturns = object({
+	as_of: text,
+	returns: list(
+		object({
+			year: integer,
+			duty: text,
+			state: text,
+			next: nullable(text),
+			filed_on: nullable(text),
+			due: nullable(text),
+			days_left: nullable(integer),
+			voluntary_until: text,
+			documents: list(object({ name: text, from: nullable(text), state: text })),
+			missing: integer
+		})
+	)
+});
+
 const plan = object({
 	as_of: text,
 	from: text,
@@ -303,6 +321,7 @@ export const finance = object({
 	risk: optional(nullable(risk), null),
 	guide: optional(nullable(guide), null),
 	tax_year: optional(nullable(taxYear), null),
+	tax_returns: optional(nullable(taxReturns), null),
 	plan: optional(nullable(plan), null),
 	overview: optional(nullable(overview), null)
 });
@@ -312,6 +331,7 @@ export type FinanceNetWorth = Of<typeof netWorth>;
 export type FinanceRisk = Of<typeof risk>;
 export type FinanceGuide = Of<typeof guide>;
 export type FinanceTaxYear = Of<typeof taxYear>;
+export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
 export type FinancePlan = Of<typeof plan>;
 export type FinanceOverview = Of<typeof overview>;
 export type GuidePosition = FinanceGuide['positions'][number];

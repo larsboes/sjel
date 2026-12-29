@@ -109,6 +109,7 @@ export const sample = {
 		gaps: []
 	},
 	tax_year: null,
+	tax_returns: null,
 	plan: null,
 	overview: null
 };

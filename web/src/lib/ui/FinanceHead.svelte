@@ -14,7 +14,8 @@
 
 	const TABS = [
 		{ href: '/finance', label: 'Overview' },
-		{ href: '/finance/investments', label: 'Investments' }
+		{ href: '/finance/investments', label: 'Investments' },
+		{ href: '/finance/taxes', label: 'Taxes' }
 	];
 	const current = $derived(TABS.find((t) => t.href === page.url.pathname)?.label ?? heading);
 </script>

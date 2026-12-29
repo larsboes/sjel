@@ -203,6 +203,7 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "risk": ["risk", "--json"],
         "guide": ["guide", "--json"],
         "tax_year": ["tax-year", "--json"],
+        "tax_returns": ["tax-returns", "--json"],
         "plan": ["plan", "--json"],
         "overview": ["overview", "--json"],
     }

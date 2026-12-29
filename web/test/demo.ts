@@ -76,6 +76,21 @@ const finance = {
 		],
 		gaps: [{ institution: null, text: 'Example Broker has no exemption order.' }]
 	},
+	tax_returns: {
+		as_of: '2026-12-28',
+		returns: [
+			{
+				year: 2025, duty: 'unknown', state: 'collecting', next: 'Ask Example Works for the certificate', filed_on: null,
+				due: '2026-07-31', days_left: -150, voluntary_until: '2029-12-31', missing: 1,
+				documents: [
+					{ name: 'Wage tax certificate', from: 'Example Works', state: 'missing' },
+					{ name: 'Annual tax statement', from: 'Example Bank', state: 'have' }
+				]
+			},
+			{ year: 2026, duty: 'required', state: 'collecting', next: null, filed_on: null, due: '2027-08-02', days_left: 217, voluntary_until: '2031-01-02', documents: [], missing: 0 },
+			{ year: 2024, duty: 'voluntary', state: 'filed', next: null, filed_on: '2025-05-02', due: null, days_left: null, voluntary_until: '2029-01-02', documents: [], missing: 0 }
+		]
+	},
 	plan: {
 		as_of: '2026-12-28',
 		from: '2026-12-01',

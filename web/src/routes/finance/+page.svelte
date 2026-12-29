@@ -8,6 +8,7 @@
 		kindLabel,
 		toNumber
 	} from '#lib/finance-format.js';
+	import { deadline, needsAttention } from '#lib/tax-returns.js';
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 
@@ -17,6 +18,7 @@
 	const risk = $derived(data.finance?.risk ?? null);
 	const guide = $derived(data.finance?.guide ?? null);
 	const tax = $derived(data.finance?.tax_year ?? null);
+	const returns = $derived(data.finance?.tax_returns?.returns ?? []);
 	const plan = $derived(data.finance?.plan ?? null);
 	const overview = $derived(data.finance?.overview ?? null);
 
@@ -63,12 +65,21 @@
 				href: '#decisions'
 			});
 		}
+		for (const item of returns) {
+			if (!needsAttention(item)) continue;
+			items.push({
+				text: item.next ?? `Prepare the tax return for ${item.year}.`,
+				detail: `Tax return ${item.year} · ${deadline(item)}`,
+				warn: item.duty === 'required' && (item.days_left ?? 0) < 0,
+				href: `/finance/taxes#return-${item.year}`
+			});
+		}
 		const unassigned = toNumber(tax?.unassigned_eur);
 		if (unassigned != null && unassigned < 0) {
 			items.push({
 				text: `Exemption orders are too high by ${formatEur(Math.abs(unassigned))}.`,
 				warn: true,
-				href: '#taxes'
+				href: '/finance/taxes'
 			});
 		}
 		for (const gap of netWorth?.gaps ?? []) {
@@ -76,7 +87,7 @@
 		}
 		for (const gap of tax?.gaps ?? []) {
 			if (gap.institution != null || unassigned == null || unassigned >= 0) {
-				items.push({ text: gap.text, warn: true, href: '#taxes' });
+				items.push({ text: gap.text, warn: true, href: '/finance/taxes' });
 			}
 		}
 		return items;
@@ -201,7 +212,7 @@
 				<div>
 					<dt>Exemption used</dt>
 					<dd>{formatEur(tax.used_eur)}</dd>
-					<dd class="note">of <a href="#taxes">{formatEur(tax.ordered_eur)} ordered</a></dd>
+					<dd class="note">of <a href="/finance/taxes">{formatEur(tax.ordered_eur)} ordered</a></dd>
 				</div>
 			{/if}
 		</dl>
@@ -247,39 +258,6 @@
 							<span class="facts number">{guide.limit_pct}%</span>
 						</div>
 					{/if}
-				</section>
-			{/if}
-
-			{#if tax}
-				<section class="panel block" id="taxes">
-					<div class="row">
-						<h2>Taxes {tax.year}</h2>
-						{#if !tax.complete}<span class="tag danger">Incomplete</span>{/if}
-					</div>
-					<p class="muted small">
-						Ordered {formatEur(tax.ordered_eur)}{tax.allowance_eur ? ` of ${formatEur(tax.allowance_eur)} allowance` : ''} · Used {formatEur(tax.used_eur)}
-					</p>
-					<ul class="rows" role="list">
-						{#each tax.institutions as inst (inst.name)}
-							{const orderNum = $derived(toNumber(inst.order_eur) ?? 0)}
-							{const usedNum = $derived(toNumber(inst.used_eur) ?? 0)}
-							{const pct = $derived(orderNum > 0 ? Math.min(100, Math.max(0, (usedNum / orderNum) * 100)) : 0)}
-							<li class="rule-row">
-								<div class="row tight">
-									<span class="name">{inst.name}</span>
-									<span class="facts number">
-										{#if orderNum > 0}{formatEur(inst.used_eur)} / {formatEur(inst.order_eur)}{:else}No order{/if}
-									</span>
-								</div>
-								{#if orderNum > 0}
-									<Bar parts={[{ share: pct }]} />
-								{/if}
-								<p class="muted small">
-									Interest {formatEur(inst.interest_eur)} · Dividends {formatEur(inst.dividends_eur)}
-								</p>
-							</li>
-						{/each}
-					</ul>
 				</section>
 			{/if}
 		</div>

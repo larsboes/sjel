@@ -44,6 +44,7 @@ from scalable import cmd_scalable
 from scalable_fetch import cmd_scalable_fetch
 from summary import cmd_summary, summarize_vault_ledger
 from tax_review import cmd_tax_review
+from tax_returns import cmd_tax_returns
 from tax_year import cmd_tax_year
 
 
@@ -701,6 +702,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_year.add_argument("--year", type=int, help="Calendar year (default: this year)")
 
+    p_returns = sub.add_parser(
+        "tax-returns",
+        parents=[sub_common],
+        help="Show the state, missing documents and deadline of each income tax return",
+    )
+    p_returns.add_argument(
+        "--file",
+        help="Returns file (default: tax-returns.toml beside the accounts file)",
+    )
+
     p_risk = sub.add_parser(
         "risk",
         parents=[sub_common],
@@ -727,12 +738,12 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Show where money came from and where it went",
     )
-    for command in (p_net, p_year, p_risk, p_plan, p_guide, p_flows):
+    for command in (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows):
         command.add_argument(
             "--ledger-dir",
             help="Ledger directory holding YYYY.csv (default: $SJEL_FINANCE_DATA, else the Sjel data folder)",
         )
-    for command in (p_ov, p_net, p_year, p_risk, p_plan, p_guide, p_flows):
+    for command in (p_ov, p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows):
         command.add_argument(
             "--accounts",
             help="Accounts file (default: accounts.toml in the ledger directory)",
@@ -911,6 +922,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "networth": cmd_networth,
         "tax-review": cmd_tax_review,
         "tax-year": cmd_tax_year,
+        "tax-returns": cmd_tax_returns,
         "risk": cmd_risk,
         "plan": cmd_plan,
         "guide": cmd_guide,

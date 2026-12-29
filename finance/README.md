@@ -592,6 +592,40 @@ as_of = 2026-12-22
 - **Loss balances** you leave out show as unknown. That is not a gap, because some banks do not show them.
 - An unknown income, order or allowance is a gap and makes the result incomplete. It never counts as zero.
 
+## Tax returns
+
+```sh
+./finance/finance tax-returns
+./finance/finance tax-returns --json
+```
+
+[`tax-returns`](tax_returns.py) shows for each year how far the income tax return is, which documents are open and until when it can be filed. It never writes. The file is `tax-returns.toml` beside the [accounts file](#net-worth). Use `--file` for another one.
+
+```toml
+[[returns]]
+year = 2025
+duty = "unknown"        # required, voluntary or unknown
+state = "collecting"    # check, collecting, ready, filed or assessed
+next = "Ask the employer for the certificate"   # optional
+
+[[returns.documents]]
+name = "Wage tax certificate"
+from = "Employer"       # optional
+state = "missing"       # missing, requested or have
+
+[[returns]]
+year = 2024
+duty = "voluntary"
+state = "filed"
+filed_on = 2025-05-02   # optional, only for filed and assessed
+```
+
+- **You set `duty`.** The rules are in [EStG § 46 (2)](https://www.gesetze-im-internet.de/estg/__46.html), for example other taxable income above €410. Sjel does not decide it and does not calculate a tax.
+- **Required:** until 31 July of the next year ([AO § 149 (2)](https://www.gesetze-im-internet.de/ao_1977/__149.html)). A tax adviser has more time, and the tax office can ask earlier. Sjel knows neither.
+- **Voluntary:** four years after the end of the year ([AO § 169 (2)](https://www.gesetze-im-internet.de/ao_1977/__169.html), [§ 170 (1)](https://www.gesetze-im-internet.de/ao_1977/__170.html)).
+- **Unknown** shows the earlier date with "if required".
+- A date on a weekend or on 1 January moves to the next working day ([AO § 108 (3)](https://www.gesetze-im-internet.de/ao_1977/__108.html)).
+
 ## Risk
 
 ```sh
@@ -877,4 +911,4 @@ uv run --offline --no-project python -B -m unittest discover -s finance
 | [trade_republic_pdf.py](trade_republic_pdf.py) | Trade Republic statement PDF reader |
 | [scalable_fetch.py](scalable_fetch.py) | `scalable-fetch`: snapshots through the `sc` CLI |
 
-Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `tax_year.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.
+Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.

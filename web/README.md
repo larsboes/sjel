@@ -73,13 +73,13 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 ## Finance and Mac
 
-`/finance`, `/finance/investments` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
+`/finance`, `/finance/investments`, `/finance/taxes` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
 Without a snapshot, each page says how to send one.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | The answers of six read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, taxes and spending |
+| `--finance` | The answers of seven read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when
