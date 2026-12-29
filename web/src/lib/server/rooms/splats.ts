@@ -29,10 +29,15 @@ function parseStart(text: string): Photoreal['start'] {
 	return { x, y, z, yaw, pitch };
 }
 
-export function listSplats(db: Database): { flat: string; stamp: string; source: string }[] {
+/** `start` has the form that `parseStart` reads, so that the Mac can compare it with its own. */
+export function listSplats(db: Database): { flat: string; stamp: string; source: string; start: string }[] {
 	return db
-		.query<{ flat: string; stamp: string; source: string }, []>('select flat, stamp, source from room_splats order by flat, stamp')
-		.all();
+		.query<{ flat: string; stamp: string; source: string; start: string }, []>('select flat, stamp, source, start from room_splats order by flat, stamp')
+		.all()
+		.map((row) => {
+			const at = JSON.parse(row.start) as Photoreal['start'];
+			return { ...row, start: at ? [at.x, at.y, at.z, at.yaw, at.pitch].map((n) => n.toFixed(4)).join(',') : '' };
+		});
 }
 
 export async function readSplat(db: Database, dataDir: string, flat: string, stamp: string): Promise<Blob | null> {

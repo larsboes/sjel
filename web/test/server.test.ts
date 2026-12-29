@@ -516,9 +516,10 @@ test('a room gets its photoreal view, and a new training replaces the file', asy
 	expect((await put(`${room}?source=${first}&start=1,2,x,0,0`, zip('x'))).status).toBe(422);
 	expect((await put(`Other/2026-01-31?source=${first}`, zip('x'))).status).toBe(404);
 	expect((await put(`${room}?source=${first}&start=1,1.5,2,0.5,-0.1`, zip('one'))).status).toBe(200);
+	expect((await (await get('/api/rooms/splats', { headers: ME })).json()).splats[0].start).toBe('1.0000,1.5000,2.0000,0.5000,-0.1000');
 	expect((await put(`${room}?source=${second}`, zip('two'))).status).toBe(200);
 	expect(files()).toHaveLength(1);
-	expect(await (await get('/api/rooms/splats', { headers: ME })).json()).toEqual({ splats: [{ flat: 'Demo flat', stamp: '2026-01-31_1830', source: second }] });
+	expect(await (await get('/api/rooms/splats', { headers: ME })).json()).toEqual({ splats: [{ flat: 'Demo flat', stamp: '2026-01-31_1830', source: second, start: '' }] });
 	const file = await get(`/rooms/${room}/splat`, { headers: ME });
 	expect(file.headers.get('content-type')).toBe('application/octet-stream');
 	expect(await file.bytes()).toEqual(zip('two'));

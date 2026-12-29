@@ -510,7 +510,7 @@ furniture and tries an item by its size. A named layout stores only what differs
 | `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings`, `floors` and `objects`, at the top or in `rooms`. |
 
 `web/send-scans --write` sends every scan of the vault that the app does not have. Photos and 3D models stay in the vault.
-It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy.
+It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy, and so does another start.
 
 | View | Shows |
 |---|---|
@@ -520,6 +520,7 @@ It also sends a compressed copy of each [trained splat](../room-capture/README.m
 | Plan | The floor plan. The only view that moves furniture with the keyboard. |
 
 All views show the same layout, with the same undo. In the photo, **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
+It is the photo that sees the most measured furniture (`find_start` in [send-scans](send-scans)).
 In the model, it starts at the free place with the widest view.
 The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geometry in [space.ts](src/routes/rooms/space.ts).
 

@@ -329,7 +329,9 @@ class ScanTests(unittest.TestCase):
                 mock.patch.object(self.scans, "compress", lambda _: b"tiny"),
                 redirect_stdout(StringIO()) as out,
             ):
-                failed = self.scans.send_splats(URL, self.vault / "captures", True)
+                failed = self.scans.send_splats(
+                    URL, self.vault, self.vault / "captures", True
+                )
             self.assertNotIn("Invented", out.getvalue())
             return failed, out.getvalue()
 
@@ -339,10 +341,30 @@ class ScanTests(unittest.TestCase):
         start = "2.0000,1.5000,2.0000,0.0000,0.0000"
         self.assertEqual(calls[1], ("PUT", f"{path}&start={start}", b"tiny"))
         known.append(
-            {"flat": "Invented flat", "stamp": "2026-01-31_1830", "source": source}
+            {
+                "flat": "Invented flat",
+                "stamp": "2026-01-31_1830",
+                "source": source,
+                "start": start,
+            }
         )
         self.assertIn("has it already", send()[1])
         self.assertEqual(len(calls), 1)
+        # Another start is sent again, although the training is the same.
+        known[0]["start"] = ""
+        self.assertIn("stored", send()[1])
+        self.assertEqual(len(calls), 2)
+
+        # The photo that looks back sees the furniture. A wall hides it again.
+        def at(x, z):
+            return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1]
+
+        plan = {"walls": [], "objects": [{"transform": at(10, 5)}]}
+        self.assertTrue(self.scans.find_start(folder, plan).startswith("10.0000,"))
+        plan["walls"] = [{"transform": at(10, 3.5), "dimensions": [4, 2.5, 0]}]
+        self.assertEqual(self.scans.find_start(folder, plan), start)
+        # The plan of several rooms can have its parts only in the rooms.
+        self.assertEqual(self.scans.find_start(folder, {"rooms": [plan]}), start)
 
     def test_a_refused_scan_gives_an_error(self):
         self.scan("2026-01-31", objects={"objects": []}, room={})
