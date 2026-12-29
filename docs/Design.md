@@ -14,6 +14,7 @@ The look that the owner wants for the iPhone and the Mac. The [vision](Vision.md
 
 Minimal, glassy, calm and high quality. The app looks almost empty until something matters, and then shows exactly that.
 Beauty is a reason of its own. A lovely element may stay although it has no other use.
+The web pages should look more modern and more like glass than they do now. Open: which colours and pictures do that (life board (private notes)).
 
 ## Show what is needed
 
