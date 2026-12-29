@@ -3,7 +3,7 @@
 
 	type View = 'plan' | Look;
 	/** Another layout keeps the view. Only the browser writes it. */
-	let lastView: View = 'model';
+	let lastView: View | null = null;
 </script>
 
 <script lang="ts">
@@ -30,10 +30,14 @@
 	let revision = $state(untrack(() => data.layout?.revision ?? 0));
 	let saved = $state(JSON.stringify(changesOf(start, untrack(() => data.plan.pieces))));
 	let view = $state<{ nudgeOf: (way: Point) => Point }>();
-	let shown = $state<View>(untrack(() => (data.splat || lastView === 'plan' ? lastView : 'model')));
+	let shown = $state<View>(untrack(() => {
+		// The trained photos come first, as on the Mac. A scan without them has only the model and the plan.
+		if (data.splat) return lastView ?? 'photo';
+		return lastView === 'plan' ? 'plan' : 'model';
+	}));
 	const VIEWS = $derived<[View, string][]>([
-		['model', 'Model'],
 		...(data.splat ? ([['photo', 'Photo'], ['both', 'Both']] as [View, string][]) : []),
+		['model', 'Model'],
 		['plan', 'Plan']
 	]);
 	/** The room covers the whole window. */

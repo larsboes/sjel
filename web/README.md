@@ -497,7 +497,7 @@ The page `/gear/packing` saves no ticks.
 
 ## Rooms
 
-`/rooms` shows a small plan of each scan, the newest one first and large. Its page opens with the 3D model. The planner moves, turns and puts away
+`/rooms` shows a small plan of each scan, the newest one first and large. Its page opens with the trained photos, as in the Mac app, or with the 3D model of a scan without them. The planner moves, turns and puts away
 furniture and tries an item by its size. A named layout stores only what differs from the scan. The scan never changes.
 
 `PUT /api/rooms/scans` takes one scan. [scan.ts](src/lib/server/rooms/scan.ts) checks it.
@@ -514,9 +514,9 @@ It also sends a compressed copy of each [trained splat](../room-capture/README.m
 
 | View | Shows |
 |---|---|
-| Model | The measured walls, floor and furniture in 3D. A tap selects a piece, and then it can be dragged. |
 | Photo | The splat. From outside, it is cut at the walls and below the ceiling. |
 | Both | The splat with the outlines of the scan. Furniture that the layout moved or added has a body. |
+| Model | The measured walls, floor and furniture in 3D. A tap selects a piece, and then it can be dragged. |
 | Plan | The floor plan. The only view that moves furniture with the keyboard. |
 
 All views show the same layout, with the same undo. In the photo, **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.

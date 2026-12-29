@@ -9,6 +9,19 @@ The direction and the long-term plans are there too, in `Projects/LifeOS/LifeOS.
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its
 build and dependencies independent.
 
+## Already there
+
+Look here before you make something new. The global section "Use what exists" has the rule.
+
+| You need | It is in |
+|---|---|
+| A tool | The table in the [README](README.md) |
+| A trained room, its photos and cameras | `~/Library/Application Support/Sjel/Captures`. `uv run --locked room_capture.py list` in `room-capture/` shows them. `train` replaces `splat.ply`, so copy the old one first. |
+| A room scan | The vault, as the [Room capture](room-capture/README.md#data) and [Rooms](web/README.md#rooms) sections say |
+| Live records, scans and trained views | The [web app](web/README.md) on the homelab |
+| A screen, its logic or its look | The native app and `web/`. Compare both before you design a third version, and keep the same default view. |
+| Results, measurements and rejected ideas | `~/Developer/sjel-private/docs` |
+
 ## Web or Swift
 
 Native is preferred, but a Swift change is slow to build and to release. So new work starts as a page of the [web app](web/README.md), which shows a change in seconds.
