@@ -1,0 +1,130 @@
+# The slow checks with invented data, on GitHub's own runners. This repository is public, so it must never get a homelab runner.
+name: Apps
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Xcode of the owner's Mac. `xcodebuild -version` prints it.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app
+  # Each runner has one job, so nothing waits for a build slot.
+  SJEL_BUILD_SLOT: "1"
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      swift: ${{ steps.find.outputs.swift }}
+      web: ${{ steps.find.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: find
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Without a known base (a first push, the nightly run, a run by hand) everything runs.
+          if [[ -n "$BEFORE" ]] && files="$(git diff --name-only "$BEFORE" HEAD 2>/dev/null)"; then
+            echo "$files"
+          else
+            files=".github/workflows/apps.yml"
+          fi
+          has() { if grep -Eq "$1" <<<"$files"; then echo true; else echo false; fi; }
+          {
+            echo "swift=$(has '\.(swift|entitlements|plist|xcstrings|xcassets/.*)$|(^|/)project\.yml$|^(mac|ios|soundscape|sjel-kit|rooms|learning|homelab|photo-review|vault-intake)/|today-v1\.json$|workflows/apps\.yml$')"
+            echo "web=$(has '^web/|workflows/apps\.yml$')"
+          } >>"$GITHUB_OUTPUT"
+
+  web:
+    name: Web app
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+          no-cache: true
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - run: bun run check
+        working-directory: web
+      - run: bun run build
+        working-directory: web
+      - run: bun run test
+        working-directory: web
+
+  packages:
+    name: Swift packages
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test --disable-index-store
+      - name: Soundscape
+        if: always()
+        run: swift test --disable-index-store -Xswiftc -O --package-path soundscape
+
+  mac:
+    name: Mac app
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps: &app
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: brew install xcodegen
+      - run: bash "$SCRIPT" "$SUITE"
+    env:
+      SCRIPT: mac/Sjel/build.sh
+      SUITE: --test-app
+
+  iphone:
+    name: iPhone app
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps: *app
+    env:
+      SCRIPT: ios/Sjel/deploy.sh
+      SUITE: --test
+
+  flows:
+    name: iPhone UI flows
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps: *app
+    env:
+      SCRIPT: ios/Sjel/deploy.sh
+      SUITE: --ui-test
