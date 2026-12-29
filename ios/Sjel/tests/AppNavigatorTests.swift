@@ -80,10 +80,27 @@ final class AppNavigatorTests: XCTestCase {
         XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
         XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
         XCTAssertEqual(SearchPlace.find("jour stu").map(\.title), ["Journal and Study"])
+        XCTAssertEqual(SearchPlace.find("3d rooms").first?.title, "Web")
+        XCTAssertEqual(SearchPlace.find("splat").first?.title, "Web")
+        XCTAssertEqual(SearchPlace.find("rooms").first?.title, "Rooms")
         XCTAssertTrue(SearchPlace.find("zzz").isEmpty)
         XCTAssertTrue(SearchPlace.find("?").isEmpty)
         XCTAssertFalse(SearchPlace.find("  ").isEmpty, "nothing typed shows the first pages")
         XCTAssertEqual(Set(SearchPlace.all.map(\.title)).count, SearchPlace.all.count)
+    }
+
+    func testFlatOpensAboveRoomsOnlyIfItStillExists() {
+        let navigator = AppNavigator()
+        let flats = ["West", "East"]
+        navigator.openFlat("East", in: flats)
+        XCTAssertEqual(navigator.tab, .library)
+        XCTAssertEqual(navigator.libraryPath, [.rooms, .flat("East")])
+        XCTAssertEqual(navigator.libraryPath.last?.id, "flat")
+        XCTAssertEqual(navigator.handoffDestination, .rooms)
+        navigator.openFlat("Former", in: flats)
+        XCTAssertEqual(navigator.libraryPath, [.rooms])
+        navigator.openFlat("East", in: [])
+        XCTAssertEqual(navigator.libraryPath, [.rooms])
     }
 
     func testAProjectOpensAboveItsList() {

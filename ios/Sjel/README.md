@@ -12,9 +12,11 @@ stay on the Mac.
 | **[Today](#today)** | What is next, then calendar with the next trip, homelab with what needs you, tasks, me (sleep and check-in) and inbox |
 | **Travel** | The running trip with its days, stops and map, booked trips, live tracking, route search, ticket import and the bike |
 | **Sound** | The player, tonight's sleep plan and the headphone alarm |
-| **Library** | The whole [web app](../../web/README.md#the-web-app-in-the-apps), inbox, journal and study, gear, rooms, projects, security, tools, GitHub, the project map and the [homelab](#homelab-and-projects) |
-| **Search** | Every page by its name or another word for it, the gear by name, brand, room and shelf, and the projects by name. It runs on the iPhone |
+| **Library** | The whole [web app](../../web/README.md#the-web-app-in-the-apps), then Personal (inbox, journal and study, gear, rooms), Workshop (projects, tools, packages, GitHub, map) and System (security and [homelab](#homelab-and-projects)) |
+| **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects and flats by name. It runs on the iPhone |
 
+- **Rooms:** Search and Spotlight open a flat by name. Back leads through Rooms to the Library. A Spotlight result for a flat that is gone opens Rooms.
+  For a trained [walkthrough](../../web/README.md#rooms), open **Library → Web → Rooms**. Searching for “splat” or “3D rooms” finds Web.
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The
   phone gives it booked trips, sleep and homelab alerts, and Today adds the homelab's events, tasks and decisions.
 - **Capture (+)** on Today and in the Library: [Photo & Scan](#photo--scan), Note, Dictate, Import Ticket and Check-in.

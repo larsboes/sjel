@@ -99,7 +99,16 @@ struct AppShell: View {
                 }
                 services.hold.run { open(.reflect) }
             } else if id.hasPrefix("flat:") {
-                services.hold.run { open(.rooms) }
+                let flat = String(id.dropFirst("flat:".count))
+                // On a cold launch the Library may not have loaded yet.
+                Task {
+                    let root = services.vault.root
+                    let flats = await services.vault.flatsAsync()
+                    services.hold.run {
+                        guard root == services.vault.root else { return }
+                        navigator.openFlat(flat, in: flats)
+                    }
+                }
             }
         }
         .userActivity(SjelHandoff.activityType, element: navigator.tab) { _, activity in

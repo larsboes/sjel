@@ -67,12 +67,8 @@ private struct VaultPage<Content: View>: View {
     }
 }
 
-/// One card that opens a page.
-@MainActor private func linkCard(_ title: String, detail: String, systemImage: String, @ViewBuilder destination: @escaping () -> some View) -> some View {
-    NavigationLink(destination: destination) {
-        SjelCard { SjelRow(title, detail: detail, systemImage: systemImage) { SjelChevron() } }
-    }
-    .buttonStyle(.plain)
+@MainActor private func linkCard(_ title: String, detail: String, systemImage: String) -> some View {
+    SjelCard { SjelRow(title, detail: detail, systemImage: systemImage) { SjelChevron() } }
 }
 
 /// The same screen as Photo & Scan in the Capture menu.
@@ -107,9 +103,10 @@ struct RoomsPage: View {
                 )
             } else {
                 ForEach(contents.flats, id: \.self) { flat in
-                    linkCard(flat, detail: "Floor plans, scans and \u{201C}Will it fit?\u{201D}", systemImage: "cube.transparent") {
-                        FlatRoomsHubView(flat: flat)
+                    NavigationLink(value: LibraryPage.flat(flat)) {
+                        linkCard(flat, detail: "Floor plans, scans and “Will it fit?”", systemImage: "cube.transparent")
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -127,7 +124,10 @@ struct GearPage: View {
     var body: some View {
         VaultPage(title: "Gear", present: present) {
             captureCard("Photograph items, shelves, receipts and codes. Sjel sorts them.", present: present)
-            linkCard("All Gear", detail: "Search, filter, and set the room and shelf.", systemImage: "square.grid.2x2") { GearGalleryView() }
+            NavigationLink { GearGalleryView() } label: {
+                linkCard("All Gear", detail: "Search, filter, and set the room and shelf.", systemImage: "square.grid.2x2")
+            }
+            .buttonStyle(.plain)
             SjelCard {
                 DisclosureGroup(isExpanded: $scanListExpanded) {
                     LazyVStack(alignment: .leading, spacing: 0) {

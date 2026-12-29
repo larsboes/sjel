@@ -19,6 +19,7 @@ struct LibraryTab: View {
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
                     case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
+                    case .flat(let name): FlatRoomsHubView(flat: name)
                     case .homelab: HomelabPage(services: services)
                     case .projects: ProjectsPage(model: services.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)
@@ -52,22 +53,22 @@ private struct LibraryView: View {
         let contents = services.vaultContents
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
-            SjelGroup { row("Web", "globe", .web, value: nil) }
-            SjelGroup {
+            SjelGroup { row("Web", "globe", .web, detail: "Finance, places and 3D rooms") }
+            SjelGroup("Personal") {
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
                 row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
-            }
-            SjelGroup {
                 row("Gear", "backpack.fill", .gear, value: count(vault.gear.items.count))
                 row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
             }
-            SjelGroup {
+            SjelGroup("Workshop") {
                 row("Projects", "folder.fill", .projects, value: services.projects.answer?.glance)
+                row("Tools", "wrench.and.screwdriver.fill", .tools)
+                row("Packages", "shippingbox.fill", .packages)
+                row("GitHub", "star.fill", .repositories)
+                row("Map", "point.3.connected.trianglepath.dotted", .map(nil))
+            }
+            SjelGroup("System") {
                 row("Security", "shield.fill", .security, value: services.projects.answer?.security?.glance)
-                row("Tools", "wrench.and.screwdriver.fill", .tools, value: nil)
-                row("Packages", "shippingbox.fill", .packages, value: nil)
-                row("GitHub", "star.fill", .repositories, value: nil)
-                row("Map", "point.3.connected.trianglepath.dotted", .map(nil), value: nil)
                 row("Homelab", "server.rack", .homelab, value: services.queue.answer?.glance().flatMap { $0.tone == .unknown ? nil : $0.text } ?? services.machines)
             }
         }
@@ -84,8 +85,8 @@ private struct LibraryView: View {
     private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
     private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
 
-    private func row(_ title: String, _ symbol: String, _ page: LibraryPage, value: String?) -> some View {
-        NavigationLink(value: page) { SjelGroupRow(title, systemImage: symbol, value: value) }
+    private func row(_ title: String, _ symbol: String, _ page: LibraryPage, detail: String? = nil, value: String? = nil) -> some View {
+        NavigationLink(value: page) { SjelGroupRow(title, detail: detail, systemImage: symbol, value: value) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("sjel.library.\(page.id)")
     }

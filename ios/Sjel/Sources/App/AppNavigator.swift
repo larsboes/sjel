@@ -11,6 +11,7 @@ enum SjelTab: Hashable {
 /// A page of the Library tab.
 enum LibraryPage: Hashable {
     case web, inbox, reflect, gear, rooms, homelab, projects, security, tools, packages, repositories
+    case flat(String)
     /// By its name, such as `own/alpha`.
     case project(String)
     /// The list of tools with this one open.
@@ -21,6 +22,7 @@ enum LibraryPage: Hashable {
     /// For the count of opened pages and the tests. It never names a project or a tool.
     var id: String {
         switch self {
+        case .flat: "flat"
         case .project: "project"
         case .tool: "tool"
         case .map: "map"
@@ -30,7 +32,11 @@ enum LibraryPage: Hashable {
 
     /// The pages on the way to it, so that Back leads through the list.
     var path: [LibraryPage] {
-        if case .project = self { [.projects, self] } else { [self] }
+        switch self {
+        case .project: [.projects, self]
+        case .flat: [.rooms, self]
+        default: [self]
+        }
     }
 }
 
@@ -133,6 +139,12 @@ final class AppNavigator {
         }
     }
 
+    /// Spotlight can still name a flat that was renamed or belonged to another vault.
+    func openFlat(_ name: String, in flats: [String]) {
+        let page: LibraryPage = flats.first(where: { $0 == name }).map(LibraryPage.flat) ?? .rooms
+        open(SjelPlace(tab: .library, page: .library(page)))
+    }
+
     /// Opens the player page. Nil shows Listen.
     func showPlayer(_ page: SoundscapePage?) {
         tab = .soundscape
@@ -148,7 +160,7 @@ final class AppNavigator {
         case .travel: showingBike ? .bike : .transit
         case .library:
             switch libraryPath.last {
-            case .rooms: .rooms
+            case .rooms, .flat: .rooms
             case .reflect: .reflect
             default: .vault
             }

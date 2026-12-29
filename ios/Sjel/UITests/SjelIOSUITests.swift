@@ -137,6 +137,9 @@ final class SjelIOSUITests: XCTestCase {
 
         // Each page of the Library opens with the fixture vault.
         tabBar.buttons["Library"].tap()
+        XCTAssertTrue(app.staticTexts["Personal"].appears(within: 5))
+        XCTAssertTrue(app.staticTexts["Workshop"].exists)
+        XCTAssertTrue(app.staticTexts["System"].exists)
         capture("Library")
         for (page, title) in [("inbox", "Inbox"), ("reflect", "Reflect"), ("homelab", "Homelab")] {
             openLibrary(app, page, title)
@@ -167,6 +170,29 @@ final class SjelIOSUITests: XCTestCase {
         for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
         row.tap()
         XCTAssertTrue(app.navigationBars[title].appears(within: 5), "\(title) must open")
+    }
+
+    func testSearchOpensTheFlatAndBackLeadsThroughRooms() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let tab = app.buttons["Search"].firstMatch
+        XCTAssertTrue(tab.appears(within: 10))
+        tab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.appears(within: 5))
+        field.tap()
+        field.typeText("fixture")
+        let flat = app.buttons["sjel.search.flat"].firstMatch
+        XCTAssertTrue(flat.appears(within: 5))
+        capture("Find a flat")
+        flat.tap()
+        let hub = app.navigationBars["Fixture-Flat"]
+        XCTAssertTrue(hub.appears(within: 5))
+        hub.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Rooms"].appears(within: 5))
+        app.navigationBars["Rooms"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: 5))
     }
 
     func testSearchFindsAPageAndAnItem() {

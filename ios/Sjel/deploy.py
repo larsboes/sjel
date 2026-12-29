@@ -114,7 +114,12 @@ TRAVEL = (
     "testWithoutAnAnswerTheTripLeadsAndNothingReadsAsDone",
     "testEverythingIsReachableAtAVeryLargeTextSize",
 )
+SEARCH = (
+    "testSearchFindsAPageAndAnItem",
+    "testSearchOpensTheFlatAndBackLeadsThroughRooms",
+)
 VAULT = (
+    "testSearchOpensTheFlatAndBackLeadsThroughRooms",
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
     "testAppHandlesLinksWhileASheetIsOpen",
@@ -151,6 +156,7 @@ FLOWS = {
     "ios/Sjel/Sources/Transit/": TRAVEL,
     # The other files of this folder read and write the vault for the whole app.
     "ios/Sjel/Sources/Vault/VaultHomeView.swift": VAULT,
+    "ios/Sjel/Sources/App/SearchTab.swift": SEARCH,
     "ios/Sjel/Sources/App/DecisionAnswers.swift": TODAY,
     "ios/Sjel/Sources/App/Today": TODAY,
     "sjel-kit/Sources/SjelKit/DecisionControl.swift": TODAY,

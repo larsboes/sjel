@@ -13,6 +13,7 @@ struct SearchTab: View {
 
     var body: some View {
         let places = SearchPlace.find(search), items = found, projects = foundProjects, homelab = foundHomelab
+        let flats = services.vaultContents.flats.filter { $0.localizedStandardContains(search) }
         NavigationStack {
             SjelGroupPage(hour: TodayClock.hour) {
                 if !places.isEmpty {
@@ -21,6 +22,20 @@ struct SearchTab: View {
                             Button { open(place.place) } label: { SjelGroupRow(place.title, systemImage: place.symbol) }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("sjel.search.\(place.title)")
+                        }
+                    }
+                }
+                if !flats.isEmpty {
+                    SjelGroup("Rooms") {
+                        ForEach(flats, id: \.self) { flat in
+                            Button {
+                                search = ""
+                                navigator.openFlat(flat, in: services.vaultContents.flats)
+                            } label: {
+                                SjelGroupRow(flat, systemImage: "house")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("sjel.search.flat")
                         }
                     }
                 }
@@ -58,7 +73,7 @@ struct SearchTab: View {
                         }
                     }
                 }
-                if places.isEmpty, items.isEmpty, projects.isEmpty, homelab.isEmpty { ContentUnavailableView.search(text: search) }
+                if places.isEmpty, flats.isEmpty, items.isEmpty, projects.isEmpty, homelab.isEmpty { ContentUnavailableView.search(text: search) }
             }
             .navigationTitle("Search")
         }
@@ -158,7 +173,7 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Calendar", symbol: "calendar", words: "events appointments today", place: SjelPlace(tab: .today, page: .todayList(.calendar))),
         SearchPlace(title: "Tasks", symbol: "checklist", words: "todo due projects", place: SjelPlace(tab: .today, page: .todayList(.tasks))),
         SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions failed jobs", place: SjelPlace(tab: .today, page: .todayList(.needs))),
-        SearchPlace(title: "Web", symbol: "globe", words: "website pages finance rooms map", place: SjelPlace(tab: .library, page: .library(.web))),
+        SearchPlace(title: "Web", symbol: "globe", words: "website pages finance places rooms 3D splat Gaussian walkthrough map", place: SjelPlace(tab: .library, page: .library(.web))),
         SearchPlace(title: "Inbox", symbol: "tray.fill", words: "notes triage", place: SjelPlace(tab: .library, page: .library(.inbox))),
         SearchPlace(title: "Sleep", symbol: "bed.double.fill", words: "night alarm wake", place: SjelPlace(tab: .soundscape, page: .sleepPlan)),
         SearchPlace(title: "Journal and Study", symbol: "book.closed.fill", words: "reflect mood cards vocabulary insights", place: SjelPlace(tab: .library, page: .library(.reflect))),
