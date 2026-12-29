@@ -1,26 +1,28 @@
 /*
  * The one place for colour, type, depth and shared elements. A component adds only its own layout.
  *
- * Depth has four levels: the page (`--bg`), content on it (`--surface`), quiet areas inside content (`--fill`), and glass.
- * Glass is only for what floats: the navigation, the bar of the phone, sheets' heads and the search.
+ * Depth has four levels: the sky (`.sky`), cards on it that let its colour through (`--card`), quiet areas inside a card
+ * (`--fill`), and glass. Glass blurs what is behind it, so it is only for what floats: the navigation, sheets, menus and
+ * the search. A card has no blur, so a long page scrolls smoothly. `--surface` is solid, for what must cover something.
  * `--deep` is one strong area for what happens now. A page has one at most.
  */
 
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#f1f4f4, #0b1011);
-	/* What holds content: a list, a panel, a sheet, a field. */
-	--surface: light-dark(#ffffff, #151c1d);
+	--bg: light-dark(#e9f1f2, #0d181b);
+	--card: light-dark(rgb(255 255 255 / 0.7), rgb(34 50 53 / 0.5));
+	/* Solid: a field, a choice, a mark on a line. */
+	--surface: light-dark(#ffffff, #162022);
 	/* A quiet area or control inside the content. */
-	--fill: light-dark(#edf1f1, #1f282a);
-	--fill-strong: light-dark(#dfe6e6, #2b3638);
-	--line: light-dark(#e3e9e9, #263032);
+	--fill: light-dark(rgb(9 52 56 / 0.06), rgb(214 240 241 / 0.08));
+	--fill-strong: light-dark(rgb(9 52 56 / 0.12), rgb(214 240 241 / 0.15));
+	--line: light-dark(rgb(9 52 56 / 0.1), rgb(214 240 241 / 0.1));
 	--control-line: light-dark(#768487, #768587);
 	--text: light-dark(#0e1718, #ebf1f1);
-	--muted: light-dark(#526063, #a1b0b2);
-	--accent: light-dark(#0b6e75, #6fd6d8);
+	--muted: light-dark(#4a585b, #a9b8ba);
+	--accent: light-dark(#09656c, #6fd6d8);
 	--on-accent: light-dark(#ffffff, #06201f);
-	--accent-soft: light-dark(#dceeee, #163638);
+	--accent-soft: light-dark(#d5ecec, #17393c);
 	--warn: light-dark(#854800, #f0b86a);
 	--warn-soft: light-dark(#fbf0dd, #2c2416);
 	--danger: light-dark(#b3261e, #ff9d93);
@@ -30,16 +32,25 @@
 	--on-deep: #ffffff;
 	--on-deep-muted: #cfe9ea;
 	--on-deep-warn: #ffd08a;
-	--deep-fill: rgb(255 255 255 / 0.13);
-	--glass: light-dark(rgb(250 252 252 / 0.88), rgb(24 32 33 / 0.88));
-	--glass-line: light-dark(rgb(9 40 43 / 0.09), rgb(255 255 255 / 0.1));
+	--deep-fill: rgb(255 255 255 / 0.14);
+	--deep-paint: radial-gradient(90% 150% at 100% 0%, rgb(72 190 186 / 0.3), transparent 60%),
+		radial-gradient(70% 130% at 55% 130%, rgb(74 95 193 / 0.32), transparent 65%), linear-gradient(160deg, var(--deep), var(--deep-end));
+	--deep-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1.25rem 2.5rem -1.25rem light-dark(rgb(8 63 69 / 0.55), rgb(0 0 0 / 0.7));
+	/* A button, a chip or a row of choices. */
+	--control: light-dark(rgb(9 52 56 / 0.07), rgb(214 240 241 / 0.1));
+	--control-hover: light-dark(rgb(9 52 56 / 0.13), rgb(214 240 241 / 0.17));
+	--glass: light-dark(rgb(250 253 253 / 0.72), rgb(22 33 35 / 0.72));
+	/* Glass that holds text to read: a sheet, a menu, the search. */
+	--glass-strong: light-dark(rgb(251 253 253 / 0.95), rgb(22 32 34 / 0.93));
+	/* Light falls on the upper edge. */
+	--shine: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.1)), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.035));
 	--edge: 0 0 0 1px light-dark(rgb(9 40 43 / 0.055), rgb(255 255 255 / 0.05));
-	--raise: var(--edge), 0 1px 2px light-dark(rgb(9 40 43 / 0.045), rgb(0 0 0 / 0.3));
-	--shadow: 0 0 0 1px light-dark(rgb(9 40 43 / 0.08), rgb(255 255 255 / 0.1)),
+	--raise: var(--shine), var(--edge), 0 0.75rem 1.75rem -1rem light-dark(rgb(9 40 43 / 0.16), rgb(0 0 0 / 0.5));
+	--shadow: var(--shine), 0 0 0 1px light-dark(rgb(9 40 43 / 0.08), rgb(255 255 255 / 0.1)),
 		0 0.25rem 0.75rem light-dark(rgb(9 40 43 / 0.06), rgb(0 0 0 / 0.3)),
 		0 1.25rem 3.5rem light-dark(rgb(9 40 43 / 0.18), rgb(0 0 0 / 0.55));
-	--radius: 1rem;
-	--radius-small: 0.625rem;
+	--radius: 1.25rem;
+	--radius-small: 0.75rem;
 	--target: 2.25rem;
 	--bar: 0rem;
 	--gutter: clamp(1rem, 4vw, 2.25rem);
@@ -69,12 +80,52 @@
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
 	:root {
+		--card: var(--surface);
 		--glass: var(--surface);
+		--glass-strong: var(--surface);
+	}
+	.sky {
+		display: none;
 	}
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
 	:root {
 		--glass: var(--surface);
+		--glass-strong: var(--surface);
+	}
+}
+
+/* The background follows the time of day in Berlin. It never moves, so it costs one drawing. */
+.sky {
+	--glow: light-dark(#b9e4e4, #12454a);
+	--far: light-dark(#cfdcf3, #1b2c4d);
+	--low: light-dark(#e6f3ec, #0f2a2a);
+	position: fixed;
+	z-index: -1;
+	inset: 0;
+	/* The bars of a phone browser come and go without a jump. */
+	height: 100lvh;
+	background: radial-gradient(60rem 42rem at 8% -8%, var(--glow), transparent 70%), radial-gradient(56rem 44rem at 104% 4%, var(--far), transparent 68%),
+		radial-gradient(70rem 40rem at 62% 112%, var(--low), transparent 70%);
+}
+.sky[data-time='morning'] {
+	--glow: light-dark(#fbe3cf, #43362f);
+	--far: light-dark(#c5e6ea, #143f47);
+	--low: light-dark(#e3f0f4, #11292f);
+}
+.sky[data-time='evening'] {
+	--glow: light-dark(#d3daf5, #2b2a52);
+	--far: light-dark(#fbdccd, #4a2f35);
+	--low: light-dark(#cde8e6, #113b3f);
+}
+.sky[data-time='night'] {
+	--glow: light-dark(#c9dcec, #132c47);
+	--far: light-dark(#d8d5ee, #251f44);
+	--low: light-dark(#cbe5e4, #0d3437);
+}
+@media print {
+	.sky {
+		display: none;
 	}
 }
 
@@ -122,16 +173,15 @@ h3 {
 	line-height: 1.25;
 	text-wrap: balance;
 }
-/* The system font has a wide cut. Titles and times use it, and no other text does. */
-h1,
+/* The system font has a wide cut. The name of the app and the time of the next event use it, and no other text does. */
 .wide-type {
 	font-stretch: 118%;
 }
 h1 {
-	font-size: clamp(1.625rem, 1.4rem + 1vw, 2.125rem);
-	font-weight: 700;
-	letter-spacing: -0.03em;
-	line-height: 1.12;
+	font-size: clamp(1.875rem, 1.55rem + 1.4vw, 2.625rem);
+	font-weight: 680;
+	letter-spacing: -0.035em;
+	line-height: 1.08;
 }
 h1:focus {
 	outline: none;
@@ -222,10 +272,13 @@ button {
 	gap: 0.5rem;
 	min-width: 0;
 }
+h1 + nav {
+	margin-top: 0.5rem;
+}
 /* The background shines through what floats. WebKit ignores a variable in the property with the prefix. */
 .glass {
-	-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
-	backdrop-filter: blur(1.5rem) saturate(1.7);
+	-webkit-backdrop-filter: blur(1.5rem) saturate(1.85);
+	backdrop-filter: blur(1.5rem) saturate(1.85);
 }
 
 /* A part that folds. A small arrow replaces the marker of the browser, and a summary with its own picture keeps that. */
@@ -269,7 +322,7 @@ select:not([multiple]) {
 .rows {
 	min-width: 0;
 	border-radius: var(--radius);
-	background: var(--surface);
+	background: var(--card);
 	box-shadow: var(--raise);
 }
 .panel {
@@ -330,6 +383,10 @@ select:not([multiple]) {
 .row > :first-child {
 	flex: 1 1 16rem;
 	min-width: 0;
+}
+/* Short facts stay on the line of their name, also on a phone. */
+.row.tight > :first-child {
+	flex-basis: 6rem;
 }
 .facts {
 	display: flex;
@@ -421,7 +478,7 @@ a.name:not(:hover) {
 	padding: 0 0.9375rem;
 	border: 0;
 	border-radius: calc(var(--target) / 2);
-	background: light-dark(rgb(9 52 56 / 0.075), rgb(214 240 241 / 0.1));
+	background: var(--control);
 	color: var(--text);
 	font-size: 0.9375rem;
 	font-weight: 580;
@@ -438,6 +495,7 @@ a.name:not(:hover) {
 .button.primary {
 	background: var(--accent);
 	color: var(--on-accent);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 0.5rem 1rem -0.5rem color-mix(in oklab, var(--accent) 55%, transparent);
 }
 .button.quiet {
 	background: none;
@@ -455,7 +513,7 @@ a.name:not(:hover) {
 }
 @media (hover: hover) {
 	.button:hover {
-		background: light-dark(rgb(9 52 56 / 0.13), rgb(214 240 241 / 0.17));
+		background: var(--control-hover);
 	}
 	.button.primary:hover {
 		background: color-mix(in oklab, var(--accent) 88%, var(--text));
@@ -532,7 +590,7 @@ textarea.input {
 	display: inline-flex;
 	padding: 0.1875rem;
 	border-radius: calc(var(--target) / 2);
-	background: light-dark(rgb(9 52 56 / 0.075), rgb(214 240 241 / 0.1));
+	background: var(--control);
 }
 .segments > :is(a, label) {
 	display: inline-flex;
@@ -560,9 +618,9 @@ textarea.input {
 	color: var(--text);
 }
 .segments > :is(a[aria-current], label:has(:checked)) {
-	background: light-dark(#ffffff, #364345);
+	background: light-dark(#ffffff, #3a4a4d);
 	color: var(--text);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+	box-shadow: inset 0 1px 0 light-dark(#ffffff, rgb(255 255 255 / 0.14)), 0 1px 3px rgb(9 40 43 / 0.16);
 }
 
 /* A choice that filters. The input covers it. */
@@ -574,7 +632,7 @@ textarea.input {
 	min-height: max(2rem, calc(var(--target) - 0.375rem));
 	padding: 0 0.8125rem;
 	border-radius: 2rem;
-	background: light-dark(rgb(9 52 56 / 0.075), rgb(214 240 241 / 0.1));
+	background: var(--control);
 	transition: background-color var(--quick);
 	font-size: 0.875rem;
 	font-weight: 520;
@@ -606,6 +664,40 @@ textarea.input {
 	outline-offset: 2px;
 }
 
+/* The numbers of a page, in one card: `<dl class="figures"><div><dt>Name</dt><dd>Value</dd></div></dl>`. */
+.figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(10rem, 45%), 1fr));
+	gap: 1px;
+	overflow: clip;
+	border-radius: var(--radius);
+	background: var(--card);
+	box-shadow: var(--raise);
+}
+/* The line at the left of the first column and above the first row falls outside the card. */
+.figures > * {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-width: 0;
+	padding: 0.875rem var(--inset);
+	color: inherit;
+	text-decoration: none;
+	box-shadow: -1px -1px var(--line);
+}
+.figures dt,
+.figures .note {
+	color: var(--muted);
+	font-size: 0.8125rem;
+}
+.figures dd:not(.note) {
+	font-size: clamp(1.1875rem, 1.05rem + 0.5vw, 1.5rem);
+	font-weight: 640;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	line-height: 1.25;
+}
+
 /* The title of a page with its actions. */
 .page-head {
 	display: flex;
@@ -631,8 +723,10 @@ dialog.sheet {
 	margin: 0;
 	padding: 0;
 	border: 0;
-	border-radius: 1.5rem 1.5rem 0 0;
-	background: var(--surface);
+	border-radius: 1.75rem 1.75rem 0 0;
+	background: var(--glass-strong);
+	-webkit-backdrop-filter: blur(2rem) saturate(1.7);
+	backdrop-filter: blur(2rem) saturate(1.7);
 	color: var(--text);
 	box-shadow: var(--shadow);
 	overflow-y: auto;
@@ -666,7 +760,7 @@ dialog.sheet::backdrop {
 		width: 27rem;
 		height: auto;
 		max-height: none;
-		border-radius: 1.5rem;
+		border-radius: 1.75rem;
 		translate: 2rem 0;
 	}
 	@starting-style {

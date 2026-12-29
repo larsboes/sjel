@@ -205,10 +205,11 @@
 		padding-inline: 0.5rem;
 		white-space: nowrap;
 	}
-	/* Over the lines of the hours and of the present. */
+	/* Over the lines of the hours and of the present, which end softly beside the words. */
 	.outside {
 		z-index: 1;
-		background: var(--surface);
+		border-radius: 0.5rem;
+		background: light-dark(rgb(250 253 253 / 0.86), rgb(23 35 38 / 0.86));
 	}
 	.label .number {
 		color: var(--muted);

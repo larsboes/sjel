@@ -3,9 +3,11 @@
 	import { afterNavigate, beforeNavigate, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { arrived, connection, leave, noteAnswer } from '#lib/memory/browser.svelte.js';
-	import { formatClock } from '#lib/overview-time.js';
+	import { formatClock, ZONE } from '#lib/overview-time.js';
 	import { groupsWith, SETTINGS } from '#lib/search/areas.js';
 	import Search from '#lib/search/Search.svelte';
+	import { localTime } from '#lib/trips/time.js';
+	import { skyAt } from '#lib/ui/sky.js';
 	import ThemeButton from '#lib/ui/ThemeButton.svelte';
 	import MoreSheet from './MoreSheet.svelte';
 
@@ -15,6 +17,12 @@
 	const areas = $derived([...groups.flatMap((group) => group.areas), SETTINGS]);
 	let more = $state(false);
 	let search: Search;
+	const skyNow = () => skyAt(localTime(Date.now(), ZONE).time);
+	let sky = $state(skyNow());
+	$effect(() => {
+		const timer = setInterval(() => (sky = skyNow()), 5 * 60_000);
+		return () => clearInterval(timer);
+	});
 	const isIn = (href: string) =>
 		page.url.pathname === href || (href !== '/' && page.url.pathname.startsWith(`${href}/`));
 
@@ -43,6 +51,7 @@
 	const RELOAD_AFTER = 60_000;
 	let hiddenAt = 0;
 	function visibilityChanged() {
+		sky = skyNow();
 		if (document.hidden) hiddenAt = Date.now();
 		else if (Date.now() - hiddenAt > RELOAD_AFTER) void reload();
 	}
@@ -59,6 +68,7 @@
 <svelte:document onvisibilitychange={visibilityChanged} />
 <svelte:window onpageshow={shownAgain} />
 
+<div class="sky" data-time={sky} aria-hidden="true"></div>
 <a class="skip" href="#content">Skip to the content</a>
 {#if navigating.to}<div class="progress" aria-hidden="true"></div>{/if}
 
@@ -136,11 +146,6 @@
 		}
 	}
 
-	header {
-		display: flex;
-		align-items: center;
-		padding: calc(env(safe-area-inset-top) + 0.25rem) var(--gutter) 0;
-	}
 	.brand {
 		color: var(--text);
 		font-stretch: 118%;
@@ -186,7 +191,7 @@
 		align-content: start;
 		gap: 1.75rem;
 		min-width: 0;
-		padding: 0.75rem var(--gutter) calc(var(--bar) + 2rem);
+		padding: calc(env(safe-area-inset-top) + 1.25rem) var(--gutter) calc(var(--bar) + 2rem);
 	}
 	main:focus {
 		outline: none;
@@ -247,8 +252,8 @@
 		nav li {
 			display: contents;
 		}
-		/* A planning page has its own bar with the way back, so the plan starts higher. */
-		.shell:has(:global([data-wide])) .brand,
+		/* The bar names the places, so the title of the page stands alone. */
+		.brand,
 		kbd,
 		.group,
 		nav .wide,
@@ -285,17 +290,22 @@
 		}
 		.shell {
 			display: grid;
-			grid-template-columns: 14rem minmax(0, 1fr);
+			grid-template-columns: 15rem minmax(0, 1fr);
 			min-height: 100dvh;
 		}
+		/* It floats beside the page. Nothing scrolls below it, so it needs no blur. */
 		header {
 			position: sticky;
-			top: 0;
+			top: 0.75rem;
+			display: flex;
 			flex-direction: column;
 			align-items: stretch;
-			height: 100dvh;
-			padding: 1.25rem 0.75rem 0.75rem;
-			border-right: 1px solid var(--line);
+			height: calc(100dvh - 1.5rem);
+			margin: 0.75rem 0 0.75rem 0.75rem;
+			padding: 1.125rem 0.625rem 0.625rem;
+			border-radius: 1.75rem;
+			background: var(--card);
+			box-shadow: var(--shadow);
 			overflow-y: auto;
 			scrollbar-width: none;
 		}
@@ -311,9 +321,8 @@
 			height: 2.25rem;
 			margin-top: 0.625rem;
 			padding: 0 0.625rem;
-			border-radius: var(--radius-small);
-			background: var(--surface);
-			box-shadow: var(--raise);
+			border-radius: 1.25rem;
+			background: var(--control);
 			color: var(--muted);
 			font-size: 0.9375rem;
 		}
@@ -326,7 +335,7 @@
 			font-size: 0.8125rem;
 		}
 		.group {
-			margin: 1.125rem 0 0.25rem;
+			margin: 1rem 0 0.25rem;
 			padding-left: 0.625rem;
 			color: var(--muted);
 			font-size: 0.75rem;
@@ -339,9 +348,9 @@
 		nav a,
 		.foot a {
 			gap: 0.625rem;
-			min-height: 2.125rem;
+			min-height: 2rem;
 			padding: 0 0.625rem;
-			border-radius: var(--radius-small);
+			border-radius: 1rem;
 			font-size: 0.9375rem;
 			transition: background-color var(--quick);
 		}
@@ -351,11 +360,11 @@
 		}
 		nav a:hover,
 		.foot a:hover {
-			background: light-dark(rgb(9 52 56 / 0.05), rgb(214 240 241 / 0.06));
+			background: var(--fill);
 		}
 		nav a[aria-current],
 		.foot a[aria-current] {
-			background: var(--accent-soft);
+			background: light-dark(rgb(11 110 117 / 0.13), rgb(111 214 216 / 0.16));
 			color: var(--accent);
 			font-weight: 620;
 		}
@@ -367,12 +376,12 @@
 		}
 		main {
 			width: 100%;
-			max-width: 64rem;
-			padding: 2rem var(--gutter) 5rem;
+			max-width: 68rem;
+			padding: 2.5rem var(--gutter) 5rem;
 		}
 		/* A page with several areas uses the whole width. */
 		main:has(> :global([data-wide], [data-full])) {
-			max-width: 100rem;
+			max-width: 88rem;
 		}
 	}
 

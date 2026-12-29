@@ -339,13 +339,21 @@
 		flex: 0 1 22rem;
 		min-width: min(100%, 16rem);
 	}
+	form .input {
+		border: 0;
+		border-radius: calc(max(var(--target), 2.5rem) / 2);
+		background-color: var(--card);
+		box-shadow: var(--raise);
+	}
 	.results {
 		position: absolute;
 		z-index: 1;
 		inset: calc(100% + 0.375rem) 0 auto;
 		padding: 0.375rem;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	.results:empty {

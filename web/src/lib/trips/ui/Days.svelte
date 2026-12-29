@@ -59,8 +59,8 @@
 		position: relative;
 		display: flex;
 		gap: 0.125rem;
-		margin-inline: calc(-1 * var(--gutter));
-		padding: 0.375rem var(--gutter);
+		padding: 0.25rem;
+		border-radius: inherit;
 		overflow-x: auto;
 		scrollbar-width: none;
 		overscroll-behavior-x: contain;

@@ -42,7 +42,8 @@
 		<noscript><button class="button">Show</button></noscript>
 	</form>
 
-	<dl role="status">
+	<div class="block" role="status">
+	<dl class="figures">
 		<div>
 			<dt>Items</dt>
 			<dd>{list.count}</dd>
@@ -55,10 +56,11 @@
 			<dt>Worn</dt>
 			<dd>{weight(list.weight.worn)}</dd>
 		</div>
+	</dl>
 		{#if list.weight.unknown}
 			<p class="muted small">{counted(list.weight.unknown, 'item has', 'items have')} no weight, so the real sum is higher.</p>
 		{/if}
-	</dl>
+	</div>
 
 	{#each list.bags as bag (bag.title)}
 		<section class="block">
@@ -101,26 +103,6 @@
 		margin-bottom: 0.625rem;
 		padding: 0;
 		font-weight: 550;
-	}
-	dl {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 2.5rem;
-		margin: 0;
-	}
-	dt {
-		color: var(--muted);
-		font-size: 0.8125rem;
-	}
-	dd {
-		margin: 0;
-		font-size: 1.5rem;
-		font-weight: 640;
-		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.02em;
-	}
-	dl p {
-		flex: 1 0 100%;
 	}
 	section > .row > h2 {
 		flex: 1 1 auto;

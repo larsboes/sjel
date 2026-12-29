@@ -60,6 +60,16 @@ bun test/demo.ts /tmp/sjel-web-demo
 bun test/serve.ts /tmp/sjel-web-demo
 ```
 
+## The look
+
+[app.css](src/app.css) owns colour, type, depth and the shared parts. [Design](../docs/Design.md) says how it should feel. A page adds only its own layout.
+
+- **Sky:** `.sky` in the layout is the background. [sky.ts](src/lib/ui/sky.ts) picks one of four by the time in Berlin.
+- **Cards** (`.panel`, `.rows`, `.figures`) let the sky through without a blur. Use `.figures` for the numbers of a page.
+- **Glass** (`--glass`, `--glass-strong`) blurs, so only what floats has it. `--surface` is solid, for a field or a choice.
+- **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card. Add a new text or sky colour there.
+- **Reduce Transparency and Increase Contrast** remove the sky and make every surface solid.
+
 ## Finance and Mac
 
 `/finance`, `/finance/investments` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac. Without a snapshot, each page says how to send one.

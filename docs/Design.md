@@ -2,7 +2,7 @@
 type: reference
 status: active
 summary: "How the Sjel apps look and feel. Read it before a change to a screen."
-updated: 2026-12-25
+updated: 2026-12-29
 ---
 
 # Design
@@ -33,6 +33,8 @@ Beauty is a reason of its own. A lovely element may stay although it has no othe
 - **Glass needs something behind it.** A soft living background follows the time of day. It is smooth, slow and never busy.
 - **Glass is for what floats:** the tab bar, buttons, search, sheets and the player. No glass on glass.
 - **Content sits on translucent cards** with a fine bright edge. Text keeps its contrast on every background colour.
+- **Navigation floats.** On a wide screen it is a glass panel beside the page, on a phone a glass bar in reach of the thumb.
+- **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.
 - **Dark mode is designed, not inverted:** deep colours behind the glass, not flat grey.
 

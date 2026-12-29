@@ -70,7 +70,7 @@
 		grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr));
 		grid-template-rows: auto auto calc(var(--hours) * var(--hour));
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--card);
 		box-shadow: var(--raise);
 		transition: opacity var(--quick);
 	}

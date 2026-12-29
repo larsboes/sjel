@@ -109,7 +109,7 @@
 		padding: 0.375rem 0.75rem;
 		border: 1px solid transparent;
 		border-radius: var(--radius-small);
-		background: var(--surface);
+		background: var(--card);
 		box-shadow: var(--raise);
 		color: var(--text);
 		font-size: 0.9375rem;

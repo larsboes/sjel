@@ -357,8 +357,11 @@
 	}
 	nav ul {
 		display: flex;
-		gap: clamp(0.875rem, 4.5vw, 1.25rem);
-		border-bottom: 1px solid var(--line);
+		width: fit-content;
+		max-width: 100%;
+		padding: 0.1875rem;
+		border-radius: calc(var(--target) / 2);
+		background: var(--control);
 		/* Own sections can need more room than the screen has. */
 		overflow-x: auto;
 		overflow-y: hidden;
@@ -368,15 +371,18 @@
 		white-space: nowrap;
 		display: flex;
 		align-items: center;
-		min-height: 2.75rem;
-		border-bottom: 2px solid transparent;
+		min-height: calc(var(--target) - 0.375rem);
+		padding: 0 clamp(0.625rem, 3vw, 0.9375rem);
+		border-radius: calc(var(--target) / 2 - 0.1875rem);
 		color: var(--muted);
-		font-weight: 550;
+		font-size: 0.9375rem;
+		font-weight: 560;
 		text-decoration: none;
 	}
 	nav a[aria-current] {
-		border-color: var(--accent);
-		color: var(--accent);
+		background: light-dark(#ffffff, #3a4a4d);
+		box-shadow: 0 1px 3px rgb(9 40 43 / 0.16);
+		color: var(--text);
 	}
 	/* The time and how long until then, the whole name, and what does not fit. */
 	.next {
@@ -384,7 +390,7 @@
 		min-width: 0;
 		margin-top: 0.75rem;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--card);
 		box-shadow: var(--raise);
 	}
 	.next button {
@@ -453,9 +459,13 @@
 	.days {
 		position: sticky;
 		z-index: 3;
-		top: 0;
+		top: calc(env(safe-area-inset-top) + 0.5rem);
 		min-width: 0;
-		background: var(--bg);
+		border-radius: 1.5rem;
+		background: var(--glass);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.85);
+		backdrop-filter: blur(1.5rem) saturate(1.85);
+		box-shadow: var(--raise);
 	}
 	.open {
 		min-width: 0;
@@ -548,6 +558,11 @@
 		}
 		.days {
 			top: 1.5rem;
+			border-radius: 0;
+			background: none;
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+			box-shadow: none;
 			max-height: calc(100dvh - 3rem);
 			overflow-y: auto;
 			padding-inline: 0.75rem;

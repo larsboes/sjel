@@ -36,24 +36,24 @@
 			</p>
 		</section>
 	{:else}
-		<div class="summary-strip">
-			<div class="panel metric">
-				<span class="muted small">Securities</span>
-				<strong class="number">{formatEur(risk?.securities_eur ?? data.finance.net_worth?.by_kind.find((k) => k.kind === 'securities')?.total_eur ?? null)}</strong>
+		<dl class="figures">
+			<div>
+				<dt>Securities</dt>
+				<dd>{formatEur(risk?.securities_eur ?? data.finance.net_worth?.by_kind.find((k) => k.kind === 'securities')?.total_eur ?? null)}</dd>
 			</div>
-			<div class="panel metric">
-				<span class="muted small">Spread</span>
-				<strong class="number">{risk?.effective_holdings ? `${risk.effective_holdings} equal` : 'Unknown'}</strong>
+			<div>
+				<dt>Spread</dt>
+				<dd>{risk?.effective_holdings ? `${risk.effective_holdings} equal` : 'Unknown'}</dd>
 			</div>
-			<div class="panel metric">
-				<span class="muted small">Free to invest</span>
-				<strong class="number">{guide?.money?.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</strong>
+			<div>
+				<dt>Free to invest</dt>
+				<dd>{guide?.money?.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</dd>
 			</div>
-			<div class="panel metric">
-				<span class="muted small">Company limit</span>
-				<strong class="number">{guide?.limit_pct ? `${guide.limit_pct}%` : '–'}</strong>
+			<div>
+				<dt>Company limit</dt>
+				<dd>{guide?.limit_pct ? `${guide.limit_pct}%` : '–'}</dd>
 			</div>
-		</div>
+		</dl>
 
 		<section class="panel block">
 			<div class="row">
@@ -66,7 +66,7 @@
 				{/if}
 			</div>
 			<p class="muted small">
-				One row per company combining exposure, market value, gain, underlying positions and planned price steps.
+				Open a company to see its positions and price steps.
 				{#if risk?.as_of}As of {formatDay(risk.as_of)}.{/if}
 			</p>
 
@@ -234,18 +234,6 @@
 	.inv-page {
 		display: grid;
 		gap: 1.25rem;
-	}
-	.summary-strip {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
-		gap: 0.75rem;
-	}
-	.metric {
-		display: grid;
-		gap: 0.125rem;
-	}
-	.metric strong {
-		font-size: 1.25rem;
 	}
 	.legend {
 		display: inline-flex;

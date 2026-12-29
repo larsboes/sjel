@@ -47,7 +47,7 @@
 		justify-content: space-between;
 		gap: 1rem;
 		padding: 0.75rem 0.75rem 0.5rem 1.25rem;
-		background: var(--surface);
+		background: linear-gradient(var(--glass-strong) 70%, transparent);
 	}
 	h2 {
 		min-width: 0;

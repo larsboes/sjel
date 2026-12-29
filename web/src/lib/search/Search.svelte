@@ -293,7 +293,7 @@
 			margin: 12dvh auto 0;
 			padding-top: 0;
 			border-radius: 1.25rem;
-			background: color-mix(in oklab, var(--surface) 94%, transparent);
+			background: var(--glass-strong);
 			box-shadow: var(--shadow);
 			overflow: hidden;
 		}

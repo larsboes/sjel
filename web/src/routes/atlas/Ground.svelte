@@ -171,8 +171,8 @@
 	}
 
 	.slab {
-		border: 1px solid var(--line);
 		border-radius: var(--radius);
+		box-shadow: var(--raise);
 		overflow: clip;
 	}
 
@@ -193,19 +193,19 @@
 
 	/* Each layer lies a little deeper than the one above it. */
 	.why {
-		--depth: var(--surface);
+		--depth: var(--card);
 	}
 	.project {
-		--depth: color-mix(in oklab, var(--surface), var(--accent-soft) 12%);
+		--depth: color-mix(in oklab, var(--card), var(--accent-soft) 12%);
 	}
 	.part {
-		--depth: color-mix(in oklab, var(--surface), var(--accent-soft) 24%);
+		--depth: color-mix(in oklab, var(--card), var(--accent-soft) 24%);
 	}
 	.run {
-		--depth: color-mix(in oklab, var(--surface), var(--accent-soft) 36%);
+		--depth: color-mix(in oklab, var(--card), var(--accent-soft) 36%);
 	}
 	.machine {
-		--depth: color-mix(in oklab, var(--surface), var(--accent-soft) 48%);
+		--depth: color-mix(in oklab, var(--card), var(--accent-soft) 48%);
 	}
 
 	.label {

@@ -14,6 +14,7 @@
 		return `${sign}${abs} B`;
 	}
 
+	const sameAge = $derived(data.machineAge.state === 'ok' && data.storageAge.state === 'ok' && data.machineAge.age === data.storageAge.age);
 	const maxBytes = $derived(
 		Math.max(1, ...(data.storage?.rows ?? []).map((r) => r.bytes))
 	);
@@ -26,7 +27,7 @@
 		<h1>Mac</h1>
 		<div class="ages">
 			<DataAge of={data.machineAge} />
-			<DataAge of={data.storageAge} />
+			{#if !sameAge}<DataAge of={data.storageAge} />{/if}
 		</div>
 	</div>
 
@@ -38,10 +39,25 @@
 			</p>
 		</section>
 	{:else}
+		<dl class="figures">
+			{#if data.storage?.free_bytes != null}
+				<div>
+					<dt>Free storage</dt>
+					<dd>{formatBytes(data.storage.free_bytes)}</dd>
+					{#if data.storage.total_bytes != null}<dd class="note">of {formatBytes(data.storage.total_bytes)}</dd>{/if}
+				</div>
+			{/if}
+			{#if data.machine}
+				<div><dt>Open ports</dt><dd>{data.machine.ports.length}</dd></div>
+				<div><dt>Services</dt><dd>{data.machine.services.length}</dd></div>
+				<div><dt>Outdated packages</dt><dd>{data.machine.outdated?.length ?? 'Unknown'}</dd></div>
+			{/if}
+		</dl>
+
 		<div class="grid-two">
 			{#if data.machine}
 				<section class="panel block">
-					<h2>Open ports <span class="count">{data.machine.ports.length}</span></h2>
+					<h2>Open ports</h2>
 					{#if data.machine.ports.length}
 						<ul class="rows" role="list">
 							{#each data.machine.ports as port, i (i)}
@@ -63,7 +79,7 @@
 				</section>
 
 				<section class="panel block">
-					<h2>Outdated packages <span class="count">{data.machine.outdated?.length ?? 0}</span></h2>
+					<h2>Outdated packages</h2>
 					{#if data.machine.outdated === null}
 						<p class="muted small">Package check unavailable.</p>
 					{:else if data.machine.outdated.length}
@@ -84,7 +100,7 @@
 				</section>
 
 				<section class="panel block">
-					<h2>Services <span class="count">{data.machine.services.length}</span></h2>
+					<h2>Services</h2>
 					{#if data.machine.services.length}
 						<ul class="rows" role="list">
 							{#each data.machine.services as svc (svc.label)}
@@ -108,21 +124,13 @@
 
 			{#if data.storage}
 				<section class="panel block">
-					<div class="row">
-						<h2>Storage</h2>
-						{#if data.storage.free_bytes != null}
-							<span class="facts number">
-								<strong>{formatBytes(data.storage.free_bytes)} free</strong>
-								{#if data.storage.total_bytes != null}of {formatBytes(data.storage.total_bytes)}{/if}
-							</span>
-						{/if}
-					</div>
+					<h2>Storage</h2>
 					{#if data.storage.rows.length}
 						<div class="storage-list">
 							{#each data.storage.rows.slice(0, 20) as row (row.label)}
 								{const pct = $derived(Math.max(2, (row.bytes / maxBytes) * 100))}
 								<div class="storage-row">
-									<div class="row">
+									<div class="row tight">
 										<span class="small">{row.label}</span>
 										<span class="facts number">
 											{#if row.delta_bytes != null && row.delta_bytes !== 0}

@@ -144,27 +144,11 @@
 					<p class="muted small">
 						As of {formatDay(netWorth.as_of)}{netWorth.complete ? '' : '. Some data is old or missing.'}
 					</p>
-					<div class="metrics">
-						<div>
-							<span class="metric-value number">{formatEur(netWorth.assets_eur)}</span>
-							<span class="muted small">Assets</span>
-						</div>
-						<div>
-							<span class="metric-value number">{formatEur(netWorth.debts_eur)}</span>
-							<span class="muted small">Debts</span>
-						</div>
-						{#if guide?.money}
-							<div>
-								<span class="metric-value number">{guide.money.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</span>
-								<span class="muted small">Free to invest</span>
-							</div>
-						{/if}
-					</div>
 					{#if kindParts.length}
 						<Bar parts={kindParts} tall />
 						<ul class="legend-rows" role="list">
 							{#each netWorth.by_kind as kind (kind.kind)}
-								<li class="row">
+								<li class="row tight">
 									<span class="small">{kindLabel(kind.kind)}</span>
 									<span class="facts">
 										<span>{formatPct(kind.share_pct)}</span>
@@ -177,21 +161,7 @@
 				</section>
 			{/if}
 
-			<div class="side-stack">
-				<div class="stat-tiles">
-					<a class="panel tile" href="/finance/investments">
-						<span class="tile-value number">{largestCompany ? formatPct(largestCompany.exposure_pct) : '–'}</span>
-						<span class="muted small">Largest company</span>
-						{#if largestCompany}<span class="muted small">{largestCompany.name}</span>{/if}
-					</a>
-					<a class="panel tile" href="#taxes">
-						<span class="tile-value number">{tax ? formatEur(tax.used_eur) : '–'}</span>
-						<span class="muted small">Exemption used</span>
-						{#if tax}<span class="muted small">of {formatEur(tax.ordered_eur)} ordered</span>{/if}
-					</a>
-				</div>
-
-				<section class="panel block">
+			<section class="panel block">
 					<h2>Next <span class="count">{nextItems.length}</span></h2>
 					{#if nextItems.length}
 						<ul class="rows" role="list">
@@ -209,9 +179,32 @@
 					{:else}
 						<p class="muted small">No open decisions and no stale accounts.</p>
 					{/if}
-				</section>
-			</div>
+			</section>
 		</div>
+
+		<dl class="figures">
+			{#if netWorth}
+				<div><dt>Assets</dt><dd>{formatEur(netWorth.assets_eur)}</dd></div>
+				<div><dt>Debts</dt><dd>{formatEur(netWorth.debts_eur)}</dd></div>
+			{/if}
+			{#if guide?.money}
+				<div><dt>Free to invest</dt><dd>{guide.money.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</dd></div>
+			{/if}
+			{#if largestCompany}
+				<div>
+					<dt>Largest company</dt>
+					<dd>{formatPct(largestCompany.exposure_pct)}</dd>
+					<dd class="note"><a href="/finance/investments">{largestCompany.name}</a></dd>
+				</div>
+			{/if}
+			{#if tax}
+				<div>
+					<dt>Exemption used</dt>
+					<dd>{formatEur(tax.used_eur)}</dd>
+					<dd class="note">of <a href="#taxes">{formatEur(tax.ordered_eur)} ordered</a></dd>
+				</div>
+			{/if}
+		</dl>
 
 		<div class="grid-two">
 			{#if guide?.money || guide?.limit_pct}
@@ -221,7 +214,7 @@
 						{const r = $derived(guide.money.reserve)}
 						{const pct = $derived(Math.min(100, Math.max(0, ((toNumber(r.have_eur) ?? 0) / Math.max(1, toNumber(r.target_eur) ?? 1)) * 100)))}
 						<div class="rule-row">
-							<div class="row">
+							<div class="row tight">
 								<span class="small"><strong>Emergency reserve</strong> · {r.account}</span>
 								<span class="facts number">{formatEur(r.have_eur)} of {formatEur(r.target_eur)}</span>
 							</div>
@@ -235,7 +228,7 @@
 						{const k = $derived(guide.money.keep)}
 						{const pct = $derived(Math.min(100, Math.max(0, ((toNumber(k.have_eur) ?? 0) / Math.max(1, toNumber(k.target_eur) ?? 1)) * 100)))}
 						<div class="rule-row">
-							<div class="row">
+							<div class="row tight">
 								<span class="small"><strong>Kept for card bills</strong> · {k.account}</span>
 								<span class="facts number">{formatEur(k.have_eur)} of {formatEur(k.target_eur)}</span>
 							</div>
@@ -243,13 +236,13 @@
 						</div>
 					{/if}
 					{#if guide.money}
-						<div class="row">
+						<div class="row tight">
 							<span class="small">Open card bills</span>
 							<span class="facts number">{formatEur(guide.money.bills_eur)}</span>
 						</div>
 					{/if}
 					{#if guide.limit_pct}
-						<div class="row">
+						<div class="row tight">
 							<span class="small">Limit per company (with leverage)</span>
 							<span class="facts number">{guide.limit_pct}%</span>
 						</div>
@@ -272,7 +265,7 @@
 							{const usedNum = $derived(toNumber(inst.used_eur) ?? 0)}
 							{const pct = $derived(orderNum > 0 ? Math.min(100, Math.max(0, (usedNum / orderNum) * 100)) : 0)}
 							<li class="rule-row">
-								<div class="row">
+								<div class="row tight">
 									<span class="name">{inst.name}</span>
 									<span class="facts number">
 										{#if orderNum > 0}{formatEur(inst.used_eur)} / {formatEur(inst.order_eur)}{:else}No order{/if}
@@ -386,7 +379,7 @@
 							{#each overview.categories.slice(0, 8) as c (c.category)}
 								{const pct = $derived(maxCategory > 0 ? Math.max(2, ((toNumber(c.total) ?? 0) / maxCategory) * 100) : 0)}
 								<div class="rule-row">
-									<div class="row">
+									<div class="row tight">
 										<span class="small">{c.category}</span>
 										<span class="facts number">{formatEur(c.monthly_avg)}/mo · <strong>{formatEur(c.total)}</strong></span>
 									</div>
@@ -414,7 +407,6 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
 		gap: 1rem;
-		align-items: start;
 	}
 	.grid-two {
 		display: grid;
@@ -424,6 +416,7 @@
 	}
 	.hero {
 		display: grid;
+		align-content: start;
 		gap: 0.75rem;
 	}
 	.hero-head {
@@ -433,50 +426,14 @@
 		gap: 0.5rem;
 	}
 	.hero-value {
-		font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.5rem);
-		font-weight: 700;
-		letter-spacing: -0.03em;
-		line-height: 1.1;
-	}
-	.metrics {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 1.75rem;
-	}
-	.metrics > div {
-		display: grid;
-		gap: 0.1rem;
-	}
-	.metric-value {
-		font-size: 1.125rem;
-		font-weight: 600;
+		font-size: clamp(2.375rem, 1.8rem + 2.2vw, 3.5rem);
+		font-weight: 660;
+		letter-spacing: -0.045em;
+		line-height: 1.05;
 	}
 	.legend-rows {
 		display: grid;
 		gap: 0.25rem;
-	}
-	.side-stack {
-		display: grid;
-		gap: 1rem;
-	}
-	.stat-tiles {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1rem;
-	}
-	.tile {
-		display: grid;
-		gap: 0.125rem;
-		text-decoration: none;
-		color: inherit;
-		transition: background-color var(--quick);
-	}
-	.tile:hover {
-		background: var(--fill);
-	}
-	.tile-value {
-		font-size: 1.375rem;
-		font-weight: 650;
 	}
 	.warn {
 		color: var(--warn);

@@ -495,7 +495,9 @@
 		gap: 0.5rem;
 		padding: 0.75rem;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	.mover p {

@@ -447,7 +447,9 @@
 		pointer-events: none;
 	}
 	li:global(.dragged) .item {
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	li:global(.dragged.lands) {

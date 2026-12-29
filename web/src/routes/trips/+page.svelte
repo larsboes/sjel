@@ -154,8 +154,9 @@
 		display: grid;
 		gap: 0.25rem;
 		padding: clamp(1.125rem, 4vw, 1.75rem);
-		border-radius: 1.375rem;
-		background: linear-gradient(160deg, var(--deep), var(--deep-end));
+		border-radius: 1.5rem;
+		background: var(--deep-paint);
+		box-shadow: var(--deep-shadow);
 		color: var(--on-deep);
 		text-decoration: none;
 		transition: scale var(--spring);

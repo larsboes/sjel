@@ -301,5 +301,8 @@
 			grid-template: 'now now needs' auto 'day day needs' auto 'day day trip' 1fr 'tasks tasks machines' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
 			gap: 1.25rem;
 		}
+		.trip {
+			align-self: start;
+		}
 	}
 </style>

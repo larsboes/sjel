@@ -102,9 +102,10 @@
 		min-height: var(--target);
 		padding-block: 0;
 		padding-left: 0.875rem;
-		border: 1px solid var(--control-line);
+		border: 0;
 		border-radius: calc(var(--target) / 2);
-		background-color: var(--surface);
+		background-color: var(--card);
+		box-shadow: var(--raise);
 	}
 	input[type='search'] {
 		width: 100%;

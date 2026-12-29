@@ -131,7 +131,9 @@
 		inset-inline: 0;
 		padding: 0.25rem;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	li {

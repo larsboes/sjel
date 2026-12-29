@@ -2,9 +2,15 @@
 	import { page } from '$app/state';
 
 	let { label, tabs }: { label: string; tabs: { href: string; label: string }[] } = $props();
+
+	/** On a phone the row can be wider than the screen. The open view stays in sight. */
+	function show(nav: HTMLElement) {
+		const open = nav.querySelector<HTMLElement>('[aria-current]');
+		if (open) nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
+	}
 </script>
 
-<nav aria-label={label}>
+<nav aria-label={label} {@attach show}>
 	<div class="segments">
 		{#each tabs as { href, label } (href)}
 			<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>{label}</a>
@@ -14,7 +20,9 @@
 
 <style>
 	nav {
+		position: relative;
 		min-width: 0;
+		border-radius: calc(var(--target) / 2);
 		overflow-x: auto;
 		scrollbar-width: none;
 	}

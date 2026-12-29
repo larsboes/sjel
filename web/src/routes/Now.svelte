@@ -62,8 +62,9 @@
 		gap: 0.125rem 1.25rem;
 		min-height: 4.5rem;
 		padding: 0.875rem clamp(1rem, 4vw, 1.5rem);
-		border-radius: 1.25rem;
-		background: linear-gradient(160deg, var(--deep), var(--deep-end));
+		border-radius: 1.5rem;
+		background: var(--deep-paint);
+		box-shadow: var(--deep-shadow);
 		color: var(--on-deep);
 	}
 	h2 {

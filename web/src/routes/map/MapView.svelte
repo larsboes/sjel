@@ -482,8 +482,9 @@
 	.map {
 		position: relative;
 		height: clamp(21rem, 62dvh, 46rem);
-		border-radius: 1rem;
-		background: var(--fill);
+		border-radius: var(--radius);
+		background: var(--card);
+		box-shadow: var(--raise);
 		overflow: hidden;
 	}
 	@media (width >= 68rem) {
@@ -581,7 +582,9 @@
 		gap: 1rem;
 		padding: 0.5rem 0.5rem 0.5rem 1rem;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	svg a text {
@@ -620,7 +623,9 @@
 		position: absolute;
 		left: 0.5rem;
 		bottom: 0.5rem;
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 	.tools {
@@ -629,7 +634,9 @@
 		bottom: 0.5rem;
 		display: flex;
 		border-radius: var(--radius-small);
-		background: var(--surface);
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
 		box-shadow: var(--shadow);
 	}
 </style>

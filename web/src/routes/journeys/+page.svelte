@@ -552,7 +552,7 @@
 		padding: 0.75rem 1rem;
 		border: 0;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--card);
 		box-shadow: var(--raise);
 		text-align: start;
 		cursor: pointer;
