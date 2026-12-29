@@ -97,7 +97,8 @@ struct FinanceView: View {
             ForEach(FinanceTab.allCases) { Text($0.title).tag($0) }
         }
         .pickerStyle(.segmented).labelsHidden()
-        .frame(maxWidth: 620)
+        // Without a minimum, the picker keeps the window at its full width on macOS 27.0.
+        .frame(minWidth: 0, maxWidth: 620)
         .padding(.horizontal, SjelSpacing.l).padding(.vertical, SjelSpacing.s)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("sjel.finance.tab")

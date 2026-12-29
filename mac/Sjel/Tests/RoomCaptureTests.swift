@@ -122,8 +122,9 @@ struct RoomCaptureTests {
             if sys.argv[1] == "true":
                 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
             child = subprocess.Popen(["/bin/sleep", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            print(os.getpid(), child.pid, flush=True)
             try:
+                # The test cancels after this line, so it is inside the block that cleans up.
+                print(os.getpid(), child.pid, flush=True)
                 child.wait()
             finally:
                 child.terminate()

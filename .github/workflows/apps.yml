@@ -1,0 +1,155 @@
+# The slow checks with invented data, on GitHub's own runners. This repository is public, so it must never get a homelab runner.
+name: Apps
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Xcode of the owner's Mac. `xcodebuild -version` prints it.
+  XCODE: /Applications/Xcode_27.3.app
+  # Apple's image analysis fails or crashes on a virtual Mac. The owner's Mac runs these tests.
+  NEEDS_VISION: PhotoReviewKitTests|PDFIntakeTests
+  # Each runner has one job, so nothing waits for a build slot.
+  SJEL_BUILD_SLOT: "1"
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      swift: ${{ steps.find.outputs.swift }}
+      web: ${{ steps.find.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: find
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Without a known base (a first push, the nightly run, a run by hand) everything runs.
+          if [[ -n "$BEFORE" ]] && files="$(git diff --name-only "$BEFORE" HEAD 2>/dev/null)"; then
+            echo "$files"
+          else
+            files=".github/workflows/apps.yml"
+          fi
+          has() { if grep -Eq "$1" <<<"$files"; then echo true; else echo false; fi; }
+          {
+            echo "swift=$(has '\.(swift|entitlements|plist|xcstrings|xcassets/.*)$|(^|/)project\.yml$|^(mac|ios|soundscape|sjel-kit|rooms|learning|homelab|photo-review|vault-intake)/|today-v1\.json$|workflows/apps\.yml$')"
+            echo "web=$(has '^web/|workflows/apps\.yml$')"
+          } >>"$GITHUB_OUTPUT"
+
+  web:
+    name: Web app
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bun
+        env:
+          VERSION: 1.5.0
+          SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+        run: |
+          file="$RUNNER_TEMP/bun.zip"
+          curl -fsSL -o "$file" "https://github.com/oven-sh/bun/releases/download/bun-v$VERSION/bun-linux-x64.zip"
+          echo "$SHA256  $file" | sha256sum --check
+          unzip -q "$file" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >>"$GITHUB_PATH"
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - run: bun run check
+        working-directory: web
+      - run: bun run build
+        working-directory: web
+      - run: bun run test
+        working-directory: web
+
+  packages:
+    name: Swift packages
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # For every process. With DEVELOPER_DIR, a tool that a test starts without it takes another Xcode.
+      - run: sudo xcode-select --switch "$XCODE"
+      # The tests expect times such as 14:50.
+      - run: defaults write -g AppleICUForce24HourTime -bool true
+      - run: swift test --disable-index-store --skip "$NEEDS_VISION"
+      - name: Soundscape
+        if: always()
+        run: swift test --disable-index-store -Xswiftc -O --package-path soundscape
+
+  mac:
+    name: Mac app
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps: &app
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: sudo xcode-select --switch "$XCODE"
+      - run: brew install xcodegen
+      # The app looks for its tools in the folders of Homebrew only.
+      - run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
+      # The runner has this simulator once for each iOS version, and simctl cannot tell them apart by name.
+      # The list has the newest version last.
+      - name: Keep the newest iPhone simulator
+        if: startsWith(env.SCRIPT, 'ios/')
+        run: |
+          name="$(sed -n 's/^SIMULATOR_NAME = "\(.*\)"$/\1/p' ios/Sjel/deploy.py)"
+          xcrun simctl list devices available | sed -nE "s/^ +$name \(([0-9A-F-]{36})\).*/\1/p" >"$RUNNER_TEMP/simulators"
+          cat "$RUNNER_TEMP/simulators"
+          sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
+          xcrun simctl bootstatus "$(tail -n 1 "$RUNNER_TEMP/simulators")" -b
+      - run: bash "$SCRIPT" "$SUITE"
+    env:
+      SCRIPT: mac/Sjel/build.sh
+      SUITE: --test-app
+
+  iphone:
+    name: iPhone app
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps: *app
+    env:
+      SCRIPT: ios/Sjel/deploy.sh
+      SUITE: --test
+
+  flows:
+    name: iPhone UI flows
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps: *app
+    env:
+      SCRIPT: ios/Sjel/deploy.sh
+      SUITE: --ui-test
