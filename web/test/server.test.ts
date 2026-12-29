@@ -241,6 +241,7 @@ test('the pages say that data is missing, and then show it', async () => {
 		['/tools/technology/Alpha%2FUI', 'GHSA-alpha'],
 		['/tools/repositories?q=beta', 'example/beta'],
 		['/tools/packages?kind=brew', 'delta'],
+		['/tools/packages/npm:alpha', 'It is small'],
 		['/map', 'My projects'],
 		['/map?at=technology:Alpha/UI', 'Used in'],
 		['/map?at=project:gone', 'The data no longer has this entry.']

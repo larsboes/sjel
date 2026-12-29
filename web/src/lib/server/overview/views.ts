@@ -1,7 +1,9 @@
 import type { Decisions, Snapshot, SnapshotName, Stack, Stars } from './schemas.js';
+import type { MachineSnapshot } from './mac.js';
 import type { OpenTask } from './tasks.js';
 import type { Loaded, SnapshotStore } from './snapshots.js';
 import { formatAge, formatTime, parseTime } from '#lib/overview-time.js';
+import { versionGroups } from '#lib/package-versions.js';
 import { projectList, type Project } from '#lib/projects.js';
 import { technologyList, type Technology } from '#lib/technologies.js';
 import { count, matcher, options } from '#lib/ui/filter.js';
@@ -434,12 +436,22 @@ const PACKAGE_STATES: Record<string, [string, (p: Package) => boolean]> = {
 	undecided: ['No verdict', (p) => !p.verdict]
 };
 
+/** Newer Homebrew versions by package id. Null means that the Mac could not ask Homebrew. */
+export function brewUpdates(machine: MachineSnapshot | null) {
+	if (!machine?.outdated) return null;
+	return new Map(machine.outdated.map((o) => [`${o.kind === 'cask' ? 'cask' : 'brew'}:${o.name}`, o]));
+}
+
 export function packages(
 	stars: Stars,
 	search: string,
 	filters: { state: string; kind: string; project: string },
-	limit: number
+	limit: number,
+	updates: ReturnType<typeof brewUpdates> = null
 ) {
+	const states: typeof PACKAGE_STATES = updates
+		? { ...PACKAGE_STATES, updates: ['Update ready', (p) => updates.has(p.id)] }
+		: PACKAGE_STATES;
 	const matches = matcher(search);
 	const found = stars.packages.filter(
 		(p) =>
@@ -447,7 +459,7 @@ export function packages(
 			(!filters.project || p.uses.some((u) => u.by === filters.project))
 	);
 	const ofKind = found.filter((p) => !filters.kind || p.kind === filters.kind);
-	const keep = (PACKAGE_STATES[filters.state] ?? PACKAGE_STATES['']!)[1];
+	const keep = (states[filters.state] ?? states['']!)[1];
 	const users = (p: Package) => new Set(p.uses.map((u) => u.by)).size;
 	const shown = byRelevance(
 		ofKind.filter(keep),
@@ -459,7 +471,7 @@ export function packages(
 	return {
 		total: stars.packages.length,
 		count: shown.length,
-		options: options(PACKAGE_STATES, ofKind),
+		options: options(states, ofKind),
 		kinds: [...new Set(stars.packages.map((p) => p.kind))]
 			.map((kind) => ({
 				value: kind,
@@ -478,7 +490,71 @@ export function packages(
 			verdict: p.verdict,
 			findings: findingCount(p),
 			urgent: p.findings.urgent ?? 0,
+			...(updates?.has(p.id) && { latest: updates.get(p.id)!.latest }),
 			uses: p.uses
 		}))
+	};
+}
+
+/** Why a package is here, what uses it, and what is left to do. It joins the snapshots and states no link that none of them has. */
+export function packageDetail(all: All & { machine: MachineSnapshot | null }, id: string) {
+	const p = all.stars?.packages.find((x) => x.id === id);
+	if (!p) return null;
+	const technology = p.technology ? all.stack?.technologies.find((t) => t.name === p.technology) : undefined;
+	const installs = new Map(versionGroups(p.uses).flatMap((g) => g.places.map((at) => [`${at}\n${g.version}`, g.version])));
+	// A finding names its package without the ecosystem. The place and the version together identify it.
+	const findings = (technology ? technology.findings : [])
+		.map((f) => ({ ...f, at: f.project || f.target }))
+		.filter((f) => f.package === p.name && installs.has(`${f.at}\n${f.version}`))
+		.map((f) => ({
+			at: f.at,
+			version: f.version,
+			severity: f.severity,
+			vuln: f.vuln,
+			fixedIn: fixedVersions(f.fixed_in),
+			url: isWebAddress(f.url) ? f.url : '',
+			urgent: f.urgent
+		}))
+		.sort((a, b) => Number(b.urgent) - Number(a.urgent) || severityRank(a.severity) - severityRank(b.severity));
+	const users = new Set(p.uses.map((u) => u.by));
+	const twins = all.stars!.packages.filter((x) => x.name === p.name);
+	const updates = (all.decisions?.projects ?? [])
+		// Two ecosystems can use one name in the same project. Then the scan does not say which one it means.
+		.filter((project) => users.has(project.name) && twins.filter((x) => x.uses.some((u) => u.by === project.name)).length === 1)
+		.flatMap((project) =>
+			project.updates
+				.filter((u) => u.package === p.name)
+				.map((u) => ({
+					at: project.name,
+					current: u.current,
+					latest: u.latest,
+					severity: u.severity,
+					route: routeLabel(u.route),
+					reason: u.reason
+				}))
+		);
+	const homebrew = p.kind === 'brew' || p.kind === 'cask';
+	const known = brewUpdates(all.machine);
+	const newer = known?.get(p.id);
+	return {
+		id: p.id,
+		name: p.name,
+		kind: kindLabel(p.kind),
+		description: p.description,
+		repository: p.repository,
+		verdict: p.verdict,
+		technology: technology
+			? { name: technology.name, use: technology.use, because: technology.because, verdict: technology.verdict, proposed: technology.proposed }
+			: null,
+		/** Homebrew lists only what somebody installed by name. */
+		byName: homebrew,
+		versions: versionGroups(p.uses),
+		projects: [...users].filter((at) => at !== THIS_MAC && at !== 'Homebrew').length,
+		findings,
+		/** All of them. More than `findings` when the scan does not name the place. */
+		found: findingCount(p),
+		urgent: p.findings.urgent ?? 0,
+		updates,
+		homebrew: homebrew ? { checked: known !== null, current: newer?.current ?? '', latest: newer?.latest ?? '' } : null
 	};
 }

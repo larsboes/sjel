@@ -4,7 +4,7 @@
 	import Places from '#lib/ui/Places.svelte';
 	import ToolsHead from '#lib/ui/ToolsHead.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
-	import { versionGroups } from '#lib/package-versions.js';
+	import { packagePage, versionGroups } from '#lib/package-versions.js';
 	import { counted } from '#lib/ui/text.js';
 
 	let { data } = $props();
@@ -52,11 +52,7 @@
 				{const map = $derived(`/map?view=drawing&at=${encodeURIComponent(`package:${item.id}`)}`)}
 				<li>
 					<div class="row">
-						{#if item.repository}
-							<a class="name" href="https://github.com/{item.repository}" rel="noreferrer">{item.name}</a>
-						{:else}
-							<span class="name">{item.name}</span>
-						{/if}
+						<a class="name" href={packagePage(item.id)}>{item.name}</a>
 						<span class="facts">
 							{#if item.urgent}
 								<a class="tag danger" href="/security">{item.urgent} urgent</a>
@@ -66,6 +62,7 @@
 							{#if item.technology}
 								<a href="/tools/technology/{encodeURIComponent(item.technology)}">{item.technology}</a>
 							{/if}
+							{#if item.latest}<span class="tag">Update ready</span>{/if}
 							<a href={map}>Map</a>
 							<span>{item.kind}</span>
 							<Verdict of={item.verdict} />

@@ -95,7 +95,10 @@ const machine = {
 	generated: new Date().toISOString(),
 	ports: [{ title: 'Dev server', process: 'bun', endpoints: ['127.0.0.1:5180'], exposure: 'local', owner: 'user', attention: false }],
 	services: [{ title: 'Snapshot job', label: 'local.sjel.web-snapshots', kind: 'LaunchAgent', state: 'running', owner: 'sjel', attention: false }],
-	outdated: [{ name: 'example-cli', kind: 'formula', current: '1.0.0', latest: '1.1.0' }]
+	outdated: [
+		{ name: 'example-cli', kind: 'formula', current: '1.0.0', latest: '1.1.0' },
+		{ name: 'delta', kind: 'formula', current: '3', latest: '4' }
+	]
 };
 const storage = {
 	schema_version: 1,

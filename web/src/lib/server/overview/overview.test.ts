@@ -219,6 +219,46 @@ test('packages filter by kind, project and state', () => {
 	expect(alpha).toMatchObject({ findings: 2, urgent: 1 });
 });
 
+test('a package page joins only what the snapshots state', () => {
+	filled();
+	const outdated = [{ name: 'delta', kind: 'formula', current: '3', latest: '4' }];
+	const machine = (more: object) => store.put('machine', bytes({ schema_version: 1, generated: new Date().toISOString(), ...more }));
+	const detail = (id: string) => views.packageDetail(views.loadAll(store), id);
+	expect(detail('brew:delta')).toMatchObject({ byName: true, technology: null, homebrew: { checked: false, latest: '' } });
+	machine({ outdated });
+	const all = views.loadAll(store);
+	expect(detail('brew:delta')).toMatchObject({ projects: 0, findings: [], homebrew: { checked: true, current: '3', latest: '4' } });
+	// A cask with the name of a formula is another package.
+	machine({ outdated: [{ ...outdated[0], kind: 'cask' }] });
+	expect(detail('brew:delta')).toMatchObject({ homebrew: { checked: true, latest: '' } });
+
+	const alpha = detail('npm:alpha')!;
+	expect(alpha).toMatchObject({ projects: 1, homebrew: null, found: 2, technology: { name: 'Alpha/UI', because: 'It is small' } });
+	// The finding names version 1.0.0 in the project, so it never lands on the copy of this Mac.
+	expect(alpha.findings.map(({ at, version }) => [at, version])).toEqual([['own/auto', '1.0.0'], ['own/auto', '1.0.0']]);
+	expect(alpha.findings.map(({ url }) => url)).toEqual(['https://example.com/GHSA-alpha', '']);
+	expect(detail('npm:gone')).toBeNull();
+
+	const filter = { state: 'updates', kind: '', project: '' };
+	const ready = views.packages(all.stars!, '', filter, 50, views.brewUpdates(all.machine));
+	expect(ready.rows.map((r) => [r.id, r.latest])).toEqual([['brew:delta', '4']]);
+	expect(ready.options.map((o) => o.value)).toContain('updates');
+	// Without an answer from Homebrew there is no such filter, instead of an empty one.
+	expect(views.packages(all.stars!, '', filter, 50).options.map((o) => o.value)).not.toContain('updates');
+});
+
+test('an update belongs to a package only when the project uses one of this name', () => {
+	filled();
+	const update = { package: 'alpha', current: '1.0.0', latest: '1.0.1', severity: 'high', vuln: '', route: 'you', reason: '' };
+	const project = (name: string) => ({ name, policy: 'manual', updates: [update] });
+	const all = views.loadAll(store);
+	all.decisions = { ...all.decisions!, projects: [project('own/auto'), project('own/other')] };
+	expect(views.packageDetail(all, 'npm:alpha')!.updates.map((u) => u.at)).toEqual(['own/auto']);
+	const twin = { ...all.stars!.packages[0]!, id: 'pypi:alpha', kind: 'pypi' };
+	all.stars = { ...all.stars!, packages: [...all.stars!.packages, twin] };
+	expect(views.packageDetail(all, 'npm:alpha')!.updates).toEqual([]);
+});
+
 test('a vault without projects has no tasks, and a missing vault is an error', () => {
 	const vault = mkdtempSync(join(tmpdir(), 'sjel-snapshots-'));
 	expect(projectTasks(vault).tasks).toEqual([]);

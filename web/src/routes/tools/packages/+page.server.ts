@@ -1,6 +1,6 @@
 import { getApp } from '#lib/server/app.js';
 import { listQuery } from '#lib/ui/query.js';
-import { loadAll, packages, placePages } from '#lib/server/overview/views.js';
+import { brewUpdates, loadAll, packages, placePages } from '#lib/server/overview/views.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ url }) => {
@@ -10,7 +10,7 @@ export const load: PageServerLoad = ({ url }) => {
 	return {
 		search,
 		filters,
-		list: all.stars && packages(all.stars, search, filters, limit),
+		list: all.stars && packages(all.stars, search, filters, limit, brewUpdates(all.machine)),
 		pages: placePages(all),
 		age: all.freshness('stars')
 	};

@@ -11,6 +11,7 @@ Homelab web (private notes).
 ```sh
 cd web
 bun install
+bun run demo                                                           # the app with invented records. A saved change shows at once
 SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=me@example.com bun run dev   # http://127.0.0.1:5180, data in web/.data
 bun run check                                                          # types
 bun run test                                                           # tests, and a production build on a real socket
@@ -457,7 +458,9 @@ A screen for exploring can be a web page inside the Swift apps. It is one HTML f
 
 ## Tools
 
-`/tools` lists the technologies, packages and repositories of `stack` and `stars`. `GET /api/tools` gives the native apps all three lists
+`/tools` lists the technologies, packages and repositories of `stack` and `stars`. A package has its own page: what to do about it,
+why it is here, and where which version is. It joins the inventory, the security scan and the Homebrew updates of the Mac. An update or a
+finding shows only where the name and the place are unambiguous. Security, Mac and the map lead to it. `GET /api/tools` gives the native apps all three lists
 with the details of each row, so every tool also opens without a connection. `null` for a list means unknown.
 The [example](test/phone/tools-cases.json) also has the lists that a search and a filter must give.
 

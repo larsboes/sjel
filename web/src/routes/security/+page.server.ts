@@ -1,4 +1,5 @@
 import { answerTo } from '#lib/server/answers/answers.js';
+import { packagePage } from '#lib/package-versions.js';
 import { reviewPackages } from '#lib/server/map/map.js';
 import { getApp } from '#lib/server/app.js';
 import { loadAll, security } from '#lib/server/overview/views.js';
@@ -15,7 +16,7 @@ export function load() {
 		// Different ecosystems can use the same package name. Leave the choice to the owner.
 		const pkg = matches?.length === 1 ? matches[0] : undefined;
 		return {
-			packageHref: `/tools/packages?q=${encodeURIComponent(name)}`,
+			packageHref: pkg ? packagePage(pkg.id) : `/tools/packages?q=${encodeURIComponent(name)}`,
 			mapHref: pkg ? `/map?view=drawing&at=${encodeURIComponent(`package:${pkg.id}`)}` : '',
 			technology: pkg?.technology ?? ''
 		};

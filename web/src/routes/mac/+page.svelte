@@ -87,8 +87,8 @@
 							{#each data.machine.outdated as pkg (pkg.name + pkg.kind)}
 								<li class="row">
 									<div>
-										<span class="name">{pkg.name}</span>
-										<p class="muted small">{pkg.kind}</p>
+										{#if pkg.page}<a class="name" href={pkg.page}>{pkg.name}</a>{:else}<span class="name">{pkg.name}</span>{/if}
+										<p class="muted small">{pkg.kind}{#if !pkg.page && data.inventory}{' · '}Not installed by name{/if}</p>
 									</div>
 									<span class="facts number">{pkg.current} → <strong>{pkg.latest}</strong></span>
 								</li>

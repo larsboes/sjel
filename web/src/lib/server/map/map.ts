@@ -1,5 +1,5 @@
 import type { Decisions, Stack, Stars } from '../overview/schemas.js';
-import { versionGroups } from '#lib/package-versions.js';
+import { packagePage, versionGroups } from '#lib/package-versions.js';
 import { findingCount, kindLabel, matcher, severityRank, THIS_MAC } from '../overview/views.js';
 
 /** Projects, this Mac, technologies and packages. A package with a technology note is part of that technology. */
@@ -443,7 +443,7 @@ export function focus(sources: Sources, id: string, version = ''): Focus | null 
 				urgent: false,
 				at: ''
 			})),
-		page: `/tools/packages?q=${encodeURIComponent(p.name)}`,
+		page: packagePage(p.id),
 		groups: shown([
 			group('Part of', 'left', (e) => e.relation === 'includes'),
 			{ title: 'Reported here', side: 'right', nodes: places.filter((n) => n.findings) },
