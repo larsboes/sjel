@@ -446,7 +446,7 @@ struct AppInventoryTests {
 
         // As in the app: the scripts need the Python version that `security/pyproject.toml` requires.
         let uv = try #require(AppInventoryScanner.findExecutable("uv"), "uv is not installed")
-        let run = ["run", "--directory", AppInventoryScanner.securityScript.path, "remediate.py"]
+        let run = ["run", "--directory", script.deletingLastPathComponent().path, "remediate.py"]
         let verdictRes = try Subprocess.run(
             uv,
             arguments: run + [
