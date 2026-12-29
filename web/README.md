@@ -69,7 +69,9 @@ bun test/serve.ts /tmp/sjel-web-demo
 | `--finance` | The answers of six read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, taxes and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
-The hourly job uses neither option. `--finance` copies account names and amounts to the disk of the node, so use it only when you accept that.
+**Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when
+they differ. The figures hold the date, so a quiet day still sends them once. When a command fails, the older figures stay. Delete the file to stop.
+This copies account names and amounts to the disk of the node, so turn it on only when you accept that. The job does not use `--mac`.
 
 ## Home
 

@@ -472,6 +472,33 @@ class PushTests(unittest.TestCase):
         self.assertEqual(self.run_main()[0], 0)
         self.assertNotIn("/api/snapshots/finance", [r[0] for r in self.requests])
 
+    def test_finance_is_sent_again_only_after_a_change(self):
+        figures = {"total_eur": "1.00"}
+
+        def run(command, **_):
+            if figures["total_eur"] is None and "plan" in command:
+                raise OSError
+            return mock.Mock(stdout=json.dumps(figures).encode())
+
+        sent = self.file.parent / "state/sent"
+        with (
+            mock.patch.object(self.push.subprocess, "run", run),
+            mock.patch.object(self.push, "FINANCE_SENT", sent),
+        ):
+            check = lambda: self.push.push_finance(self.url, always=False)  # noqa: E731
+            self.assertEqual(check(), ("sent", ""))
+            self.assertEqual(check(), ("unchanged", ""))
+            figures["total_eur"] = "2.00"
+            self.answer.update(code=500)
+            self.assertIn("500", check()[1])
+            self.answer.update(code=200)
+            self.assertEqual(check(), ("sent", ""), "a failed upload is tried again")
+            self.assertEqual(self.push.push_finance(self.url), ("sent", ""))
+            requests = len(self.requests)
+            figures["total_eur"] = None
+            self.assertIn("cannot read plan", check()[1])
+            self.assertEqual(len(self.requests), requests, "a gap replaces nothing")
+
     def test_a_redirect_is_not_followed(self):
         self.answer.update(code=307, headers={"Location": f"{self.url}/other"})
         self.assertIn("307", self.push.push(self.url, "stack", self.file))
@@ -499,6 +526,9 @@ class PushTests(unittest.TestCase):
             ),
             mock.patch.object(
                 self.push, "PROJECTS_SETTING", self.file.parent / "project-folders"
+            ),
+            mock.patch.object(
+                self.push, "FINANCE_SETTING", self.file.parent / "finance-on-web"
             ),
             mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
             redirect_stdout(StringIO()),

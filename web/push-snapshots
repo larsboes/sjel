@@ -20,6 +20,7 @@ Tailscale adds the login. A file that is missing or refused does not stop the ot
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -40,6 +41,9 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 STATE = Path.home() / ".local/state/sjel/security"
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
 PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
+# While this file exists, each run sends the finance figures when they changed.
+FINANCE_SETTING = Path.home() / ".config/sjel/finance-on-web"
+FINANCE_SENT = Path.home() / ".local/state/sjel/web-finance-sent"
 URL_FILE = Path.home() / ".config/sjel/web-url"
 TIMEOUT = 30
 STARS_HOURS = 20  # stars.py asks GitHub about each repository
@@ -162,8 +166,11 @@ def push_notes(url: str, setting: Path) -> str:
     return send(url, "notes", notes.stdout)
 
 
-def push_finance(url: str) -> str:
-    """Runs the local read-only finance CLI commands and sends one snapshot. Failing parts become null."""
+def push_finance(url: str, always: bool = True) -> tuple[str, str]:
+    """Reads the finance CLI and sends one snapshot. Returns what it did and an error text.
+
+    Without `always`, it sends only figures that differ from the last ones sent, and only when each command worked:
+    a short failure must not replace good figures with a gap."""
     commands = {
         "net_worth": ["networth", "--detail", "--json"],
         "risk": ["risk", "--json"],
@@ -172,11 +179,7 @@ def push_finance(url: str) -> str:
         "plan": ["plan", "--json"],
         "overview": ["overview", "--json"],
     }
-    payload: dict[str, object] = {
-        "schema_version": 1,
-        "generated": datetime.now().isoformat(timespec="seconds"),
-    }
-    any_ok = False
+    parts: dict[str, object] = {}
     for key, args in commands.items():
         try:
             done = subprocess.run(
@@ -193,15 +196,28 @@ def push_finance(url: str) -> str:
                 capture_output=True,
                 timeout=TIMEOUT,
             )
-            payload[key] = json.loads(done.stdout)
-            any_ok = True
+            parts[key] = json.loads(done.stdout)
         except (OSError, ValueError, subprocess.SubprocessError):
-            payload[key] = None
-    if not any_ok:
-        return (
-            "cannot read finance data. Run finance/finance overview --json to see why"
-        )
-    return send(url, "finance", json.dumps(payload).encode())
+            parts[key] = None
+    missing = [key for key, part in parts.items() if part is None]
+    if len(missing) == len(parts) or (missing and not always):
+        return "", f"not sent, cannot read {', '.join(missing)}. Run finance/finance"
+    # With the address, so that a new server gets the figures too.
+    content = json.dumps([url, parts], sort_keys=True).encode()
+    mark = hashlib.sha256(content).hexdigest()
+    try:
+        same = FINANCE_SENT.read_text() == mark
+    except OSError:
+        same = False
+    if same and not always:
+        return "unchanged", ""
+    now = datetime.now().isoformat(timespec="seconds")
+    body = {"schema_version": 1, "generated": now, **parts}
+    error = send(url, "finance", json.dumps(body).encode())
+    if not error:
+        FINANCE_SENT.parent.mkdir(parents=True, exist_ok=True)
+        FINANCE_SENT.write_text(mark)
+    return "" if error else "sent", error
 
 
 def push_machine(url: str) -> str:
@@ -389,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--finance",
         action="store_true",
-        help="Also send the read-only finance snapshot from the local finance CLI.",
+        help=f"Send the finance figures now, also when they did not change. {FINANCE_SETTING} sends each change.",
     )
     parser.add_argument(
         "--mac",
@@ -458,9 +474,9 @@ def main(argv: list[str] | None = None) -> int:
             error = "Cannot read project tasks. Check the vault path and task headers."
         print(f"tasks: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)
-    if args.finance:
-        error = push_finance(args.url)
-        print(f"finance: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+    if args.finance or FINANCE_SETTING.exists():
+        done, error = push_finance(args.url, always=args.finance)
+        print(f"finance: {error or done}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)
     if args.mac:
         error = push_machine(args.url)
