@@ -359,7 +359,7 @@
 					{const gap = $derived(above(current))}
 					<p class="small number">
 						{#if !current.h}Height unknown
-						{:else}{Math.round(current.h * 100)} cm tall{#if gap === null} · Ceiling unknown{:else if !heightWarning(gap)} · About {gap} cm above{/if}
+						{:else}{Math.round(current.h * 100)} cm tall{#if gap === null} · Ceiling unknown{:else if !heightWarning(gap)} · About {gap} cm to ceiling{/if}
 						{/if}
 					</p>
 				{/if}
@@ -392,7 +392,7 @@
 											</tr>
 										{/each}
 										<tr>
-											<th scope="row">Above (est.)</th>
+											<th scope="row">Ceiling (est.)</th>
 											{#each [current, comparison] as piece, i (i)}
 												{const cm = $derived(above(piece))}
 												<td class={{ warning: cm != null && cm <= 5 }}>{cm ?? '—'}</td>
@@ -633,6 +633,10 @@
 	}
 	th:first-child {
 		text-align: start;
+	}
+	tbody tr:last-child > * {
+		border-top: 1px solid var(--line);
+		padding-top: 0.3rem;
 	}
 	th[scope] {
 		font-weight: normal;

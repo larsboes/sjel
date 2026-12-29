@@ -464,7 +464,7 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByText('Compare at this spot').tap();
 			await tab.getByLabel('Compare furniture').selectOption('g-shelf');
 			await tab.locator('.side details [role="status"]').waitFor();
-			is('shelf leaves room above', await tab.getByRole('row', { name: /Above \(est\.\)/ }).locator('td').last().textContent(), '70');
+			is('shelf leaves room above', await tab.getByRole('row', { name: /Ceiling \(est\.\)/i }).locator('td').last().textContent(), '70');
 			await tab.getByRole('button', { name: 'See outline on plan' }).click();
 			await tab.locator('polygon.alternative').waitFor();
 			is('comparison does not move furniture', await tab.getByRole('button', { name: 'Undo' }).count(), 0);
