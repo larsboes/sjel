@@ -339,7 +339,7 @@
 				<p class="muted small">
 					{size(current)}{#if current.item}. <a href="/gear/{encodeURIComponent(current.item)}">Open the item</a>{/if}
 				</p>
-				{#if free.length}<p class="small number">Free: {free.join(', ')}</p>{/if}
+				{#if free.length && !comparison}<p class="small number">Free: {free.join(', ')}</p>{/if}
 				{#each found as text (text)}<p class="warning small">{text}</p>{/each}
 				{#if data.things.some((t) => t.id !== current.item)}
 					<details ontoggle={(e) => { if (!e.currentTarget.open) alternative = ''; }}>
@@ -353,10 +353,10 @@
 						{#if comparison}
 							{const issues = $derived(problems(comparison, data.plan, pieces))}
 							{const gaps = $derived(compareGaps(current, comparison, data.plan, pieces))}
-							<div class="small" role="status">
+							<div class="small comparison" role="status">
 								<p>{issues.length ? issues.join(', ') : 'No overlap detected in the plan'}</p>
 								<table class="number">
-									<thead><tr><th>Gap in cm</th><th>Now</th><th>Instead</th></tr></thead>
+									<thead><tr><th>Gap in cm</th><th>Now</th><th>Alternative</th></tr></thead>
 									<tbody>
 										{#each gaps as gap (gap.side)}
 											<tr>
@@ -585,9 +585,13 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
+	.comparison {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
+	}
 	table {
 		width: 100%;
-		margin-block: 0.5rem;
 		text-align: end;
 	}
 	th:first-child {

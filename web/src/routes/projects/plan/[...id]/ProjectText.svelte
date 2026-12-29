@@ -52,7 +52,7 @@
 	</div>
 	{#if editing}
 		<label for="project-text" class="small">Project text · Markdown</label>
-		<textarea id="project-text" rows="12" bind:this={field} bind:value={draft} maxlength="128000" disabled={busy}></textarea>
+		<textarea class="input" id="project-text" rows="12" bind:this={field} bind:value={draft} maxlength="128000" disabled={busy}></textarea>
 		<div class="actions">
 			<button class="button primary" disabled={busy || !draft.trim() || draft === original} onclick={() => save(draft)}>Save text</button>
 			<button class="button" disabled={busy} onclick={close}>Cancel</button>
@@ -66,7 +66,7 @@
 			<p>{waiting.problem ?? 'The note changed. The Mac will check your edit.'} The current note is below.</p>
 			<details>
 				<summary>Review your submitted text</summary>
-				<textarea readonly aria-label="Submitted text" rows="8" value={waiting.body}></textarea>
+				<textarea class="input" readonly aria-label="Submitted text" rows="8" value={waiting.body}></textarea>
 				{#if waiting.problem}<button class="button" disabled={busy} onclick={() => save(null)}>Dismiss this edit</button>{/if}
 			</details>
 		{:else if waiting}
@@ -78,11 +78,10 @@
 </section>
 
 <style>
-	textarea {
-		width: 100%;
+	textarea.input {
+		min-height: 10lh;
 		line-height: 1.5;
 		margin-block: 0.4rem;
-		resize: vertical;
 	}
 	.actions {
 		display: flex;

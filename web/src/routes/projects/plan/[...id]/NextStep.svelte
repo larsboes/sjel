@@ -59,7 +59,7 @@
 				save(text);
 			}}
 		>
-			<textarea bind:this={field} bind:value={text} rows="3" maxlength="500" aria-labelledby="next-step"></textarea>
+			<textarea class="input" bind:this={field} bind:value={text} rows="3" maxlength="500" aria-labelledby="next-step"></textarea>
 			<p class="actions">
 				<button class="button primary" disabled={busy}>Save</button>
 				<button type="button" class="button" disabled={busy} onclick={close}>Cancel</button>
