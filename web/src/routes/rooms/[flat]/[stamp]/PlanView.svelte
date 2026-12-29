@@ -33,13 +33,14 @@
 	let height = $state(0);
 	let zoom = $state(1);
 	let shift = $state<Point>({ x: 0, y: 0 });
-	/** The buttons have their own strip below the plan. */
-	const usable = $derived(height - 48);
+	/** The buttons have a strip of their own above and below the plan. */
+	const STRIP = 52;
+	const usable = $derived(height - 2 * STRIP);
 	/** Pixels for one metre. */
 	const scale = $derived(width && usable > 0 ? Math.min(width / frame.w, usable / frame.h) * zoom : 0);
 	const origin = $derived({
 		x: width / 2 - (frame.x + frame.w / 2) * scale + shift.x,
-		y: usable / 2 - (frame.y + frame.h / 2) * scale + shift.y
+		y: STRIP + usable / 2 - (frame.y + frame.h / 2) * scale + shift.y
 	});
 	const shown = $derived(pieces.filter((p) => !p.away));
 	const current = $derived(shown.find((p) => p.id === selected));
@@ -224,14 +225,16 @@
 	.stage {
 		position: relative;
 		overflow: hidden;
-		border-radius: 1rem;
-		background: var(--fill);
+		--paper: light-dark(#f5f9f9, #1b272a);
+		border-radius: var(--radius);
+		background: var(--paper);
+		box-shadow: var(--raise);
 	}
 	.stage > .shape {
 		display: block;
 		width: 100%;
 		min-height: 12rem;
-		margin-bottom: 48px;
+		margin-block: 52px;
 		max-height: max(20rem, 62dvh);
 	}
 	@media (width >= 68rem) {
@@ -262,7 +265,7 @@
 	}
 	.opening,
 	.door {
-		stroke: var(--fill);
+		stroke: var(--paper);
 		stroke-width: 7;
 		stroke-linecap: butt;
 	}
@@ -321,7 +324,7 @@
 	}
 	.gap text {
 		fill: var(--accent);
-		stroke: var(--fill);
+		stroke: var(--paper);
 		stroke-width: 4;
 		paint-order: stroke;
 		font-variant-numeric: tabular-nums;
@@ -331,10 +334,10 @@
 	}
 	.tools {
 		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
+		right: 0.75rem;
+		bottom: 0.75rem;
 		display: flex;
-		border-radius: var(--radius-small);
+		border-radius: 2rem;
 		background: var(--glass-strong);
 		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
 		backdrop-filter: blur(1.5rem) saturate(1.7);

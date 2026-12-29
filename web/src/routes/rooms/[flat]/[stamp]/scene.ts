@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { mainAngle, rotate, type Piece, type Point } from '../../plan.js';
-import { holesOf, hull, outward, type Photoreal, type Space, type Upright } from '../../space.js';
+import { frontOf, mainAngle, rotate, type Piece, type Point } from '../../plan.js';
+import { holesOf, hull, outward, standing, type Photoreal, type Space, type Upright } from '../../space.js';
+import { bodyOf, kindOf } from './furniture.js';
 
 /** The model of the scan, the photoreal splat, or the splat with the outlines of the scan. */
 export type Look = 'model' | 'photo' | 'both';
-export type Colours = Record<'wall' | 'floor' | 'line' | 'piece' | 'accent' | 'danger' | 'text', string>;
+export type Colours = Record<'line' | 'accent' | 'danger' | 'text' | 'sign', string> & { dark: boolean };
 type Handlers = {
 	select: (id: string) => void;
 	drag: (id: string, to: Point) => void;
@@ -22,8 +24,15 @@ const CUT_BELOW_CEILING = 0.35;
 /** What the photos saw through a window or guessed behind a wall is left out from outside. */
 const KEEP_AROUND_WALLS = 0.15;
 const LETTER_PIXELS = 13;
-/** The outline of a face stays in front of the face. */
-const BEHIND = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+const THICK = 0.09;
+/** What stays of a wall that is folded away, so that the room keeps its edge. */
+const STUB = 0.07;
+const SLAB = 0.12;
+/** The light of the room by day and by night. The things keep their colours. */
+const LIGHT = {
+	day: { room: 0.5, sun: 1.75, tint: '#fff4e2', wall: '#ebe8e1', glass: '#cfe8f2' },
+	night: { room: 0.2, sun: 0.95, tint: '#ffd9a8', wall: '#b9bcb8', glass: '#2b4a63' }
+};
 const rad = THREE.MathUtils.degToRad;
 
 export class RoomScene {
@@ -44,6 +53,13 @@ export class RoomScene {
 	private look: Look = 'model';
 	private inside = false;
 	private pieces: Piece[] = [];
+	private readonly bodies = new Map<string, Body>();
+	private readonly fronts = new Map<string, Point>();
+	private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
+	private readonly wood = planks();
+	private readonly room: THREE.Texture;
+	private pointed = '';
+	private ceiling?: THREE.Object3D;
 	private changed = new Set<string>();
 	private wrong = new Set<string>();
 	private selected = '';
@@ -71,9 +87,28 @@ export class RoomScene {
 			this.box.expandByPoint(new THREE.Vector3(w.x1, w.low, w.y1));
 			this.box.expandByPoint(new THREE.Vector3(w.x2, w.high, w.y2));
 		}
-		const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-		sun.position.set(2, 5, 3);
-		this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c4c4, 2.2), sun, this.shell, this.outlines, this.furniture);
+		const small = new THREE.PMREMGenerator(this.renderer);
+		this.room = small.fromScene(new RoomEnvironment(), 0.04).texture;
+		small.dispose();
+		this.scene.environment = this.room;
+		// The shadows are drawn again only after a change, so that turning the room stays cheap.
+		this.renderer.shadowMap.enabled = true;
+		this.renderer.shadowMap.type = THREE.PCFShadowMap;
+		this.renderer.shadowMap.autoUpdate = false;
+		this.wood.rotation = rad(this.angle);
+		this.wood.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+		const size = this.box.getSize(new THREE.Vector3());
+		const reach = Math.hypot(size.x, size.z) / 2 + 0.5;
+		const middle = this.box.getCenter(new THREE.Vector3());
+		this.sun.position.set(middle.x + reach * 0.5, this.box.max.y + reach, middle.z + reach * 0.35);
+		this.sun.target.position.copy(middle);
+		this.sun.castShadow = true;
+		this.sun.shadow.mapSize.set(2048, 2048);
+		this.sun.shadow.radius = 5;
+		this.sun.shadow.bias = -0.0004;
+		this.sun.shadow.normalBias = 0.02;
+		Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 4 });
+		this.scene.add(this.sun, this.sun.target, this.shell, this.outlines, this.furniture);
 		this.buildShell();
 
 		this.orbit = new OrbitControls(this.camera, canvas);
@@ -94,9 +129,9 @@ export class RoomScene {
 		canvas.addEventListener('keydown', (e) => this.key(e), { signal });
 		canvas.addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
 		canvas.addEventListener('blur', () => this.held.clear(), { signal });
-		const size = new ResizeObserver(() => this.resize());
-		size.observe(canvas.parentElement!);
-		signal.addEventListener('abort', () => size.disconnect());
+		const watch = new ResizeObserver(() => this.resize());
+		watch.observe(canvas.parentElement!);
+		signal.addEventListener('abort', () => watch.disconnect());
 	}
 
 	// --- What the page sets ---------------------------------------------------------------------------
@@ -108,6 +143,7 @@ export class RoomScene {
 	setColours(colours: Colours): void {
 		this.colours = colours;
 		this.buildShell();
+		for (const id of this.bodies.keys()) this.drop(id);
 		this.buildFurniture();
 	}
 	setLook(look: Look): void {
@@ -162,6 +198,8 @@ export class RoomScene {
 		cancelAnimationFrame(this.frame);
 		this.orbit.dispose();
 		for (const group of [this.shell, this.outlines, this.furniture]) clear(group);
+		this.wood.dispose();
+		this.room.dispose();
 		this.splat?.dispose();
 		this.spark?.dispose();
 		this.renderer.dispose();
@@ -174,83 +212,156 @@ export class RoomScene {
 		clear(this.outlines);
 		this.walls.length = 0;
 		const { space, colours } = this;
-		const ground = new THREE.Shape(hull(space.walls).map((p) => new THREE.Vector2(p.x, p.y)));
-		const floor = new THREE.Mesh(new THREE.ShapeGeometry(ground), new THREE.MeshLambertMaterial({ color: colours.floor, side: THREE.DoubleSide }));
+		const light = colours.dark ? LIGHT.night : LIGHT.day;
+		this.scene.environmentIntensity = light.room;
+		this.sun.intensity = light.sun;
+		this.sun.color.set(light.tint);
+
+		const outline = space.ground.length ? space.ground : [hull(space.walls)];
+		const slab = new THREE.ExtrudeGeometry(outline.map((g) => new THREE.Shape(g.map((p) => new THREE.Vector2(p.x, p.y)))), { depth: SLAB, bevelEnabled: false });
+		const floor = new THREE.Mesh(slab, [new THREE.MeshStandardMaterial({ map: this.wood, roughness: 0.62 }), new THREE.MeshStandardMaterial({ color: light.wall })]);
 		floor.rotation.x = Math.PI / 2;
-		floor.position.y = space.floor - 0.01;
+		floor.position.y = space.floor;
+		floor.receiveShadow = true;
 		this.shell.add(floor);
 
+		// Only somebody inside sees the ceiling.
+		const top = new THREE.ShapeGeometry(outline.map((g) => new THREE.Shape(g.map((p) => new THREE.Vector2(p.x, p.y)))));
+		this.ceiling = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ color: light.wall, roughness: 1, side: THREE.DoubleSide, emissive: light.wall, emissiveIntensity: colours.dark ? 0.05 : 0.25 }));
+		this.ceiling.rotation.x = Math.PI / 2;
+		this.ceiling.position.y = this.box.max.y;
+		this.shell.add(this.ceiling);
+
+		const paint = () => new THREE.MeshStandardMaterial({ color: light.wall, roughness: 0.95 });
 		const holes = [...space.doors, ...space.windows, ...space.openings];
 		for (const wall of space.walls) {
 			const shape = new THREE.Shape(corners(0, lengthOf(wall), wall.low, wall.high));
 			for (const h of holesOf(wall, holes)) shape.holes.push(new THREE.Path(corners(h.from, h.to, h.low, h.high)));
-			const geometry = new THREE.ShapeGeometry(shape);
-			const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: colours.wall, side: THREE.DoubleSide, ...BEHIND }));
-			const lines = edges(geometry, colours.line);
-			for (const part of [mesh, lines]) stand(part, wall);
-			this.shell.add(mesh);
-			this.outlines.add(lines);
 			const out = outward(wall, space.walls);
+			// The inside of the wall stays where it was measured.
+			const outside = out && out.x * (wall.y1 - wall.y2) + out.y * (wall.x2 - wall.x1) > 0;
+			const back = out ? (outside ? 0 : -THICK) : -THICK / 2;
+			const solid = new THREE.ExtrudeGeometry(shape, { depth: THICK, bevelEnabled: false }).translate(0, 0, back);
+			const mesh = new THREE.Mesh(solid, paint());
+			mesh.receiveShadow = true;
+			const flat = new THREE.ShapeGeometry(shape);
+			const lines = edges(flat, colours.line);
+			flat.dispose();
+			const stub = new THREE.Group();
+			for (const part of partsOf(wall, holesOf(wall, [...space.doors, ...space.openings]).filter((h) => h.low < wall.low + 0.2))) {
+				const low = new THREE.Mesh(new THREE.BoxGeometry(part.to - part.from, STUB, THICK).translate((part.from + part.to) / 2, wall.low + STUB / 2, back + THICK / 2), paint());
+				stub.add(low);
+			}
+			for (const part of [mesh, lines, stub]) stand(part, wall);
+			this.shell.add(mesh, stub);
+			this.outlines.add(lines);
 			this.walls.push({
 				mesh,
 				lines,
 				middle: new THREE.Vector3((wall.x1 + wall.x2) / 2, 0, (wall.y1 + wall.y2) / 2),
 				out: out && new THREE.Vector3(out.x, 0, out.y)
 			});
+			// The frame and the glass fold away with their wall.
+			for (const hole of holesOf(wall, space.windows)) {
+				const [w, h] = [hole.to - hole.from, hole.high - hole.low];
+				const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
+				const bar = (long: number, tall: number, x: number, y: number) =>
+					mesh.add(new THREE.Mesh(new THREE.BoxGeometry(long, tall, THICK * 0.7).translate(hole.from + x, hole.low + y, back + THICK / 2), white));
+				for (const y of [0.02, h - 0.02]) bar(w, 0.04, w / 2, y);
+				for (const x of w > 1 ? [0.02, w / 2, w - 0.02] : [0.02, w - 0.02]) bar(0.04, h, x, h / 2);
+				const glass = new THREE.Mesh(
+					new THREE.PlaneGeometry(w, h).translate(hole.from + w / 2, hole.low + h / 2, back + THICK / 2),
+					new THREE.MeshBasicMaterial({ color: light.glass, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+				);
+				mesh.add(glass);
+			}
 		}
-		for (const pane of space.windows) {
-			const glass = new THREE.Mesh(
-				new THREE.ShapeGeometry(new THREE.Shape(corners(0, lengthOf(pane), pane.low, pane.high))),
-				new THREE.MeshBasicMaterial({ color: colours.accent, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
-			);
-			stand(glass, pane);
-			this.shell.add(glass);
-		}
+		this.renderer.shadowMap.needsUpdate = true;
 	}
 
+	/** Which way a piece looks. It is settled by its first place, so that dragging does not turn it. */
+	private frontOf(piece: Piece): number {
+		let front = this.fronts.get(piece.id);
+		if (!front) {
+			front = piece.added ? { x: 0, y: 1 } : frontOf(piece, kindOf(piece.label), this.space.walls, this.pieces.filter((p) => kindOf(p.label) === 'table'));
+			this.fronts.set(piece.id, front);
+		}
+		return Math.atan2(front.x, front.y);
+	}
+	private drop(id: string): void {
+		const body = this.bodies.get(id);
+		if (!body) return;
+		clear(body.hull);
+		body.hull.removeFromParent();
+		this.bodies.delete(id);
+	}
+
+	/** A body is built once. Dragging only moves it. */
 	private buildFurniture(): void {
-		clear(this.furniture);
 		const { colours } = this;
-		if (this.look !== 'photo')
-			for (const p of this.pieces.filter((p) => !p.away)) {
-				const on = p.id === this.selected;
-				// A thing without a height is a flat outline on the floor.
-				const height = p.h || 0.02;
-				const geometry = new THREE.BoxGeometry(p.w, height, p.d);
-				const colour = this.wrong.has(p.id) ? colours.danger : on || p.added ? colours.accent : colours.piece;
-				const material = new THREE.MeshLambertMaterial({ color: colour, ...BEHIND });
-				// In the photo, only what this layout changed needs a body. The rest is there already.
-				material.visible = this.look === 'model' || this.changed.has(p.id);
-				const mesh = new THREE.Mesh(geometry, material);
-				mesh.name = p.id;
-				mesh.position.set(p.x, this.space.floor + (this.space.low[p.id] ?? 0) + height / 2, p.y);
-				mesh.rotation.y = -rad(p.turn);
-				mesh.add(edges(geometry, on ? colours.accent : colours.line));
-				if (this.look === 'model' || on) mesh.add(this.sign(p.label, height));
-				this.furniture.add(mesh);
+		const shown = this.look === 'photo' ? [] : this.pieces.filter((p) => !p.away);
+		const ids = new Set(shown.map((p) => p.id));
+		for (const id of [...this.bodies.keys()]) if (!ids.has(id)) this.drop(id);
+		for (const p of shown) {
+			const above = this.space.low[p.id] ?? 0;
+			// A thing without a height is a flat mat on the floor.
+			const height = p.h || 0.02;
+			let body = this.bodies.get(p.id);
+			if (!body) {
+				const box = new THREE.BoxGeometry(p.w, height, p.d);
+				const hull = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false }));
+				hull.name = p.id;
+				const turn = this.frontOf(p);
+				const across = Math.abs(Math.sin(turn)) > 0.5;
+				const form = bodyOf(p.label, across ? { w: p.d, d: p.w, h: height } : { w: p.w, d: p.d, h: height }, above > 0);
+				form.rotation.y = turn;
+				form.position.y = -height / 2;
+				const frame = edges(box, colours.accent);
+				const sign = this.sign(p.label, height);
+				hull.add(form, frame, sign);
+				this.furniture.add(hull);
+				body = { hull, form, frame, sign };
+				this.bodies.set(p.id, body);
 			}
+			const { hull, form, frame, sign } = body;
+			const [on, bad] = [p.id === this.selected, this.wrong.has(p.id)];
+			hull.position.set(p.x, this.space.floor + above + height / 2, p.y);
+			hull.rotation.y = -rad(p.turn);
+			hull.material.color.set(bad ? colours.danger : colours.accent);
+			frame.material.color.set(bad ? colours.danger : on || p.added ? colours.accent : colours.line);
+			// In the photo, only what this layout changed needs a body. The rest is there already.
+			form.visible = this.look === 'model' || this.changed.has(p.id);
+			hull.material.visible = on || bad;
+			frame.visible = on || bad || !form.visible;
+			sign.visible = on || p.id === this.pointed;
+		}
+		this.renderer.shadowMap.needsUpdate = true;
 		this.apply();
 	}
 
 	/** The name above a piece. It always faces the camera. */
 	private sign(text: string, height: number): THREE.Sprite {
-		const [pixels, pad] = [44, 14];
+		const [pixels, pad] = [44, 26];
 		const canvas = document.createElement('canvas');
 		const pen = canvas.getContext('2d')!;
 		const font = `600 ${pixels}px system-ui, sans-serif`;
 		pen.font = font;
 		const words = text.length > 24 ? `${text.slice(0, 23)}…` : text;
 		canvas.width = Math.ceil(pen.measureText(words).width) + 2 * pad;
-		canvas.height = pixels + 2 * pad;
+		canvas.height = pixels + pad;
 		pen.font = font;
+		pen.fillStyle = this.colours.sign;
+		pen.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2);
+		pen.fill();
 		pen.fillStyle = this.colours.text;
 		pen.textBaseline = 'middle';
 		pen.fillText(words, pad, canvas.height / 2);
 		const map = new THREE.CanvasTexture(canvas);
 		map.colorSpace = THREE.SRGBColorSpace;
-		const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, sizeAttenuation: false }));
+		const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, depthTest: false, sizeAttenuation: false }));
 		sprite.center.set(0.5, 0);
-		sprite.position.y = height / 2 + 0.02;
+		sprite.position.y = height / 2 + 0.06;
+		sprite.renderOrder = 10;
 		sprite.userData.shape = [canvas.width / pixels, canvas.height / pixels];
 		sprite.raycast = () => {};
 		return sprite;
@@ -259,6 +370,7 @@ export class RoomScene {
 	private apply(): void {
 		this.shell.visible = this.look === 'model';
 		this.outlines.visible = this.look !== 'photo';
+		if (this.ceiling) this.ceiling.visible = this.inside;
 		if (this.splat) {
 			this.splat.visible = this.look !== 'model';
 			// Only from outside: inside, the ceiling belongs to the room.
@@ -276,11 +388,15 @@ export class RoomScene {
 		this.goal = null;
 		if (this.inside) {
 			// The splat is sharp only near the places of its photos. Without one, the middle has to do.
-			const { x, y, z, yaw, pitch } = (this.look !== 'model' && this.start) || { x: middle.x, y: this.space.floor + EYES, z: middle.z, yaw: -rad(this.angle), pitch: -0.12 };
+			const spot = standing(this.space.walls, this.pieces.filter((p) => !p.away));
+			const model = spot
+				? { x: spot.x, z: spot.y, yaw: Math.atan2(-spot.way.x, -spot.way.y) }
+				: { x: middle.x, z: middle.z, yaw: -rad(this.angle) };
+			const { x, y, z, yaw, pitch } = (this.look !== 'model' && this.start) || { ...model, y: this.space.floor + EYES, pitch: -0.2 };
 			this.eye.set(x, y, z);
 			[this.yaw, this.pitch] = [yaw, pitch];
 		} else {
-			const far = Math.hypot(size.x, size.z) * 1.15 * Math.max(1, 1 / this.camera.aspect);
+			const far = Math.hypot(size.x, size.z) * 1.22 * Math.max(1, 1 / this.camera.aspect);
 			const turn = -rad(this.angle) + rad(28);
 			this.orbit.target.set(middle.x, this.space.floor + 0.5, middle.z);
 			this.camera.position.set(middle.x + Math.sin(turn) * far * 0.6, this.space.floor + far * 0.8, middle.z + Math.cos(turn) * far * 0.6);
@@ -372,6 +488,14 @@ export class RoomScene {
 		return this.ray(event).intersectObjects(this.furniture.children, false)[0];
 	}
 
+	/** The name of what is under the mouse. */
+	private point(id: string): void {
+		if (id === this.pointed) return;
+		this.pointed = id;
+		this.canvas.style.cursor = id ? 'pointer' : '';
+		for (const [key, { sign }] of this.bodies) sign.visible = key === this.selected || key === id;
+		this.draw();
+	}
 	private down(event: PointerEvent): void {
 		if (event.button || this.pointer) return;
 		const found = this.look === 'photo' ? undefined : this.pieceAt(event);
@@ -392,6 +516,7 @@ export class RoomScene {
 	}
 	private move(event: PointerEvent): void {
 		const from = this.pointer;
+		if (!from && event.pointerType === 'mouse') this.point(this.look === 'photo' ? '' : (this.pieceAt(event)?.object.name ?? ''));
 		if (from?.id !== event.pointerId) return;
 		const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
 		if (!from.moved && Math.hypot(dx, dy) < TAP_PIXELS) return;
@@ -450,6 +575,60 @@ export class RoomScene {
 	}
 }
 
+type Body = {
+	/** The box of the scan. It takes the clicks, and shows only a choice or a problem. */
+	hull: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+	form: THREE.Group;
+	frame: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
+	sign: THREE.Sprite;
+};
+
+/** Boards of 20 cm, drawn once. The same numbers give the same floor each time. */
+function planks(): THREE.CanvasTexture {
+	const [side, rows, metres] = [1024, 10, 2];
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = side;
+	const pen = canvas.getContext('2d')!;
+	let seed = 7;
+	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+	const tall = side / rows;
+	for (let row = 0; row < rows; row++) {
+		const from = Math.floor(random() * side);
+		// Two boards in each row. The second one runs over the edge, so the picture repeats without a seam.
+		for (const [x, long] of [[from, side * 0.55], [from + side * 0.55, side * 0.45]] as const)
+			for (const at of [x, x - side]) {
+				const light = 63 + ((row * 37 + Math.round(long)) % 9);
+				pen.fillStyle = `hsl(32 30% ${light}%)`;
+				pen.fillRect(at, row * tall, long, tall);
+				pen.fillStyle = 'rgb(70 45 25 / 0.35)';
+				pen.fillRect(at, row * tall, 2, tall);
+			}
+		for (let i = 0; i < 26; i++) {
+			pen.fillStyle = `rgb(90 60 35 / ${0.03 + random() * 0.07})`;
+			pen.fillRect(random() * side, row * tall + random() * tall, 80 + random() * 300, 1 + random() * 1.5);
+		}
+		pen.fillStyle = 'rgb(70 45 25 / 0.35)';
+		pen.fillRect(0, row * tall, side, 2);
+	}
+	const map = new THREE.CanvasTexture(canvas);
+	map.colorSpace = THREE.SRGBColorSpace;
+	map.wrapS = map.wrapT = THREE.RepeatWrapping;
+	map.repeat.set(1 / metres, 1 / metres);
+	return map;
+}
+
+/** The parts of a wall between its doors. */
+function partsOf(wall: Upright, doors: { from: number; to: number }[]): { from: number; to: number }[] {
+	const parts: { from: number; to: number }[] = [];
+	let from = 0;
+	for (const door of [...doors].sort((a, b) => a.from - b.from)) {
+		if (door.from > from) parts.push({ from, to: door.from });
+		from = Math.max(from, door.to);
+	}
+	if (lengthOf(wall) > from) parts.push({ from, to: lengthOf(wall) });
+	return parts;
+}
+
 const lengthOf = (s: Upright) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
 const corners = (from: number, to: number, low: number, high: number) =>
 	[[from, low], [to, low], [to, high], [from, high]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -459,19 +638,20 @@ function stand(part: THREE.Object3D, at: Upright): void {
 	part.position.set(at.x1, 0, at.y1);
 	part.rotation.y = -Math.atan2(at.y2 - at.y1, at.x2 - at.x1);
 }
-function edges(geometry: THREE.BufferGeometry, color: string): THREE.LineSegments {
+function edges(geometry: THREE.BufferGeometry, color: string): THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial> {
 	const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color }));
 	lines.raycast = () => {};
 	return lines;
 }
 /** The graphics card keeps what is not released. */
-function clear(group: THREE.Group): void {
+function clear(group: THREE.Object3D): void {
 	group.traverse((part) => {
 		if (!(part instanceof THREE.Mesh || part instanceof THREE.LineSegments || part instanceof THREE.Sprite)) return;
 		part.geometry.dispose();
-		const material = part.material as THREE.Material & { map?: THREE.Texture | null };
-		material.map?.dispose();
-		material.dispose();
+		for (const material of [part.material].flat()) {
+			if (part instanceof THREE.Sprite) (material as THREE.SpriteMaterial).map?.dispose();
+			material.dispose();
+		}
 	});
 	group.clear();
 }

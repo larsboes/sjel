@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fitText, focusScene, linesFrom, naturalHeight, overviewScene, share, START, textWidth, type Box } from '../../../routes/map/scene.js';
 import { stack, stars } from '../../../../test/fixtures.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { loadAll } from '../overview/views.js';
@@ -118,57 +117,10 @@ function large() {
 	}));
 	return { stack: { ...stack, technologies }, stars: { ...stars, packages }, names };
 }
-const overlaps = (boxes: Box[]) =>
-	boxes.some((a, i) =>
-		boxes.slice(i + 1).some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
-	);
-
-test('several hundred nodes never overlap, and every label fits its box', () => {
-	const data = large();
-	const all = load(data);
-	const { regions } = overview(all);
-	for (const [width, height] of [[288, 340], [354, 520], [676, 660], [1100, 800]] as const) {
-		const scene = overviewScene(regions, width, height);
-		expect(scene.placed).toHaveLength(401);
-		expect(overlaps(scene.placed)).toBe(false);
-		expect(overlaps(scene.regions)).toBe(false);
-		expect(scene.placed.every((p) => textWidth(p.label, p.font) + textWidth(p.count, 12) <= p.w - 20)).toBe(true);
-		// Readable at the start, and never wider than the view.
-		expect(scene.bounds.w * START).toBeLessThanOrEqual(width);
-		// A phone gives the map this height, so nothing in it needs a scroll of its own.
-		expect(naturalHeight(scene, width)).toBeGreaterThan(scene.bounds.h * START);
-	}
-	for (const id of ['technology:Technology number 0', `project:${data.names[0]}`]) {
-		const found = focus(all, id)!;
-		expect(found.groups.reduce((n, g) => n + g.nodes.length, 0)).toBeGreaterThan(150);
-		for (const width of [288, 354, 676]) {
-			const scene = focusScene(found, width);
-			expect(scene.placed.length).toBeLessThanOrEqual(19);
-			expect(scene.titles.some((t) => t.more > 0)).toBe(true);
-			expect(overlaps(scene.placed)).toBe(false);
-			expect(scene.bounds.w).toBeLessThanOrEqual(width);
-		}
-	}
-});
-
-test('a column shares its places, and a long label is cut', () => {
-	expect(share([600, 2, 1], 9)).toEqual([6, 2, 1]);
-	expect(share([3], 9)).toEqual([3]);
-	expect(fitText('short', 200)).toBe('short');
-	expect(fitText('a name that is much too long', 80)).toMatch(/^a name.*…$/);
-});
-
 test('a technology shows how many projects use it, and the most used comes first', () => {
-	const { regions, links } = overview(load(large()));
-	const tools = regions.filter((r) => r.kind === 'tools');
-	expect(tools[0]!.nodes[0]).toMatchObject({ label: 'Technology number 0', uses: 150 });
-	const scene = overviewScene(regions, 1100, 800);
-	const most = scene.placed.find((p) => p.id === 'technology:Technology number 0')!;
-	expect(most.count).toBe('150');
-	expect(most.font).toBeGreaterThan(scene.placed.find((p) => p.id === 'technology:Technology number 9')!.font);
-	const ends = new Set(links.filter(([, to]) => to === most.id).map(([from]) => from));
-	expect(linesFrom(scene, most.id, ends)).toHaveLength(ends.size);
-	// The projects stand on the left of everything they use.
-	const right = Math.max(...scene.placed.filter((p) => p.role === 'project').map((p) => p.x + p.w));
-	expect(scene.placed.filter((p) => p.role === 'overview').every((p) => p.x > right)).toBe(true);
+	const all = load(large());
+	const { regions } = overview(all);
+	expect(regions.filter((r) => r.kind === 'tools')[0]!.nodes[0]).toMatchObject({ label: 'Technology number 0', uses: 150 });
+	// The projects and this Mac.
+	expect(focus(all, 'technology:Technology number 0')!.groups.find((g) => g.title === 'Used in')!.nodes).toHaveLength(151);
 });

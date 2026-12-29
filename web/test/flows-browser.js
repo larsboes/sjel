@@ -348,7 +348,7 @@ async (page, { origin, trip, engine }) => {
 			// Tap along the middle until something is there.
 			const { width, height } = await stage.boundingBox();
 			const title = tab.locator('.side h2').first();
-			for (let y = 0.25; y < 0.75 && (await title.textContent()) === 'Try something'; y += 0.05)
+			for (let y = 0.25; y < 0.75 && (await title.textContent()).startsWith('In the room'); y += 0.05)
 				await stage.tap({ position: { x: width / 2, y: height * y } });
 			is('a tap selects a piece in 3D', /^(Table|Sofa)$/.test(await title.textContent()), true);
 			await tab.getByLabel('A wish or an item with a size').selectOption({ index: 1 });

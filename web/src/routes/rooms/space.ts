@@ -1,9 +1,11 @@
-import { hit, type Point, type Segment } from './plan.js';
+import { hit, rotate, type Piece, type Point, type Segment } from './plan.js';
 
 /** What stands upright, from `low` to `high` in metres of the scan. */
 export type Upright = Segment & { low: number; high: number };
 export type Space = {
 	floor: number;
+	/** The outlines of the floor as scanned. An older scan has none. */
+	ground: Point[][];
 	walls: Upright[];
 	doors: Upright[];
 	windows: Upright[];
@@ -55,6 +57,39 @@ export function outward(wall: Segment, walls: Segment[]): Point | null {
 	// A wall that is scanned from both sides is two walls close to each other, so the ray starts at this one.
 	const isFree = (way: Point) => others.every((o) => hit(middle, way, o) === null);
 	return [{ x: -w.y, y: w.x }, { x: w.y, y: -w.x }].find(isFree) ?? null;
+}
+
+/** How far from furniture and walls somebody stands. */
+const ELBOW = 0.45;
+/** The place inside with the widest view of the furniture, and the way to look. Null when nothing is free. */
+export function standing(walls: Segment[], pieces: Piece[]): (Point & { way: Point }) | null {
+	if (!pieces.length) return null;
+	const middle = { x: mean(pieces.map((p) => p.x)), y: mean(pieces.map((p) => p.y)) };
+	const ends = walls.flatMap((s) => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }]);
+	const [xs, ys] = [ends.map((p) => p.x), ends.map((p) => p.y)];
+	const free = (at: Point) =>
+		// Inside a home, a wall stands in each direction.
+		[[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, y]) => (nearest(at, { x: x!, y: y! }, walls) ?? 0) > ELBOW) &&
+		pieces.every((p) => {
+			const { x, y } = rotate({ x: at.x - p.x, y: at.y - p.y }, -p.turn);
+			return Math.abs(x) > p.w / 2 + ELBOW || Math.abs(y) > p.d / 2 + ELBOW;
+		});
+	let best: (Point & { way: Point }) | null = null;
+	let farthest = 0;
+	for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2)
+		for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.2) {
+			const far = Math.hypot(middle.x - x, middle.y - y);
+			if (far <= farthest || !free({ x, y })) continue;
+			const way = { x: (middle.x - x) / far, y: (middle.y - y) / far };
+			if ((nearest({ x, y }, way, walls) ?? 0) < far) continue;
+			[best, farthest] = [{ x, y, way }, far];
+		}
+	return best;
+}
+const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+function nearest(from: Point, way: Point, walls: Segment[]): number | null {
+	const found = walls.map((s) => hit(from, way, s)).filter((t): t is number => t !== null);
+	return found.length ? Math.min(...found) : null;
 }
 
 /** The outline around the walls, for the floor. */

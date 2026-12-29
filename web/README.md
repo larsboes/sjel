@@ -381,15 +381,13 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 `/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect, together with security
 updates and open decisions from `decisions`. It has no table and no data of its own. The server gives the
-[nodes and their neighbours](src/lib/server/map/map.ts), and [scene.ts](src/routes/map/scene.ts) places them.
+[nodes and their neighbours](src/lib/server/map/map.ts).
 
 - `/map`, `/tools`, `/tools/repositories`, `/tools/packages` and `/security` share one tab bar ([ToolsHead.svelte](src/lib/ui/ToolsHead.svelte)).
-- `?filter=` dims non-matching nodes on the overview: `urgent`, `findings`, `updates`, `undecided`, `adopt`, `trial`, `assess` or `hold`.
-- The overview has the projects by folder and the technologies by area. A technology is larger the more projects use it.
-  Packages appear only beside what uses them.
-- Pointing at a node, focusing it or tapping it once shows its connections. A click, Return or a second tap opens it.
-- On a phone the map is as tall as its content. One finger scrolls the page, two fingers move and zoom the map.
-- A selected node shows at most `COLUMN` neighbours on each side. The text beside the map has all of them.
+- **Groups:** the projects by folder and the technologies by area. A group opens in its place and shows for each entry what it is for,
+  how many projects use it, its findings and its verdict. The most used come first. Packages appear only beside what uses them.
+- `?filter=` shows only the groups and entries that match, all open: `urgent`, `findings`, `updates`, `undecided`, `adopt`, `trial`, `assess` or `hold`.
+- **One entry** stands between what it works with and what uses it. Each neighbour opens the same way.
 - `GET /api/map` gives the native apps every node and link without a layout. A link names its ends by their place in `nodes`.
   `inferred`, `version`, `verdict` and `proposed` are left out when they are false or empty. Another address, [`/api/tools`](#tools), has the details.
 - `/map?at=<id>` opens one node, such as `technology:Svelte`, `project:own/app` or `package:npm:vite`.
@@ -497,7 +495,7 @@ The page `/gear/packing` saves no ticks.
 
 ## Rooms
 
-`/rooms` shows the floor plan of each scan with its measured furniture. The planner moves, turns and puts away
+`/rooms` shows a small plan of each scan, the newest one first and large. Its page opens with the 3D model. The planner moves, turns and puts away
 furniture and tries an item by its size. A named layout stores only what differs from the scan. The scan never changes.
 
 `PUT /api/rooms/scans` takes one scan. [scan.ts](src/lib/server/rooms/scan.ts) checks it.
@@ -507,21 +505,26 @@ furniture and tries an item by its size. A named layout stores only what differs
 | `schema_version` | `1` |
 | `flat`, `stamp` | The folder names of the scan. The stamp is a day or a time such as `2026-01-31_1830`. |
 | `objects` | The file `objects.json` as the iPhone writes it. It has the sizes, but no places. |
-| `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings` and `objects`, at the top or in `rooms`. |
+| `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings`, `floors` and `objects`, at the top or in `rooms`. |
 
 `web/send-scans --write` sends every scan of the vault that the app does not have. Photos and 3D models stay in the vault.
 It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy.
 
 | View | Shows |
 |---|---|
-| Plan | The floor plan. The only view that moves furniture with the keyboard. |
-| Model | The measured walls and furniture in 3D. A tap selects a piece, and then it can be dragged. |
+| Model | The measured walls, floor and furniture in 3D. A tap selects a piece, and then it can be dragged. |
 | Photo | The splat. From outside, it is cut at the walls and below the ceiling. |
 | Both | The splat with the outlines of the scan. Furniture that the layout moved or added has a body. |
+| Plan | The floor plan. The only view that moves furniture with the keyboard. |
 
-All views show the same layout, with the same undo. **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
+All views show the same layout, with the same undo. In the photo, **Walk inside** starts where a photo was taken, because the splat is sharp only near its photos.
+In the model, it starts at the free place with the widest view.
 The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geometry in [space.ts](src/routes/rooms/space.ts).
 
+- **Same model as the Mac app:** the `.usdz` of a scan holds the walls and furniture as plain boxes. This page builds the same shapes at the same places from `plan`,
+  so the file itself is not sent. [furniture.ts](src/routes/rooms/[flat]/[stamp]/furniture.ts) turns each box into furniture by its word and size.
+  The scan does not say which way a piece looks, so `frontOf` in [plan.ts](src/routes/rooms/plan.ts) guesses it from the walls and the tables.
+- **Solid colours:** the scene leaves out transparency. Give it no colour from `--fill`.
 - **Splat:** `PUT /api/rooms/splats/<flat>/<stamp>?source=<SHA-256 of splat.ply>&start=<x,y,z,yaw,pitch>` takes a SOG file, version 2.
   [Spark](https://github.com/sparkjsdev/spark) (MIT) draws it and does not read version 3. The file is in `media/rooms`, so the backup has it.
 - **Policy:** only the page of a room may run WebAssembly and start a worker from a blob ([policy.ts](src/lib/server/rooms/policy.ts)).

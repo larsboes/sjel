@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { Piece, Point } from '../../plan.js';
 	import type { Photoreal, Space } from '../../space.js';
 	import type { Colours, Look, RoomScene } from './scene.js';
@@ -24,28 +24,33 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let probe = $state<HTMLElement>();
 	let scene = $state.raw<RoomScene>();
-	let inside = $state(false);
+	let inside = $state(untrack(() => look !== 'model'));
 	let problem = $state('');
 	let loading = $state(false);
 	let asked = false;
 
-	/** Solid colours only: the scene leaves out transparency, so a translucent grey would become nearly black. */
-	const PALETTE: Record<keyof Colours, string> = {
-		wall: 'light-dark(#dfe7e8, #46575a)',
-		floor: 'var(--surface)',
+	const PALETTE = {
 		line: 'var(--control-line)',
-		piece: 'light-dark(#cfdadb, #5a6c6f)',
 		accent: 'var(--accent)',
 		danger: 'var(--danger)',
-		text: 'var(--text)'
+		text: 'var(--text)',
+		sign: 'var(--surface)'
 	};
-	/** The browser resolves light and dark, so the scene gets plain colours. */
+	/** The browser resolves light and dark. The scene leaves out transparency, so these must be solid colours. */
 	function colours(): Colours {
 		const read = (value: string) => {
 			probe!.style.color = value;
 			return getComputedStyle(probe!).color;
 		};
-		return Object.fromEntries(Object.entries(PALETTE).map(([key, value]) => [key, read(value)])) as Colours;
+		const { line, accent, danger, text, sign } = PALETTE;
+		return {
+			line: read(line),
+			accent: read(accent),
+			danger: read(danger),
+			text: read(text),
+			sign: read(sign),
+			dark: read('light-dark(#ffffff, #000000)') === 'rgb(0, 0, 0)'
+		};
 	}
 
 	onMount(() => {
@@ -76,6 +81,13 @@
 	});
 
 	$effect(() => scene?.setFurniture(pieces, changed, wrong, selected));
+	/** The photos were taken inside, so from outside they are only a cloud. The model reads best from outside. */
+	let before = untrack(() => look);
+	$effect(() => {
+		if (look === before) return;
+		if (look === 'model' || before === 'model') inside = look !== 'model';
+		before = look;
+	});
 	$effect(() => scene?.setLook(look));
 	$effect(() => scene?.setInside(inside));
 	$effect(() => {
@@ -110,26 +122,28 @@
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5" /></svg>
 		</button>
 	</div>
+	<p class="small hint">
+		{inside ? 'Drag to look around. Tap the floor to go there.' : 'Drag to turn, pinch or scroll to zoom.'}
+		{!inside && look !== 'photo' ? 'Tap a piece, then drag it.' : ''}
+	</p>
 	<p id="space-help" class="visually-hidden">
 		The arrow keys turn the room. Inside, they walk and turn, and W, A, S and D walk. The Plan view moves furniture with the keyboard.
 	</p>
 </div>
-<p class="small muted hint">
-	{inside ? 'Drag to look around. Tap the floor to go there.' : 'Drag to turn, pinch or scroll to zoom.'}
-	{!inside && look !== 'photo' ? 'Tap a piece, then drag it.' : ''}
-</p>
+
 
 <style>
 	.stage {
 		position: relative;
 		overflow: hidden;
-		height: max(20rem, 62dvh);
-		border-radius: 1rem;
-		background: var(--fill);
+		height: max(22rem, 64dvh);
+		border-radius: var(--radius);
+		background: radial-gradient(ellipse at 50% 38%, light-dark(#ffffff, #2a3a3e), light-dark(rgb(255 255 255 / 0.45), rgb(20 30 33 / 0.55)));
+		box-shadow: var(--raise);
 	}
 	@media (width >= 68rem) {
 		.stage {
-			height: max(26rem, calc(100dvh - 15rem));
+			height: max(28rem, calc(100dvh - 13rem));
 		}
 	}
 	canvas {
@@ -142,23 +156,37 @@
 		-webkit-user-select: none;
 	}
 	canvas:focus-visible {
-		border-radius: 1rem;
+		border-radius: var(--radius);
 		outline-offset: -2px;
 	}
 	.over {
 		position: absolute;
-		inset: 0.75rem 0.75rem auto;
+		inset: 50% 0.75rem auto;
+		text-align: center;
 		pointer-events: none;
 	}
 	.hint {
-		margin-top: 0.5rem;
+		position: absolute;
+		bottom: 1.125rem;
+		left: 1.125rem;
+		max-width: calc(100% - 15rem);
+		padding: 0.25rem 0.75rem;
+		border-radius: 1rem;
+		background: var(--glass);
+		pointer-events: none;
+	}
+	@media (width < 48rem) {
+		.hint {
+			bottom: 4.25rem;
+			max-width: calc(100% - 2.25rem);
+		}
 	}
 	.tools {
 		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
+		right: 0.75rem;
+		bottom: 0.75rem;
 		display: flex;
-		border-radius: var(--radius-small);
+		border-radius: 2rem;
 		background: var(--glass-strong);
 		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
 		backdrop-filter: blur(1.5rem) saturate(1.7);

@@ -89,6 +89,40 @@ export function gaps(piece: Piece, walls: Segment[], others: Piece[]): Gap[] {
 	});
 }
 
+const NEAR_TABLE = 1.3;
+/**
+ * Where the front of a scanned piece is, as a step along its own width (x) and depth (y). The scan does not say it.
+ * A chair looks at its table. Anything else has its back to the nearest wall.
+ */
+export function frontOf(piece: Piece, kind: string, walls: Segment[], tables: Piece[]): Point {
+	if (kind === 'chair') {
+		const table = tables
+			.map((t) => ({ t, far: Math.hypot(t.x - piece.x, t.y - piece.y) }))
+			.filter(({ far }) => far > 0.05 && far < NEAR_TABLE)
+			.sort((a, b) => a.far - b.far)[0]?.t;
+		if (table) {
+			const way = rotate({ x: table.x - piece.x, y: table.y - piece.y }, -piece.turn);
+			return Math.abs(way.x) > Math.abs(way.y) ? { x: Math.sign(way.x), y: 0 } : { x: 0, y: Math.sign(way.y) };
+		}
+	}
+	const square = Math.min(piece.w, piece.d) / Math.max(piece.w, piece.d) > 0.8;
+	const sides = SIDES.map(([side]) => side).filter((side) =>
+		kind === 'bed' ? (piece.w > piece.d ? side.x : side.y) : (square && (kind === 'chair' || kind === 'sofa')) || side.y
+	);
+	let front: Point = { x: 0, y: 1 };
+	let least = Infinity;
+	for (const { way, metres } of gaps(piece, walls, [])) {
+		const back = sides.find((side) => {
+			const w = rotate(side, piece.turn);
+			return w.x * way.x + w.y * way.y > 0.99;
+		});
+		if (!back || metres >= least) continue;
+		least = metres;
+		front = { x: 0 - back.x, y: 0 - back.y };
+	}
+	return front;
+}
+
 const SNAP = 0.1;
 const SNAP_TURN = 7;
 

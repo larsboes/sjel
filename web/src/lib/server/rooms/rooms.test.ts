@@ -2,13 +2,15 @@ import type { Database } from 'bun:sqlite';
 import planCases from '../../../../test/phone/plan-cases.json';
 import { beforeEach, expect, test } from 'bun:test';
 import { bundle, scan } from '../../../../test/fixtures.js';
-import { changesOf, freePlace, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
+import { changesOf, freePlace, frontOf, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
 import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
 import { importBundle, parseBundle } from '../records/import.js';
 import { records } from '../records/migrations.js';
 import { rooms } from './migrations.js';
-import { holesOf, hull, outward } from '../../../routes/rooms/space.js';
+import { holesOf, hull, outward, standing } from '../../../routes/rooms/space.js';
+import { Box3 } from 'three';
+import { bodyOf, kindOf } from '../../../routes/rooms/[flat]/[stamp]/furniture.js';
 import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, readRoom, storeScan, thingsToTry } from './store.js';
 
 let db: Database;
@@ -61,6 +63,46 @@ test('the heights of a scan give walls with holes and furniture above the floor'
 	const [door] = holesOf(space.walls[2]!, space.doors);
 	near(door!.to - door!.from, 0.9);
 	expect(door!.low).toBeGreaterThan(space.walls[2]!.low);
+});
+
+test('the floor has the outline of the scan, and an older scan has none', () => {
+	storeScan(db, ME, scan());
+	expect(readRoom(db, FLAT, STAMP)!.space.ground).toEqual([]);
+	// RoomPlan lays the floor on its back: its own y runs along the depth of the room.
+	const floors = [{ dimensions: [4, 3, 0], transform: [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 0, 1.5, 1], polygonCorners: [[-2, -1.5, 0], [2, -1.5, 0], [2, 1.5, 0]] }];
+	const other = scan();
+	storeScan(db, ME, { ...other, stamp: '2026-02-01_1000', plan: { ...other.plan, floors } });
+	expect(readRoom(db, FLAT, '2026-02-01_1000')!.space.ground).toEqual([[{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }]]);
+});
+
+test('a sofa has its back to the wall, a chair looks at its table, and a visitor stands free', () => {
+	storeScan(db, ME, scan());
+	const { walls, pieces } = plan();
+	const [sofa, table] = pieces as [Piece, Piece];
+	expect(frontOf(sofa, 'sofa', walls, [table])).toEqual({ x: 0, y: 1 });
+	expect(frontOf({ ...sofa, y: 2.5 }, 'sofa', walls, [table])).toEqual({ x: 0, y: -1 });
+	const chair = { ...table, id: 'c', w: 0.5, d: 0.5, x: 1.5, y: 2, turn: 0 };
+	expect(frontOf(chair, 'chair', walls, [table])).toEqual({ x: -1, y: 0 });
+	const spot = standing(walls, pieces)!;
+	expect(spot.x > 0 && spot.x < 4 && spot.y > 0 && spot.y < 3).toBe(true);
+	near(Math.hypot(spot.way.x, spot.way.y), 1);
+	expect(standing(walls, [{ ...sofa, w: 4, d: 3, x: 2, y: 1.5 }])).toBeNull();
+});
+
+test('furniture fills the box of the scan and hardly leaves it', () => {
+	const words = ['Bed', 'Sofa', 'Office chair', 'Table', 'Storage', 'Refrigerator', 'Oven', 'Stove', 'Sink', 'Toilet', 'Bathtub', 'Washer dryer', 'Television', 'Something else'];
+	expect(words.map(kindOf).filter((kind) => !kind)).toHaveLength(1);
+	for (const word of words)
+		for (const size of [{ w: 1.4, h: 0.8, d: 0.7 }, { w: 0.4, h: 2, d: 0.5 }, { w: 0.6, h: 0.03, d: 0.6 }]) {
+			const { min, max } = new Box3().setFromObject(bodyOf(word, size, false));
+			expect(min.y).toBeGreaterThan(-0.001);
+			for (const [low, high, limit] of [[min.x, max.x, size.w / 2], [min.z, max.z, size.d / 2]] as const) {
+				expect(-low).toBeLessThan(limit + 0.03);
+				expect(high).toBeLessThan(limit + 0.03);
+			}
+			// A tap stands on a sink, and a low bed still has a head and pillows.
+			expect(max.y).toBeLessThan(size.h + 0.65);
+		}
 });
 
 test('a wall knows the way out, and a wall between two rooms has none', () => {

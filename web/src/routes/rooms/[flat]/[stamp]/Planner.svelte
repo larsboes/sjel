@@ -3,7 +3,7 @@
 
 	type View = 'plan' | Look;
 	/** Another layout keeps the view. Only the browser writes it. */
-	let lastView: View = 'plan';
+	let lastView: View = 'model';
 </script>
 
 <script lang="ts">
@@ -30,12 +30,15 @@
 	let revision = $state(untrack(() => data.layout?.revision ?? 0));
 	let saved = $state(JSON.stringify(changesOf(start, untrack(() => data.plan.pieces))));
 	let view = $state<{ nudgeOf: (way: Point) => Point }>();
-	let shown = $state<View>(untrack(() => (data.splat || lastView === 'model' ? lastView : 'plan')));
+	let shown = $state<View>(untrack(() => (data.splat || lastView === 'plan' ? lastView : 'model')));
 	const VIEWS = $derived<[View, string][]>([
-		['plan', 'Plan'],
 		['model', 'Model'],
-		...(data.splat ? ([['photo', 'Photo'], ['both', 'Both']] as [View, string][]) : [])
+		...(data.splat ? ([['photo', 'Photo'], ['both', 'Both']] as [View, string][]) : []),
+		['plan', 'Plan']
 	]);
+	/** The room covers the whole window. */
+	let large = $state(false);
+	const here = $derived(pieces.filter((p) => !p.away));
 	function show(next: View) {
 		shown = lastView = next;
 	}
@@ -203,6 +206,7 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && large) large = false;
 		if (!(event.metaKey || event.ctrlKey) || (event.target as Element).closest('input, select')) return;
 		const { key: pressed, shiftKey } = event;
 		if (pressed.toLowerCase() !== 'z') return;
@@ -229,20 +233,25 @@
 		<h1>{data.layout?.name ?? data.flat}</h1>
 		<p class="muted small">{data.layout ? `${data.flat}, scan` : 'Scan'} of {when(data.stamp)}</p>
 	</div>
-	<div class="steps">
-		<button class="button" onclick={undo} disabled={!past.length}>Undo</button>
-		<button class="button" onclick={redo} disabled={!future.length}>Redo</button>
-	</div>
+	{#if past.length || future.length}
+		<div class="steps">
+			<button class="button" onclick={undo} disabled={!past.length}>Undo</button>
+			<button class="button" onclick={redo} disabled={!future.length}>Redo</button>
+		</div>
+	{/if}
 </div>
 
 <div class="planner">
-	<div class="room">
+	<div class={['room', { large }]}>
 		<fieldset class="segments">
 			<legend class="visually-hidden">View of the room</legend>
 			{#each VIEWS as [key, label] (key)}
 				<label><input type="radio" name="view" value={key} checked={shown === key} onchange={() => show(key)} />{label}</label>
 			{/each}
 		</fieldset>
+		<button class="button icon size" aria-pressed={large} aria-label={large ? 'Show the page again' : 'Fill the window'} onclick={() => (large = !large)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d={large ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg>
+		</button>
 		{#if shown === 'plan'}
 			<PlanView
 				bind:this={view}
@@ -282,7 +291,7 @@
 		{/if}
 
 		{#if current}
-			<section class="block">
+			<section class="panel block">
 				<h2>{current.label}</h2>
 				<p class="muted small">
 					{size(current)}{#if current.item}. <a href="/gear/{encodeURIComponent(current.item)}">Open the item</a>{/if}
@@ -301,14 +310,23 @@
 					<button class="button" aria-label="Turn right by 15 degrees" onclick={() => turn(current.id, 15)}>+15°</button>
 					<button class="button" aria-label="Turn by 90 degrees" onclick={() => turn(current.id, 90)}>90°</button>
 				</div>
-				<p><button class="button danger" onclick={() => takeOut(current)}>{current.added ? 'Remove' : 'Put away'}</button></p>
+				<p class="buttons">
+					<button class="button" onclick={() => (selected = '')}>Done</button>
+					<button class="button danger" onclick={() => takeOut(current)}>{current.added ? 'Remove' : 'Put away'}</button>
+				</p>
 			</section>
 		{:else}
-			<p class="muted">Select a piece to move or turn it. The scan stays as it is.</p>
+			<section class="panel block">
+				<h2>In the room <span class="muted number">{here.length}</span></h2>
+				<p class="muted small">Choose a piece to move or turn it. The scan stays as it is.</p>
+				<div class="pieces">
+					{#each here as p (p.id)}<button class="chip" onclick={() => (selected = p.id)}>{p.label}</button>{/each}
+				</div>
+			</section>
 		{/if}
 
 		{#if otherWarnings.length}
-			<section class="block" aria-label="Problems">
+			<section class="panel block" aria-label="Problems">
 				<h2>Does not fit yet</h2>
 				<ul role="list">
 					{#each otherWarnings as { id, label, found } (id)}
@@ -318,7 +336,7 @@
 			</section>
 		{/if}
 
-		<section class="block">
+		<section class="panel block">
 			<h2>Try something</h2>
 			{#if data.things.length || data.plan.unplaced.length}
 				<div class="field">
@@ -352,7 +370,7 @@
 		</section>
 
 		{#if away.length}
-			<section class="block">
+			<section class="panel block">
 				<h2>Put away</h2>
 				<ul role="list">
 					{#each away as p (p.id)}
@@ -362,7 +380,7 @@
 			</section>
 		{/if}
 
-		<section class="block">
+		<section class="panel block">
 			<h2>Layout</h2>
 			<div class="field">
 				<label for="layout-name">Name</label>
@@ -421,25 +439,71 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
-		gap: 1.5rem 2.25rem;
-		margin-top: -1rem;
+		gap: 1.25rem;
+		margin-top: -0.75rem;
 	}
 	@media (width >= 68rem) {
 		.planner {
-			grid-template-columns: minmax(0, 1fr) 19rem;
+			grid-template-columns: minmax(0, 1fr) 20rem;
 		}
 	}
 	.room {
+		position: relative;
 		min-width: 0;
 	}
+	/* The controls float on the room. */
+	.segments,
+	.size {
+		position: absolute;
+		z-index: 1;
+		top: 0.75rem;
+		background: var(--glass-strong);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.7);
+		backdrop-filter: blur(1.5rem) saturate(1.7);
+		box-shadow: var(--shadow);
+	}
 	.segments {
-		margin: 0 0 0.75rem;
+		left: 0.75rem;
+		margin: 0;
 		border: 0;
+	}
+	.segments > label {
+		padding-inline: 0.8125rem;
+	}
+	.size {
+		right: 0.75rem;
+		border-radius: 50%;
+	}
+	.room.large {
+		position: fixed;
+		z-index: 6;
+		inset: 0;
+		background: var(--bg);
+	}
+	.room.large > :global(.stage) {
+		height: 100%;
+		border-radius: 0;
+	}
+	.room.large > :is(.segments, .size) {
+		top: calc(0.75rem + env(safe-area-inset-top));
+	}
+	:global(html:has(.room.large)) {
+		overflow: hidden;
+	}
+	.pieces {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.pieces .chip {
+		border: 0;
+		color: inherit;
+		font-family: inherit;
 	}
 	.side {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 2rem;
+		gap: 0.75rem;
 	}
 	.moves {
 		display: flex;

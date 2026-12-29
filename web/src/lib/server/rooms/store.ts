@@ -3,6 +3,7 @@ import type { Piece, Plan } from '../../../routes/rooms/plan.js';
 import type { Space } from '../../../routes/rooms/space.js';
 import { RequestError } from '../body.js';
 import { filled, flag, integer, list, number, object, ShapeError, text, type Shape } from '../shape.js';
+import { splatOf } from './splats.js';
 import { parseScan, planOf, spaceOf } from './scan.js';
 
 const refuse = (status: number, message: string): never => {
@@ -49,6 +50,13 @@ export function listScans(db: Database): { flat: string; stamp: string; layouts:
 		.all()
 		.map((scan) => ({ ...scan, layouts: listLayouts(db, scan.flat, scan.stamp) }));
 }
+
+/** The scans with a small plan of each one. */
+export const listRooms = (db: Database) =>
+	listScans(db).map((scan) => {
+		const { plan, space } = readRoom(db, scan.flat, scan.stamp)!;
+		return { ...scan, plan: { walls: plan.walls, pieces: plan.pieces }, ground: space.ground, photo: splatOf(db, scan.flat, scan.stamp) !== null };
+	});
 
 /** Measured things to try in a room: wishes first. The rooms read the records and not the gear pages. */
 export function thingsToTry(db: Database): { id: string; name: string; wish: boolean; w: number; d: number; h: number }[] {
