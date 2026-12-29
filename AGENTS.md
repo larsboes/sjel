@@ -139,7 +139,7 @@ Each push to `larsboes/sjel` publishes at once, with every commit, message and m
 - Commit with the name and address that Git is set to. The push hook refuses the address of anyone else. Do not propose another address.
 - Push only `main`, a branch for a pull request, or the tag that `shell/release` makes. Never use `git push --tags`, `--all` or `--mirror`.
 - Never add a self-hosted runner. A pull request from a stranger could run code on it.
-- The history before 2026-12-27 is in the archived private repository `larsboes/sjel-personal`. Never add it as a remote here.
+- The history before 2026-12-27 is private and not on GitHub. Never push it or add it as a remote here.
 
 ## Install what you change
 
