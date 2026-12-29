@@ -220,7 +220,8 @@
 	@media (width < 56rem) {
 		:global(:root) {
 			--dock: max(0.75rem, env(safe-area-inset-bottom));
-			--bar: calc(3.625rem + var(--dock));
+			--dock-height: min(3.625rem, 18vw);
+			--bar: calc(var(--dock-height) + var(--dock));
 		}
 		/* The bar of the areas and the round button of the search float over the page, in reach of the thumb. */
 		nav,
@@ -228,24 +229,26 @@
 			position: fixed;
 			z-index: 4;
 			bottom: var(--dock);
-			height: 3.625rem;
+			height: var(--dock-height);
 			border-radius: 2rem;
 			background: var(--glass);
 			box-shadow: var(--shadow);
 		}
 		nav {
 			left: max(0.75rem, env(safe-area-inset-left));
-			right: calc(max(0.75rem, env(safe-area-inset-right)) + 4.125rem);
+			right: calc(max(0.75rem, env(safe-area-inset-right)) + min(4.125rem, 20vw));
 			display: grid;
 			grid-auto-flow: column;
-			grid-auto-columns: minmax(0, 1fr);
+			/* Give longer names their own space when large type leaves less room beside Search. */
+			container-type: inline-size;
+			grid-auto-columns: minmax(max-content, 1fr);
 			padding: 0.1875rem;
 		}
 		.find {
 			right: max(0.75rem, env(safe-area-inset-right));
 			display: grid;
 			place-items: center;
-			width: 3.625rem;
+			width: var(--dock-height);
 			padding: 0;
 			color: var(--text);
 			transition: scale var(--spring);
@@ -277,12 +280,16 @@
 			justify-content: center;
 			gap: 0.0625rem;
 			min-width: 0;
-			padding: 0;
+			padding: 0 0.2em;
 			border-radius: 2rem;
-			font-size: 0.6875rem;
+			font-size: min(0.6875rem, 5.5cqi);
 			font-weight: 580;
 			letter-spacing: -0.005em;
 			transition: background-color var(--quick);
+		}
+		nav svg {
+			width: min(1.375rem, 12cqi);
+			height: min(1.375rem, 12cqi);
 		}
 		nav :is(a[aria-current], .here) {
 			background: light-dark(rgb(11 110 117 / 0.11), rgb(111 214 216 / 0.15));

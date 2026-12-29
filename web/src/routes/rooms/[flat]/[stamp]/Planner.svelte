@@ -354,9 +354,9 @@
 							{const issues = $derived(problems(comparison, data.plan, pieces))}
 							{const gaps = $derived(compareGaps(current, comparison, data.plan, pieces))}
 							<div class="small comparison" role="status">
-								<p>{issues.length ? issues.join(', ') : 'No overlap detected in the plan'}</p>
+								<p><strong>{size(comparison)}</strong> · {issues.length ? issues.join(', ') : 'No overlap detected in the plan'}</p>
 								<table class="number">
-									<thead><tr><th>Gap in cm</th><th>Now</th><th>Alternative</th></tr></thead>
+									<thead><tr><th>Gap (cm)</th><th>Now</th><th>New</th></tr></thead>
 									<tbody>
 										{#each gaps as gap (gap.side)}
 											<tr>

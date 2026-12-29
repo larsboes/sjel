@@ -49,6 +49,12 @@ async (page, { origin, trip, engine }) => {
 			await shared.uncheck();
 			await tab.getByText('Calendars · 1 of 2').waitFor();
 			is('calendar width', await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+			await tab.setViewportSize({ width: 320, height: 640 });
+			is('large type fits the bottom bar', await tab.evaluate(() => {
+				document.documentElement.style.fontSize = '160%';
+				const nav = document.querySelector('nav[aria-label="Areas"]');
+				return nav.scrollWidth <= nav.clientWidth && [...nav.querySelectorAll('a,button')].every((link) => link.scrollWidth <= link.clientWidth);
+			}), true);
 			await tab.goto(origin);
 			await tab.getByText('Calendars · 1 of 2').waitFor();
 			is('hidden on Home', await tab.getByText('Market day', { exact: true }).count(), 0);
