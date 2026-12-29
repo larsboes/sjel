@@ -156,6 +156,16 @@ Each push to `larsboes/sjel` publishes at once, with every commit, message and m
 - Never add a self-hosted runner. A pull request from a stranger could run code on it.
 - The history before 2026-12-27 is private and not on GitHub. Never push it or add it as a remote here.
 
+## Code Review Rules
+
+[Claude](.github/workflows/claude-review.yml) and Codex read these rules when they review a pull request. They only comment.
+
+- **Private values:** flag a name, address, account, device or real record in code, tests, samples or text. This repository is public. Invented data is fine.
+- **Records:** flag a write that can lose a field it does not know, skip the revision check or leave no undo.
+- **Results:** flag code that replaces or deletes a scan, a training, a backup or another stored result without keeping the old one.
+- **Night:** flag an install, restart or sound that can happen while a Sjel night or nap runs.
+- **Access:** flag a route, socket or script that answers without the login check of its neighbours.
+
 ## Install what you change
 
 Everything except the apps installs without asking, once the change is on `main` and `shell/verify-all --changed` passes:
