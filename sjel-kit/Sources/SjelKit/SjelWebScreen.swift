@@ -57,12 +57,11 @@ private struct SjelWebPage: View {
             .toolbar {
                 #if os(macOS)
                 ToolbarItemGroup(placement: .navigation) {
-                    back("chevron.left").disabled(!model.canGoBack)
+                    back.disabled(!model.canGoBack)
                 }
                 #else
-                // The arrow at the left leaves the web app, so this one looks different.
                 if model.canGoBack {
-                    ToolbarItem(placement: .topBarTrailing) { back("arrow.uturn.backward") }
+                    ToolbarItem(placement: .topBarTrailing) { back }
                 }
                 #endif
             }
@@ -73,8 +72,9 @@ private struct SjelWebPage: View {
             .accessibilityIdentifier("sjel.web")
     }
 
-    private func back(_ symbol: String) -> some View {
-        Button("Previous Page", systemImage: symbol) { model.goBack() }
+    /// Back inside the web app. The chevrons beside it belong to the app itself.
+    private var back: some View {
+        Button("Previous Page", systemImage: "arrow.uturn.backward") { model.goBack() }
     }
 }
 
