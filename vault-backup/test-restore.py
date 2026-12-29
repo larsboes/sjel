@@ -60,6 +60,8 @@ class RestoreTests(unittest.TestCase):
             patch("snapshots.FINANCE", finance),
             patch("snapshots.RECORDS", self.root / "records"),
             patch("snapshots.INVITATIONS", self.root / "invitations"),
+            patch("snapshots.PRIVATE_REPOSITORY", self.root / "private"),
+            patch("snapshots.OLD_REPOSITORIES", self.root / "old"),
             patch("snapshots.subprocess.run") as run,
             patch("snapshots.restic") as restic,
         ):
@@ -103,6 +105,13 @@ class RestoreTests(unittest.TestCase):
             self.assertEqual(
                 restic.call_args.args[-2:],
                 (str(snapshots.RECORDS), str(snapshots.INVITATIONS)),
+            )
+            snapshots.PRIVATE_REPOSITORY.mkdir()
+            snapshots.OLD_REPOSITORIES.mkdir()
+            snapshots.homelab(self.source, "backup", False)
+            self.assertEqual(
+                restic.call_args.args[-2:],
+                (str(snapshots.PRIVATE_REPOSITORY), str(snapshots.OLD_REPOSITORIES)),
             )
             restic.reset_mock()
             for broken in (

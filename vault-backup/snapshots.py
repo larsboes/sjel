@@ -40,6 +40,10 @@ FINANCE = Path.home() / "Library/Application Support/Sjel/Finance"
 RECORDS = Path.home() / "Library/Mobile Documents/iCloud~io~github~larsboes~sjel"
 # Settings of the invitation app and the copy of its guests and answers (github.com/larsboes/cloudflare-workers).
 INVITATIONS = Path.home() / "Library/Application Support/Invitations"
+# The private repository. Its only remote is a homelab node, so this is its copy with older versions.
+PRIVATE_REPOSITORY = Path.home() / "Developer/sjel-private"
+# Full copies of retired repositories. For some of them this is the last copy.
+OLD_REPOSITORIES = Path.home() / "Library/Application Support/Sjel/Backups"
 # Values that Git does not track (shell/README.md, "Private values").
 PRIVATE_VALUES = CONFIG.parent
 SSH_OPTIONS = ["-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15"]
@@ -123,7 +127,16 @@ def homelab(source, action, as_json):
             str(source),
             str(FINANCE),
             str(PRIVATE_VALUES),
-            *(str(folder) for folder in (RECORDS, INVITATIONS) if folder.is_dir()),
+            *(
+                str(folder)
+                for folder in (
+                    RECORDS,
+                    INVITATIONS,
+                    PRIVATE_REPOSITORY,
+                    OLD_REPOSITORIES,
+                )
+                if folder.is_dir()
+            ),
         )
         if not summary.get("snapshot_id") or not summary.get("total_files_processed"):
             raise ValueError("no complete vault snapshot reported")
