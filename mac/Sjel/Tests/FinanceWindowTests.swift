@@ -22,11 +22,14 @@ import Testing
         defer { window.close() }
         for width in [1130, 780] as [CGFloat] {
             window.setContentSize(NSSize(width: width, height: 790))
-            for _ in 0..<3 {
+            // The sidebar moves at first, for longer on a slow Mac. Content that is too wide never lets the width settle here.
+            var settled = 0
+            for _ in 0..<50 where settled < 5 {
                 try await Task.sleep(for: .milliseconds(80))
                 window.contentView?.layoutSubtreeIfNeeded()
+                settled = window.contentLayoutRect.width == width ? settled + 1 : 0
             }
-            #expect(window.contentLayoutRect.width == width)
+            #expect(settled == 5, "\(tab.rawValue): \(window.contentLayoutRect.width) instead of \(width)")
         }
     }
 }

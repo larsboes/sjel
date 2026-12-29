@@ -18,7 +18,9 @@ concurrency:
 
 env:
   # Xcode of the owner's Mac. `xcodebuild -version` prints it.
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app
+  XCODE: /Applications/Xcode_27.3.app
+  # Apple's image analysis fails or crashes on a virtual Mac. The owner's Mac runs these tests.
+  NEEDS_VISION: PhotoReviewKitTests|PDFIntakeTests
   # Each runner has one job, so nothing waits for a build slot.
   SJEL_BUILD_SLOT: "1"
 
@@ -90,7 +92,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: swift test --disable-index-store
+      # For every process. With DEVELOPER_DIR, a tool that a test starts without it takes another Xcode.
+      - run: sudo xcode-select --switch "$XCODE"
+      # The tests expect times such as 14:50.
+      - run: defaults write -g AppleICUForce24HourTime -bool true
+      - run: swift test --disable-index-store --skip "$NEEDS_VISION"
       - name: Soundscape
         if: always()
         run: swift test --disable-index-store -Xswiftc -O --package-path soundscape
@@ -108,7 +114,20 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      - run: sudo xcode-select --switch "$XCODE"
       - run: brew install xcodegen
+      # The app looks for its tools in the folders of Homebrew only.
+      - run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
+      # The runner has this simulator once for each iOS version, and simctl cannot tell them apart by name.
+      # The list has the newest version last.
+      - name: Keep the newest iPhone simulator
+        if: startsWith(env.SCRIPT, 'ios/')
+        run: |
+          name="$(sed -n 's/^SIMULATOR_NAME = "\(.*\)"$/\1/p' ios/Sjel/deploy.py)"
+          xcrun simctl list devices available | sed -nE "s/^ +$name \(([0-9A-F-]{36})\).*/\1/p" >"$RUNNER_TEMP/simulators"
+          cat "$RUNNER_TEMP/simulators"
+          sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
+          xcrun simctl bootstatus "$(tail -n 1 "$RUNNER_TEMP/simulators")" -b
       - run: bash "$SCRIPT" "$SUITE"
     env:
       SCRIPT: mac/Sjel/build.sh
