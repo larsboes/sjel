@@ -19,3 +19,9 @@ test('failed jobs show without a scan, and nothing open gives an empty list', ()
 	expect(order(null, [failed(1, 30)], now)).toEqual([1]);
 	expect(order(null, [failed(1, 25 * 60)], now)).toEqual([]);
 });
+
+test('a failed nightly run stays visible even without the queue or scan, a pass stays with the machines', () => {
+	const age = { name: 'nightly', label: 'Nightly checks', state: 'old', at: 1, age: '2 days ago', time: '' } as const;
+	expect(order(null, [], now, { age, failed: ['web'] })).toEqual(['nightly']);
+	expect(order(null, [], now, { age, failed: [] })).toEqual([]);
+});

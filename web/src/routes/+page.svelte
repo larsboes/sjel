@@ -40,7 +40,7 @@
 	const today = $derived(localTime(now, ZONE).date);
 	const scan = $derived(data.data[0]!);
 	const current = $derived(data.trips?.current);
-	const needs = $derived(needsOf(data.security, feed.queue?.jobs ?? [], feed.now));
+	const needs = $derived(needsOf(data.security, feed.queue?.jobs ?? [], feed.now, data.nightly));
 	const unknown = $derived(
 		[
 			!data.security && { name: 'Security', href: '/security', why: STATES[scan.state].toLowerCase() },
@@ -51,13 +51,12 @@
 	);
 	const verdict = $derived.by(() => {
 		// Only complete and recent data can say that nothing is open.
-		if (unknown.length || scan.state !== 'ok' || data.security?.gap || data.taskAge.state === 'old' || data.taskAge.state === 'unreadable') return 'Not everything is known';
+		if (unknown.length || data.nightly?.age.state === 'old' || scan.state !== 'ok' || data.security?.gap || data.taskAge.state === 'old' || data.taskAge.state === 'unreadable') return 'Not everything is known';
 		return 'Nothing needs you';
 	});
 	/** Everything that is older than it should be, in one line. */
-	const old = $derived(
-		[...data.data, data.taskAge].filter(({ state }) => state === 'old')
-	);
+	const readings = $derived([...data.data, data.taskAge, ...(data.nightly ? [data.nightly.age] : [])]);
+	const old = $derived(readings.filter(({ state }) => state === 'old'));
 	let sources: HTMLDetailsElement;
 	const agenda = new Agenda();
 	$effect(() => {
@@ -81,7 +80,7 @@
 			.filter(Boolean)
 			.join(' ');
 	});
-	const fresh = $derived(data.data.every(({ state }) => state === 'ok'));
+	const fresh = $derived(readings.every(({ state }) => state === 'ok'));
 </script>
 
 <svelte:head><title>Home · Sjel</title></svelte:head>
@@ -129,7 +128,7 @@
 	</section>
 	<section class="panel trip"><Trip trip={current ?? null} readable={!!data.trips} {now} /></section>
 
-	{#if machines.length || data.health}
+	{#if machines.length || data.health || data.nightly}
 		<section class="panel machines">
 			<h2><a href="/queue">Machines</a></h2>
 			<ul class="rows" role="list">
@@ -148,6 +147,17 @@
 						</p>
 					</li>
 				{/each}
+				{#if data.nightly}
+					{const { failed, age } = $derived(data.nightly)}
+					<li id="nightly">
+						<div class="line"><span class="name">Nightly checks</span><span class="muted small">{age.age}</span></div>
+						{#if age.state === 'old'}<p class="state">Out of date</p>{/if}
+						{#if failed.length}
+							<p class="state">Failed · {failed.join(', ')}</p>
+							<p class="small">Run <code>shell/gate-log</code> on the Mac for the history.</p>
+						{:else if age.state === 'ok'}<p class="muted small">All passed</p>{/if}
+					</li>
+				{/if}
 				{#if data.health}
 					{#if report && reported}
 						{const down = $derived(report.services.filter(({ state }) => state !== 'active'))}
@@ -185,7 +195,7 @@
 	<details id="data" bind:this={sources}>
 		<summary class="muted small">{fresh ? 'Data from the Mac is up to date' : 'Data from the Mac'}</summary>
 		<ul class="rows" role="list">
-			{#each [...data.data, data.taskAge] as source (source.name)}
+			{#each readings as source (source.name)}
 				<li class="row">
 					<span>{source.label}</span>
 					<span class="facts">

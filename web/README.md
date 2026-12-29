@@ -124,6 +124,8 @@ The code is in [src/routes](src/routes/+page.svelte).
 
 - **Trip:** the next item, the stay of the coming night, the items of today whose times do not fit, and the packing progress.
 - **List:** the security decisions and the failed jobs of the [queue](#live-dispatch), in the order of [needs.ts](src/routes/needs.ts).
+- **Nightly checks** come with `push-snapshots --refresh`. The `nightly` snapshot contains only the time of the last full run and the names of failed suites.
+  A failure links to Machines. A report older than 36 hours is marked out of date. A partial run never clears a failure.
 - **Failed job:** `needsOwner` in [view.ts](src/lib/queue/view.ts) decides. The job ended in the last `FAILED_FOR`, and no job of the
   same project and kind passed that was submitted later. The Queue page uses the same time.
 - **Retry:** only a job that offers the action in the live data has the button.
@@ -350,7 +352,9 @@ SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock b
 - **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
 - **One project:** `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
-- **Next step:** the page can change it. The note stays the source, and its text changes only there. [Below](#next-steps) is how the step gets into it.
+- **Editing** uses the [same hourly sync](#next-steps) for the next step and the Markdown text. The note on the Mac stays the source.
+  **Edit text** is available outside the vault. Preview the change before submitting it. The Mac preserves the header and checks the text again before replacing it.
+  If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
 
 ### Next steps
@@ -362,7 +366,8 @@ In a Git repository the change waits there for a commit.
 | Request | Effect |
 |---|---|
 | `POST /api/projects/next` with `{ note, was, next }` | Keeps the step. 409 when the last notes do not say `was`. `next: null` takes it back, or gives 409 when the Mac has settled it. |
-| `GET /api/projects/next` | The steps that wait for the Mac |
+| `POST /api/projects/text` with `{ note, was, body }` | Keeps the text if the snapshot matches and no other edit is waiting. Send `body: null` and `dismiss` with the edit ID to dismiss a failed edit. |
+| `GET /api/projects/next` | The steps and optional `texts` that wait for the Mac. The Mac acknowledges each text in `texts` with its note, edit ID and any problem when it settles the steps. |
 | `POST /api/projects/next/settle` with `{ settled: [{ note, next, problem? }] }` | Deletes each step. One with a `problem` stays for the owner. |
 
 ### Repositories

@@ -44,7 +44,13 @@
 	<ul class="rows" role="list">
 		{#each shown as need (need.id)}
 			<li class="opens">
-				{#if need.kind === 'job'}
+				{#if need.kind === 'nightly'}
+					<span class="mark danger"><StateIcon state="failed" /></span>
+					<div>
+						<a class="name" href="#nightly">Nightly checks failed</a>
+						<p class="facts"><span>{someOf(need.failed)}</span><span>{need.age.state === 'old' ? 'Last report · ' : ''}{need.age.age}</span></p>
+					</div>
+				{:else if need.kind === 'job'}
 					{const { job } = $derived(need)}
 					{const text = $derived(rowText(job, now))}
 					<span class="mark danger"><StateIcon state={job.state} /></span>

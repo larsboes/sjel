@@ -11,7 +11,7 @@ still sends the last file. The security scan makes decisions.json on its own sch
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
-Before that it writes the next steps that the owner changed in the app into those notes.
+Before that it writes the proposed text and next steps that the owner changed in the app into those notes.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
 Tailscale adds the login. A file that is missing or refused does not stop the others. Exit 1 when one failed.
@@ -39,6 +39,7 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 
 # DEFAULT_OUT in security/stack.py and security/stars.py.
 STATE = Path.home() / ".local/state/sjel/security"
+GATES = Path.home() / ".local/state/sjel/build/gates.jsonl"
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
 PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
 # While this file exists, each run sends the finance figures when they changed.
@@ -130,15 +131,41 @@ def push_atlas(url: str, setting: Path) -> str:
     return send(url, "atlas", json.dumps(body).encode())
 
 
+def push_nightly(url: str, file: Path) -> str:
+    """Send only the time and failing suite names of the last full run."""
+    try:
+        for line in reversed(file.read_text().splitlines()):
+            run = json.loads(line)
+            if run["mode"] != "--all" or not run["checks"]:
+                continue
+            failed = [
+                name for name, result in run["checks"].items() if result["status"] != 0
+            ]
+            at = datetime.fromisoformat(run["at"]).astimezone().isoformat()
+            body = {"schema_version": 1, "generated": at, "failed": failed}
+            error = send(url, "nightly", json.dumps(body).encode())
+            # The scheduled sender can reach main before the first web release with this snapshot.
+            if error == 'the app answered 404: There is no snapshot "nightly".':
+                print("nightly: waiting for the web release")
+                return ""
+            return error
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        return f"cannot read the nightly checks: {type(exc).__name__}"
+    return ""
+
+
 def notes_command(setting: Path) -> list[str]:
     return ["bun", str(Path(__file__).resolve().with_name("notes.ts")), str(setting)]
 
 
 def write_steps(url: str, setting: Path) -> tuple[bytes, str]:
-    """Writes the waiting next steps into their notes. Returns what the app must know and an error text."""
+    """Writes waiting steps and text edits into their notes. Returns what the app must know and an error text."""
     steps, error = ask(f"{url}/api/projects/next", "GET")
     try:
-        if error or not json.loads(steps)["steps"]:
+        if error:
+            return b"", error
+        changes = json.loads(steps)
+        if not changes["steps"] and not changes.get("texts"):
             return b"", error
         done = subprocess.run(
             [*notes_command(setting), "--write"],
@@ -440,6 +467,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"answers: {error or f'{len(settled)} settled'}",
                 file=sys.stderr if error else sys.stdout,
             )
+    if args.refresh and GATES.exists():
+        error = push_nightly(args.url, GATES)
+        if error:
+            print(f"nightly: {error}", file=sys.stderr)
+            failed = True
     if ATLAS_SETTING.exists():
         error = push_atlas(args.url, ATLAS_SETTING)
         failed |= bool(error)

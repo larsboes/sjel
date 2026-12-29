@@ -17,6 +17,7 @@ export type Measured = Exclude<SnapshotName, 'atlas'>;
 const MAX_AGE: Record<Measured, number> = {
 	tasks: 24 * HOUR,
 	notes: 24 * HOUR,
+	nightly: 36 * HOUR,
 	decisions: 48 * HOUR,
 	stack: 7 * 24 * HOUR,
 	stars: 7 * 24 * HOUR,
@@ -27,6 +28,7 @@ const MAX_AGE: Record<Measured, number> = {
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
 	notes: 'Project notes',
+	nightly: 'Nightly checks',
 	decisions: 'Security scan',
 	stack: 'Technologies and projects',
 	stars: 'Repositories and packages',
@@ -71,12 +73,13 @@ export function freshness(
 
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
 export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
-	const [decisions, stack, stars, tasks, notes, finance, machine, storage] = [
+	const [decisions, stack, stars, tasks, notes, nightly, finance, machine, storage] = [
 		snapshots.get('decisions'),
 		snapshots.get('stack'),
 		snapshots.get('stars'),
 		snapshots.get('tasks'),
 		snapshots.get('notes'),
+		snapshots.get('nightly'),
 		snapshots.get('finance'),
 		snapshots.get('machine'),
 		snapshots.get('storage')
@@ -86,12 +89,13 @@ export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
 		stack: stack.state === 'ok' ? stack.data : null,
 		tasks: tasks.state === 'ok' ? { ...tasks.data, tasks: [...tasks.data.tasks, ...own] } : own.length ? { schema_version: 1 as const, generated: '', tasks: own } : null,
 		notes: notes.state === 'ok' ? notes.data : null,
+		nightly: nightly.state === 'ok' ? nightly.data : null,
 		stars: stars.state === 'ok' ? stars.data : null,
 		finance: finance.state === 'ok' ? finance.data : null,
 		machine: machine.state === 'ok' ? machine.data : null,
 		storage: storage.state === 'ok' ? storage.data : null,
 		freshness: (name: Measured) =>
-			freshness(name, { decisions, stack, stars, tasks, notes, finance, machine, storage }[name], Date.now())
+			freshness(name, { decisions, stack, stars, tasks, notes, nightly, finance, machine, storage }[name], Date.now())
 	};
 }
 

@@ -12,6 +12,16 @@ export const projects: Area = {
 				given_at text not null,
 				problem text
 			) strict;`
+		},
+		{
+			name: 'project text',
+			sql: `create table project_text (
+				note text primary key,
+				id text not null,
+				was text not null,
+				body text not null,
+				problem text
+			) strict;`
 		}
 	]
 };

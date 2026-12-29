@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { projectNotes, writeSteps } from '../../../../notes.js';
+import { projectNotes, writeSteps, writeTexts } from '../../../../notes.js';
 import { migrate } from '../database.js';
 import { projects } from './migrations.js';
-import { giveStep, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
+import { giveStep, giveText, textFor, waitingTexts, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
 
 const id = 'Projects/Shed/Shed';
 const note = { id, vault: '', status: 'active', priority: null, next: 'Paint', summary: '', body: '' };
@@ -92,4 +92,49 @@ test('the Mac writes nowhere else', () => {
 	} finally {
 		rmSync(outside, { recursive: true });
 	}
+});
+
+test('text and next step survive the same run, a lost reply and a later header change', () => {
+	const file = join(folder, 'Shed/Shed.md');
+	const header = '---\r\ntype: project\r\nnext: Paint\r\n---\r\n';
+	writeFileSync(file, header);
+	const folders: [string, string][] = [['Projects', folder]];
+	const edit = { note: id, was: '', body: '## Plan\n\nBuy wood' };
+	expect(status(() => giveText(db, [{ ...note, vault: 'Books' }], edit))).toBe(409);
+	expect(status(() => giveText(db, [note], { ...edit, was: 'Older' }))).toBe(409);
+	expect(status(() => giveText(db, [note], { ...edit, body: ' ' }))).toBe(422);
+	giveText(db, [note], edit);
+	expect(status(() => giveText(db, [note], edit))).toBe(409);
+	const changes = waitingTexts(db);
+	expect(changes).toHaveLength(1);
+	give('Sand');
+	const steps = writeSteps(folders, waitingSteps(db));
+	const texts = writeTexts(folders, changes);
+	expect(texts[0]!.problem).toBeUndefined();
+	expect(writeTexts(folders, changes)).toEqual(texts);
+	expect(readFileSync(file, 'utf8')).toBe(header.replace('Paint', '"Sand"') + '## Plan\r\n\r\nBuy wood');
+	expect(settleSteps(db, { ...steps, texts }).settled).toBe(2);
+	expect(textFor(db, id)).toBeNull();
+});
+
+test('a concurrent change stays on disk and the submitted text stays available for review', () => {
+	const file = join(folder, 'Shed/Shed.md');
+	const changed = '---\ntype: workstream\n---\nNewer text\n';
+	writeFileSync(file, changed);
+	const edit = { note: id, was: '', body: 'Draft' };
+	giveText(db, [note], edit);
+	const changes = waitingTexts(db);
+	const dismiss = { ...edit, body: null, dismiss: changes[0]!.id };
+	expect(status(() => giveText(db, [], dismiss))).toBe(409);
+	const texts = writeTexts([['Projects', folder]], changes);
+	expect(texts[0]!.problem).toContain('changed');
+	expect(readFileSync(file, 'utf8')).toBe(changed);
+	settleSteps(db, { settled: [], texts });
+	expect(waitingTexts(db)).toEqual([]);
+	expect(textFor(db, id)?.body).toBe('Draft');
+	giveText(db, [note], dismiss);
+	giveText(db, [note], edit);
+	expect(settleSteps(db, { settled: [], texts }).settled).toBe(0);
+	mkdirSync(join(folder, '.obsidian'));
+	expect(writeTexts([['Projects', folder]], changes)[0]!.problem).toContain('folders');
 });

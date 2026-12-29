@@ -14,7 +14,11 @@ type Step = { note: string; was: string; next: string; problem: string | null };
 export type Waiting = Pick<Step, 'next' | 'problem'>;
 
 const given = object({ note: filled, was: text, next: nullable(text) });
-const settled = object({ settled: list(object({ note: filled, next: text, problem: optional(nullable(filled), null) })) });
+const problem = optional(nullable(filled), null);
+const settled = object({
+	settled: list(object({ note: filled, next: text, problem })),
+	texts: optional(list(object({ note: filled, id: filled, problem })), [])
+});
 
 function read<T>(shape: Shape<T>, body: unknown): T {
 	try {
@@ -68,7 +72,7 @@ export function giveStep(db: Database, notes: Note[], body: unknown, now = new D
 
 /** The Mac is done with these. One with a problem comes back to the owner. A newer step stays. */
 export function settleSteps(db: Database, body: unknown): { settled: number } {
-	const rows = read(settled, body).settled;
+	const { settled: rows, texts } = read(settled, body);
 	let count = 0;
 	db.transaction(() => {
 		for (const { note, next, problem } of rows)
@@ -76,6 +80,35 @@ export function settleSteps(db: Database, body: unknown): { settled: number } {
 				? db.query('delete from next_steps where note = ? and next = ?').run(note, next)
 				: db.query('update next_steps set problem = ? where note = ? and next = ?').run(problem, note, next)
 			).changes;
+		for (const { note, id, problem } of texts)
+			count += (problem === null
+				? db.query('delete from project_text where note = ? and id = ?').run(note, id)
+				: db.query('update project_text set problem = ? where note = ? and id = ?').run(problem, note, id)
+			).changes;
 	})();
 	return { settled: count };
+}
+
+type Proposal = { note: string; id: string; was: string; body: string };
+export const waitingTexts = (db: Database) =>
+	db.query<Proposal, []>('select note, id, was, body from project_text where problem is null').all();
+
+export const textFor = (db: Database, note: string) =>
+	db.query<Proposal & { problem: string | null }, [string]>('select * from project_text where note = ?').get(note);
+
+/** One submission at a time. Only an edit the Mac has refused can be dismissed. */
+export function giveText(db: Database, notes: Note[], input: unknown) {
+	const { note, was, body, dismiss } = read(object({ note: filled, was: text, body: nullable(text), dismiss: optional(text, '') }), input);
+	if (body === null) {
+		const deleted = db.query('delete from project_text where note = ? and id = ? and problem is not null').run(note, dismiss);
+		if (!deleted.changes) throw new RequestError(409, 'This edit is no longer waiting for review.');
+		return { dismissed: true };
+	}
+	const current = notes.find(({ id }) => id === note);
+	if (!current || current.vault || current.body !== was) throw new RequestError(409, 'The note changed. Copy your text before reloading.');
+	if (!body.trim() || body.includes('\0') || body.length > 128_000) throw new RequestError(422, 'Enter between 1 and 128,000 characters.');
+	const id = crypto.randomUUID();
+	const saved = db.query('insert or ignore into project_text values (?, ?, ?, ?, null)').run(note, id, was, body);
+	if (!saved.changes) throw new RequestError(409, 'Another edit is waiting for this note. Copy your text before reloading.');
+	return { id };
 }

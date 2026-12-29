@@ -47,6 +47,8 @@ const AREA_WRITES = [
 	['PUT', '/api/rooms/scans'],
 	['PUT', '/api/rooms/splats/any/2026-01-31'],
 	['PUT', '/api/settings/map'],
+	['POST', '/api/projects/text'],
+	['POST', '/api/projects/next/settle'],
 	['POST', '/api/rooms/layouts'],
 	['PUT', '/api/rooms/layouts/any'],
 	['DELETE', '/api/rooms/layouts/any']
@@ -576,6 +578,33 @@ test('only the map page, and only with a key, has a wider policy', async () => {
 	}
 	const output = [keyed.stdout, keyed.stderr].map((stream) => new Response(stream as ReadableStream).text());
 	expect((await Promise.all(output)).join('')).not.toContain('invented');
+});
+
+test('a project edit goes through the production server and the Mac writer before it disappears', async () => {
+	const dir = join(folder, 'plans');
+	mkdirSync(dir);
+	const settings = join(folder, 'folders');
+	const file = join(dir, 'Bench.md');
+	await Bun.write(settings, `Plans = ${dir}\n`);
+	const header = '---\ntype: project\nnext: Sand\n---\n';
+	await Bun.write(file, header + 'Oak\n');
+	function notes(input?: unknown) {
+		const run = Bun.spawnSync([process.execPath, join(web, 'notes.ts'), settings, ...(input ? ['--write'] : [])], {
+			stdin: input ? Buffer.from(JSON.stringify(input)) : 'ignore'
+		});
+		expect(run.success).toBe(true);
+		return JSON.parse(run.stdout.toString());
+	}
+	const waiting = async () => (await get('/api/projects/next', { headers: ME })).json();
+	expect((await send('PUT', '/api/snapshots/notes', notes())).status).toBe(200);
+	const proposal = { note: 'Plans/Bench', was: 'Oak\n', body: 'Use **oak**.' };
+	expect((await send('POST', '/api/projects/text', proposal)).status).toBe(200);
+	const done = notes(await waiting());
+	expect(await Bun.file(file).text()).toBe(header + proposal.body + '\n');
+	expect((await send('PUT', '/api/snapshots/notes', notes())).status).toBe(200);
+	expect(await (await send('POST', '/api/projects/next/settle', done)).json()).toEqual({ settled: 1 });
+	expect(await waiting()).toEqual({ schema: 1, steps: [] });
+	expect((await send('POST', '/api/projects/text', proposal)).status).toBe(409);
 });
 
 test('other accounts cannot reach the socket or the data', () => {

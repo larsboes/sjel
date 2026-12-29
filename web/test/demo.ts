@@ -51,9 +51,10 @@ const notes = {
 		}),
 		project('Projects/Demo/Garden/Garden', { next: 'Order the seeds.' }),
 		project('Projects/Demo/Someday', { status: 'idea', summary: 'Only an idea.' }),
-		project('Workshop/Bench', { next: 'Sand the top.' })
+		project('Workshop/Bench', { vault: '', next: 'Sand the top.' })
 	]
 };
+const nightly = { schema_version: 1, generated: new Date().toISOString(), failed: ['web'] };
 const atlas = {
 	schema_version: 1,
 	generated: new Date().toISOString(),
@@ -106,7 +107,7 @@ const storage = {
 		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, atlas, finance, machine, storage }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

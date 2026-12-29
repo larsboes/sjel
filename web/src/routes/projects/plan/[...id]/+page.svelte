@@ -5,6 +5,7 @@
 	import NoteText from '#lib/note/NoteText.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import PlanRow from '../../PlanRow.svelte';
+	import ProjectText from './ProjectText.svelte';
 	import NextStep from './NextStep.svelte';
 
 	let { data } = $props();
@@ -39,7 +40,9 @@
 	</section>
 {/if}
 
-{#if plan.blocks.length}
+{#if data.text}
+	{#key data.step.note}<ProjectText {...data.text} blocks={plan.blocks} />{/key}
+{:else if plan.blocks.length}
 	<section class="block" aria-label="Plan">
 		<div class="panel"><NoteText of={plan.blocks} sections /></div>
 	</section>

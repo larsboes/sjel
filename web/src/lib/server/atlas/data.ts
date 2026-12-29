@@ -38,6 +38,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		record_owners: { title: 'Owner', summary: 'Whether the vault or the app may change a kind of record.' },
 		gear_changes: { title: 'Old change', summary: 'No longer used. An older release reads it.', links: { item_id: ['items'] } },
 		decision_answers: { title: 'Answer', summary: 'My answer to a security decision, until the Mac applies it.' },
+		project_text: { title: 'Project text', summary: 'A proposed change to the text of a project note, until the Mac writes it.' },
 		next_steps: { title: 'Next step', summary: 'A new next step for a project note, until the Mac writes it there.' },
 		settings: { title: 'Setting', summary: 'A value by its name.' }
 	}

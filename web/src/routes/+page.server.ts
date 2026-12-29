@@ -28,6 +28,7 @@ export async function load() {
 		tasks: all.tasks ? priorities(all.tasks.tasks, now) : null,
 		taskAge: all.freshness('tasks'),
 		health: health(),
+		nightly: all.nightly && { failed: all.nightly.failed, age: all.freshness('nightly') },
 		queue: await readQueue(),
 		security: found && {
 			items: found.items,

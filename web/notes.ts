@@ -2,11 +2,11 @@
  * The notes of the open projects, for the Projects page. Run on the Mac through push-snapshots, never on the node.
  *
  *   bun notes.ts <settings file>             print the notes
- *   bun notes.ts <settings file> --write     write the next steps from the standard input into their notes
+ *   bun notes.ts <settings file> --write     write steps and project text from the standard input into their notes
  *
  * Each line of the settings file is `<name> = <folder>`. The name starts the ID of every note in that folder.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { deepEquals, YAML } from 'bun';
@@ -95,10 +95,53 @@ function writeStep(folders: [string, string][], { note, was, next }: Step): stri
 	} catch {}
 	if (!deepEquals(after, { ...fields, next })) return 'The header of the note has a form that only an editor can change.';
 	const from = old.indexOf('\n') + 1;
-	const copy = join(dirname(file), `.${basename(file)}.sjel-new`);
-	writeFileSync(copy, old.slice(0, from) + changed + old.slice(from + header[1]!.length), { mode: statSync(file).mode });
-	renameSync(copy, file);
-	return '';
+	return replaceNote(file, old, old.slice(0, from) + changed + old.slice(from + header[1]!.length));
+}
+
+function replaceNote(file: string, old: string, updated: string): string {
+	const copy = join(dirname(file), `.${crypto.randomUUID()}.sjel-new`);
+	writeFileSync(copy, updated, { mode: statSync(file).mode, flag: 'wx' });
+	try {
+		if (readFileSync(file, 'utf8') !== old) return 'The note changed on the Mac.';
+		renameSync(copy, file);
+		return '';
+	} finally {
+		rmSync(copy, { force: true });
+	}
+}
+
+type Edit = { note: string; id: string; was: string; body: string };
+
+/** Check the file afresh. A project can move or close between snapshots. The header belongs to the Mac. */
+function writeText(folders: [string, string][], { note, was, body }: Edit): string {
+	const file = fileOf(folders, note);
+	if (!file || vaultOf(dirname(file))) return 'The project is no longer in the configured folders.';
+	const old = readFileSync(file, 'utf8');
+	const parts = HEADER.exec(old);
+	if (!parts || parts.index) return 'The note has no header.';
+	const fields = (YAML.parse(parts[1]!) ?? {}) as Record<string, unknown>;
+	if (!TYPES.includes(words(fields.type)) || CLOSED.includes(words(fields.status))) return 'This is no longer an open project.';
+	if (!body.trim() || body.includes('\0') || body.length > 128_000) return 'The replacement text is empty or invalid.';
+	const end = old.startsWith('---\r\n') ? '\r\n' : '\n';
+	const before = parts[2]!;
+	const header = old.slice(0, old.length - before.length);
+	const after = body.replace(/\r?\n/g, end);
+	const updated = header + (header.endsWith('\n') ? '' : end) + after + (before.endsWith('\n') && !after.endsWith('\n') ? end : '');
+	if (old === updated) return '';
+	if (before !== was) return 'The note changed on the Mac.';
+	return replaceNote(file, old, updated);
+}
+
+export function writeTexts(folders: [string, string][], texts: Edit[]) {
+	return texts.map((edit) => {
+		let problem: string;
+		try {
+			problem = writeText(folders, edit);
+		} catch {
+			problem = 'The Mac could not write the note.';
+		}
+		return { note: edit.note, id: edit.id, ...(problem && { problem }) };
+	});
 }
 
 export const writeSteps = (folders: [string, string][], steps: Step[]) => ({
@@ -124,8 +167,10 @@ export function foldersOf(settings: string): [string, string][] {
 if (import.meta.main) {
 	try {
 		const folders = foldersOf(readFileSync(process.argv[2]!, 'utf8'));
-		const result = process.argv[3] === '--write' ? writeSteps(folders, ((await Bun.stdin.json()) as { steps: Step[] }).steps) : projectNotes(folders);
-		process.stdout.write(JSON.stringify(result));
+		if (process.argv[3] === '--write') {
+			const { steps, texts } = (await Bun.stdin.json()) as { steps: Step[]; texts?: Edit[] };
+			process.stdout.write(JSON.stringify({ ...writeSteps(folders, steps), ...(texts && { texts: writeTexts(folders, texts) }) }));
+		} else process.stdout.write(JSON.stringify(projectNotes(folders)));
 	} catch (error) {
 		console.error((error as Error).message);
 		process.exitCode = 1;

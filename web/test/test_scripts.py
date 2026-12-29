@@ -373,6 +373,7 @@ class PushTests(unittest.TestCase):
         self.answer = answer = {"code": 200, "headers": {}, "body": b"{}"}
         self.waiting = waiting = []
         self.steps = steps = []
+        self.texts = texts = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_PUT(self):
@@ -389,7 +390,7 @@ class PushTests(unittest.TestCase):
 
             def do_GET(self):
                 body = json.dumps(
-                    {"schema": 1, "answers": waiting, "steps": steps}
+                    {"schema": 1, "answers": waiting, "steps": steps, "texts": texts}
                 ).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
@@ -520,6 +521,7 @@ class PushTests(unittest.TestCase):
         with (
             mock.patch.object(self.push, "DEFAULT_SECURITY_DIR", self.file.parent),
             mock.patch.object(self.push, "STATE", self.file.parent),
+            mock.patch.object(self.push, "GATES", self.file.parent / "gates.jsonl"),
             mock.patch.object(self.push, "URL_FILE", self.file.parent / "web-url"),
             mock.patch.object(
                 self.push, "ATLAS_SETTING", self.file.parent / "atlas-folder"
@@ -535,6 +537,47 @@ class PushTests(unittest.TestCase):
             redirect_stderr(StringIO()) as err,
         ):
             return self.push.main(list(args)), err.getvalue()
+
+    def test_nightly_omits_paths_and_test_output_and_skips_partial_runs(self):
+        full = {
+            "at": "2031-02-01T04:05:06+00:00",
+            "mode": "--all",
+            "folder": "path",
+            "checks": {
+                "app": {"status": 0},
+                "web": {"status": 1, "tests": ["details"]},
+            },
+        }
+        runs = [full, {**full, "mode": "--changed", "checks": {"web": {"status": 0}}}]
+        self.file.with_name("gates.jsonl").write_text("\n".join(map(json.dumps, runs)))
+        self.assertEqual(self.run_main(self.url, "--refresh"), (0, ""))
+        path, _, body = self.requests[-1]
+        self.assertEqual(path, "/api/snapshots/nightly")
+        self.assertEqual(
+            json.loads(body),
+            {
+                "schema_version": 1,
+                "generated": self.push.datetime.fromisoformat(full["at"])
+                .astimezone()
+                .isoformat(),
+                "failed": ["web"],
+            },
+        )
+
+    def test_text_without_a_step_also_reaches_the_mac(self):
+        (self.file.parent / "project-folders").write_text("Projects = ~/none\n")
+        self.texts.append({"note": "Projects/A", "id": "a", "was": "", "body": "Plan"})
+        done = mock.Mock(
+            stdout=b'{"settled":[],"texts":[{"note":"Projects/A","id":"a"}]}'
+        )
+        runs = mock.Mock(side_effect=[done, mock.Mock(stdout=b'{"notes":[]}')])
+        self.assertEqual(self.run_main(self.url, runs=runs), (0, ""))
+        self.assertEqual(
+            json.loads(runs.call_args_list[0].kwargs["input"])["texts"], self.texts
+        )
+        self.assertEqual(
+            self.requests[-1], ("/api/projects/next/settle", "1", done.stdout)
+        )
 
     def test_refresh_makes_the_stack_each_time_and_old_stars_only(self):
         (self.file.parent / "web-url").write_text(f"{self.url}\n")

@@ -31,6 +31,8 @@ async (page, { origin, trip, engine }) => {
 	const flows = {
 		async 'open Calendar from Home and change weeks'(tab) {
 			await tab.goto(origin);
+			await tab.getByRole('link', { name: 'Nightly checks failed' }).click();
+			await tab.locator('#nightly').getByText('Failed · web').waitFor();
 			await tab.getByText('Market day', { exact: true }).waitFor();
 			await tab.getByText('Check the station map', { exact: true }).waitFor();
 			await tab.getByRole('link', { name: 'Today’s calendar' }).click();
@@ -144,6 +146,18 @@ async (page, { origin, trip, engine }) => {
 			await step.getByRole('button', { name: 'Take back' }).click();
 			await step.getByText('The Mac writes this').waitFor({ state: 'hidden' });
 			is('old step', await step.locator('.panel').innerText(), old);
+		},
+		async 'write the plan of a project outside the vault'(tab) {
+			await tab.goto(`${origin}/projects/plan/Workshop/Bench`);
+			await tab.getByRole('button', { name: 'Edit text' }).click();
+			await tab.getByLabel('Project text · Markdown').fill('Use **oak** for the seat.');
+			await tab.getByText('Preview', { exact: true }).click();
+			await tab.locator('details').getByText('oak', { exact: true }).waitFor();
+			await tab.getByRole('button', { name: 'Save text' }).click();
+			await tab.getByText('Waiting for the Mac').waitFor();
+			await tab.reload();
+			await tab.getByText('oak', { exact: true }).waitFor();
+			is('one submission at a time', await tab.getByRole('button', { name: 'Edit text' }).count(), 0);
 		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);

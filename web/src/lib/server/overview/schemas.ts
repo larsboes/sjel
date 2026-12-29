@@ -150,6 +150,7 @@ const stars = object({
 });
 
 const tasks = object({ schema_version: exactly(1), generated: text, tasks: list(task) });
+const nightly = object({ schema_version: exactly(1), generated: text, failed: list(text) });
 const notes = object({ schema_version: exactly(1), generated: text, notes: list(note) });
 
 /** The YAML files of the atlas in their order. One parser reads them, and a mistake is refused with its place. */
@@ -166,7 +167,7 @@ const things: Shape<Atlas> = (value, path) => {
 };
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
-export const SCHEMAS = { decisions, stack, stars, tasks, notes, atlas, finance, machine, storage };
+export const SCHEMAS = { decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 
