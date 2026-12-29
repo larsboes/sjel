@@ -295,7 +295,7 @@ struct SoundscapeUISnapshotTests {
                 let panel = SleepPlanPanel(player: player, night: night, nap: NapOptions(), edit: {})
                     .environment(\.dynamicTypeSize, size)
                 let image = try #require(render(panel, width: 390, height: 900, scheme: scheme))
-                #expect(pixelStats(image).distinctSamples > 20)
+                #expect(pixelStats(image).distinctSamples > 20, "\(scheme), \(size)")
             }
         }
         #expect(player.mode == .focus)
