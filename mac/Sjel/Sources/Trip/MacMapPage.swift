@@ -16,7 +16,6 @@ struct MacWorldMap: View {
             }
         } else {
             SjelWebScreen(server: SjelPaths.webApp, area: .world, record: record) { isNative = true }
-                .id(record)
                 .onAppear(perform: take)
                 .onChange(of: books.chosenOnMap) { take() }
                 .toolbar { Button("Offline Map", systemImage: "map.fill") { isNative = true }.help("Open the native map of the saved records") }

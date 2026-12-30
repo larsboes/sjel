@@ -82,7 +82,7 @@ extension SjelWindow {
             DocumentReviewView().navigationTitle("Document Review")
         case .week, .tasks, .projects, .investments, .life, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
             if let area = tool?.webArea {
-                SjelWebScreen(server: SjelPaths.webApp, area: area).navigationTitle(area.title).id(area)
+                SjelWebScreen(server: SjelPaths.webApp, area: area).navigationTitle(area.title)
             }
         case .finance:
             FinanceView().navigationTitle("Finance")

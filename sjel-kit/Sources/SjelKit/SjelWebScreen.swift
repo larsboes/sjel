@@ -27,7 +27,8 @@ public struct SjelWebScreen: View {
 
     public var body: some View {
         if let server {
-            SjelWebPage(server: server, start: start, onAway: onAway)
+            // A link can replace one page by another at the same place. The model belongs to its first page.
+            SjelWebPage(server: server, start: start, onAway: onAway).id(start)
         } else {
             ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
         }
@@ -152,7 +153,7 @@ private struct SjelWebPage: View {
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    enum Start { case area(SjelWebArea, record: String? = nil), record([String]) }
+    enum Start: Hashable { case area(SjelWebArea, record: String? = nil), record([String]) }
 
     /// The web app leaves out its menu for this name in the user agent: `isScreen` in `web/src/lib/screens/embedded.ts`.
     static let agent = "SjelScreen/1"

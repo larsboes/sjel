@@ -33,6 +33,8 @@
 	const next = $derived(picked && compare ? all.find((p) => p.day > picked.day && p.actual !== undefined) : undefined);
 	const description = $derived(picked ? [formatDay(picked.day), picked.source, euro(picked.value)].join(' · ') : '');
 
+	// One unit is one pixel, so that lines and marks keep their size on a phone.
+	let width = $state(700);
 	const plot = $derived.by(() => {
 		if (days.length < 2) return null;
 		const first = Date.parse(days[0]!.day);
@@ -42,15 +44,20 @@
 		const high = Math.max(...values);
 		const y = (v: number) => high === low ? 90 : 168 - (v - low) / (high - low) * 156;
 		const coords = days.map((p) => ({
-			x: 8 + 684 * (Date.parse(p.day) - first) / span, y: y(p.value)
+			x: 8 + (width - 16) * (Date.parse(p.day) - first) / span, y: y(p.value)
 		}));
-		let line = '', estimates = '', snapshots = '', overlay = '';
+		const week = 7 * 86400000;
+		const measured = days.filter((p) => p.actual !== undefined).map((p) => Date.parse(p.day));
+		let line = '', dots = '', estimates = '', snapshots = '', overlay = '';
 		let previous = -Infinity;
 		for (const [i, p] of days.entries()) {
 			const { x, y: top } = coords[i]!;
 			const date = Date.parse(p.day);
 			if (p.actual !== undefined) {
-				line += (date - previous > 7 * 86400000 ? 'M' + x + ' ' + top + 'h0.01' : 'L' + x + ' ' + top);
+				const starts = date - previous > week;
+				line += (starts ? 'M' : 'L') + x + ' ' + top;
+				// A balance with no neighbour within a week has no line, so it gets a dot.
+				if (starts && !measured.some((other) => other > date && other - date <= week)) dots += 'M' + x + ' ' + top + 'h0.01';
 				previous = date;
 			} else if (p.snapshot) {
 				snapshots += 'M' + (x - 3) + ' ' + (top - 3) + 'h6v6h-6Z';
@@ -61,7 +68,7 @@
 				overlay += 'M' + x + ' ' + y(p.estimate) + 'h0.01';
 			}
 		}
-		return { coords, line, estimates, snapshots, overlay, low, high };
+		return { coords, line, dots, estimates, snapshots, overlay, low, high };
 	});
 </script>
 
@@ -92,21 +99,24 @@
 				{const cursor = $derived(plot.coords[index]!)}
 				<figure>
 					<figcaption class="small muted">
-						{#if broker.length}━ {broker.length} Scalable {broker.length === 1 ? 'balance' : 'balances'}{/if}
-						{#if days.length > broker.length + fills.length}　■ Saved snapshot{/if}
-						{#if fills.length}　◇ {fills.length} estimated {fills.length === 1 ? 'gap' : 'gaps'}{/if}
-						{#if compare && matches.length}　● Same-day estimates{/if}
+						{#if broker.length}<span>━ {broker.length} Scalable {broker.length === 1 ? 'balance' : 'balances'}</span>{/if}
+						{#if days.length > broker.length + fills.length}<span>■ Saved snapshot</span>{/if}
+						{#if fills.length}<span>◇ {fills.length} estimated {fills.length === 1 ? 'gap' : 'gaps'}</span>{/if}
+						{#if compare && matches.length}<span>● Same-day estimates</span>{/if}
 					</figcaption>
 					<div class="scale small muted">{euro(plot.high)}</div>
-					<svg viewBox="0 0 700 180" aria-hidden="true">
-						<path d="M8 12H692 M8 90H692 M8 168H692" stroke="var(--line)" />
-						<path d={plot.line} stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-						<path d={plot.snapshots} fill="currentColor" />
-						<path d={plot.estimates} stroke="currentColor" stroke-width="2" />
-						<path d={plot.overlay} stroke="currentColor" stroke-linecap="round" stroke-width="4" />
-						<line x1={cursor.x} x2={cursor.x} y1="2" y2="178" stroke="currentColor" stroke-dasharray="3 3" />
-						<circle cx={cursor.x} cy={cursor.y} r="5" fill="var(--accent)" stroke="currentColor" />
-					</svg>
+					<div class="plot" bind:clientWidth={width}>
+						<svg viewBox="0 0 {width} 180" aria-hidden="true">
+							<path d="M8 12H{width - 8} M8 90H{width - 8} M8 168H{width - 8}" stroke="var(--line)" />
+							<path d={plot.line} stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+							<path d={plot.dots} stroke="var(--accent)" stroke-width="7" stroke-linecap="round" />
+							<path d={plot.snapshots} fill="currentColor" />
+							<path d={plot.estimates} stroke="currentColor" stroke-width="2" />
+							<path d={plot.overlay} stroke="currentColor" stroke-linecap="round" stroke-width="4" />
+							<line x1={cursor.x} x2={cursor.x} y1="2" y2="178" stroke="currentColor" stroke-dasharray="3 3" />
+							<circle cx={cursor.x} cy={cursor.y} r="5" fill="var(--accent)" stroke="currentColor" />
+						</svg>
+					</div>
 					<div class="scale small muted">{euro(plot.low)}</div>
 					<div class="controls small muted"><span>{formatDay(days[0]!.day)}</span><span>{formatDay(days.at(-1)?.day)}</span></div>
 					<div class="controls">
@@ -226,7 +236,10 @@
 	.amount { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.15; letter-spacing: -.03em; }
 	.scale { text-align: end; }
 	svg, input[type="range"] { inline-size: 100%; display: block; }
-	svg { fill: none; }
+	/* The width of the drawing must not hold the panel open when the window gets narrower. */
+	.plot { overflow: hidden; block-size: 11.25rem; }
+	svg { fill: none; block-size: 100%; }
+	figcaption { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 	input, select, label { min-block-size: 2.75rem; accent-color: var(--accent); }
 	label { display: inline-flex; gap: .5rem; align-items: center; }
 	.comparison { border-inline-start: .2rem solid var(--accent); padding-inline-start: 1rem; }
