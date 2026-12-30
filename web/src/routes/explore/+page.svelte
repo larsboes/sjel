@@ -3,6 +3,6 @@
 	let { data } = $props();
 </script>
 <svelte:head><title>{data.tools ? 'Technology graph' : 'Explore'} · Sjel</title></svelte:head>
-{#key JSON.stringify([data.tools, data.at, data.version, data.map])}
+{#key JSON.stringify([data.tools, data.at, data.version, data.view])}
 	<Workspace {data}/>
 {/key}

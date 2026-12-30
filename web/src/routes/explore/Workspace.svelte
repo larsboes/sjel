@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
 	import Graph from '#lib/explore/Graph.svelte';
+	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
 	import LocalFilm from '#lib/explore/LocalFilm.svelte';
 	import { located } from '#lib/explore/geo.js';
@@ -26,7 +27,10 @@
 	const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
 	const kinds = $derived([...new Set(nodes.map((n) => n.kind))].sort());
 	const initial = untrack(() => data.at);
-	let mode = $state(untrack(() => (data.map ? 'Map' : 'Graph')));
+	let mode = $state<string>(untrack(() => data.view));
+	/** The drawing that a record from the list opens in. */
+	let drawing = $state(untrack(() => (data.view === 'Space' ? 'Space' : 'Graph')));
+	const drawn = $derived(mode === 'Graph' || mode === 'Space');
 	let selected = $state(initial);
 	let trip = $state(initial.startsWith('trip:') || initial.startsWith('film:') ? initial : '');
 	let year = $state(''),
@@ -139,7 +143,7 @@
 				}
 			}
 		}
-		if (fromList) mode = 'Graph';
+		if (fromList) mode = drawing;
 		empty();
 		inspector?.scrollTo(0, 0);
 	}
@@ -258,8 +262,8 @@
 	<div class="top">
 		<h1>{tools ? 'Technology graph' : 'Explore'}</h1>
 		<div class="segments">
-			{#each tools ? ['Graph', 'List'] : ['Graph', 'Map', 'List'] as v}
-				<label><input name="view" type="radio" value={v} bind:group={mode} />{v}</label>
+			{#each tools ? ['Graph', 'Space', 'List'] : ['Graph', 'Space', 'Map', 'List'] as v}
+				<label><input name="view" type="radio" value={v} bind:group={mode} onchange={() => drawn && (drawing = mode)} />{v}</label>
 			{/each}
 		</div>
 		{#if tools}
@@ -357,7 +361,7 @@
 			{/if}
 		{/if}
 	</div>
-	{#if finding && mode === 'Graph'}
+	{#if finding && drawn}
 		<div class="bar">
 			<select aria-label="Path destination" class="input" bind:value={destination}>
 				<option value="">Connect to…</option>
@@ -372,12 +376,17 @@
 			<button class="button" disabled={busy} onclick={() => undo && save(undo)}>Undo</button>
 		</div>{/if}
 	<div class="workspace">
-		<section class="stage panel" aria-label={mode}>
+		<section class={['stage panel', { turns: mode === 'Space' }]} aria-label={mode}>
 			<div hidden={mode !== 'Graph'} class="view">
 				{#if nodes.length}<Graph {nodes} {links} {selected} {path} onselect={(id) => pick(id)} />{:else}<p class="empty">
 						No records available.
 					</p>{/if}
 			</div>
+			{#if mode === 'Space' && nodes.length}
+				<div class="view">
+					<Space {nodes} {links} {selected} {path} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))} />
+				</div>
+			{/if}
 			{#if !tools}
 				<div hidden={mode !== 'Map'} class="view">
 					{#if regionPoints.length}<World
@@ -456,7 +465,7 @@
 					</div>
 				{/if}
 				{#if record.kind === 'film'}{#key record.id}<LocalFilm />{/key}{/if}
-				{#if path.length && mode === 'Graph'}
+				{#if path.length && drawn}
 					<h3>How they connect</h3>
 					{#each path as id, i}
 						{const previous = $derived(path[i - 1])}
@@ -698,5 +707,9 @@
 		.stage {
 			height: clamp(23.75rem, calc(100svh - 29rem), 34rem);
 		}
+	}
+	/* A finger on it turns the picture, so the page keeps some room to scroll. */
+	.stage.turns {
+		max-height: calc(100svh - 7rem);
 	}
 </style>

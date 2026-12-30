@@ -26,8 +26,12 @@ import { trips } from '../src/lib/server/trips/migrations.js';
 import { changePacking, changeTrip, createTrip, readTrip } from '../src/lib/server/trips/service.js';
 import { blankItem, type ItemChanges, type Operation } from '../src/lib/trips/model.js';
 import { addDays, localTime } from '../src/lib/trips/time.js';
-import { decisions, scan, stack, stars } from './fixtures.js';
+import { decisions, scan, stack as smallStack, stars as smallStars } from './fixtures.js';
+import { large } from './large.js';
 
+/** `SJEL_DEMO_LARGE=1500` fills the technology graph with that many invented packages. */
+const size = Number(process.env.SJEL_DEMO_LARGE);
+const { stack, stars } = size ? large(size) : { stack: smallStack, stars: smallStars };
 const folder = process.argv[2];
 if (!folder) throw new Error('Usage: bun test/demo.ts <new data folder>');
 const file = join(folder, 'sjel.sqlite');
