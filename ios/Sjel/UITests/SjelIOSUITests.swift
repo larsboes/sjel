@@ -370,6 +370,19 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sleep History"].appears(within: 5))
     }
 
+    /// The page stayed empty when the link pushed it while the sheet closed.
+    func testTheSleepLinkDrawsItsPageFromAnOpenSheet() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        for (link, title) in [("soundscape", "Sound"), ("transit", "Travel"), ("homelab", "Homelab")] {
+            XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "sjel://\(link)")))
+            XCTAssertTrue(app.navigationBars[title].appears(within: 10))
+        }
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "sjel://soundscape/sleep")))
+        XCTAssertTrue(app.buttons["soundscape.library.open"].appears(within: 10))
+    }
+
     func testAppHandlesLinksWhileASheetIsOpen() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]

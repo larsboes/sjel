@@ -96,6 +96,7 @@ SLEEP = (
     "testSoundSettingsAndAlarmDoNotStartPlaybackOrArmTimer",
     "testSyncShowsPeerPlayingOnThePlayer",
     "testEverySjelLinkOpensItsPlace",
+    "testTheSleepLinkDrawsItsPageFromAnOpenSheet",
     "testTodayReachesSettingsInboxSoundAndBike",
 )
 TRAVEL = (

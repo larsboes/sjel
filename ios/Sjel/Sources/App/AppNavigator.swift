@@ -141,6 +141,13 @@ final class AppNavigator {
     }
 
     func open(_ place: SjelPlace, keepsBikePage: Bool = false) {
+        // SwiftUI never draws a page that it pushes while a sheet closes. Without the animations, both are done at once.
+        var jump = Transaction()
+        jump.disablesAnimations = sheet != nil && place.page != nil
+        withTransaction(jump) { show(place, keepsBikePage: keepsBikePage) }
+    }
+
+    private func show(_ place: SjelPlace, keepsBikePage: Bool) {
         sheet = place.sheet
         if let tab = place.tab { self.tab = tab }
         switch place.page {
