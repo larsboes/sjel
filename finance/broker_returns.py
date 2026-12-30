@@ -367,8 +367,9 @@ def compare_history(report, path):
         estimate = point["securities"] + point["cash"] if point else None
         row["estimate"] = estimate
         row["difference"] = None if estimate is None else estimate - row["broker"]
-        if point and "possible_basis" in point:
-            row["possible_basis"] = point["possible_basis"]
+        for field in ("possible_basis", "verified_adjustments"):
+            if point and field in point:
+                row[field] = point[field]
     differences = [abs(p["difference"]) for p in rows if p["difference"] is not None]
     return {
         "days": rows,

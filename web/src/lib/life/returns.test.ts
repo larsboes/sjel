@@ -33,8 +33,9 @@ test('an estimate never replaces a measured point or mixes different portfolios'
 		account: 'fund', ready: true, rejected_days: [], books: [], daily: null, portfolio: [],
 		points: [{ ...start, day: '2029-01-01', series: 'other' }, ...points],
 		estimates: { priced: 1, instruments: 1, missing_months: [], values: [
-			{ day: start.day, cash: 0, securities: 1, possible_basis: null },
-			{ day: '2029-12-01', cash: 300, securities: 1200, possible_basis: null }
+			{ day: start.day, cash: 0, securities: 1, possible_basis: null, verified_adjustments: [] },
+			{ day: '2029-12-01', cash: 300, securities: 1200, possible_basis: null,
+				verified_adjustments: [{ factor: 3, extra: 800 }] }
 		] }
 	};
 	expect(timeline(report).map((p) => [p.day, p.source, p.value])).toEqual([
@@ -45,6 +46,9 @@ test('an estimate never replaces a measured point or mixes different portfolios'
 	] });
 	expect(actual[1]).toMatchObject({ value: 0, source: 'Scalable', estimate: 1, difference: 1, snapshot: start });
 	expect(actual[2]).toMatchObject({ repeated: true, difference: null });
+	expect(actual[0]).toMatchObject({ value: 1500, original: 700, estimate: 1500 });
+	const matched = timeline({ ...report, portfolio: [{ day: '2029-12-01', broker: 1590 }] });
+	expect(matched[0]).toMatchObject({ value: 1590, original: 700, estimate: 1500, difference: -90 });
 });
 
 test('a later failed export leaves the month without a performance comparison', () => {

@@ -17,11 +17,14 @@ export function timeline(report: BrokerReturns) {
 		const snapshot = snapshots.get(day);
 		const model = estimates.get(day);
 		const estimate = model ? total(model) : null;
+		const adjustments = model?.verified_adjustments ?? [];
+		const original = estimate !== null && adjustments.length
+			? estimate - adjustments.reduce((sum, item) => sum + item.extra, 0) : null;
 		const difference = actual !== undefined && estimate !== null ? estimate - actual : null;
 		const repeated = actual !== undefined && previous === actual;
 		if (actual !== undefined) previous = actual;
 		return {
-			day, actual, snapshot, estimate, difference, repeated, model,
+			day, actual, snapshot, estimate, difference, repeated, model, adjustments, original,
 			value: actual ?? (snapshot ? total(snapshot) : estimate!),
 			source: actual !== undefined ? 'Scalable' : snapshot ? 'Snapshot' : 'Estimate'
 		};

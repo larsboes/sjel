@@ -24,7 +24,7 @@ export const sample = {
 		estimates: {
 			instruments: 2, priced: 2, missing_months: [],
 			values: [
-				{ day: '2026-11-06', cash: 100000, securities: 3190000 },
+				{ day: '2026-11-06', cash: 100000, securities: 3190000, verified_adjustments: [{ factor: 2, extra: 55000 }] },
 				{ day: '2026-11-13', cash: 100000, securities: 3160000 },
 				{ day: '2026-11-20', cash: 100000, securities: 3300000 }
 			]

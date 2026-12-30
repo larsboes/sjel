@@ -13,6 +13,7 @@
 	const days = $derived(all.filter((p) => p.day.startsWith(year)));
 	const broker = $derived(days.filter((p) => p.actual !== undefined));
 	const fills = $derived(days.filter((p) => p.source === 'Estimate'));
+	const corrected = $derived(days.filter((p) => p.original !== null));
 	const matches = $derived(days.filter((p) => p.difference !== null)
 		.sort((a, b) => Math.abs(b.difference!) - Math.abs(a.difference!)));
 	const outliers = $derived(matches.filter((p) => p.actual && Math.abs(p.difference!) * 100 > Math.abs(p.actual)));
@@ -125,10 +126,26 @@
 			{/if}
 			{#if picked.model && (compare || picked.source === 'Estimate')}
 				<p class="small">Reconstructed securities {euro(picked.model.securities)} · Cash {euro(picked.model.cash)}</p>
+				{#if picked.original !== null && picked.estimate !== null}
+					<p class="small">Verified share adjustment ({picked.adjustments.map((a) => a.factor + '×').join(', ')}) · Original estimate {euro(picked.original)} · Corrected estimate <strong>{euro(picked.estimate)}</strong></p>
+				{/if}
 			{/if}
 			{#if compare && matches.length}
 				<div class="comparison">
 					<p>{matches.length} matched dates · Median absolute gap <b>{euro(median)}</b> · {outliers.length} over 1%</p>
+					{#if corrected.length}
+						<details>
+							<summary>Verified share adjustments on {corrected.length} {corrected.length === 1 ? 'date' : 'dates'}</summary>
+							<p class="small">Historical quotes already reflect later share issues. Only reconstructed share counts change.</p>
+							<div class="gaps">
+								{#each corrected as p (p.day)}
+									<button type="button" class="button quiet" aria-pressed={p.day === picked.day} onclick={() => (index = days.indexOf(p))}>
+										{formatDay(p.day)} · {euro(p.estimate! - p.original!, true)}
+									</button>
+								{/each}
+							</div>
+						</details>
+					{/if}
 					{#if picked.difference !== null && picked.estimate !== null}
 						<p>Estimate {euro(picked.estimate)} · <b>{euro(picked.difference, true)}</b> vs Scalable
 							{#if picked.actual}({(100 * picked.difference / Math.abs(picked.actual)).toFixed(2)}%){/if}
@@ -142,8 +159,10 @@
 						{#if next?.actual !== undefined}
 							<p class="small">Against the next Scalable balance on {formatDay(next.day)}, the same estimate differs by {euro(picked.estimate - next.actual, true)}. Prices and cash can change between readings.</p>
 						{/if}
+					{:else if picked.actual === undefined}
+						<p class="small">Scalable has no chart reading for this date. It stays outside the gap statistics.</p>
 					{:else}
-						<p class="small">This date lacks a matched pair. Choose a difference below.</p>
+						<p class="small">No complete estimate for this date. Choose a difference below.</p>
 					{/if}
 					<div class="controls">
 						<h3>Largest differences</h3>

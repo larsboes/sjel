@@ -292,6 +292,15 @@ For closed positions without a recorded adjustment, `possible_basis` flags a pos
 It compares trade amounts per unit with the historic price ranges, independently of portfolio balances.
 The hypothetical `extra` is in cents. It never changes reported values or estimates.
 
+For positions sold before a later split or bonus issue, record reviewed evidence in private `Broker history/verified-actions.json`.
+Use an object keyed by ISIN. Each entry holds the first adjusted trading date (`ex_date`), integer `factor`,
+an HTTPS `source` and `prices` mapping each reviewed Berlin date to its adjusted EUR quote as a decimal string.
+Verify both the issuer action and the price basis against historical trades before recording a quote.
+Only a matching quote before the ex-date qualifies. The position must have closed through trades before that date.
+A recorded split takes precedence. Remove an entry to stop applying that correction on the next report.
+The report includes the corrected estimate and `verified_adjustments` with each factor and change in cents.
+The source and security identifier stay on the Mac. Broker balances, funding and cash stay unchanged.
+
 ## Statement coverage
 
 ```sh

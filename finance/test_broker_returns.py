@@ -250,7 +250,7 @@ class BrokerReturns(unittest.TestCase):
         self.assertEqual((status["stage"], status["state"]), ("chart", "check"))
         self.assertEqual(self.report()["portfolio"][1]["day"], "2030-01-04")
 
-    def test_unrecorded_adjustment_is_a_hint_only(self):
+    def test_closed_position_needs_a_verified_action_and_matching_quote(self):
         buy = self.items[1] | {"isin": "XX0000000002"}
         self.items.extend(
             [
@@ -284,6 +284,30 @@ class BrokerReturns(unittest.TestCase):
         point = self.report()["estimates"]["values"][0]
         self.assertEqual(point["securities"], 9000)
         self.assertEqual(point["possible_basis"], {"factor": 3, "extra": 4000})
+        evidence = archive(self.ledger) / "verified-actions.json"
+        action = {
+            "factor": 3,
+            "ex_date": "2030-01-05",
+            "source": "https://example.org/action",
+            "prices": {"2030-01-03": "10.00"},
+        }
+        evidence.write_text(json.dumps({"XX0000000002": action}))
+        report = self.report()
+        revised = report["estimates"]["values"][0]
+        self.assertEqual(revised["securities"], 13000)
+        self.assertEqual(revised["cash"], point["cash"])
+        self.assertEqual(revised["verified_adjustments"], [point["possible_basis"]])
+        self.assertNotIn("possible_basis", revised)
+        self.assertNotIn("XX0000000002", json.dumps(report))
+        self.assertNotIn("example.org", json.dumps(report))
+        chart = self.root / "max.json"
+        chart.write_text(portfolio(3))
+        self.assertEqual(compare_history(report, chart)["days"][0]["difference"], 101)
+        for change in ({"prices": {"2030-01-03": "30"}}, {"ex_date": "2030-01-04"}):
+            evidence.write_text(json.dumps({"XX0000000002": action | change}))
+            self.assertEqual(
+                self.report()["estimates"]["values"][0]["securities"], 9000
+            )
 
     def test_same_day_swaps_do_not_hide_the_dates_between_them(self):
         for day in (3, 6):
@@ -306,6 +330,19 @@ class BrokerReturns(unittest.TestCase):
                 | {"quantity": quantity, "last_event_datetime": "2030-01-05T00:00:00Z"}
             )
         self.snapshot(7, quantity=6)
+        archive(self.ledger).mkdir(exist_ok=True)
+        (archive(self.ledger) / "verified-actions.json").write_text(
+            json.dumps(
+                {
+                    ISIN: {
+                        "factor": 3,
+                        "ex_date": "2030-01-05",
+                        "source": "https://example.org/action",
+                        "prices": {"2030-01-04": "10"},
+                    }
+                }
+            )
+        )
         for close, adjustments in ((10, 1), (30, 0)):
             self.price(day=4, close=close)
             estimates = self.report()["estimates"]

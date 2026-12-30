@@ -258,11 +258,59 @@ def possible_bases(ledger, history):
     return result
 
 
+def verified_actions(ledger, history, through):
+    """Only use reviewed quotes for positions already closed before the ex-date."""
+    path = archive(ledger) / "verified-actions.json"
+    if not path.exists():
+        return {}
+    try:
+        actions = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+        result = {}
+        for isin, row in actions.items():
+            filename(isin, "max")
+            day = date.fromisoformat(row["ex_date"])
+            factor = row["factor"]
+            if (
+                not isinstance(factor, int)
+                or factor < 2
+                or not row["source"].startswith("https://")
+                or not row["prices"]
+            ):
+                raise ValueError
+            if not all(isinstance(p, str) for p in row["prices"].values()):
+                raise ValueError
+            prices_by_day = {
+                date.fromisoformat(d): Decimal(p) for d, p in row["prices"].items()
+            }
+            if any(
+                d >= day or not p.is_finite() or p <= 0
+                for d, p in prices_by_day.items()
+            ):
+                raise ValueError
+            earlier = [
+                m
+                for m in history.values()
+                if m.isin == isin and m.change and m.day < day
+            ]
+            if day > through or not earlier or sum(m.change for m in earlier):
+                continue
+            if any(m.cancelled or m.side not in ("BUY", "SELL") for m in earlier):
+                continue
+            result[isin] = (factor, prices_by_day)
+        return result
+    except BAD_DATA as exc:
+        raise ValueError(
+            "Check ex-dates, factors, sources and prices in verified-actions.json."
+        ) from exc
+
+
 def reconstruct(ledger, history, rows, through, excluded):
     """Value all units on the same day. Never fill gaps from another day or from a trade."""
     marks = closes(ledger, history, through)
     adjustments = adjusted_units(history, marks)
     possible = possible_bases(ledger, history)
+    verified = verified_actions(ledger, history, through)
+    applied = set()
     changes = defaultdict(Counter)
     cash = Counter()
     transfer_days = set()
@@ -323,7 +371,27 @@ def reconstruct(ledger, history, rows, through, excluded):
                             "cash": balance,
                         }
                     )
-                    suspects = active.keys() & possible.keys()
+                    corrections = []
+                    for key in sorted(
+                        (active.keys() & verified.keys()) - adjustments.keys()
+                    ):
+                        factor, reviewed = verified[key]
+                        if reviewed.get(day) != quotes[key]:
+                            continue
+                        held = active[key] * quotes[key]
+                        extra = int(
+                            (quantize_money(held * factor) - quantize_money(held)) * 100
+                        )
+                        values[-1]["securities"] += extra
+                        corrections.append({"factor": factor, "extra": extra})
+                        applied.add(key)
+                    if corrections:
+                        values[-1]["verified_adjustments"] = corrections
+                    suspects = (
+                        (active.keys() & possible.keys())
+                        - verified.keys()
+                        - adjustments.keys()
+                    )
                     if len(suspects) == 1:
                         key = next(iter(suspects))
                         factor = possible[key]
@@ -338,7 +406,7 @@ def reconstruct(ledger, history, rows, through, excluded):
     covered.update(d.strftime("%Y-%m") for d in excluded)
     return {
         "values": values,
-        "split_adjustments": len(adjustments),
+        "split_adjustments": len(adjustments) + len(applied),
         "missing_months": sorted(months - covered),
         "instruments": len(instruments(history)),
         "priced": len({k for prices_on_day in marks.values() for k in prices_on_day}),

@@ -92,6 +92,7 @@ Expand a source, year and month to see the recorded activity. Ledger activity al
 **Scalable portfolio** opens with the broker’s full history of securities and cash.
 On dates without a broker value, the chart uses a saved snapshot, then a [reconstructed value](../finance/README.md#daily-snapshots-and-historical-prices).
 Choose a year and move the slider to inspect a date. **Compare estimates** shows same-day differences and possible explanations.
+Expand **Verified share adjustments** to inspect the original and corrected estimates. Differences use the corrected value.
 The next broker reading provides timing context only. Estimates never enter plan comparisons.
 Expand **All securities accounts** for the separate history excluding cash.
 The scheduled `--refresh` run without an explicit URL collects a daily balance when `~/.config/sjel/finance-daily` exists.
