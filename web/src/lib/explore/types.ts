@@ -9,6 +9,7 @@ export type ExploreNode = {
 	start?: string;
 	end?: string;
 	status?: string;
+	sample?: boolean;
 	findings?: number;
 	urgent?: boolean;
 	group?: string;
@@ -23,4 +24,5 @@ export type ExploreLink = {
 	inferred?: boolean;
 	source?: string;
 };
-export type ExploreData = { schema: number; saved_at: number; nodes: ExploreNode[]; links: ExploreLink[] };
+export type Suggestion = { from: string; to: string; relation: 'film'; reason: string };
+export type ExploreData = { suggestions?: Suggestion[]; schema: number; saved_at: number; nodes: ExploreNode[]; links: ExploreLink[] };

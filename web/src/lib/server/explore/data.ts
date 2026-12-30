@@ -11,6 +11,8 @@ import { scanNames } from '../rooms/store.js';
 import { splatOf } from '../rooms/splats.js';
 import { listTrips, readTrip } from '../trips/service.js';
 import { placeOf } from '../trips/vault.js';
+import { geography, type TripText } from './geography.js';
+import { proposals } from './proposals.js';
 import { decisions } from './changes.js';
 
 type Row = { id: string; name: string; fields: string; links: string };
@@ -115,8 +117,10 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		const id = add('circle', key, circle.name, circle.label);
 		for (const member of circle.members) link(member, id, 'circle', circle.label);
 	}
+	const tripText = new Map<string, TripText>();
 	for (const trip of listTrips(db)) {
-		const id = add('trip', trip.id, trip.title, join(trip.start ?? '', trip.status), {
+		const id = add('trip', trip.id, trip.title, join(trip.sample ? 'Example trip' : '', trip.start ?? '', trip.status), {
+			sample: trip.sample,
 			href: '/trips/' + url(trip.id),
 			start: trip.start ?? undefined,
 			end: trip.end ?? undefined,
@@ -125,6 +129,11 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		targets.set(trip.id, id);
 		if (trip.newer) continue;
 		const { plan, loose, packing } = readTrip(db, trip.id);
+		const items = plan.days.flatMap(d => d.items.filter(i=>!i.alternative_to));
+		tripText.set(id, {
+			names:items.flatMap(i=>[i.title,i.location,i.destination]),
+			notes:[plan.notes,...plan.days.flatMap(d=>[d.title,d.notes])]
+		});
 		let order = 0;
 		for (const day of plan.days)
 			for (const item of day.items) {
@@ -181,7 +190,10 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			const to = ref.id && targets.get(ref.id);
 			if (!to || ref.in === 'home_base' || ref.in === 'container' || (ref.in === 'trips' && from.startsWith('place:')))
 				continue;
-			if (from.startsWith('trip:') && to.startsWith('place:')) continue;
+			if (from.startsWith('trip:') && to.startsWith('place:')) {
+				if (!edges.some(e=>e.from===from && e.to===to)) link(from,to,'mentions','Place mentioned',{source:'Imported link'});
+				continue;
+			}
 			link(from, to, 'reference', 'Referenced', { source: 'Imported link' });
 		}
 	}
@@ -189,28 +201,16 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	if (films.state === 'ok')
 		for (const film of films.data.films) {
 			const id = add('film', film.id, film.title, join(film.month, film.status), { start: film.month, status: film.status });
-			for (const { lat, lon } of film.points) {
-				if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-				const area = add('footage', lat + ',' + lon, 'Area · ' + lat + ', ' + lon, 'Approximate capture area', { lat, lon });
-				link(id, area, 'footage', 'Footage near', { source: 'Rounded clip location' });
+			for (const [relation,cells] of [['footage',film.points],['mapArea',film.maps]] as const) {
+				for (const { lat, lon } of cells) {
+					if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+					const area = add('footage', lat + ',' + lon, 'Area · ' + lat + ', ' + lon, 'Approximate area', { lat, lon });
+					if (relation === 'footage') link(id, area, relation, 'Footage near', { source: 'Rounded camera location' });
+					else link(id,area,relation,'Shown on map',{source:'Film plan'});
+				}
 			}
 		}
-	// The distance is to a rounded area centre. Never infer a visit or a film assignment from it.
-	const places = [...nodes.values()].filter((p) => p.kind === 'place');
-	const radians = Math.PI / 180;
-	for (const area of nodes.values()) {
-		if (area.kind !== 'footage' || area.lat === undefined || area.lon === undefined) continue;
-		for (const place of places) {
-			if (place.lat === undefined || place.lon === undefined || Math.abs(place.lat - area.lat) > 0.1) continue;
-			const a = Math.sin((place.lat - area.lat) * radians / 2) ** 2 +
-				Math.cos(place.lat * radians) * Math.cos(area.lat * radians) *
-				Math.sin((place.lon - area.lon) * radians / 2) ** 2;
-			const km = 12742 * Math.asin(Math.sqrt(a));
-			if (km <= 10) link(area.id, place.id, 'near', 'Near area centre', {
-				source: km < 1 ? 'Under 1 km' : 'About ' + Math.round(km) + ' km'
-			});
-		}
-	}
+	geography(nodes,edges,tripText,films.state==='ok'?films.data.destinations:[]);
 	const edits = decisions(db, people).filter((e) => nodes.has(e.from) && nodes.has(e.to));
 	for (const e of edits)
 		if (e.active) {
@@ -228,6 +228,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		schema: 1,
 		saved_at: Date.now(),
 		nodes: [...nodes.values()],
+		suggestions: proposals([...nodes.values()],links),
 		links,
 		edits,
 		filmDate: films.state === 'ok' ? films.data.generated : ''

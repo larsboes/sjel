@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { frame, markers } from './geo.js';
-import { journey, suggestions } from './journey.js';
+import { journey } from './journey.js';
 
 const a = { id: 'a', kind: 'place', label: 'East', detail: '', lat: 20, lon: 179.8 };
 const b = { ...a, id: 'b', label: 'West', lon: -179.9 };
@@ -41,15 +41,15 @@ test('a confirmed film shares the route of a single trip, never an inferred one'
 	}
 });
 
-test('a possible trip is explained, and a conflicting date rules it out', () => {
-	const film = { id: 'film:b', kind: 'film', label: 'East coast', start: '2025-03', detail: '' };
-	const trip = { id: 'trip:a', kind: 'trip', label: 'East coast by rail', detail: '' };
-	const links = [
-		{ from: film.id, to: 'x', relation: 'footage', label: 'Area' },
-		{ from: 'x', to: 'p', relation: 'near', label: 'Near' },
-		{ from: trip.id, to: 'p', relation: 'stop', label: 'Stop' }
-	];
-	expect(suggestions(film, [trip], links)[0]?.reason).toBe('Similar title · Footage near a stop');
-	expect(suggestions(film, [{ ...trip, start: '2024-03-10' }], links)).toEqual([]);
-	expect(suggestions(trip, [film], [...links, { from: film.id, to: trip.id, relation: 'film', label: 'Linked' }])).toEqual([]);
+test('named destinations fill gaps without adding a scheduled stop', () => {
+	const trip = { id: 'trip:a', kind: 'trip', label: 'East', detail: '' };
+	const dest = { ...a, kind: 'destination' };
+	const nodes = [dest, b, trip];
+	const links = [{ from: trip.id, to: a.id, label: 'Named', relation: 'destination' }];
+	const show = (layer: string) => journey(nodes, links, trip.id, '', layer, '');
+	expect(show('').places).toEqual([dest]);
+	expect(show('').line).toEqual([]);
+	links.push({ from: trip.id, to: b.id, label: 'Scheduled', relation: 'stop' });
+	expect(show('').places).toEqual([b]);
+	expect(show('destination').places).toEqual([dest]);
 });

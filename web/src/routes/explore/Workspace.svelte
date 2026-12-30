@@ -4,8 +4,9 @@
 	import Graph from '#lib/explore/Graph.svelte';
 	import World from '#lib/explore/World.svelte';
 	import LocalFilm from '#lib/explore/LocalFilm.svelte';
+	import { located } from '#lib/explore/geo.js';
 	import { pathBetween } from '#lib/explore/graph.js';
-	import { journey, neighbours, suggestions } from '#lib/explore/journey.js';
+	import { journey, neighbours } from '#lib/explore/journey.js';
 	import { connections } from '#lib/explore/relations.js';
 	import type { ExploreData, ExploreNode, ExploreLink } from '#lib/explore/types.js';
 	import type { life } from '#lib/server/explore/data.js';
@@ -44,7 +45,12 @@
 	let inspector: HTMLElement;
 	let region = $state(initial.startsWith('city:') || initial.startsWith('country:') ? initial : '');
 	const regionPoints = $derived.by(() => {
-		if (!region) return route.places;
+		if (!region) {
+			const focus = byId.get(selected);
+			if (focus?.kind === 'destination' && located(focus) && !trip && !year && !layer && !route.places.some(p => p.id === selected))
+				return [...route.places, focus];
+			return route.places;
+		}
 		if (region.startsWith('person:')) {
 			const met = new Set(links.filter((e) => e.from === region && e.relation === 'meeting').map((e) => e.to));
 			return route.places.filter((p) => met.has(p.id));
@@ -89,7 +95,10 @@
 	const linkedFilms = $derived(new Set(links.filter((e) => e.relation === 'film').map((e) => e.from)));
 	const route = $derived(journey(nodes, links, trip, year, layer, day));
 	const path = $derived(destination ? pathBetween(links, selected, destination) : []);
-	const proposed = $derived(record ? suggestions(record, nodes, links) : []);
+	const proposed = $derived((dataset.suggestions ?? []).flatMap(s => {
+		const node = byId.get(s.from === selected ? s.to : s.to === selected ? s.from : '');
+		return node ? [{ ...s, node }] : [];
+	}));
 	const endpoint = (withPeople: boolean) => (withPeople ? '/api/records/people/explore' : '/api/explore');
 	const choices = $derived(
 		sorted.filter((n) => n.id !== selected && n.kind === (rule?.from === record?.kind ? rule?.to : rule?.from))
@@ -120,7 +129,7 @@
 				year = '';
 				day = '';
 				layer = '';
-			} else if (node?.kind === 'place' || node?.kind === 'footage') {
+			} else if (node?.kind === 'place' || node?.kind === 'footage' || node?.kind === 'destination') {
 				if (!regionPoints.some((p) => p.id === id)) {
 					region = '';
 					trip = '';
@@ -289,7 +298,7 @@
 			</select>
 			<select class="input" aria-label="Trip or film" value={trip} onchange={(e) => mapTrip(e.currentTarget.value)}>
 				<option value="">All trips and films</option>
-				{#each route.matching as n}<option value={n.id}>{n.label} · {n.start ?? n.kind}</option>{/each}
+				{#each route.matching as n}<option value={n.id}>{n.label} · {n.sample ? 'Example' : n.start ?? n.kind}</option>{/each}
 			</select>
 			{#if region}<button class="button" onclick={() => mapTrip('')}>Clear {byId.get(region)?.label}</button>{/if}
 			{#if trip && route.dates.length}
@@ -304,7 +313,7 @@
 						Scheduled
 					</option>
 					{#if people}<option value="meeting">Meeting places</option>{/if}
-					<option value="visit">Visited</option><option value="alternative">Alternatives</option><option value="footage">
+					<option value="destination">Named destinations</option><option value="visit">Visited</option><option value="alternative">Alternatives</option><option value="footage">
 						Film locations
 					</option>
 				</select>
@@ -416,6 +425,9 @@
 			{#if record}
 				<h2>{record.label}</h2>
 				<p class="muted">{record.detail}</p>
+				{#if record.kind === 'destination'}
+					<p class="muted small">Approximate location from <a href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> and CountryInfo.</p>
+				{/if}
 				{#if record.kind === 'film' && 'filmDate' in data.dataset && data.dataset.filmDate}
 					<p class="muted small">Indexed {data.dataset.filmDate.slice(0, 10)}</p>
 				{/if}
@@ -473,11 +485,11 @@
 				{/if}
 				{#if proposed.length}
 					<h3>Possible links · check first</h3>
-					{#each proposed as { node: n, reason }}
+					{#each proposed as { node: n, reason, from, to, relation }}
 						<button
 							class="row"
 							disabled={busy}
-							onclick={() => (record?.kind === 'film' ? connect(n.id, selected, 'film') : connect(selected, n.id, 'film'))}
+							onclick={() => connect(to, from, relation)}
 						>
 							<span>Confirm link to {n.label}{n.start ? ' · ' + n.start : ''}<small>{reason}</small></span>
 						</button>

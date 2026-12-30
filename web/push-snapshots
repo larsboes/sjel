@@ -421,6 +421,19 @@ def apply_answers(url: str) -> tuple[list[dict[str, str]], str]:
     )
 
 
+def push_films() -> str:
+    try:
+        subprocess.run(
+            [str(Path(__file__).with_name("send-films")), "--scheduled"],
+            capture_output=True,
+            check=True,
+            timeout=600,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "Cannot update the film index. Check the folders with web/send-films."
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -443,6 +456,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Also send read-only Mac services, outdated packages and storage snapshots.",
     )
     args = parser.parse_args(argv)
+    films = (
+        args.refresh and not args.url and URL_FILE.with_name("film-on-web").is_file()
+    )
     if not args.url:
         try:
             args.url = base_url(URL_FILE.read_text().strip())
@@ -520,6 +536,11 @@ def main(argv: list[str] | None = None) -> int:
         error = push_storage(args.url)
         print(f"storage: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)
+    if films:
+        error = push_films()
+        if error:
+            print(f"films: {error}", file=sys.stderr)
+            failed = True
     return int(failed)
 
 

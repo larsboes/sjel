@@ -31,7 +31,7 @@ export function pathBetween(links: ExploreLink[], from: string, to: string): str
 const priority = (e: ExploreLink) => ['film', 'companion', 'meeting'].includes(e.relation) ? 0 : e.order ?? Infinity;
 
 const categories: Record<string, string> = {
-	trip: 'Trips', place: 'Places', person: 'People', circle: 'People', city: 'Geography', country: 'Geography', film: 'Films', footage: 'Film locations',
+	trip: 'Trips', place: 'Places', person: 'People', circle: 'People', destination: 'Geography', city: 'Geography', country: 'Geography', film: 'Films', footage: 'Film locations',
 	room: 'Rooms', flat: 'Rooms', scan: 'Rooms', gear: 'Gear', goal: 'Goals', pin: 'Goals', task: 'Tasks',
 	project: 'Projects', mac: 'Devices', technology: 'Technologies', package: 'Packages'
 };

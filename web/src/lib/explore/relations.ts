@@ -4,6 +4,7 @@ export const connections = [
 	{ from: 'person', to: 'person', relation: 'introduced', label: 'Introduced by' },
 	{ from: 'film', to: 'trip', relation: 'film', label: 'Film of trip' },
 	{ from: 'film', to: 'place', relation: 'film', label: 'Filmed here' },
+	{ from: 'trip', to: 'place', relation: 'savedPlace', label: 'Saved for trip' },
 	{ from: 'trip', to: 'place', relation: 'visit', label: 'Visited' },
 	{ from: 'room', to: 'scan', relation: 'scan', label: 'Room in scan' }
 ];

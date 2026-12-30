@@ -68,3 +68,15 @@ test('films sharing a point keep independent links, with no automatic trip assig
 	changeLink(db, data, 'demo', { from: 'film:a', to: place.id, relation: 'film', active: true, revision: 0 });
 	expect(life(db, store).links.find((e) => e.relation === 'film')?.label).toBe('Filmed here');
 });
+
+test('a saved place can be undone without changing the itinerary', () => {
+	const data = life(db, store);
+	const from = data.nodes.find(n => n.kind === 'trip')!.id;
+	const to = data.nodes.find(n => n.kind === 'place')!.id;
+	const edit = { from, to, relation: 'savedPlace', revision: 0, active: true };
+	const result = changeLink(db, data, 'demo', edit);
+	expect(life(db, store).links.some(e => e.relation === 'savedPlace')).toBe(true);
+	expect(() => changeLink(db, data, 'demo', edit)).toThrow('changed');
+	changeLink(db, data, 'demo', { ...edit, ...result, active: false });
+	expect(life(db, store).links).toEqual(data.links);
+});

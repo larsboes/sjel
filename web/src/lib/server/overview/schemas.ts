@@ -167,9 +167,15 @@ const things: Shape<Atlas> = (value, path) => {
 };
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
+const cell = object({ lat: number, lon: number });
 const films = object({
 	schema_version: exactly(1), generated: text,
-	films: list(object({ id: text, title: text, month: text, status: text, points: list(object({ lat: number, lon: number })) }))
+	films: list(object({
+		id: text, title: text, month: text, status: text, points: list(cell), maps: optional(list(cell), [])
+	})),
+	destinations: optional(list(object({
+		id: text, name: text, country: text, level: text, lat: number, lon: number, terms: optional(list(text), [])
+	})), [])
 });
 
 export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage };

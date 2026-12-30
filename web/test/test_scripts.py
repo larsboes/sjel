@@ -560,6 +560,17 @@ class PushTests(unittest.TestCase):
         ):
             return self.push.main(list(args)), err.getvalue()
 
+    def test_films_only_on_opted_in_refresh_to_the_configured_server(self):
+        self.file.with_name("web-url").write_text(self.url)
+        with mock.patch.object(self.push, "push_films", return_value="") as send:
+            self.assertEqual(self.run_main("--refresh"), (0, ""))
+            self.file.with_name("film-on-web").touch()
+            self.assertEqual(self.run_main(self.url, "--refresh"), (0, ""))
+            self.assertEqual(self.run_main(), (0, ""))
+            send.assert_not_called()
+            self.assertEqual(self.run_main("--refresh"), (0, ""))
+            send.assert_called_once_with()
+
     def test_nightly_omits_paths_and_test_output_and_skips_partial_runs(self):
         full = {
             "at": "2031-02-01T04:05:06+00:00",
@@ -818,3 +829,112 @@ class FilmIndexTests(unittest.TestCase):
             last = index.catalogue(root, root)["films"][0]
             self.assertEqual(last["status"], "Delivered")
             self.assertEqual(first["id"], last["id"])
+
+    def test_metadata_cache_and_plan_areas(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "2030-07 West"
+            edit = folder / "_film"
+            edit.mkdir(parents=True)
+            clip = folder / "test.mov"
+            clip.touch()
+            for v in [1, 2]:
+                (edit / f"Edit V{v}.json").write_text(
+                    json.dumps({"shots": [], "place": [v, 3]})
+                )
+            row = {
+                "SourceFile": str(clip.resolve()),
+                "GPSLatitude": 3.166,
+                "GPSLongitude": -0.01,
+            }
+            cache = {}
+            with mock.patch.object(
+                index.subprocess,
+                "run",
+                return_value=mock.Mock(stdout=json.dumps([row])),
+            ) as exif:
+                for _ in range(2):
+                    film = index.catalogue(root, root, cache)["films"][0]
+                    self.assertEqual(film["status"], "Footage")
+                    self.assertEqual(film["points"], [{"lat": 3.2, "lon": 0}])
+                    self.assertEqual(film["maps"], [{"lat": 2, "lon": 3}])
+                exif.assert_called_once()
+                self.assertNotIn(str(clip), str(cache))
+                clip.write_bytes(b"edited")
+                index.catalogue(root, root, cache)
+                self.assertEqual(exif.call_count, 2)
+
+    def test_scheduled_refresh_only_remembers_completed_uploads(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "state"
+            folder = root / "2031-02 Coast"
+            folder.mkdir()
+            (folder / "a.mp4").touch()
+            current = {"nodes": [], "links": []}
+            with (
+                mock.patch.object(index, "metadata", return_value=set()),
+                mock.patch.object(index, "enrich"),
+                mock.patch.object(index, "summary"),
+                mock.patch.object(index, "call") as call,
+                redirect_stdout(StringIO()),
+            ):
+                call.side_effect = [{"trips": []}, current, index.Failed("offline")]
+                with self.assertRaises(index.Failed):
+                    index.refresh("", root, root, state, True)
+                self.assertFalse(state.exists())
+                call.side_effect = [{"trips": []}, current, {}]
+                index.refresh("", root, root, state, True)
+                current["filmDate"] = json.loads(state.read_text())["sent"]
+                call.side_effect = [{"trips": []}, current]
+                index.refresh("", root, root, state, True)
+                current["nodes"] = [
+                    {"kind": "film", "id": "film:missing", "status": "Delivered"}
+                ]
+                with self.assertRaises(ValueError):
+                    index.guard(index.catalogue(root, root), current)
+                current.update(
+                    nodes=[],
+                    links=[
+                        {
+                            "from": "film:" + index.digest(folder.name),
+                            "to": "footage:10,5",
+                            "relation": "footage",
+                        }
+                    ],
+                )
+                with self.assertRaises(ValueError):
+                    index.guard(index.catalogue(root, root), current)
+
+    def test_locations_prefer_unambiguous_names_and_separate_nearby_cities(self):
+        index = load("send-films")
+
+        def city(i, name, n):
+            return dict(
+                geonameid=i,
+                latitude=i,
+                longitude=20,
+                name=name,
+                countrycode="ZZ",
+                population=n,
+            )
+
+        cities = [
+            city(1, "Port City", 500000),
+            city(2, "West", 800000),
+            city(3, "West", 600000),
+            city(4, "Côté", 60000),
+            city(5, "Hills", 30000),
+        ]
+        matches = index.directory(
+            ["Port", "Cote", "West", "Island"],
+            [(5, 20)],
+            cities,
+            [{"name": "Island", "ISO": {"alpha2": "YY"}, "latlng": [5, 8]}],
+        )
+        self.assertEqual(
+            {d["id"]: d["terms"] for d in matches},
+            {"1": ["port"], "4": ["cote"], "5": [], "country-YY": ["island"]},
+        )

@@ -412,9 +412,28 @@ Open `/explore?view=map` for locations or `/explore?tools=1` for the technology 
 - `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
   Only an explicit meeting marks a person on the map. A shared company, interest or skill connects people through a group.
   POST a link change to the same endpoint as the view that showed both records.
-- Run `./send-films <library> <delivery-folder>` on the Mac to count dated projects with a scan file and check for matching MP4 deliveries.
-  Add `--send` to refresh the films snapshot on the configured Sjel server. It contains project titles, IDs, months, delivery status
-  and distinct capture areas rounded to a tenth of a degree. To play a film, choose a local movie. It stays on the device.
+- Use **Saved for trip** for a place you want to keep. Only a confirmed visit counts as a visit.
+  **Named destinations** shows approximate city and country centres from titles. An itinerary mention and a nearby area remain separate.
+  The interactive graph stays on the web so both apps can use the same graph layout and path search.
+  Use the native iPhone map for travel, offline viewing and reviewing links.
+
+### Film index on the Mac
+
+1. Run `./send-films` to preview counts. It reads `films` and `delivery` from `~/.config/film/config.toml`.
+   To check other folders, run `./send-films <library> <delivery-folder>`.
+2. Run `./send-films --scheduled` to update the configured Sjel server. An unavailable folder or missing project keeps the previous index.
+3. For hourly updates, create `~/.config/sjel/film-on-web` with `touch`. The snapshot job checks this file during `--refresh`.
+   An explicit server address disables automatic film uploads. Remove the file to stop them.
+4. If you intentionally removed a project or location, check the preview first. Use `--send` to replace the index after review.
+
+The index covers dated video projects, scans and matching MP4 deliveries. It uses existing scans first.
+ExifTool reads GPS tags from other clips and photos. The Mac caches rounded areas by file identity in `~/.local/state/sjel/film-index.json`.
+Unchanged runs skip the upload. A failed upload retries on the next run.
+
+The snapshot includes project IDs, titles, months, status, and distinct areas rounded to a tenth of a degree.
+It labels coordinates from the latest numbered edit separately from camera locations. Media, filenames and exact GPS stay local.
+Choose a local movie for playback. The Mac matches titles and nearby cities offline with
+[GeoNames](https://www.geonames.org/) via geonamescache and CountryInfo. It sends only matching entries.
 
 ## Map
 

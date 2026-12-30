@@ -24,20 +24,19 @@ Look here before you make something new. The global section "Use what exists" ha
 
 ## Web or Swift
 
-Native is preferred, but a Swift change is slow to build and to release. So new work starts as a page of the [web app](web/README.md), which shows a change in seconds.
-Decide for each feature, not for each app:
+Native is the goal for settled workflows. Use the [web app](web/README.md) to prototype quickly.
+Choose the surface for each feature.
 
 | Build it in | When |
 |---|---|
-| Web | It shows, edits, compares or explores records, also when a native screen already does that. It will change often. |
-| Swift | It needs a sensor, Health, sound, sleep, a widget, the Watch, a notification, Photos or local files, or it must work without a network at once. |
+| Swift | The workflow is clear, especially for daily use, offline access and device features. Improve the existing native screen first. |
+| Web | The interaction still needs rapid experiments, or a specialist web library does the job better than native tools. |
 
-If both fit, choose the web. A feature can be split: the iPhone scans a room, and the web page shows it.
-
-- **Both apps show the whole web app** as [Web](web/README.md#the-web-app-in-the-apps). A new page needs no work in Swift, so add no switch or card for one page.
-- **Native screens stay.** Never remove a native screen or make a web page its default unless the owner asks.
-- **Native work now:** what only a device can do, repairs, small improvements, and updates for new system and package versions.
-- **Later** a settled web page may move into the native app. The owner decides when.
+- Keep the existing web app stable and usable. Maintain access, data compatibility and fixes.
+- Move proven workflows into Swift as they settle. Share the server and records. Avoid building two parallel interfaces by default.
+- Keep a specialist web view where it helps, such as an interactive graph. Document the reason in the tool README.
+- Both apps expose the whole app through [Web](web/README.md#the-web-app-in-the-apps). Do not add a switch for each page.
+- Keep native screens and their defaults unless the owner asks for a change.
 
 Personal data and settings never go into this repository, also not as an example or a default. [This repository is public](#this-repository-is-public) names their homes.
 
