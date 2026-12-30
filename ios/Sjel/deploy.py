@@ -311,11 +311,23 @@ def shutdown_simulator(udid: str) -> None:
         eprint(f"Simulator shutdown failed: {result.stderr.strip()}")
 
 
+def simulator_is_on(udid: str) -> bool:
+    listing = json.loads(
+        subprocess.check_output(["xcrun", "simctl", "list", "devices", "--json"])
+    )
+    return any(
+        device["udid"] == udid and device["state"] in ("Booted", "Booting")
+        for devices in listing["devices"].values()
+        for device in devices
+    )
+
+
 def boot_simulator(udid: str) -> None:
     with simulator_lock() as root:
+        was_on = simulator_is_on(udid)
         boot = subprocess.run(["xcrun", "simctl", "boot", udid], capture_output=True)
-        # A running simulator rejects a second boot. Never claim a manual boot.
-        if boot.returncode == 0:
+        # Newer Xcode versions also report success for a running simulator. Never claim a manual boot.
+        if boot.returncode == 0 and not was_on:
             (root / f"{udid}.owned").touch()
     try:
         ready = subprocess.run(

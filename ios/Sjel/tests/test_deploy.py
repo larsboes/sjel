@@ -127,6 +127,7 @@ class DeployTests(unittest.TestCase):
         for name, value in {
             "HERE": self.root,
             "select_simulator": lambda: "SIM",
+            "simulator_is_on": lambda udid: False,
             "APPS_CONFIG": self.root / "apps.json",
             "WEB_URL": self.root / "web-url",
             "WATCH_RETRY_SECONDS": 0,
@@ -245,6 +246,17 @@ class DeployTests(unittest.TestCase):
             deploy.boot_simulator(udid)
             deploy.stop_tests(15, None)
         shutdown.assert_called_once_with("SIM")
+
+    def test_a_running_simulator_stays_on_although_its_boot_reports_success(self):
+        with (
+            patch.object(deploy, "simulator_is_on", return_value=True),
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "shutdown_simulator") as shutdown,
+            deploy.simulator_session() as udid,
+        ):
+            run.return_value = subprocess.CompletedProcess([], 0)
+            deploy.boot_simulator(udid)
+        shutdown.assert_not_called()
 
     def test_stale_ownership_does_not_close_a_manual_boot(self):
         state = deploy.build_state() / "simulators"
