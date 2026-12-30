@@ -3,7 +3,7 @@
  *
  *   bun run demo [port]
  *
- * `SJEL_DEMO_LARGE=1300` adds that many invented packages to the technology graph.
+ * `SJEL_DEMO_LARGE=1300` adds that many invented packages and 550 records of life to the graph.
  * The records are in a temporary folder that goes away at the end, so nothing real is read or changed.
  */
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -30,9 +30,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	};
 	const flows = {
 		async 'follow a trip from graph to map and a film, then hide people'(tab) {
-			await tab.goto(origin + '/explore', { waitUntil: 'networkidle' });
-			const choose = tab.getByLabel('Focus record');
-			await choose.selectOption('trip:' + trip.split('/').at(-1));
+			await tab.goto(origin + '/explore?at=trip:' + trip.split('/').at(-1), { waitUntil: 'networkidle' });
+			await tab.locator('.space[data-ready]').or(tab.getByText('This browser cannot draw the whole graph')).first().waitFor();
 			await tab.getByRole('button', { name: 'Find a path' }).click();
 			await tab.getByLabel('Path destination').selectOption('film:salt');
 			await tab.getByText('How they connect').waitFor();
@@ -40,19 +39,23 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.locator('.world .dot').first().waitFor();
 			await tab.locator('aside .row').filter({ hasText: 'Salt air' }).first().click();
 			await tab.getByText('Play a local copy').waitFor();
+			const people = tab.getByRole('button', { name: /^People/ });
+			await tab.locator('.filter summary').click();
 			await tab.getByRole('button', { name: 'Show people' }).click();
+			await people.waitFor();
 			await tab.getByRole('button', { name: 'Hide people' }).click();
 			await tab.getByRole('button', { name: 'Show people' }).waitFor();
-			is('no person in the graph', await tab.locator('option[value="person:h-ada"]').count(), 0);
+			is('no person in the graph', await people.count(), 0);
 		},
 		async 'turn the 3D graph, select a record with the keyboard and go back'(tab) {
 			await tab.goto(origin + '/explore');
-			await tab.getByText('Space', { exact: true }).filter({ has: tab.locator('input') }).click();
-			const space = tab.getByRole('application', { name: /records and their links in 3D/ });
-			// A browser without WebGL shows the flat graph and says why.
-			const flat = tab.getByText('This browser cannot draw in 3D');
-			await tab.locator('.space[data-ready]').or(flat).first().waitFor();
-			if (await flat.count()) return;
+			const space = tab.getByRole('application', { name: /records and their links/ });
+			// A browser without WebGL shows the small graph and says why.
+			const small = tab.getByText('This browser cannot draw the whole graph');
+			await tab.locator('.space[data-ready]').or(small).first().waitFor();
+			if (await small.count()) return;
+			await tab.getByText('3D', { exact: true }).click();
+			await tab.getByRole('application', { name: /in 3D/ }).waitFor();
 			const start = await tab.locator('aside h2').first().textContent();
 			await space.focus();
 			await tab.keyboard.press('ArrowRight');
@@ -61,10 +64,11 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await back.waitFor();
 			const chosen = await tab.locator('aside h2').first().textContent();
 			await tab.locator('.names [data-chosen]', { hasText: chosen.slice(0, 12) }).waitFor();
-			await tab.getByText('Kinds', { exact: true }).click();
+			await tab.locator('.filter summary').click();
 			const trips = tab.getByRole('button', { name: /^Trips/ });
 			await trips.click();
 			is('trips are hidden', await trips.getAttribute('aria-pressed'), 'false');
+			await tab.keyboard.press('Escape');
 			await space.focus();
 			await tab.keyboard.press('Escape');
 			await back.waitFor({ state: 'detached' });

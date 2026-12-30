@@ -39,7 +39,7 @@ The web pages have a strong sky and clear cards, so the colour shows through. A 
 - **Content sits on translucent cards** with a fine bright edge. Text keeps its contrast on every background colour.
 - **Navigation floats.** On a wide screen it is a glass panel beside the page, on a phone a glass bar in reach of the thumb.
 - **Large groups first.** A page with many entries starts with a few groups that open in place, never with a cloud of small names.
-- **Explore keeps the selection across Graph, Space, Map and List.** Graph stays the default. Show the reason for each link. Keep a scheduled stop, a visit and an approximate filming area distinct. People appear on request.
+- **Explore keeps the selection, the search and the filter across Graph, Map and List.** Graph is the default: every record on one plane, with a soft area for each kind and names that change with the zoom. Links stay faint until a record is selected. 3D is a switch inside Graph. Show the reason for each link. Keep a scheduled stop, a visit and an approximate filming area distinct. People appear on request.
 - **Tools and Security share an interactive graph.** Follow a package to its versions, the projects that use them and the findings the scan reports there.
 - **A room looks like a room.** The 3D view has light, shadows, a wood floor and furniture, and its controls float on it.
   A trained room opens inside the Gaussian splat. Switch to the measured outlines, model or plan without losing the layout.

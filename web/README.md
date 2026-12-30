@@ -367,14 +367,17 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 ## Explore
 
-Open `/explore` from Search. Select a record and switch between Graph, Space, Map and List. **Find a path** follows up to four links.
-Open `/explore?view=map` for locations, `/explore?view=space` for the graph in 3D or `/explore?tools=1` for the technology graph. The [grouped technology map](#map) still has versions and findings.
+Open `/explore` from Search. Select a record and switch between Graph, Map and List. **Find a path** follows up to four links.
+Open `/explore?view=map` for locations or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
 
+- **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
+  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
+  Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
 - On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
 - Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
   The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
-- `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
+- `GET /api/explore` and the export omit people. `?technology=all` gives the technology inventory with every package instead. **Show people** loads a separate view from `/api/records/people/explore`.
   A person stands at `coordinates`, or near the centre of `home_base` when only one city has that name. **Where I can stay** shows
   the people with `can_host`. Only an explicit meeting says that you met there. A shared company, interest or skill connects people through a group.
   POST a link change to the same endpoint as the view that showed both records.
@@ -384,17 +387,22 @@ Open `/explore?view=map` for locations, `/explore?view=space` for the graph in 3
   The interactive graph stays on the web so both apps can use the same graph layout and path search.
   Use the native iPhone map for travel, offline viewing and reviewing links.
 
-### Space
+### Graph
 
-Space shows every record at once and groups them by kind. Graph shows one record and its neighbours, and stays the default.
+Graph shows every record at once, on a plane with a soft area for each kind. **3D** shows the same records in space.
+Closer in, the names of the areas give way to groups and then to records.
 
-- **Move:** drag to turn, scroll or pinch to zoom, drag with Shift or with two fingers to shift the picture. **Fit** shows everything again.
+- **Move:** drag, scroll or pinch to zoom at the pointer, double click to go closer. **Fit** shows everything again. In 3D a drag turns the picture.
+- **Links** are faint until you point at a record, select one or find a path. Point at a link to see its reason, day and source.
+- **Draw around records**, or drag with Shift, to list what is inside.
+- **Search** dims the rest in place. Enter goes to the next match.
+- **Filter** holds the kinds, the sources of the links and **Only linked records**. It applies to Graph, Map and List.
+  A broken ring is a finding, a ring with a dot is an urgent one. The rings of the overview are faint and get clear with the zoom.
 - **Keyboard:** the arrow keys go to the next record, along a link where there is one. Enter selects it and Escape goes back.
   List has the same records and links for a screen reader.
-- **Kinds** hides kinds, and can leave out records without a link. A broken ring is a finding, a ring with a dot is an urgent one.
 - [layout.ts](src/lib/explore/space/layout.ts) works out the places in a worker. The same records always get the same places.
-- [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows Graph and says why.
-- `SJEL_DEMO_LARGE=1300 bun run demo` fills the technology graph with that many invented packages.
+- [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows a record with its neighbours and says why.
+- `SJEL_DEMO_LARGE=1300 bun run demo` adds that many invented packages and 550 records of life.
 
 ### Film index on the Mac
 
@@ -483,7 +491,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | Calendar | Today → Calendar | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | Tasks | Today → Tasks | Sidebar | Create, steps, search and filters. Native only lists and ticks |
 | Trips | Travel | Trip → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
-| Explore | Travel → Explore | Trip → Graph | Graph, 3D space and path search. The map is native |
+| Explore | Travel → Explore | Trip → Graph | Graph in 2D and 3D, and path search. The map is native |
 | Places | Travel → Saved Places | Trip → Places | Create and edit |
 | People | Library | Sidebar | No native screen yet |
 | Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
