@@ -42,6 +42,7 @@ private struct SjelWebPage: View {
 
     var body: some View {
         WebView(model.page)
+            .webViewContentBackground(.hidden)
             .opacity(model.state == .shown ? 1 : 0)
             .overlay {
                 switch model.state {
@@ -72,6 +73,8 @@ private struct SjelWebPage: View {
                     back.disabled(!model.canGoBack)
                 }
                 #else
+                // The page has its own large title. The one of the app stays for VoiceOver and the Back menu.
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                 if model.canGoBack {
                     ToolbarItem(placement: .topBarTrailing) { back }
                 }
@@ -81,6 +84,8 @@ private struct SjelWebPage: View {
             // The page runs below the tab bar. At the top it would start below the bar and get no inset.
             .ignoresSafeArea(edges: .bottom)
             #endif
+            // The page has no sky of its own here, so the background of the app shows behind it and behind the bars.
+            .sjelBackdrop(hour: Calendar.current.component(.hour, from: .now))
             .accessibilityIdentifier("sjel.web")
     }
 

@@ -80,7 +80,7 @@
 <svelte:document onvisibilitychange={visibilityChanged} oninputcapture={() => (typed = true)} onchangecapture={() => (typed = true)} />
 <svelte:window onpageshow={shownAgain} onfocus={renew} />
 
-<div class="sky" data-time={sky} aria-hidden="true"></div>
+{#if !data.screen}<div class="sky" data-time={sky} aria-hidden="true"></div>{/if}
 <a class="skip" href="#content">Skip to the content</a>
 {#if navigating.to}<div class="progress" aria-hidden="true"></div>{/if}
 
@@ -213,6 +213,10 @@
 	/* One page inside the Swift apps: their bar floats over the page, and their title bar stands above it. */
 	:global(:root:has(.shell.screen)) {
 		--bar: env(safe-area-inset-bottom);
+	}
+	/* The background of the app shows through. */
+	:global(body:has(> * > .shell.screen, > .shell.screen)) {
+		background: none;
 	}
 	.screen main {
 		padding-bottom: calc(var(--bar) + 1.5rem);
