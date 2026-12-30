@@ -19,5 +19,6 @@ struct TodayTab: View {
                 }
             )
         }
+        .id(navigator.stacks[.today])
     }
 }

@@ -123,7 +123,9 @@ extension SjelHandoff.Destination {
 @MainActor @Observable
 final class AppNavigator {
     var tab: SjelTab = .today
-    var sheet: AppSheet?
+    var sheet: AppSheet? {
+        didSet { if sheet != nil { covered = true } }
+    }
     /// The folder picker for the vault.
     var pickingVault = false
 
@@ -133,6 +135,11 @@ final class AppNavigator {
     var soundPath: [SoundPage] = []
     var soundscapePage: SoundscapePage?
     var libraryPath: [LibraryPage] = []
+    /// The identity of the navigation stack of each tab. A page that SwiftUI pushes while a sheet closes can stay empty or lose its title.
+    /// So a link that comes then gives its tab a new stack, which starts with the page.
+    private(set) var stacks: [SjelTab: Int] = [:]
+    /// Until SwiftUI reports that the sheet is gone. It never reports a sheet that it had not shown yet. Then one more stack is new.
+    @ObservationIgnored private var covered = false
 
     /// Opens a `sjel://` route. Routes that only the Mac shows change nothing.
     /// `keepsBikePage`: the bike page stays open while a bell uploads.
@@ -141,11 +148,12 @@ final class AppNavigator {
     }
 
     func open(_ place: SjelPlace, keepsBikePage: Bool = false) {
-        // SwiftUI never draws a page that it pushes while a sheet closes. Without the animations, both are done at once.
-        var jump = Transaction()
-        jump.disablesAnimations = sheet != nil && place.page != nil
-        withTransaction(jump) { show(place, keepsBikePage: keepsBikePage) }
+        let pages = (todayPage, soundPath, libraryPath)
+        show(place, keepsBikePage: keepsBikePage)
+        if covered, !keepsBikePage, let tab = place.tab, pages != (todayPage, soundPath, libraryPath) { stacks[tab, default: 0] += 1 }
     }
+
+    func sheetClosed() { covered = sheet != nil }
 
     private func show(_ place: SjelPlace, keepsBikePage: Bool) {
         sheet = place.sheet

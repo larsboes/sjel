@@ -60,11 +60,21 @@ final class AppNavigatorTests: XCTestCase {
         navigator.open(.homelab)
         XCTAssertEqual(navigator.libraryPath, [.reflect], "a sheet without a tab keeps the tab")
         XCTAssertEqual(navigator.sheet, .homelab)
+        let stacks = navigator.stacks
         navigator.open(.gear)
+        XCTAssertNotEqual(navigator.stacks[.library], stacks[.library], "SwiftUI does not push a page while the sheet closes")
+        XCTAssertEqual(navigator.stacks[.soundscape], stacks[.soundscape], "the other tabs keep their state")
         XCTAssertNil(navigator.sheet)
         XCTAssertEqual(navigator.libraryPath, [.gear])
         XCTAssertEqual(navigator.handoffDestination, .vault)
+        let closing = navigator.stacks
         navigator.open(.rooms)
+        XCTAssertNotEqual(navigator.stacks, closing, "the sheet is still on its way out")
+        navigator.sheetClosed()
+        let kept = navigator.stacks
+        navigator.open(.gear)
+        navigator.open(.rooms)
+        XCTAssertEqual(navigator.stacks, kept, "without a sheet each tab keeps its stack")
         XCTAssertEqual(navigator.handoffDestination, .rooms)
         navigator.open(.soundscape)
         XCTAssertEqual(navigator.libraryPath, [.rooms], "another tab leaves the Library where it was")

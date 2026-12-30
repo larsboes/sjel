@@ -40,6 +40,7 @@ struct LibraryTab: View {
                     }
                 }
         }
+        .id(navigator.stacks[.library])
     }
 
     private var audioInUse: Bool {

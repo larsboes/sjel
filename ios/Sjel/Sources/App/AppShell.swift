@@ -70,7 +70,7 @@ struct AppShell: View {
                 open(route)
             }
         }
-        .sheet(item: $navigator.sheet) { sheet in
+        .sheet(item: $navigator.sheet, onDismiss: navigator.sheetClosed) { sheet in
             AppSheetView(sheet: sheet, services: services, navigator: navigator)
                 .environment(services.vault).environment(services.hold).environment(services.preferences).environment(services.plan)
                 // A sheet does not take the accent of the page under it.

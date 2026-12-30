@@ -10,6 +10,7 @@ struct SoundTab: View {
                                page: $navigator.soundscapePage, openPlayer: navigator.showPlayer)
                 .navigationDestination(for: SoundPage.self) { _ in player }
         }
+        .id(navigator.stacks[.soundscape])
     }
 
     private var player: SoundscapePlayerPage {
