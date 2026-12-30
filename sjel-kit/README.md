@@ -11,7 +11,7 @@ of the [web app's records](../web/README.md#records). Mac security and project s
 | Today | [TodayFeed.swift](Sources/SjelKit/TodayFeed.swift), [TodayBoard.swift](Sources/SjelKit/TodayBoard.swift) | The homelab's day with a copy on the device, and what each place on the iPhone's Today says. |
 | Records | [RecordStore.swift](Sources/SjelKit/RecordStore.swift) | Reads and changes the web app's records, with a copy on the device. |
 | Trip | [HomelabTrip.swift](Sources/SjelKit/HomelabTrip.swift) | Reads the running or next trip of the web app, with a [copy on the device](#trip). |
-| Homelab | [SavedAnswer.swift](Sources/SjelKit/SavedAnswer.swift) | Reads projects, security, tools, the map, the job queue and the search index of the web app, with a [copy on the device](#homelab). |
+| Homelab | [SavedAnswer.swift](Sources/SjelKit/SavedAnswer.swift) | Reads projects, security, tools, the map and the search index of the web app, with a [copy on the device](#homelab). |
 | Tokens | [SjelTokens.swift](Sources/SjelKit/SjelTokens.swift) | Surface and text colours, spacing steps and corner radii. |
 | Accent | [Accent.xcassets](Accent.xcassets/AccentColor.colorset/Contents.json) | The accent colour that both apps compile. |
 | Components | [SjelComponents.swift](Sources/SjelKit/SjelComponents.swift) | `SjelCard`, `SjelRow`, `SjelChevron`, `SjelChip`, status pill, range pill, the prominent button style and `sjelCount` plurals. |
@@ -104,22 +104,13 @@ copy, and the answer 403 deletes it. A failed request leaves the copy, whose `sa
 | [`HomelabProjects`](Sources/SjelKit/HomelabProjects.swift) | The [projects](../web/README.md#projects) with updates, findings, tasks, the decisions of the security scan and the age of each source |
 | [`HomelabMap`](Sources/SjelKit/HomelabMap.swift) | The nodes and links of the [map](../web/README.md#map), with `neighbours`, `part` and `search`. Each app draws it itself. |
 | [`HomelabTools`](Sources/SjelKit/HomelabTools.swift) | The [tools](../web/README.md#tools): technologies, packages and repositories with their details and filters |
-| [`HomelabQueue`](Sources/SjelKit/HomelabQueue.swift) | The [job queue](../web/README.md#live-dispatch). [`HomelabQueueList`](Sources/SjelKit/HomelabQueueList.swift) shows it in both apps. |
 | [`HomelabSearch`](Sources/SjelKit/HomelabSearch.swift) | The names of the [search](../web/README.md#search-and-commands), and the search in them on the device. It has no people. |
 
 - **Three levels:** `glance` is one line, and nil when nothing needs attention. `short` has the few entries that matter, and `groups` has all.
-- **The queue is live** only until its answer expires. The copy lists the last jobs, and its glance counts only failed ones.
-  Without live data there is no action.
 - **`DecisionControl`** sends the answer to a decision, or takes it back. The [web app](../web/README.md#answers-to-decisions) keeps it for the Mac.
-- **`QueueControl`** sends Retry and Cancel. One call is one request. When `Problem.isUncertain`, load the queue again before another try.
-- **Same rules as the web app:** the search ranking, the queue groups and texts, the neighbours on the map and the lists of tools are tested with the cases in `web/test/phone`.
+- **Same rules as the web app:** the search ranking, the neighbours on the map and the lists of tools are tested with the cases in `web/test/phone`.
 
-`HomelabServerTests` needs the [server of the records test](#records) and a stand-in for the queue. Start both servers with invented data in `web/`:
-
-```sh
-bun test/queue.ts /tmp/sjel-queue busy
-SJEL_QUEUE_DIR=/tmp/sjel-queue bun test/serve.ts <folder> 4190
-```
+`HomelabServerTests` needs the [server of the records test](#records).
 
 ## Section use
 

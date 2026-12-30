@@ -91,7 +91,6 @@ struct TodayListView: View {
         guard let server = Vault.webApp else { return nil }
         switch kind {
         case .decision: return server.appending(path: "security")
-        case .job: return server.appending(path: "queue")
         case .nightly: return URL(string: "/#nightly", relativeTo: server)?.absoluteURL
         }
     }

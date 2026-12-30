@@ -1,6 +1,6 @@
 import XCTest
 
-/// The queue, the projects and the security scan, with the invented answers of `SampleHomelabServer`.
+/// The projects and the security scan, with the invented answers of `SampleHomelabServer`.
 @MainActor
 final class HomelabUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
@@ -22,40 +22,6 @@ final class HomelabUITests: XCTestCase {
 
     private func text(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-    }
-
-    func testAJobIsRetriedAndAnotherCancelledAfterAQuestion() {
-        let app = launch("homelab")
-        let failed = app.buttons["sjel.job.check"].firstMatch
-        XCTAssertTrue(failed.appears(within: 10))
-        XCTAssertTrue(app.staticTexts["Running"].appears(within: 5))
-        // Longer than one refresh: a new answer must count as live at once.
-        XCTAssertFalse(app.staticTexts["Was running"].appears(within: 12))
-        XCTAssertTrue(text(app, "percent").exists, "A running job shows its progress")
-        capture("queue")
-        failed.tap()
-        XCTAssertTrue(text(app, "The disk of birch is full").appears(within: 5))
-        capture("queue-open")
-        app.buttons["sjel.job.retry"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Retry Job"].firstMatch.appears(within: 5), "It must ask first")
-        capture("queue-question")
-        XCTAssertTrue(app.staticTexts["Failed"].exists, "Nothing happens before the answer")
-        app.buttons["Retry Job"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Failed"].disappears(within: 8), "The job waits again")
-
-        let tiles = app.buttons["sjel.job.tiles"].firstMatch
-        tiles.tap()
-        let cancel = app.buttons["sjel.job.cancel"].firstMatch
-        XCTAssertTrue(cancel.appears(within: 5))
-        cancel.tap()
-        // The button of the question, not the one of the row.
-        let sure = app.buttons.matching(NSPredicate(format: "label == 'Cancel Job' AND identifier != 'sjel.job.cancel'")).firstMatch
-        XCTAssertTrue(sure.appears(within: 5), "It must ask first")
-        sure.tap()
-        XCTAssertTrue(tiles.disappears(within: 8), "A cancelled job moves to Finished")
-        app.buttons["sjel.homelab.finished"].firstMatch.tap()
-        XCTAssertTrue(tiles.appears(within: 5))
-        capture("queue-finished")
     }
 
     func testProjectsAndSecurityShowWhatIsOpen() {
@@ -82,19 +48,8 @@ final class HomelabUITests: XCTestCase {
         capture("security-dark")
     }
 
-    func testWithoutAConnectionTheCopyShowsItsAgeAndOffersNoAction() {
-        let app = launch("homelab", "--ui-today", "offline")
-        let failed = app.buttons["sjel.job.check"].firstMatch
-        XCTAssertTrue(failed.appears(within: 10))
-        XCTAssertTrue(text(app, "As of").appears(within: 10))
-        XCTAssertTrue(app.staticTexts["Was running"].exists)
-        XCTAssertFalse(text(app, "min left").exists, "An old copy cannot say how long a job takes")
-        failed.tap()
-        XCTAssertTrue(text(app, "The disk of birch is full").appears(within: 5))
-        XCTAssertFalse(app.buttons["sjel.job.retry"].exists)
-        capture("queue-offline")
-        app.navigationBars.firstMatch.buttons.firstMatch.tap()
-        app.buttons["sjel.library.projects"].firstMatch.tap()
+    func testWithoutAConnectionTheCopyShowsItsAge() {
+        let app = launch("projects", "--ui-today", "offline")
         XCTAssertTrue(app.buttons["sjel.project.own/harbour-map"].firstMatch.appears(within: 10))
         XCTAssertTrue(text(app, "As of").appears(within: 5))
         capture("projects-offline")
@@ -102,19 +57,7 @@ final class HomelabUITests: XCTestCase {
 
     func testTheHomelabPagesFitTheLargestText() {
         let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
-        let app = launch("homelab", size[0], size[1])
-        let failed = app.buttons["sjel.job.check"].firstMatch
-        XCTAssertTrue(failed.appears(within: 10))
-        failed.tap()
-        let retry = app.buttons["sjel.job.retry"].firstMatch
-        for _ in 0..<8 where !retry.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(retry.isHittable)
-        XCTAssertLessThanOrEqual(retry.frame.maxX, app.frame.maxX)
-        capture("axxl-queue")
-        app.navigationBars.firstMatch.buttons.firstMatch.tap()
-        let projects = app.buttons["sjel.library.projects"].firstMatch
-        for _ in 0..<8 where !projects.isHittable { app.swipeUp(velocity: .slow) }
-        projects.tap()
+        let app = launch("projects", size[0], size[1])
         XCTAssertTrue(app.buttons["sjel.project.own/harbour-map"].firstMatch.appears(within: 10))
         capture("axxl-projects")
     }

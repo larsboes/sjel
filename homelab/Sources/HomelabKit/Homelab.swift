@@ -320,18 +320,13 @@ public struct HomelabAttention: Sendable, Equatable {
 
 // MARK: - View
 
-/// The Homelab page of the Mac: the jobs and the machines together, and Minecraft beside them.
-public struct HomelabView<Jobs: View>: View {
+/// The Homelab page of the Mac: the machines, and Minecraft beside them.
+public struct HomelabView: View {
     private enum Section: String, CaseIterable { case overview = "Overview", minecraft = "Minecraft" }
 
     @State private var section = Section.overview
-    private let jobs: Jobs
-    private let refreshJobs: @MainActor () async -> Void
 
-    /// Another package draws the jobs of the queue.
-    public init(refreshJobs: @escaping @MainActor () async -> Void, @ViewBuilder jobs: () -> Jobs) {
-        (self.refreshJobs, self.jobs) = (refreshJobs, jobs())
-    }
+    public init() {}
 
     public var body: some View {
         ScrollView {
@@ -342,9 +337,7 @@ public struct HomelabView<Jobs: View>: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 switch section {
-                case .overview:
-                    jobs
-                    HomelabMachines()
+                case .overview: HomelabMachines()
                 case .minecraft: MinecraftView(store: .shared)
                 }
             }
@@ -364,10 +357,7 @@ public struct HomelabView<Jobs: View>: View {
 
     private func refresh() async {
         switch section {
-        case .overview:
-            async let jobs: Void = refreshJobs()
-            await HomelabStore.shared.refreshView()
-            await jobs
+        case .overview: await HomelabStore.shared.refreshView()
         case .minecraft: await MinecraftStore.shared.refresh()
         }
     }

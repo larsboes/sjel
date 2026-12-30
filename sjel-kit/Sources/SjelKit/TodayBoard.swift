@@ -47,7 +47,7 @@ public struct TodayBoard: Sendable, Equatable {
     }
 
     public struct Need: Sendable, Equatable, Identifiable {
-        public enum Kind: Sendable { case decision, job, nightly }
+        public enum Kind: Sendable { case decision, nightly }
         public var id: String
         public var kind: Kind
         public var title, detail: String
@@ -92,7 +92,7 @@ public struct TodayBoard: Sendable, Equatable {
     /// The same without the one that leads.
     public var events: [TodayFeed.Event]
     public var eventsTrust: Trust
-    /// Urgent decisions, nightly checks, failed jobs, then the other decisions.
+    /// Urgent decisions, nightly checks, then the other decisions.
     public var needs: [Need]
     public var needsCount: Int
     public var needsTrust: Trust
@@ -160,18 +160,12 @@ public struct TodayBoard: Sendable, Equatable {
             Need(id: $0.id, kind: .decision, title: $0.title, detail: $0.detail, urgent: $0.urgent,
                  question: $0.evidence != nil && $0.answers?.isEmpty == false ? $0 : nil)
         }
-        let jobs = (feed?.jobs.items ?? []).map { Need(id: $0.id, kind: .job, title: "\($0.title) failed", detail: $0.detail, urgent: false) }
         let nightly = Self.nightlyNeed(feed?.nightly, now: now)
-        needs = decisions.filter(\.urgent) + [nightly].compactMap { $0 } + jobs + decisions.filter { !$0.urgent }
-        needsCount = max(feed?.decisions.count ?? 0, decisions.count) + jobs.count + (nightly == nil ? 0 : 1)
-        switch (trust(feed?.decisions), trust(feed?.jobs)) {
-        case (.unknown(let reason), .unknown): needsTrust = nightly == nil ? .unknown(reason) : trust(feed?.nightly)
-        case (.unknown, _): needsTrust = needs.isEmpty ? .unknown("No security scan") : .current
-        case (let known, .unknown): needsTrust = needs.isEmpty ? .unknown("No live queue") : known
-        case (.old(let time), _), (_, .old(let time)): needsTrust = .old(time)
-        case (.current, .current):
-            needsTrust = needs.isEmpty && feed?.decisions.partial == true ? .unknown("The security scan has gaps.") : .current
-        }
+        needs = decisions.filter(\.urgent) + [nightly].compactMap { $0 } + decisions.filter { !$0.urgent }
+        needsCount = max(feed?.decisions.count ?? 0, decisions.count) + (nightly == nil ? 0 : 1)
+        needsTrust = trust(feed?.decisions)
+        if case .unknown = needsTrust, nightly != nil { needsTrust = trust(feed?.nightly) }
+        if needsTrust == .current, needs.isEmpty, feed?.decisions.partial == true { needsTrust = .unknown("The security scan has gaps.") }
 
         // Tasks. The day can have changed since the answer, so the words come from the date.
         var calendar = context.calendar
@@ -307,13 +301,13 @@ public struct TodayBoard: Sendable, Equatable {
             return Homelab(level: backup == nil ? .fine : .attention, title: backup ?? "All fine", detail: sjelCount(nodes.names.count, "node"))
         }
         // Only the web app answered, so its word about the machines counts.
-        if let feed, isCurrent, problem == nil, let machines = feed.nodes.items {
-            let hot = machines.first(where: \.hot).map { "\($0.name) is hot" }
+        if let feed, isCurrent, problem == nil, feed.nodes.items != nil || feed.services.items != nil {
+            let machines = feed.nodes.items ?? []
             let failed = (feed.services.failed ?? 0) > 0 ? "\(sjelCount(feed.services.failed ?? 0, "failed unit"))" : nil
             let stopped = feed.services.items?.first { !$0.active }.map { "\($0.name) is not running" }
-            let problem = hot ?? stopped ?? failed ?? backup
+            let problem = stopped ?? failed ?? backup
             let on = machines.count { $0.state == "on" }
-            return Homelab(level: problem == nil ? .fine : .attention, title: problem ?? "\(on) of \(machines.count) on",
+            return Homelab(level: problem == nil ? .fine : .attention, title: problem ?? (machines.isEmpty ? "All fine" : "\(on) of \(machines.count) on"),
                            detail: machines.map(\.name).joined(separator: ", "))
         }
         guard hasServer || nodes?.names.isEmpty == false else {

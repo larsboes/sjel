@@ -99,24 +99,13 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
         public init(id: String, label: String, effect: String = "") { (self.id, self.label, self.effect) = (id, label, effect) }
     }
 
-    public struct Job: Codable, Sendable, Equatable {
-        public var id, title, detail: String
-        public var endedAt: Date?
-        public init(id: String, title: String, detail: String = "", endedAt: Date? = nil) {
-            (self.id, self.title, self.detail, self.endedAt) = (id, title, detail, endedAt)
-        }
-        enum CodingKeys: String, CodingKey { case id, title, detail, endedAt = "ended_at" }
-    }
-
     public struct Node: Codable, Sendable, Equatable {
         public var name: String
         /// `on`, `off` or `unknown`. `off` can also be a broken link.
         public var state: String
-        public var blocked: String?
         public var temperature: Int?
-        public var hot: Bool
-        public init(name: String, state: String = "on", blocked: String? = nil, temperature: Int? = nil, hot: Bool = false) {
-            (self.name, self.state, self.blocked, self.temperature, self.hot) = (name, state, blocked, temperature, hot)
+        public init(name: String, state: String = "on", temperature: Int? = nil) {
+            (self.name, self.state, self.temperature) = (name, state, temperature)
         }
     }
 
@@ -145,21 +134,20 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
     public var calendar: Source<Event>
     public var tasks: Source<Task>
     public var decisions: Source<Decision>
-    public var jobs: Source<Job>
     public var nodes: Source<Node>
     public var services: Services
     /// Suite names from the last full run. Earlier servers omit this source.
     public var nightly: Source<String>?
 
     public init(savedAt: Date, calendar: Source<Event> = .init(state: .missing), tasks: Source<Task> = .init(state: .missing),
-                decisions: Source<Decision> = .init(state: .missing), jobs: Source<Job> = .init(state: .missing),
+                decisions: Source<Decision> = .init(state: .missing),
                 nodes: Source<Node> = .init(state: .missing), services: Services = .init(), nightly: Source<String>? = nil) {
         (self.savedAt, self.calendar, self.tasks, self.decisions) = (savedAt, calendar, tasks, decisions)
-        (self.jobs, self.nodes, self.services) = (jobs, nodes, services)
+        (self.nodes, self.services) = (nodes, services)
         self.nightly = nightly
     }
 
-    enum CodingKeys: String, CodingKey { case schema, savedAt = "saved_at", calendar, tasks, decisions, jobs, nodes, services, nightly }
+    enum CodingKeys: String, CodingKey { case schema, savedAt = "saved_at", calendar, tasks, decisions, nodes, services, nightly }
 
     /// Machines and services change by the minute, so their old figures go. The owner's lists stay, with their age.
     func over(_ saved: TodayFeed?) -> TodayFeed {
@@ -167,7 +155,6 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
         next.calendar = calendar.over(saved?.calendar)
         next.tasks = tasks.over(saved?.tasks)
         next.decisions = decisions.over(saved?.decisions)
-        next.jobs = jobs.over(saved?.jobs)
         if let prior = saved?.nightly {
             next.nightly = (nightly ?? Source<String>(state: .missing)).over(prior)
         }

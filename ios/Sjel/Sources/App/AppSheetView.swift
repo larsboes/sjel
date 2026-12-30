@@ -13,7 +13,7 @@ struct AppSheetView: View {
                 HeadphoneAlarmView(soundscape: services.soundscape, sleep: services.sleep, monitor: services.arrivalMonitor)
             }
         case .homelab:
-            page("Done") { HomelabPage(services: services) }
+            page("Done") { HomelabPage() }
         case .settings:
             SettingsView(soundscape: services.soundscape, health: services.health, preferences: services.preferences, onChooseVault: services.chooseVault)
         case .note(let dictate):

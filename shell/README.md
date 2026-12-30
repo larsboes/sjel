@@ -16,7 +16,6 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`verify-all`](verify-all) | The repo gate: each tool's tests, then ruff, typos, shellcheck, doc links and the README index. A check whose files passed before is [not repeated](#build-load). `--all` runs everything and adds the Swift packages, the record contract and the Apple apps. Checks run at the same time, except the two Xcode builds. A file that changes during the run fails it. | exits 0 |
 | [`gate-log`](gate-log) | Lists the checks that failed and passed with the same files, the slowest checks and the waiting time of the build slot. | `python3 -m unittest shell/test_gate_log.py` |
 | [`record-contract`](record-contract) | Tests the record store of the apps against the real web app with invented records. `verify-all` runs it after a change of `sjel-kit/` or of a web file that the record store imports (`STARTS` in [`affected`](affected)). | `python3 -m unittest shell/test_record_contract.py` |
-| [`queue`](queue) | Runs the web, Python and shell checks of the current commit on the homelab [job queue](#job-queue). | `python3 -m unittest shell/test_queue.py` |
 | [`build-slot`](build-slot) | Runs one heavy command at a time on this Mac ([build load](#build-load)). | `python3 -m unittest shell/test_build_slot.py` |
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
@@ -37,7 +36,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   A gate without a Swift suite to run never waits for the build slot.
 - **Light checks take turns.** `verify-all` locks `light` before the file snapshot and releases it before waiting for the build slot.
   While a build holds the slot, the gate starts at most three light checks at once instead of eight.
-  A gate already inside the slot skips the light lock to avoid deadlock. `--queue` uses neither lock.
+  A gate already inside the slot skips the light lock to avoid deadlock.
 - **Short commands first.** The log gives the usual duration of a command. Waiting moves each command forward, so a long one also gets its turn:
   `AGING` in `build-slot` sets how fast.
 - **Quiet.** They run at the utility level of macOS, so the apps in use go first. This level alone does not reduce heat, because a build still takes every free core.
@@ -119,26 +118,6 @@ Preview again after a failure. The next build recompiles removed products.
 Without a mode the existing low-space rule applies to one checkout.
 [`MIN_FREE_GB`](clear-builds) sets the threshold. `SJEL_MIN_FREE_GB` overrides it.
 This rule never clears external Cargo targets, simulator devices, game files or Docker data.
-
-## Job queue
-
-[`queue`](queue) sends the current commit to a homelab node, waits and shows the result. It loads this Mac very little.
-It adds a place to test. [`verify-all`](verify-all) stays the gate and runs every check here.
-
-```sh
-shell/queue                  # both parts: web and tools
-shell/queue web              # type check, production build and tests of the web app
-shell/queue --dry-run        # what would be sent, without sending
-shell/queue archive FILE     # the packages for the guest, after a change of a lock file
-```
-
-- **Checks:** a guest without a network runs `verify-all --queue web` or `--queue tools`. The summary names each check that does not run there, with the reason.
-  `not_on_queue` in [`verify-all`](verify-all) holds the reasons. A new check runs on the queue until it gets one.
-- **Input:** only tracked files of the folders that the job file `modules/dispatch/jobs/sjel.toml` in the homelab repository lists.
-  A check that needs another folder needs it there first. So does a new binary file.
-- **Packages:** after a change of `web/package.json`, `web/bun.lock` or a `uv.lock` that the job file lists, each job fails with
-  `dependency archive does not match <file>`. Build the archive again, put its digest into the job file and install it on each node. The
-  steps are in `docs/development.md` of the homelab repository.
 
 ## Background tasks
 

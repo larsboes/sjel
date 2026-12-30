@@ -22,16 +22,10 @@
 			"answers": [{ "id": "confirm", "label": "Confirm", "effect": "Records that you installed it." }], "evidence": "0123456789abcdef01234567"
 		}, { "id": "alpha@1.0.1", "title": "Update alpha to 1.0.1", "detail": "critical · own/app", "urgent": true }]
 	},
-	"jobs": {
-		"state": "ok", "at": 1893484790000,
-		"items": [{ "id": "00000000000000000000000000000001", "title": "own/app build", "detail": "Exit code 1", "ended_at": 1893484200000 }]
-	},
+	"jobs": { "state": "ok", "at": 1893484800000, "items": [] },
 	"nodes": {
 		"state": "ok", "at": 1893484790000,
-		"items": [
-			{ "name": "alpha", "state": "on", "blocked": null, "temperature": 48, "hot": false },
-			{ "name": "beta", "state": "off", "blocked": null, "temperature": null, "hot": false }
-		]
+		"items": [{ "name": "alpha", "state": "on", "temperature": 48, "hot": false }]
 	},
 	"nightly": { "state": "ok", "at": 1893463200000, "items": ["web"] },
 	"services": {

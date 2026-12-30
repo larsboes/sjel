@@ -21,7 +21,7 @@ struct LibraryTab: View {
                     case .gallery: GearGalleryView()
                     case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
                     case .flat(let name): FlatRoomsHubView(flat: name)
-                    case .homelab: HomelabPage(services: services)
+                    case .homelab: HomelabPage()
                     case .projects: ProjectsPage(model: services.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)
                     case .security: SecurityPage(model: services.projects)
@@ -78,7 +78,7 @@ private struct LibraryView: View {
             }
             SjelGroup("System") {
                 row("Security", "shield.fill", .security, value: services.projects.answer?.security?.glance)
-                row("Homelab", "server.rack", .homelab, value: services.queue.answer?.glance().flatMap { $0.tone == .unknown ? nil : $0.text } ?? services.machines)
+                row("Homelab", "server.rack", .homelab, value: services.machines)
             }
         }
         .navigationTitle("Library")

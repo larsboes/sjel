@@ -35,7 +35,6 @@ const GROUPS: Group[] = [
 		title: 'Workshop',
 		areas: [
 			{ href: '/projects', label: 'Projects', phone: true, icon: 'M3.5 6.5h6l2 2.5h9V19h-17Z' },
-			{ href: '/queue', label: 'Queue', icon: 'M4 6.500h16M4 12h10M4 17.500h6' },
 			{ href: '/security', label: 'Security', icon: 'M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z' },
 			{ href: '/tools', label: 'Tools', icon: 'm12 3.5 8.5 4.5-8.5 4.5L3.5 8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5' },
 			{ href: '/atlas', label: 'Atlas', icon: 'M4 4.500h16M4 9.500h16M4 14.500h16M4 19.500h16M8 4.500v5M15 9.500v5M10 14.500v5' },

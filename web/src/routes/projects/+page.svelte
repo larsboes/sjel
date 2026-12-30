@@ -4,7 +4,6 @@
 	import { projectList } from '#lib/projects.js';
 	import PlanRow from './PlanRow.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
-	import QueueLine from '#lib/ui/QueueLine.svelte';
 	import DataAges from '#lib/ui/DataAges.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { listQuery } from '#lib/ui/query.js';
@@ -27,7 +26,6 @@
 <svelte:head><title>Projects · Sjel</title></svelte:head>
 
 <h1 data-full>Projects</h1>
-<QueueLine />
 
 {#if data.notes.state !== 'ok'}<DataAge of={data.notes} />{/if}
 

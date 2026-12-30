@@ -2,7 +2,6 @@ import { health } from '#lib/server/overview/health.js';
 import { getApp } from '#lib/server/app.js';
 import { loadAll, security } from '#lib/server/overview/views.js';
 import { priorities, recordTasks } from '#lib/server/overview/tasks.js';
-import { readQueue } from '#lib/server/queue/live.js';
 import { currentTrip, listTrips } from '#lib/server/trips/service.js';
 
 /** Null when the trips cannot be read. Then Home says so, and the rest of it still works. */
@@ -29,7 +28,6 @@ export async function load() {
 		taskAge: all.freshness('tasks'),
 		health: health(),
 		nightly: all.nightly && { failed: all.nightly.failed, age: all.freshness('nightly') },
-		queue: await readQueue(),
 		security: found && {
 			items: found.items,
 			fixes: found.fixes,

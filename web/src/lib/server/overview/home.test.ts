@@ -79,8 +79,15 @@ test('health keeps missing backup evidence distinct and exposes only Sjel servic
 			services: [{ name: 'other', state: 'failed' }, { name: 'sjel-web', state: 'active' }]
 		}));
 		const result = health(dir)!;
-		expect(result.report).toEqual({ at: 101000, failures: 1, services: [{ name: 'sjel-web', state: 'active' }] });
+		expect(result.report).toEqual({ at: 101000, failures: 1, services: [{ name: 'sjel-web', state: 'active' }], machine: null });
 		expect(result.backups[0]!.stamp).toBeGreaterThan(0);
 		expect(result.backups[1]!.stamp).toBeNull();
+		const machine = (more: object) => {
+			writeFileSync(join(dir, 'status.json'), JSON.stringify({ schema: 1, generated: 101, failed_units: [], services: [], node: 'node-a', ...more }));
+			return health(dir)!.report!.machine;
+		};
+		expect(machine({ cpu: { temp_c: 48, load1: 1.4 }, memory: { used_mb: 4, total_mb: 16 } }))
+			.toEqual({ name: 'node-a', temperature: 48, load: 1.4, memory: { used: 4, total: 16 } });
+		expect(machine({ cpu: { temp_c: null }, memory: null })).toEqual({ name: 'node-a', temperature: null, load: null, memory: null });
 	} finally { rmSync(dir, { recursive: true }); }
 });

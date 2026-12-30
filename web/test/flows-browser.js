@@ -634,15 +634,6 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('button', { name: 'Discard' }).tap();
 			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).waitFor();
 		},
-		async 'focus the queue'(tab) {
-			await tab.goto(`${origin}/queue`);
-			const machines = tab.getByLabel('Jobs by machine');
-			await machines.selectOption('node-a');
-			await tab.getByRole('heading', { name: 'Running 1' }).waitFor();
-			await tab.getByRole('heading', { name: 'Waiting 1' }).waitFor();
-			await machines.selectOption('');
-			await tab.getByRole('heading', { name: 'Running 3' }).waitFor();
-		},
 		async 'follow a package from Security'(tab) {
 			await tab.goto(`${origin}/security`);
 			await tab.getByRole('link', { name: /Explore .*package/ }).tap();

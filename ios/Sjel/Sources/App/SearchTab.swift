@@ -186,7 +186,7 @@ struct SearchPlace: Identifiable {
     static let all = [
         SearchPlace(title: "Calendar", symbol: "calendar", words: "events appointments today", place: SjelPlace(tab: .today, page: .todayList(.calendar))),
         SearchPlace(title: "Tasks", symbol: "checklist", words: "todo due projects", place: SjelPlace(tab: .today, page: .todayList(.tasks))),
-        SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions failed jobs", place: SjelPlace(tab: .today, page: .todayList(.needs))),
+        SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions nightly checks", place: SjelPlace(tab: .today, page: .todayList(.needs))),
         SearchPlace(title: "Web", symbol: "globe", words: "website pages finance places rooms 3D splat Gaussian walkthrough map", place: SjelPlace(tab: .library, page: .library(.web))),
         SearchPlace(title: "Inbox", symbol: "tray.fill", words: "notes triage", place: SjelPlace(tab: .library, page: .library(.inbox))),
         SearchPlace(title: "Sleep", symbol: "bed.double.fill", words: "night alarm wake", place: SjelPlace(tab: .soundscape, page: .sleepPlan)),
@@ -205,7 +205,7 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Packages", symbol: "shippingbox.fill", words: "dependencies libraries npm pypi brew", place: SjelPlace(tab: .library, page: .library(.packages))),
         SearchPlace(title: "GitHub", symbol: "star.fill", words: "repositories stars", place: SjelPlace(tab: .library, page: .library(.repositories))),
         SearchPlace(title: "Map", symbol: "point.3.connected.trianglepath.dotted", words: "project connections graph", place: SjelPlace(tab: .library, page: .library(.map(nil)))),
-        SearchPlace(title: "Homelab", symbol: "server.rack", words: "nodes machines server services queue jobs", place: SjelPlace(tab: .library, page: .library(.homelab))),
+        SearchPlace(title: "Homelab", symbol: "server.rack", words: "nodes machines server services", place: SjelPlace(tab: .library, page: .library(.homelab))),
         SearchPlace(title: "Settings", symbol: "gearshape", words: "vault health appearance reminders", place: SjelPlace(sheet: .settings)),
     ]
     /// What shows before the first letter.

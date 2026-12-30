@@ -31,7 +31,7 @@ stay on the Mac.
   the answer within the hour while it is awake. If it refuses, the decision is back with the reason.
 - **Links:** `SjelRoute.place` (`AppNavigator.swift`) maps each [`sjel://` link](../../sjel-kit/README.md#routes) to a tab, page or sheet. A link for a
   Mac-only place keeps the current tab. `--open-tab <host>` opens the same places at launch.
-- **Homelab:** open the Homelab tile on Today, or tap Homelab in the Library, to see the jobs, the machines and the [MacBook](../../homelab/README.md#macbook-card)
+- **Homelab:** open the Homelab tile on Today, or tap Homelab in the Library, to see the machines and the [MacBook](../../homelab/README.md#macbook-card)
   and the server nodes. The laptop does not trigger server alerts when it sleeps.
 - **Private values:** the homelab hosts, the places and the road section in Travel come from `~/.config/sjel/apps.json` on
   the Mac ([example](apps.example.json)). `deploy.py` puts the file into the app's Info.plist in base64, which is not
@@ -66,15 +66,13 @@ In a debug build, `--ui-testing --ui-today <day> --ui-today-at 09:41` shows an i
 
 ## Homelab and projects
 
-- **Homelab** lists the jobs of the queue: failed, running, waiting, finished. A job opens in place with its reason. The page asks again every ten seconds while it is open.
-- **Retry and Cancel** ask first. They exist only while the data is live, and each sends one request. An uncertain answer says so, and the list shows what happened.
 - **Projects** shows the tasks, updates and security findings of each project. **Security** shows what to decide, what to update and every finding.
 - **Tools** lists the technologies by area and verdict. One opens in place with its reason, its projects and a way to the map.
 - **GitHub** lists your own repositories, the starred ones and those in use, with stars, filters and a search.
 - **Map** shows one project or tool with up to eight neighbours, and a tap moves on to one of them. The list has all neighbours. It opens first with VoiceOver and at the largest text sizes.
-- **Without a connection** each page shows its saved copy with its age. The copies stay in the app's own folder. A job in a copy "was running", because nobody knows its state now.
+- **Without a connection** each page shows its saved copy with its age. The copies stay in the app's own folder.
 
-In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomelabServer.swift) answers with invented jobs, projects and tools.
+In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomelabServer.swift) answers with invented projects and tools.
 
 ## Capture and other tools
 
@@ -151,7 +149,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 - **The vault beside it:** the shared [`TripModel`](../../sjel-kit/README.md#trip) adds imported tickets, past trips and the cover photo. The old note of the homelab trip, known by its ID,
   adds no plan and no legs. It is no stand-in when the homelab is not reachable. Only a build without `~/.config/sjel/web-url` reads the plan
   from the notes: `date_start`, `date_end`, the day notes with their links and the places that name the trip.
-- **Now and Needs You widgets:** Now shows what leads Today and what follows. Needs You shows the open decisions and failed jobs. Both load `GET /api/today` themselves,
+- **Now and Needs You widgets:** Now shows what leads Today and what follows. Needs You shows the open decisions and failed nightly checks. Both load `GET /api/today` themselves,
   also while Sjel is closed, and iOS decides how often. They share the saved answer with the app through the App Group.
   - `NowTimeline` in SjelKit works out one entry for each time when something changes, so the widget moves on without a load. Data older than `NowTimeline.currentFor` shows its time.
   - The Lock Screen shows only the kind and the time, such as "Next event 10:00". A journey shows its route. On the Home Screen, titles are marked as private for iOS.

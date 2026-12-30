@@ -182,7 +182,7 @@ public struct NowWidgetView: View {
     }
 }
 
-/// How many decisions and failed jobs wait, with the most urgent one. Quiet when nothing waits. The Lock Screen shows only the number.
+/// How many decisions and failed nightly checks wait, with the most urgent one. Quiet when nothing waits. The Lock Screen shows only the number.
 public struct NeedsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var scheme

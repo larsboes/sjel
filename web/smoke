@@ -185,7 +185,7 @@ def running(folder: Path) -> Iterator[tuple[str, str]]:
         return process
 
     try:
-        data, queue, rail = folder / "data", folder / "queue", folder / "rail.sock"
+        data, status, rail = folder / "data", folder / "status", folder / "rail.sock"
         demo = subprocess.run(
             ["bun", "test/demo.ts", str(data)],
             cwd=WEB,
@@ -195,8 +195,20 @@ def running(folder: Path) -> Iterator[tuple[str, str]]:
         )
         if demo.returncode:
             raise Failed(f"test/demo.ts failed:\n{demo.stderr}")
-        broker = start("bun", "test/queue.ts", str(queue), "busy")
-        wait_for((queue / "control.sock").exists, broker, "test/queue.ts")
+        status.mkdir()
+        (status / "status.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "generated": int(time.time()),
+                    "failed_units": [],
+                    "services": [{"name": "sjel-web", "state": "active"}],
+                    "node": "node-a",
+                    "cpu": {"temp_c": 48, "load1": 1.4},
+                    "memory": {"used_mb": 4100, "total_mb": 15900},
+                }
+            )
+        )
         # Opening a page asks this service only whether it is there. So it contacts no provider.
         trains = start(sys.executable, "../rail/service.py", str(rail))
         wait_for(rail.exists, trains, "rail/service.py")
@@ -207,8 +219,7 @@ def running(folder: Path) -> Iterator[tuple[str, str]]:
         app = start(
             *("bun", "test/serve.ts", str(data), str(port)),
             SJEL_DEMO_CALENDAR="1",
-            SJEL_QUEUE_DIR=str(queue),
-            SJEL_QUEUE_CONTROL=str(queue / "control.sock"),
+            SJEL_STATUS_DIR=str(status),
             SJEL_RAIL_SOCKET=str(rail),
         )
         wait_for(lambda: answers(f"{origin}/healthz"), app, "The app")

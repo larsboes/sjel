@@ -2,12 +2,10 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Job, Node, Report } from '#lib/queue/model.js';
 import { agenda } from '#lib/server/overview/calendar.js';
 import { SnapshotStore } from '#lib/server/overview/snapshots.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import { decisions } from '../../../../test/fixtures.js';
-import { job, node } from '../../../../test/queue.js';
 import { today } from './today.js';
 import example from './today-v1.json';
 
@@ -23,20 +21,13 @@ afterEach(() => rmSync(folder, { recursive: true }));
 
 const put = (name: 'decisions' | 'tasks' | 'nightly', value: unknown) => store.put(name, new TextEncoder().encode(JSON.stringify(value)));
 const task = (name: string, more: object = {}) => ({ path: `Projects/Garden/Tasks/${name}.md`, priority: 2, doing: false, due: null, ...more });
-const queue = (jobs: unknown[]): Report => ({
-	checkedAt: seconds, updatedAt: seconds - 1,
-	queue: {
-		expiresAt: seconds + 60, limits: { holdC: 75, stopC: 78 }, jobs: jobs as Job[],
-		nodes: [{ ...node(seconds, 'alpha'), freshUntil: seconds + 60 }, { ...node(seconds, 'beta', { state: 'off' }), freshUntil: 0 }] as Node[]
-	}
-});
 const answer = (more: Partial<Parameters<typeof today>[0]> = {}) =>
-	today({ now, snapshots: loadAll(store), answered: () => undefined, queue: null, health: null, calendar: null, ...more });
+	today({ now, snapshots: loadAll(store), answered: () => undefined, health: null, calendar: null, ...more });
 
 test('without any source, everything is missing and nothing is an empty list', () => {
-	const { schema, saved_at, calendar, tasks, decisions, jobs, nodes, services } = answer();
+	const { schema, saved_at, calendar, tasks, decisions, nodes, services } = answer();
 	expect([schema, saved_at]).toEqual([1, now]);
-	for (const source of [calendar, tasks, decisions, jobs, nodes, services]) expect(source).toMatchObject({ state: 'missing', at: null, items: null });
+	for (const source of [calendar, tasks, decisions, nodes, services]) expect(source).toMatchObject({ state: 'missing', at: null, items: null });
 	expect([tasks.count, decisions.count, services.failed]).toEqual([null, null, null]);
 	expect(answer({ calendar: { status: 503 } }).calendar.state).toBe('missing');
 });
@@ -114,21 +105,20 @@ test('an answered decision is gone, and comes back with the reason when the Mac 
 	expect(reply('The file changed.').items!.find((item) => item.id === id)!.detail).toStartWith('The file changed. · ');
 });
 
-test('the queue gives failed jobs and machines, and an expired report gives neither', () => {
-	const failed = job(seconds, 1, 'own/app', 'build', 'failed', { endedAt: seconds - 60, reason: 'Exit code 1' });
-	const { jobs, nodes } = answer({ queue: queue([failed, job(seconds, 2, 'own/app', 'test', 'passed')]) });
-	expect(jobs).toMatchObject({ state: 'ok', items: [{ title: 'own/app build', detail: 'Exit code 1' }] });
-	expect(nodes.items).toEqual([
-		{ name: 'alpha', state: 'on', blocked: null, temperature: 48, hot: false },
-		{ name: 'beta', state: 'off', blocked: null, temperature: null, hot: false }
-	]);
-	expect(answer({ queue: queue([]) }).jobs).toMatchObject({ state: 'ok', items: [] });
-	const expired = answer({ queue: { checkedAt: seconds, updatedAt: seconds - 900, queue: null } });
-	expect(expired.jobs).toMatchObject({ state: 'old', items: null });
-	expect(expired.jobs.at).toBe(now - 900_000);
+test('the machine comes from the report of the node, and an old report gives no figures', () => {
+	const services = [{ name: 'sjel-web', state: 'active' }];
+	const machine = { name: 'alpha', temperature: 48.4, load: 1.4, memory: null };
+	const nodes = (more: object) => answer({ health: { report: { at: now - 1000, failures: 0, services, machine, ...more }, backups: [] } }).nodes;
+	expect(nodes({})).toEqual({ state: 'ok', at: now - 1000, items: [{ name: 'alpha', state: 'on', temperature: 48, hot: false }] });
+	expect(nodes({ at: now - 6 * 60_000 })).toEqual({ state: 'old', at: now - 6 * 60_000, items: null });
+	expect(nodes({ machine: null })).toEqual({ state: 'missing', at: null, items: null });
 });
 
-test('the nightly result is independent of the queue, security and node health', () => {
+test('an installed app from before the queue was removed never waits for its jobs', () => {
+	expect(answer().jobs).toEqual({ state: 'ok', at: now, items: [] });
+});
+
+test('the nightly result is independent of security and node health', () => {
 	expect(answer().nightly).toBeUndefined();
 	const send = (at: number, failed: string[]) => put('nightly', { schema_version: 1, generated: new Date(at).toISOString(), failed });
 	send(now, ['web']);
@@ -140,7 +130,7 @@ test('the nightly result is independent of the queue, security and node health',
 
 test('services hide old states, and a backup without evidence is old', () => {
 	const backups = [{ label: 'USB backup', stamp: now - 3600_000, days: 2 }, { label: 'Mac copy', stamp: null, days: 14 }];
-	const report = { at: now - 1000, failures: 1, services: [{ name: 'sjel-web', state: 'active' }, { name: 'sjel-rail', state: 'failed' }] };
+	const report = { at: now - 1000, failures: 1, services: [{ name: 'sjel-web', state: 'active' }, { name: 'sjel-rail', state: 'failed' }], machine: null };
 	expect(answer({ health: { report, backups } }).services).toEqual({
 		state: 'ok', at: now - 1000, failed: 1, items: [{ name: 'sjel-web', active: true }, { name: 'sjel-rail', active: false }],
 		backups: [{ name: 'USB backup', at: now - 3600_000, old: false }, { name: 'Mac copy', at: null, old: true }]
@@ -154,8 +144,7 @@ test('the example for clients has every field and no other', () => {
 	put('tasks', { schema_version: 1, generated: new Date(now).toISOString(), tasks: [task('Seeds')] });
 	put('nightly', { schema_version: 1, generated: new Date(now).toISOString(), failed: ['web'] });
 	const full = answer({
-		queue: queue([job(seconds, 1, 'own/app', 'build', 'failed', { endedAt: seconds - 60 })]),
-		health: { report: { at: now, failures: 0, services: [{ name: 'sjel-web', state: 'active' }] }, backups: [{ label: 'USB backup', stamp: now, days: 2 }] },
+		health: { report: { at: now, failures: 0, services: [{ name: 'sjel-web', state: 'active' }], machine: { name: 'alpha', temperature: 48, load: 1, memory: null } }, backups: [{ label: 'USB backup', stamp: now, days: 2 }] },
 		calendar: { status: 200, ...agenda({ schema: 1, events: [{ title: 'Fair', start: '2030-07-01', end: '2030-07-02', url: null }] }, '2030-07-01', 1) }
 	});
 	const fields = (value: unknown): unknown =>

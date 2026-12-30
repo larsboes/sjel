@@ -49,7 +49,7 @@ struct SjelNeedsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NowWidgetProvider()) { NeedsWidgetView($0.moment) }
             .configurationDisplayName("Needs You")
-            .description("Open decisions and failed jobs of your homelab, the most urgent one first.")
+            .description("Open decisions and failed nightly checks of your homelab, the most urgent one first.")
             .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryInline])
     }
 }

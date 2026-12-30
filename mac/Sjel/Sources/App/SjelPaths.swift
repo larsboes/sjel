@@ -67,9 +67,7 @@ enum SjelPaths {
     private static func tripFolder(_ app: URL) -> URL {
         .applicationSupportDirectory.appending(path: "Sjel/Trips/\(app.host() ?? "app")-\(app.port ?? 443)")
     }
-    /// The jobs of the homelab. Their copy names projects, so it stays in the app's own folder.
-    static let queue: SavedAnswer<HomelabQueue>? = homelabAnswer()
-    /// How projects, tools and packages connect.
+    /// How projects, tools and packages connect. The copy names projects, so it stays in the app's own folder.
     static let map: SavedAnswer<HomelabMap>? = homelabAnswer()
     static let mapScreen: SavedAnswer<HomelabMapScreen>? = homelabAnswer()
     private static func homelabAnswer<Answer: HomelabAnswer>() -> SavedAnswer<Answer>? {

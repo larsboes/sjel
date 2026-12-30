@@ -104,7 +104,7 @@ test('an answer from before a write never reaches the page', async () => {
 test('a refused login or device clears every copy', async () => {
 	await visit();
 	answer = () => new Response('no', { status: 403 });
-	await memory.fetch('/api/queue');
+	await memory.fetch('/api/today');
 	expect(denied).toBe(1);
 	expect((await ask(memory, '/gear')).status).toBe(403);
 });

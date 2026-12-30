@@ -15,7 +15,7 @@ section "Status and discovery"). HomelabKit reads that file. It writes only when
 | `TOMLDocument` | Changes one value in `nodes.toml` and keeps comments, order and alignment. |
 | `HomelabPush`, `PushContent` | iPhone alert notifications. See [Alert notifications](#alert-notifications). |
 | `HomelabMachines` | The machines in one group, each opens in place: alerts first, then its figures and the services that do not run. |
-| `HomelabView` | The page of the Mac: **Overview** with the jobs that the app passes in and the machines, and **Minecraft**. The iPhone builds its page from `HomelabMachines` and `HomelabMinecraftPage`. |
+| `HomelabView` | The page of the Mac: **Overview** with the machines, and **Minecraft**. The iPhone builds its page from `HomelabMachines` and `HomelabMinecraftPage`. |
 
 When it loads:
 

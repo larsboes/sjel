@@ -28,7 +28,7 @@ TypeScript stays at version 6 because the type check does not run with version 7
 | [smoke](smoke) | The build, invented | Broken pages, and broken work on a phone: plan a trip, pack, use the map, plan a room |
 | [check-live](check-live) | The running app, real, read only | A broken release, missing files, records that do not fit together. With `--map`, pins that Safari does not draw. |
 
-`test/phone` holds invented answers, and cases for the search and the queue that the web app and [SjelKit](../sjel-kit/README.md#homelab)
+`test/phone` holds invented answers, and cases for the search, the map and the tools that the web app and [SjelKit](../sjel-kit/README.md#homelab)
 must answer the same. After a wanted change, `SJEL_WRITE_EXAMPLES=1 bun test src` writes them again. Then run the SjelKit tests.
 
 A new thing that a person can do gets a flow in [flows-browser.js](test/flows-browser.js). The flows run in Chromium and in WebKit, the engine of
@@ -97,8 +97,7 @@ This copies account names and amounts to the disk of the node, so turn it on onl
 
 ## Home
 
-Home combines the current trip and decisions with [worker status](#live-dispatch) and optional project tasks.
-Worker status describes the dispatch machines, not the health of every service. Missing samples never imply a shutdown.
+Home combines the current trip and decisions with the state of the node and optional project tasks.
 
 `web/push-snapshots --tasks-from "<vault>"` adds a read-only task snapshot to the usual upload. It requires Bun.
 The hourly `local.sjel.web-snapshots` job includes this option. The task path reveals project and task names.
@@ -123,7 +122,8 @@ Check `calendars[].available` before treating an empty day as free. A null list 
 Reconnect the existing reader (same file, “Connect the calendar”) to enable all calendars.
 Run `SJEL_DEMO_CALENDAR=1 bun test/serve.ts <demo folder>` for invented events in the current and other weeks.
 
-The read-only `SJEL_STATUS_DIR` holds the node status and backup markers. Home hides service states after five minutes.
+The read-only `SJEL_STATUS_DIR` holds the node status and backup markers. Home hides its states and figures after five minutes.
+**Machines** shows the temperature, load and memory of the node when its `status.json` has `node`, `cpu` and `memory`. No other machine has a source.
 Missing backup evidence is unknown. The age warnings match the node’s USB and Mac copy thresholds.
 The status of the reader process does not prove that the owner has signed in.
 
@@ -133,21 +133,18 @@ Each area keeps its place, and its content follows the day. Without a running tr
 The code is in [src/routes](src/routes/+page.svelte).
 
 - **Trip:** the next item, the stay of the coming night, the items of today whose times do not fit, and the packing progress.
-- **List:** the security decisions and the failed jobs of the [queue](#live-dispatch), in the order of [needs.ts](src/routes/needs.ts).
+- **List:** the security decisions, in the order of [needs.ts](src/routes/needs.ts).
 - **Nightly checks** come with `push-snapshots --refresh`. The `nightly` snapshot contains only the time of the last full run and the names of failed suites.
   A failure links to Machines. A report older than 36 hours is marked out of date. A partial run never clears a failure.
-- **Failed job:** `needsOwner` in [view.ts](src/lib/queue/view.ts) decides. The job ended in the last `FAILED_FOR`, and no job of the
-  same project and kind passed that was submitted later. The Queue page uses the same time.
-- **Retry:** only a job that offers the action in the live data has the button.
 - **Old data:** one line below the heading names all old sources and links to the list of sources at the end of the page.
 - **Navigation:** [areas.ts](src/lib/search/areas.ts) lists every area with its group. The bar of the phone has room for four areas and **More**,
   which opens the others and the light or dark setting.
-- **Unknown:** a missing or unreadable queue, scan or trip is named below the heading. Then Home never says that nothing needs the owner.
+- **Unknown:** a missing or unreadable scan or trip is named below the heading. Then Home never says that nothing needs the owner.
 
 ### Today on the iPhone
 
 `GET /api/today` answers in one request what the [native Today](../ios/Sjel/README.md#today) keeps on the device: today's events, project tasks,
-open decisions, failed jobs, machines and services. It is read-only, holds only what Home shows and uses the same functions.
+open decisions, the node and its services. It is read-only, holds only what Home shows and uses the same functions.
 The [example](src/routes/api/today/today-v1.json) has every field. `schema` is 1, and times are Unix milliseconds.
 
 - **State of a source:** `ok`, `old` or `missing`, with `at`, the time when it was measured. `items: null` means unknown. An empty list means none.
@@ -157,6 +154,8 @@ The [example](src/routes/api/today/today-v1.json) has every field. `schema` is 1
 - The optional `nightly` source lists failed checks from the last full run. A fresh empty list means the checks passed.
 - **Left out:** trips, which have [their own copy](#offline-copy), addresses of events and the commands of decisions.
 - **Slow calendar:** after `CALENDAR_WAIT` the answer goes out without it.
+- **For installed apps from before the job queue was removed:** `jobs` is always empty and `hot` is always false, and `GET /api/queue` answers with an empty queue.
+  Without them these apps report a lost connection or a newer format. Remove all three when no such app is installed.
 
 ### Answers to decisions
 
@@ -321,40 +320,6 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 - The copy is not encrypted by the app. It can hold booking codes and stays on a device that never reaches the server again.
   To delete it there, remove the website data in the browser.
 
-## Live dispatch
-
-Select a machine to narrow the job lists. The timeline, summary and recent failures still cover the whole queue.
-A waiting job follows its estimate. Without an assignment or estimate it appears under each machine it waits for.
-
-`/queue` shows the job broker of the homelab: the machines, and the failed, running, waiting and finished jobs. Projects has one line
-with a link to it, which names failed jobs with an icon. The code is in [src/lib/queue](src/lib/queue), [src/lib/server/queue](src/lib/server/queue) and
-[src/routes/queue](src/routes/queue).
-
-- **Source:** the server reads `live.json` in `SJEL_QUEUE_DIR` for each request and stores nothing. While that file is missing, it
-  reads `queue.json`, which has no machines, estimates or actions. A `live.json` that it cannot read counts as no live data.
-- **Live:** the page asks `GET /api/queue` every ten seconds while it is visible. Data older than `MAX_AGE`, or a failed request, removes
-  all figures and jobs. Only the time of the last contact stays.
-- **Machine:** an old sample makes only its own machine unknown. **No answer** can also mean a broken link.
-- **Failed:** a failed, timed out or interrupted job stays on top for `FAILED_FOR`, or until a job of the same project and kind
-  passes that was submitted later.
-- **Estimate:** the page shows only the estimates of the broker. In the timeline a running job without one fades out, and a waiting job without one is only in the list.
-- **Actions:** `POST /api/queue/actions` takes `{ id, expected, action }`. `expected` is the state that the owner saw, and `action` is
-  `cancel`, `retry` or `move-up`. The server passes it to the socket in `SJEL_QUEUE_CONTROL` as one JSON line.
-
-| Status | `error` | Meaning |
-|---|---|---|
-| 409 | `changed`, `unavailable` | The broker refused it, and nothing changed. |
-| 502 | `failed` | The answer of the broker was not valid, or it did not accept the request. |
-| 503 | `off` | No connection to the socket. |
-| 504 | `timeout` | No answer in time. The action can still have happened. |
-
-To try it with invented jobs, start a stand-in for the broker. Type the name of another [scenario](test/queue.ts), such as `failed`, to change it:
-
-```sh
-bun test/queue.ts /tmp/sjel-queue busy
-SJEL_QUEUE_DIR=/tmp/sjel-queue SJEL_QUEUE_CONTROL=/tmp/sjel-queue/control.sock bun test/serve.ts /tmp/sjel-web-demo
-```
-
 ## Projects
 
 `/projects` leads with the open projects from the owner's notes, each with its next step. The repositories of the snapshots are below them.
@@ -484,7 +449,7 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 - **Content:** YAML files in a private folder. The one line in `~/.config/sjel/atlas-folder` names it. `push-snapshots` sends them as the
   snapshot `atlas`. A later file adds to an earlier one, and its texts win. This repository has only the code and an [invented example](samples/atlas.yaml).
 - **Mistake:** the app refuses the upload, names the file and the entry, and keeps the last atlas.
-- **Not live:** the map says how things are meant to be. [Queue](#live-dispatch) and Home say how they are now.
+- **Not live:** the map says how things are meant to be. Home says how the node is now.
 
 [types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
 
@@ -768,8 +733,7 @@ To restore for real, use a new private folder:
 | `SJEL_DATA_DIR` | The data folder. It must exist, so that nothing is written beside storage that is not mounted. |
 | `SJEL_ADMINS` | The Tailscale logins that may open the app, separated by commas. When empty, every login is refused. |
 | `SJEL_DEVICES` | The Tailscale addresses of the devices that may open the app, IPv4 and IPv6, separated by commas. When empty, every device is refused. |
-| `SJEL_QUEUE_DIR` | The folder with `live.json` or `queue.json`. Default: `/run/dispatch-overview`. |
-| `SJEL_QUEUE_CONTROL` | The control socket of the job broker. Default: `/run/dispatch-control/control.sock`. Without it the actions answer 503. |
+| `SJEL_STATUS_DIR` | The folder with the node's `status.json` and the backup markers. Without it Home shows no machine. |
 | `SJEL_RAIL_SOCKET` | The socket of the train search. Without it `/journeys` has no search. |
 | `SJEL_GOOGLE_MAP_ID` | The map ID for the pins. Default: Google's `DEMO_MAP_ID`, which is for testing. |
 | `SJEL_DEV_LOGIN` | The login in `bun run dev`. A production build does not contain it. |

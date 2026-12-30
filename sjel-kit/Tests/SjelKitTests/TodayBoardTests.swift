@@ -16,12 +16,11 @@ struct TodayBoardTests {
                              nextDeparture: leg.map { .init(title: "\($0.origin) → \($0.destination)", start: $0.departs, detail: $0.code) },
                              tripUnderWay: trip.map { .init(title: "\($0.origin) → \($0.destination)", arrives: $0.arrives, detail: $0.code) })
     }
-    private func feed(_ time: String, events: [TodayFeed.Event]? = [], tasks: [TodayFeed.Task]? = [], decisions: [TodayFeed.Decision]? = [],
-                      jobs: [TodayFeed.Job]? = []) -> TodayFeed {
+    private func feed(_ time: String, events: [TodayFeed.Event]? = [], tasks: [TodayFeed.Task]? = [], decisions: [TodayFeed.Decision]? = []) -> TodayFeed {
         func source<Item>(_ items: [Item]?) -> TodayFeed.Source<Item> { .init(state: items == nil ? .missing : .ok, at: items == nil ? nil : at(time), items: items) }
         var calendar = source(events)
         calendar.date = Self.day
-        return TodayFeed(savedAt: at(time), calendar: calendar, tasks: source(tasks), decisions: source(decisions), jobs: source(jobs),
+        return TodayFeed(savedAt: at(time), calendar: calendar, tasks: source(tasks), decisions: source(decisions),
                          nodes: .init(at: at(time), items: [.init(name: "alpha"), .init(name: "beta", state: "off")]))
     }
     private var train: TodayBoard.Journey {
@@ -129,11 +128,11 @@ struct TodayBoardTests {
         let day = [TodayFeed.Event(title: "Market day", start: at("00:00"), end: at("00:00", day: "2030-01-02"), allDay: true),
                    event("Breakfast", "08:00", "08:30"), event("Workshop", "09:00", "11:00"), event("Dentist", "14:00", "14:30"), event("Dinner", "19:00", "21:00")]
         let board = TodayBoard(context: context("10:00"), feed: feed("09:58", events: day, tasks: [.init(title: "Order seeds", project: "Garden")],
-            decisions: [.init(id: "a", title: "Review alpha"), .init(id: "b", title: "Update beta")], jobs: [.init(id: "1", title: "own/app build")]))
+            decisions: [.init(id: "a", title: "Review alpha"), .init(id: "b", title: "Update beta")]))
         #expect(board.lead.title == "Dentist" && board.lead.detail == "\(MomentComposer.clock(at("14:00"), context("10:00"))) · in 4 h")
         #expect(board.events.map(\.title) == ["Market day", "Workshop", "Dinner"])
-        #expect(board.needs.map(\.title) == ["own/app build failed", "Review alpha", "Update beta"] && board.needsCount == 3)
-        #expect(board.nextNeed?.kind == .job && board.nextTask?.task.title == "Order seeds")
+        #expect(board.needs.map(\.title) == ["Review alpha", "Update beta"] && board.needsCount == 2)
+        #expect(board.nextNeed?.title == "Review alpha" && board.nextTask?.task.title == "Order seeds")
     }
 
     @Test("An urgent decision leads, and its place shows the next one")
@@ -160,9 +159,9 @@ struct TodayBoardTests {
 
     @Test("One missing source leaves the others alone")
     func oneMissing() {
-        let board = TodayBoard(context: context("10:00"), feed: feed("09:58", events: nil, decisions: nil, jobs: []))
+        let board = TodayBoard(context: context("10:00"), feed: feed("09:58", events: nil, decisions: nil))
         #expect(board.eventsTrust == .unknown("No data yet"))
-        #expect(board.needsTrust == .unknown("No security scan"))
+        #expect(board.needsTrust == .unknown("No data yet"))
         #expect(board.tasksTrust == .current)
         var gaps = feed("09:58")
         gaps.decisions.partial = true
@@ -179,6 +178,10 @@ struct TodayBoardTests {
         #expect(down.lead.moment?.kind == .homelab && down.homelab.title == "Needs you")
         let fine = TodayBoard(context: context("10:00"), feed: feed("09:58"), nodes: .init(names: ["alpha", "beta"], answered: 2))
         #expect(fine.homelab == .init(level: .fine, title: "All fine", detail: "2 nodes"))
+        // Only the web app answered. It can know the services without the name of the machine.
+        #expect(TodayBoard(context: context("10:00"), feed: feed("09:58")).homelab == .init(level: .fine, title: "1 of 2 on", detail: "alpha, beta"))
+        let bare = TodayFeed(savedAt: at("09:58"), services: .init(state: .ok, at: at("09:58"), failed: 0, items: []))
+        #expect(TodayBoard(context: context("10:00"), feed: bare).homelab == .init(level: .fine, title: "All fine", detail: ""))
     }
 
     @Test("Without an address the build says so")

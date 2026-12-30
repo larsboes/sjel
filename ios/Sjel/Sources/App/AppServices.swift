@@ -49,9 +49,6 @@ final class AppServices {
     /// Local declarative `CardSpec` inbox for custom features, scripts, and agents.
     let cardStore: CardSpecStore
     private(set) var cards: [CardSpec] = []
-    /// The jobs of the homelab. Its page keeps them live.
-    let queue: SavedAnswerModel<HomelabQueue>
-    let queueControl: QueueControl?
     /// Projects, their updates and the security scan.
     let projects: SavedAnswerModel<HomelabProjects>
     /// Only their pages load these, because they are large and change rarely.
@@ -99,15 +96,13 @@ final class AppServices {
                 """
                 try? Data(results.utf8).write(to: folder.appending(path: HomelabSearch.fileName))
                 try? ExploreSnapshot.sample(at: .now - 3600).write(to: folder.appending(path: ExploreSnapshot.fileName))
-                try? sample.queue(now: .now - 3600).write(to: folder.appending(path: HomelabQueue.fileName))
                 try? SampleHomelabServer.projects(now: .now - 3600).write(to: folder.appending(path: HomelabProjects.fileName))
             }
             func model<Answer: HomelabAnswer>() -> SavedAnswerModel<Answer> {
                 SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: sample.send))
             }
-            (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
+            (projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model())
             explore = SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: ExploreExample.shared.send))
-            queueControl = QueueControl(server: SampleHomelabServer.address, send: sample.send)
             answers = DecisionAnswers(DecisionControl(server: SampleHomelabServer.address, send: sample.send))
             // No request for the invented leg.
             tripTracker = TripTracker {
@@ -126,15 +121,14 @@ final class AppServices {
         captureCamera = CaptureCamera()
         today = TodayFeedModel(Vault.webApp.map(SavedAnswer<TodayFeed>.shared))
         ticks = TaskTicks()
-        // Names of projects and jobs stay in the app's own folder.
+        // Names of projects stay in the app's own folder.
         func model<Answer: HomelabAnswer>() -> SavedAnswerModel<Answer> {
             SavedAnswerModel(Vault.webApp.map { app in
                 SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))
             })
         }
-        (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
+        (projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model())
         explore = model()
-        queueControl = Vault.webApp.map { QueueControl(server: $0) }
         answers = DecisionAnswers(Vault.webApp.map { DecisionControl(server: $0) })
         tripTracker = TripTracker()
         let cardsDir = CardSpecStore.defaultDirectory()
@@ -237,15 +231,11 @@ final class AppServices {
     var machines: String { board(at: TodayClock.now()).homelab.title }
 
     func refreshLibrary() async {
-        async let jobs: Void = queue.refresh()
-        async let projects: Void = projects.refresh()
-        _ = await (jobs, projects)
+        await projects.refresh()
     }
 
     func refreshLibraryIfOld() async {
-        async let jobs: Void = queue.refreshIfOld()
-        async let projects: Void = projects.refreshIfOld()
-        _ = await (jobs, projects)
+        await projects.refreshIfOld()
     }
 
     // MARK: - Sound, night and Watch

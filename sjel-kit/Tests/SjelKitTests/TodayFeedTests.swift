@@ -46,8 +46,7 @@ struct TodayFeedTests {
         #expect(feed.tasks.items?.first?.url?.scheme == "obsidian")
         #expect(feed.decisions.state == .old && feed.decisions.partial == true && feed.decisions.items?.first?.urgent == true)
         #expect(feed.decisions.items?.map { $0.answers?.map(\.id) } == [["confirm"], nil])
-        #expect(feed.jobs.items?.first?.endedAt == Date(timeIntervalSince1970: 1_893_484_200))
-        #expect(feed.nodes.items?.map(\.state) == ["on", "off"])
+        #expect(feed.nodes.items == [.init(name: "alpha", temperature: 48)])
         #expect(feed.services.failed == 1 && feed.services.backups.map(\.old) == [false, true])
     }
 
@@ -104,14 +103,13 @@ struct TodayFeedTests {
     @Test("A source without data keeps its saved items as old ones, and an empty list replaces them")
     func merge() async throws {
         let task = TodayFeed.Task(title: "Order seeds", project: "Garden")
-        let job = TodayFeed.Job(id: "1", title: "own/app build")
-        try server.reply(TodayFeed(savedAt: start, tasks: .init(at: start, items: [task]), jobs: .init(at: start, items: [job]),
+        try server.reply(TodayFeed(savedAt: start, tasks: .init(at: start, items: [task]), decisions: .init(at: start, items: [.init(id: "a", title: "Review alpha")]),
                                    nodes: .init(at: start, items: [.init(name: "alpha")])))
         _ = try await store.refresh()
-        try server.reply(TodayFeed(savedAt: start + 600, jobs: .init(at: start + 600, items: [])))
+        try server.reply(TodayFeed(savedAt: start + 600, decisions: .init(at: start + 600, items: [])))
         let feed = try await store.refresh()
         #expect(feed.tasks == .init(state: .old, at: start, items: [task]))
-        #expect(feed.jobs.items == [])
+        #expect(feed.decisions.items == [])
         #expect(feed.nodes.items == nil, "Old figures of a machine say nothing")
         #expect(await store.saved() == feed)
     }

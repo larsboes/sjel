@@ -5,7 +5,6 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'n
 import { join } from 'node:path';
 import { localTime } from '../src/lib/trips/time.js';
 import { bundle, decisions, scan, stack, stars } from './fixtures.js';
-import { scenario } from './queue.js';
 
 const web = join(import.meta.dir, '..');
 // A socket path has at most 104 characters on macOS, which the usual temporary folder can exceed.
@@ -14,7 +13,6 @@ const socket = join(folder, 'app.sock');
 const release = join(folder, 'release');
 const data = join(folder, 'data');
 const railSocket = join(folder, 'rail.sock');
-const queueSocket = join(folder, 'control.sock');
 const DEVICE = { 'X-Forwarded-For': '100.64.0.1' };
 const ME = { ...DEVICE, 'Tailscale-User-Login': 'me@example.com' };
 const WRITE = { ...ME, 'X-Sjel': '1', 'Content-Type': 'application/json' };
@@ -67,8 +65,7 @@ beforeAll(async () => {
 		SJEL_ADMINS: 'me@example.com',
 		SJEL_DEVICES: '100.64.0.1',
 		SJEL_RAIL_SOCKET: railSocket,
-		SJEL_QUEUE_DIR: folder,
-		SJEL_QUEUE_CONTROL: queueSocket,
+		SJEL_STATUS_DIR: folder,
 		SJEL_DEV_LOGIN: 'me@example.com',
 		NODE_ENV: 'development'
 	});
@@ -109,7 +106,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	];
 	const { 'Tailscale-User-Login': _, 'X-Forwarded-For': __, ...write } = WRITE;
 	for (const login of strangers) {
-		for (const path of ['/', '/explore', '/api/explore', '/api/records/people/explore', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/explore', '/api/explore', '/api/records/people/explore', '/security', '/projects', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);
@@ -117,86 +114,38 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 		for (const path of TRIP_WRITES) expect((await send('POST', path, {}, headers)).status).toBe(403);
 		for (const [method, path] of AREA_WRITES)
 			expect((await send(method, path, {}, headers)).status).toBe(403);
-		for (const path of ['/api/journeys', '/api/journeys/stations', '/api/queue/actions', '/api/decisions/answers', '/api/decisions/answers/settle'])
+		for (const path of ['/api/journeys', '/api/journeys/stations', '/api/decisions/answers', '/api/decisions/answers/settle'])
 			expect((await send('POST', path, {}, headers)).status).toBe(403);
 	}
 	expect(readdirSync(join(data, 'snapshots'))).toEqual([]);
 });
 
-test('the queue shows the file of the broker, and only its action route takes a write', async () => {
-	const read = async () => (await get('/api/queue', { headers: ME })).json();
-	expect(await read()).toBeNull();
-	await Bun.write(join(folder, 'live.json'), JSON.stringify(scenario('calm', Date.now() / 1000 - 1)));
-	expect(await read()).toMatchObject({ queue: { nodes: [{ name: 'node-a' }, { name: 'node-b' }] } });
-	expect(await (await get('/queue', { headers: ME })).text()).toContain('<h1');
+test('an installed app from before the queue was removed reads an empty one', async () => {
+	const answer = (await (await get('/api/queue', { headers: ME })).json()) as { checkedAt: number; queue: { expiresAt: number } };
+	expect(answer).toMatchObject({ queue: { nodes: [], jobs: [] } });
+	expect(answer.queue.expiresAt).toBeGreaterThan(answer.checkedAt);
 	for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
 		expect((await send(method, '/api/queue', {})).status).toBe(405);
-	expect((await get('/api/queue/actions', { headers: ME })).status).toBe(405);
 });
 
-test('Home shows what failed in the queue, and never takes a missing queue for a quiet one', async () => {
-	const home = async () => {
-		const response = await get('/', { headers: ME });
-		expect(response.status).toBe(200);
-		return response.text();
-	};
-	const write = (name: string, more: object = {}) => Bun.write(join(folder, 'live.json'), JSON.stringify({ ...scenario(name, Date.now() / 1000 - 1), ...more }));
-	await write('failed');
-	const failed = await home();
-	expect(failed).toContain('2 things need you');
-	expect(failed).toMatch(/href="\/queue"[^>]*>own\/data-kit export/);
-	expect(failed).toContain('Retry');
-	expect(failed).not.toMatch(/Queue<\/a>, no live data/);
-	// The queue offers no retry here, and the retry that runs does not repair the failure yet.
-	await write('retried');
-	expect(await home()).not.toContain('Retry');
-	await write('repaired');
-	expect(await home()).not.toContain('own/data-kit export');
-	for (const broken of ['{', '{"version": 2}']) {
-		await Bun.write(join(folder, 'live.json'), broken);
-		expect(await home()).toMatch(/Queue<\/a>, no live data/);
-	}
-	await write('failed', { updatedAt: Date.now() / 1000 - 180 });
-	const stale = await home();
-	expect(stale).toContain('no live data, last contact 3 min ago');
-	expect(stale).not.toContain('own/data-kit export');
-	await write('calm');
-});
-
-test('an action reaches the control socket only with its header and a known shape', async () => {
-	const path = '/api/queue/actions';
-	const wanted = { id: 'a'.repeat(32), expected: 'queued', action: 'cancel' };
-	expect((await send('POST', path, wanted)).status).toBe(503);
-
-	const seen: string[] = [];
-	const broker = Bun.listen({
-		unix: queueSocket,
-		socket: {
-			data(client, bytes) {
-				seen.push(bytes.toString());
-				client.end(seen.length === 1 ? '{"ok":true}\n' : '{"ok":false,"error":"changed"}\n');
-			}
-		}
-	});
-	try {
-		const { 'X-Sjel': _, ...noHeader } = WRITE;
-		expect((await send('POST', path, wanted, noHeader)).status).toBe(403);
-		expect((await send('POST', path, wanted, { ...noHeader, Origin: 'https://example.org' })).status).toBe(403);
-		// SvelteKit checks the origin of the types that a form of another site can send.
-		expect((await send('POST', path, wanted, { ...WRITE, Origin: 'https://example.org', 'Content-Type': 'text/plain' })).status).toBe(403);
-		expect((await send('POST', path, wanted, { ...WRITE, 'Content-Type': 'text/csv' })).status).toBe(415);
-		expect((await send('POST', path, '{')).status).toBe(400);
-		expect((await send('POST', path, { ...wanted, action: 'delete' })).status).toBe(422);
-		expect((await send('POST', path, { ...wanted, id: '../a' })).status).toBe(422);
-		expect((await send('POST', path, { ...wanted, more: 'x'.repeat(2000) })).status).toBe(413);
-		expect(seen).toEqual([]);
-		expect((await send('POST', path, wanted)).status).toBe(200);
-		expect(JSON.parse(seen[0]!)).toEqual({ version: 1, ...wanted });
-		const changed = await send('POST', path, wanted);
-		expect([changed.status, await changed.json()]).toEqual([409, { error: 'changed' }]);
-	} finally {
-		broker.stop(true);
-	}
+test('Home takes the figures of the machine from the node status, and shows none without them', async () => {
+	const home = async () => (await get('/', { headers: ME })).text();
+	const services = [{ name: 'sjel-web', state: 'active' }];
+	const write = (more: object) => Bun.write(join(folder, 'status.json'), JSON.stringify({ schema: 1, generated: Math.floor(Date.now() / 1000), services, failed_units: [], ...more }));
+	const figures = { node: 'node-a', cpu: { temp_c: 48, load1: 1.44 }, memory: { used_mb: 4096, total_mb: 16384 } };
+	await write(figures);
+	const full = await home();
+	for (const text of ['node-a', '48 °C', 'Load 1.4', '4.0 of 16.0 GB memory', '1 service active']) expect(full).toContain(text);
+	expect(full).not.toContain('Queue');
+	await write({});
+	const bare = await home();
+	expect(bare).toContain('1 service active');
+	expect(bare).not.toContain('°C');
+	await write({ ...figures, generated: Math.floor(Date.now() / 1000) - 3600 });
+	const old = await home();
+	expect(old).toContain('Service status out of date');
+	expect(old).not.toContain('48 °C');
+	rmSync(join(folder, 'status.json'));
 });
 
 test('a write needs its header, a known name, JSON and a valid size', async () => {
@@ -232,7 +181,6 @@ test('the pages say that data is missing, and then show it', async () => {
 		['/', 'obsidian://open?'],
 		['/', '2 things need you'],
 		['/security', 'This data is old.'],
-		['/projects', 'href="/queue"'],
 		['/projects', 'Hourly snapshots'],
 		['/projects', 'own/auto'],
 		['/projects?q=watched&filter=updates', '1 of 2 projects'],

@@ -76,8 +76,8 @@ enum SjelTool: String, Hashable, CaseIterable {
                          palette: .init(subtitle: "Live listening ports, Sjel agents, and safe stop controls"))
         case .homelab:
             SjelToolInfo(name: "homelab", title: "Homelab", symbol: "server.rack", group: .system, route: .homelab,
-                         help: "Jobs and nodes of the homelab, loaded when you open it",
-                         palette: .init(subtitle: "Queue jobs and nodes"))
+                         help: "The machines of the homelab and Minecraft, loaded when you open it",
+                         palette: .init(subtitle: "Machines and Minecraft"))
         case .agents:
             SjelToolInfo(name: "agents", title: "AI Agents", symbol: "terminal", group: .system, route: .mac(.agents),
                          palette: .init(subtitle: "Prompt drift and skills per coding agent"))

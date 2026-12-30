@@ -262,14 +262,6 @@ exec "$@"''',
         slot.close()
         self.passed(first)
 
-    def test_the_queue_needs_no_build_slot_or_light_lock(self):
-        (self.root / "shell/build-slot").unlink()
-        self.script(self.bin / "nproc", "echo 2")
-        (self.root / "web/node_modules").mkdir(parents=True)
-        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
-        self.passed(self.start_gate("--queue", "web"))
-        self.assertFalse(self.state.exists())
-
     def test_a_busy_slot_limits_light_checks(self):
         self.hold("slot")
         self.script(

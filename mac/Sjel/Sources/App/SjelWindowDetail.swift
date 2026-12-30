@@ -5,16 +5,6 @@ import SoundscapeKit
 import SoundscapeUI
 import SwiftUI
 
-/// The jobs of the queue, the machines and Minecraft.
-struct MacHomelabView: View {
-    static let queue = SavedAnswerModel(SjelPaths.queue)
-    private static let control = SjelPaths.webApp.map { QueueControl(server: $0) }
-
-    var body: some View {
-        HomelabView(refreshJobs: { await Self.queue.refresh() }) { HomelabQueueList(queue: Self.queue, control: Self.control) }
-    }
-}
-
 /// Shared local `CardSpec` inbox and audited action registry for Mac Today.
 @MainActor
 enum MacCardInbox {
@@ -102,7 +92,7 @@ extension SjelWindow {
         case .services:
             ServicesView().navigationTitle("Ports & Services")
         case .homelab:
-            MacHomelabView().navigationTitle("Homelab")
+            HomelabView().navigationTitle("Homelab")
         case .sonyHeadphones:
             SonyHeadphonesView(controller: sony).navigationTitle("Sony Headphones")
         case .agents:

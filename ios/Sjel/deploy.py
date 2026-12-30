@@ -73,9 +73,8 @@ CAPTURE = (
 HOMELAB = (
     "testTabNavigationAndVaultFixtureSections",
     "testEverythingIsReachableAtAVeryLargeTextSize",
-    "testAJobIsRetriedAndAnotherCancelledAfterAQuestion",
     "testProjectsAndSecurityShowWhatIsOpen",
-    "testWithoutAConnectionTheCopyShowsItsAgeAndOffersNoAction",
+    "testWithoutAConnectionTheCopyShowsItsAge",
     "testTheHomelabPagesFitTheLargestText",
     "testHomelabShowsTheMadeUpNodeOnly",
     "testToolsAndTheMapLeadToEachOther",

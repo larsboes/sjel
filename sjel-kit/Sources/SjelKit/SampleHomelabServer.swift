@@ -1,18 +1,8 @@
 #if DEBUG
 import Foundation
-import Synchronization
 
-/// A stand-in for the web app's queue, projects, tools and map in app tests, with invented jobs around the current time.
-/// Retry and Cancel change its jobs, so a test sees the effect.
+/// A stand-in for the web app's projects, tools and map in app tests, with invented content.
 public final class SampleHomelabServer: Sendable {
-    private struct Job { let id, project, kind: String; var state: String; let minutes: (start: Double, end: Double)? }
-    private let jobs = Mutex([
-        Job(id: "check", project: "own/choir-site", kind: "deploy-check", state: "failed", minutes: nil),
-        Job(id: "tiles", project: "own/harbour-map", kind: "render-tiles", state: "running", minutes: (-10, 6.4)),
-        Job(id: "photos", project: "own/seed-catalogue", kind: "index-photos", state: "running", minutes: (-9, 18.4)),
-        Job(id: "voice", project: "own/voice-notes", kind: "transcribe", state: "queued", minutes: (12.4, 20)),
-        Job(id: "backup", project: "homelab", kind: "nightly-backup", state: "passed", minutes: nil),
-    ])
     private let isDown: Bool
     public static let address = URL(string: "https://sjel.example")!
 
@@ -24,7 +14,6 @@ public final class SampleHomelabServer: Sendable {
             (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
         switch url.path() {
-        case "/api/queue": return answer(queue())
         case "/api/projects": return answer(Self.projects())
         case "/api/tools": return answer(Self.tools())
         case "/api/map": return answer(Self.map())
@@ -33,34 +22,8 @@ public final class SampleHomelabServer: Sendable {
             guard let file = ProcessInfo.processInfo.environment["SJEL_MAP_SCREEN"], let page = try? Data(contentsOf: URL(filePath: file)) else { return answer(Data(), 404) }
             return answer(page)
         case "/api/decisions/answers": return answer(Data(#"{"answer":null}"#.utf8))
-        case "/api/queue/actions":
-            guard let body = try? JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data()) else { return answer(Data(), 400) }
-            let done = jobs.withLock { jobs in
-                guard let index = jobs.firstIndex(where: { $0.id == body["id"] }), jobs[index].state == body["expected"] else { return false }
-                jobs[index].state = body["action"] == "retry" ? "queued" : "cancelled"
-                return true
-            }
-            return done ? answer(Data(#"{"ok":true}"#.utf8)) : answer(Data(#"{"error":"changed"}"#.utf8), 409)
         default: return answer(Data(), 404)
         }
-    }
-
-    public func queue(now: Date = .now) -> Data {
-        let now = now.timeIntervalSince1970
-        let rows = jobs.withLock { $0 }.enumerated().map { index, job -> [String: Any] in
-            let ended = ["failed": now - 1500, "passed": now - 21_000, "cancelled": now - 5][job.state]
-            let estimate: Any = job.minutes.map { ["node": "birch", "startAt": now + $0.start * 60, "endAt": now + $0.end * 60] } ?? NSNull()
-            return [
-                "id": job.id, "project": job.project, "kind": job.kind, "state": job.state, "node": job.state == "queued" ? NSNull() : "birch", "needs": [String](),
-                "position": job.state == "queued" ? index : NSNull(), "waiting": job.state == "queued" ? [["node": "birch", "reason": "busy"]] : [],
-                "submittedAt": now - 1800 - Double(index), "startedAt": job.state == "queued" ? NSNull() : now - 1700, "endedAt": ended ?? NSNull(),
-                "estimate": ["queued", "running"].contains(job.state) ? estimate : NSNull(),
-                "reason": job.state == "failed" ? "The disk of birch is full. 240 MB were left." : "",
-                "actions": job.state == "failed" ? ["retry"] : ["queued", "running"].contains(job.state) ? ["cancel"] : [],
-            ]
-        }
-        let node: [String: Any] = ["name": "birch", "state": "on", "threads": 8, "load": 5.1, "temperatureC": 61, "freeMemoryMb": 5300, "blocked": NSNull(), "freshUntil": now + 100]
-        return Self.data(["checkedAt": now, "updatedAt": now, "queue": ["expiresAt": now + 30, "nodes": [node], "jobs": rows]])
     }
 
     public static func projects(now: Date = .now) -> Data {

@@ -11,9 +11,9 @@ struct NowTimelineTests {
         calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
         return calendar
     }
-    private func feed(_ time: String, events: [(String, String, String)] = [], decisions: [TodayFeed.Decision] = [], jobs: [TodayFeed.Job] = []) -> TodayFeed {
+    private func feed(_ time: String, events: [(String, String, String)] = [], decisions: [TodayFeed.Decision] = []) -> TodayFeed {
         TodayFeed(savedAt: at(time), calendar: .init(at: at(time), items: events.map { .init(title: $0.0, start: at($0.1), end: at($0.2)) }, date: "2030-01-01"),
-                  tasks: .init(at: at(time), items: []), decisions: .init(at: at(time), items: decisions), jobs: .init(at: at(time), items: jobs),
+                  tasks: .init(at: at(time), items: []), decisions: .init(at: at(time), items: decisions),
                   nodes: .init(at: at(time), items: [.init(name: "alpha")]))
     }
     private var train: TodayBoard.Journey {
@@ -96,10 +96,10 @@ struct NowTimelineTests {
 
     @Test("The urgent decision comes first, and last night counts only today")
     func needsAndRest() {
-        let feed = feed("08:00", decisions: [.init(id: "a", title: "Update beta"), .init(id: "b", title: "Key leaked", urgent: true)], jobs: [.init(id: "1", title: "backup")])
+        let feed = feed("08:00", decisions: [.init(id: "a", title: "Update beta"), .init(id: "b", title: "Key leaked", urgent: true)])
         let input = NowInput(knowsTrips: true, rest: .init(lastNightHours: 4), restDay: at("00:00"))
         let moments = NowTimeline.moments(input, feed: feed, now: at("08:00"), calendar: calendar)
-        #expect(moments[0].needsCount == 3 && moments[0].needs.map(\.title) == ["Key leaked", "backup failed", "Update beta"])
+        #expect(moments[0].needsCount == 2 && moments[0].needs.map(\.title) == ["Key leaked", "Update beta"])
         #expect(moments[0].title == "Key leaked" && moments[0].isPrivate && moments[0].needsProblem == nil)
         let short = NowTimeline.moments(input, feed: nil, now: at("08:00"), calendar: calendar)
         #expect(short[0].kind == "Recovery")

@@ -16,7 +16,6 @@ struct TodayView: View {
     let reflect: ReflectStore
     let contents: VaultContents
     let board: (Date) -> TodayBoard
-    let queue: SavedAnswerModel<HomelabQueue>
     let ticks: TaskTicks
     let answers: DecisionAnswers
     /// False until the trips were read once.
@@ -338,14 +337,9 @@ struct TodayView: View {
                 TodayMore(title: "What Needs You", id: "sjel.today.needs.all") { page = .needs }
                     .matchedTransitionSource(id: TodayListView.Page.needs, in: zoom)
             }
-            // Only live jobs. The number comes after the tile has opened. It stands above the button, because a button that changes while it is below
-            // the screen has no accessibility activation point afterwards (seen on iOS 27.0).
-            let running = queue.answer.flatMap { $0.isLive() ? $0.groups().running.count : nil } ?? 0
-            let detail = [state.detail, running > 0 ? "\(running) running" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-            if count > 0 || !detail.isEmpty { TodayItem(title: state.title, detail: detail) }
+            if count > 0 || !state.detail.isEmpty { TodayItem(title: state.title, detail: state.detail) }
             TodayMore(title: "Open Homelab", id: "sjel.ios.homelab") { present(.homelab) }
         }
-        .task(id: area == .homelab) { if area == .homelab { await queue.refresh() } }
     }
 
     private func tasksTile(_ board: TodayBoard) -> some View {

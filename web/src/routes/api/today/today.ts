@@ -3,8 +3,6 @@
  * Each source has its own state, so one that is missing never makes the others look empty.
  */
 import type { answerTo } from '#lib/server/answers/answers.js';
-import { needsOwner, machine } from '#lib/queue/view.js';
-import type { Report } from '#lib/queue/model.js';
 import { parseTime, ZONE } from '#lib/overview-time.js';
 import type { calendar } from '#lib/server/overview/calendar.js';
 import type { health } from '#lib/server/overview/health.js';
@@ -31,7 +29,6 @@ type Input = {
 	now: number;
 	snapshots: ReturnType<typeof loadAll>;
 	answered: ReturnType<typeof answerTo>;
-	queue: Report;
 	health: ReturnType<typeof health>;
 	/** Null when the reader did not answer in time. */
 	calendar: Awaited<ReturnType<typeof calendar>> | null;
@@ -93,7 +90,7 @@ function decisions({ snapshots, answered }: Input) {
 	const source = snapshots.decisions;
 	if (!source) return { ...missing, partial: false, count: null };
 	const found = security(source);
-	const all = needsOf(found, [], 0).flatMap((need) => {
+	const all = needsOf(found).flatMap((need) => {
 		if (need.kind !== 'decision' && need.kind !== 'update') return [];
 		const answer = need.kind === 'decision' ? answered(need.decision) : undefined;
 		return answer && answer.problem === null ? [] : [line(need, answer?.problem)];
@@ -109,37 +106,30 @@ function decisions({ snapshots, answered }: Input) {
 	};
 }
 
-/** An expired report of the broker gives only the time of the last contact. */
-function fromQueue<T>({ queue }: Input, read: (report: NonNullable<NonNullable<Report>['queue']>, now: number) => T[]): Source<T> {
-	if (!queue) return missing;
-	const at = milliseconds(queue.updatedAt);
-	return queue.queue ? { state: 'ok', at, items: read(queue.queue, queue.checkedAt) } : { state: 'old', at, items: null };
+/** The last report of the node. Its states and figures count only while it is `fresh`. */
+function nodeReport({ now, health }: Input) {
+	const report = health?.report;
+	const known = report && report.at <= now + 60_000 ? report : null;
+	return { known, fresh: known && now - known.at < REPORT_AGE ? known : null };
 }
 
-const jobs = (input: Input) =>
-	fromQueue(input, ({ jobs }, now) =>
-		needsOwner(jobs, now).slice(0, LIMIT).map(({ id, project, kind, reason, endedAt }) => ({
-			id, title: `${project} ${kind}`, detail: reason, ended_at: endedAt === null ? null : milliseconds(endedAt)
-		}))
-	);
+/** The node that serves this app is the only machine with a source. */
+function nodes(input: Input): Source<{ name: string; state: 'on'; temperature: number | null; hot: false }> {
+	const { known, fresh } = nodeReport(input);
+	if (!known?.machine) return missing;
+	if (!fresh?.machine) return { state: 'old', at: known.at, items: null };
+	const { name, temperature } = fresh.machine;
+	return { state: 'ok', at: fresh.at, items: [{ name, state: 'on', temperature: temperature === null ? null : Math.round(temperature), hot: false }] };
+}
 
-const nodes = (input: Input) =>
-	fromQueue(input, ({ nodes, limits }, now) =>
-		nodes.map((node) => {
-			const { name, state, blocked, figures } = machine(node, limits, now);
-			return { name, state, blocked, temperature: figures?.temperature ?? null, hot: !!figures && figures.heat !== 'normal' };
-		})
-	);
-
-function services({ now, health }: Input) {
-	const report = health?.report;
-	const known = report && report.at <= now + 60_000;
-	const fresh = known && now - report.at < REPORT_AGE;
+function services(input: Input) {
+	const { now, health } = input;
+	const { known, fresh } = nodeReport(input);
 	return {
 		state: (fresh ? 'ok' : known ? 'old' : 'missing') as State,
-		at: known ? report.at : null,
-		failed: fresh ? report.failures : null,
-		items: fresh ? report.services.map(({ name, state }) => ({ name, active: state === 'active' })) : null,
+		at: known?.at ?? null,
+		failed: fresh?.failures ?? null,
+		items: fresh?.services.map(({ name, state }) => ({ name, active: state === 'active' })) ?? null,
 		backups: (health?.backups ?? []).map(({ label, stamp, days }) => {
 			const at = stamp !== null && stamp <= now ? stamp : null;
 			return { name: label, at, old: at === null || now - at > days * DAY };
@@ -153,13 +143,14 @@ function nightly({ snapshots }: Input): Source<string> | undefined {
 	return { state: state === 'ok' ? 'ok' : 'old', at, items: snapshots.nightly.failed };
 }
 
+/** `jobs` and `hot` are for installed apps from before the homelab lost its job queue. They refuse an answer without them. */
 export const today = (input: Input) => ({
 	schema: SCHEMA,
 	saved_at: input.now,
 	calendar: events(input),
 	tasks: tasks(input),
 	decisions: decisions(input),
-	jobs: jobs(input),
+	jobs: { state: 'ok', at: input.now, items: [] },
 	nodes: nodes(input),
 	services: services(input),
 	nightly: nightly(input)

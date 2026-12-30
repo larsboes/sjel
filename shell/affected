@@ -167,7 +167,6 @@ CHECKS = {
         "shell/time-limit",
     ],
     "shell/time-limit": ["shell/test_time_limit.py", "shell/time-limit"],
-    "shell/queue": ["shell/test_queue.py", "shell/queue"],
     "shell/lane": ["shell/test_lane.py", "shell/lane", ".git"],
     "shell/clear-builds": ["shell/test_clear_builds.py", "shell/clear-builds"],
     "shell/background": ["shell/test_background.py", "shell/background"],

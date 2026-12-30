@@ -108,7 +108,6 @@ enum TodayFixture: String {
                 .init(id: "b", title: "New background item: example-sync", detail: "It runs: example-sync run. If you installed it, confirm it.",
                       answers: [.init(id: "confirm", label: "Confirm", effect: "Records that you installed it.")], evidence: "sample"),
             ], count: quiet ? 0 : 3),
-            jobs: .init(at: now, items: quiet ? [] : [.init(id: "1", title: "own/app build", detail: "Exit code 1", endedAt: now.addingTimeInterval(-900))]),
             nodes: .init(at: now, items: [.init(name: "example-node", temperature: 41)]),
             nightly: .init(at: now.addingTimeInterval(-3600), items: self == .full ? ["web"] : [])
         )

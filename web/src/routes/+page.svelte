@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
-	import { Feed } from '#lib/queue/feed.svelte.js';
-	import { machine, noLiveData } from '#lib/queue/view.js';
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import { counted } from '#lib/ui/text.js';
 	import Needs from './Needs.svelte';
@@ -22,29 +20,32 @@
 	const TASKS = 5;
 	const STATES = { ok: '', old: 'Old', missing: 'No data yet', unreadable: 'Not readable' };
 
-	// The queue is in the first answer already, so the heading does not change after the page has opened.
-	const feed = new Feed(untrack(() => data.queue));
+	// The clocks of the device and the server can differ, so the time since the answer counts on from the server's time.
+	const answered = $derived.by(() => {
+		void data.now;
+		return Date.now();
+	});
+	let clock = $state(0);
+	const now = $derived(data.now + Math.max(0, clock - answered));
 	let visibility = $state<DocumentVisibilityState>();
 	$effect(() => {
 		if (visibility !== 'visible') return;
-		const stop = feed.start();
+		clock = Date.now();
+		const tick = setInterval(() => (clock = Date.now()), 1000);
 		// Refresh the status report and task snapshot even if Home stays open all morning.
 		const timer = setInterval(() => { if (navigator.onLine) void refreshAll().catch(() => {}); }, 120_000);
-		return () => { clearInterval(timer); stop(); };
+		return () => { clearInterval(timer); clearInterval(tick); };
 	});
 
-	const machines = $derived(feed.queue?.nodes.map((node) => machine(node, feed.queue!.limits, feed.now)) ?? []);
-	const now = $derived(feed.now * 1000 || data.now);
 	const report = $derived(data.health?.report);
 	const reported = $derived(!!report && report.at <= now + 60_000 && now - report.at < 5 * 60_000);
 	const today = $derived(localTime(now, ZONE).date);
 	const scan = $derived(data.data[0]!);
 	const current = $derived(data.trips?.current);
-	const needs = $derived(needsOf(data.security, feed.queue?.jobs ?? [], feed.now, data.nightly));
+	const needs = $derived(needsOf(data.security, data.nightly));
 	const unknown = $derived(
 		[
 			!data.security && { name: 'Security', href: '/security', why: STATES[scan.state].toLowerCase() },
-			!feed.queue && { name: 'Queue', href: '/queue', why: noLiveData(feed.now, feed.lastContact) },
 			!data.trips && { name: 'Trips', href: '/trips', why: 'not readable' },
 			data.trips?.newer && { name: 'Trips', href: '/trips', why: 'one needs a newer version of the app' }
 		].filter((part) => !!part)
@@ -105,11 +106,11 @@
 	<div class="now"><Now {first} trip={current ?? null} {agenda} {now} /></div>
 
 	{#if needs.length}
-		<div class="needs"><Needs {needs} now={feed.now} refresh={() => feed.refresh()} /></div>
+		<div class="needs"><Needs {needs} /></div>
 	{:else}
 		<section class="panel needs">
 			<h2>{verdict}</h2>
-			<p class="muted">{verdict === 'Nothing needs you' ? 'The security scan and the queue are clear.' : 'Nothing is open in the data that arrived.'}</p>
+			<p class="muted">{verdict === 'Nothing needs you' ? 'The security scan is clear.' : 'Nothing is open in the data that arrived.'}</p>
 		</section>
 	{/if}
 
@@ -128,25 +129,21 @@
 	</section>
 	<section class="panel trip"><Trip trip={current ?? null} readable={!!data.trips} {now} /></section>
 
-	{#if machines.length || data.health || data.nightly}
+	{#if data.health || data.nightly}
 		<section class="panel machines">
-			<h2><a href="/queue">Machines</a></h2>
+			<h2>Machines</h2>
 			<ul class="rows" role="list">
-				{#each machines as node (node.name)}
+				{#if report?.machine && reported}
+					{const { name, temperature, load, memory } = $derived(report.machine)}
 					<li>
-						<div class="line">
-							<span class="name">{node.name}</span>
-							{#if node.figures?.temperature != null}
-								<span class={['number', node.figures.heat === 'normal' ? 'muted' : 'state']}>{node.figures.temperature} °C</span>
-							{/if}
-						</div>
-						<p class="facts">
-							<span>{node.stateText}</span>
-							{#if node.blocked}<span>{node.blocked}</span>{/if}
-							{#each node.notes as note}<span>{note}</span>{/each}
+						<span class="name">{name}</span>
+						<p class="facts number">
+							{#if temperature !== null}<span>{Math.round(temperature)} °C</span>{/if}
+							{#if load !== null}<span>Load {load.toFixed(1)}</span>{/if}
+							{#if memory}<span>{(memory.used / 1024).toFixed(1)} of {(memory.total / 1024).toFixed(1)} GB memory</span>{/if}
 						</p>
 					</li>
-				{/each}
+				{/if}
 				{#if data.nightly}
 					{const { failed, age } = $derived(data.nightly)}
 					<li id="nightly">

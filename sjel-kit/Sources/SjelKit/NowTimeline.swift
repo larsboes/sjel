@@ -88,7 +88,7 @@ extension NowMoment {
                          isPrivate: true, isUnknown: false, following: [
                             .init(title: "Swimming", symbol: "calendar", start: at(260)), .init(title: "Film night", symbol: "calendar", start: at(380)),
                          ], dueTasks: ["Send invoice"], dueTasksCount: 1,
-                         needs: [.init(id: "sample", kind: .job, title: "Backup failed", detail: "", urgent: false)], needsCount: 2,
+                         needs: [.init(id: "sample", kind: .decision, title: "Update sample-sync", detail: "", urgent: false)], needsCount: 2,
                          homelab: .init(summary: "All well", detail: "2 nodes on"))
     }
 }
@@ -175,23 +175,16 @@ public enum NowTimeline {
             return .init(summary: "Unknown", detail: problem?.localizedDescription, isUnknown: true)
         }
         var problems: [String] = []
-        let failedJobs = (feed.jobs.items ?? []).count
-        if failedJobs > 0 { problems.append(failedJobs == 1 ? "1 failed job" : "\(failedJobs) failed jobs") }
         if let failedServices = feed.services.failed, failedServices > 0 {
             problems.append(failedServices == 1 ? "1 service failed" : "\(failedServices) services failed")
         }
         let nodes = feed.nodes.items ?? []
-        if let hot = nodes.first(where: \.hot) {
-            problems.append("\(hot.name) hot")
-        } else if let blocked = nodes.first(where: { $0.blocked != nil }) {
-            problems.append("\(blocked.name) blocked")
-        }
         let oldBackups = feed.services.backups.filter(\.old).count
         if oldBackups > 0 { problems.append(oldBackups == 1 ? "1 old backup" : "\(oldBackups) old backups") }
         if let first = problems.first {
             return .init(summary: first, detail: problems.count > 1 ? problems.dropFirst().joined(separator: " · ") : nil, problemCount: problems.count)
         }
-        guard feed.nodes.items != nil || feed.services.state == .ok || feed.jobs.items != nil else {
+        guard feed.nodes.items != nil || feed.services.state == .ok else {
             return .init(summary: "Unknown", isUnknown: true)
         }
         let onCount = nodes.filter { $0.state == "on" }.count

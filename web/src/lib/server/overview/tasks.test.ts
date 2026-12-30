@@ -55,7 +55,7 @@ test('the phone gets the tasks of the app with whole addresses, also without a s
 	try {
 		add(1, 'Paint', { project: 'Shed', due: '2030-01-05' });
 		const store = new SnapshotStore(folder);
-		const feed = (own = recordTasks(db, 'https://node.example')) => today({ now: NOW, snapshots: loadAll(store, own), answered: () => undefined, queue: null, health: null, calendar: null }).tasks;
+		const feed = (own = recordTasks(db, 'https://node.example')) => today({ now: NOW, snapshots: loadAll(store, own), answered: () => undefined, health: null, calendar: null }).tasks;
 		expect(feed()).toMatchObject({ state: 'old', count: 1, items: [{ title: 'Paint', project: 'Shed', url: `https://node.example/tasks/${id(1)}`, due: '2030-01-05', doing: false }] });
 		expect(feed([])).toMatchObject({ state: 'missing', items: null });
 	} finally {
