@@ -2,7 +2,7 @@
 """Run the complete test suites of both apps on GitHub before a merge, so that this Mac does not have to.
 
     shell/github-check            push this commit, wait, and print one line for each job
-    shell/github-check --pushed   take what GitHub has finished for this commit on `main`, without a wait (shell/release)
+    shell/github-check --pushed   take what GitHub has finished for this commit, without a wait (shell/release)
 
 The commit must be clean and contain the present `main`. It goes to a `check/` branch of the public repository, so read
 the diff first. The branch goes away when the run ends. Exit code 0 means that every job passed.
@@ -76,11 +76,9 @@ def marks() -> dict[str, list[Path]]:
     }
 
 
-def runs_of(commit: str, branch: str) -> list[dict]:
+def runs_of(commit: str, *only: str) -> list[dict]:
     fields = "databaseId,workflowName,status,url"
-    listing = run(
-        *("gh", "run", "list", "--commit", commit, "--branch", branch, "--json", fields)
-    )
+    listing = run("gh", "run", "list", "--commit", commit, *only, "--json", fields)
     return [r for r in json.loads(listing) if r["workflowName"] in WORKFLOWS]
 
 
@@ -88,7 +86,7 @@ def wait_for(commit: str, branch: str) -> list[dict]:
     end = time.monotonic() + LIMIT_SECONDS
     while time.monotonic() < end:
         try:
-            runs = runs_of(commit, branch)
+            runs = runs_of(commit, "--branch", branch)
         except CheckError as error:
             # The network can fail for a moment during a long wait.
             print(error, file=sys.stderr)
@@ -131,7 +129,8 @@ def main(argv: list[str]) -> int:
     options = parser.parse_args(argv)
     try:
         if options.pushed:
-            runs = runs_of(run("git", "rev-parse", "HEAD"), "main")
+            # main skips what passed on the check branch, so the result can be on either.
+            runs = runs_of(run("git", "rev-parse", "HEAD"), "--event", "push")
             return 0 if runs and same_xcode() and report(runs, marks()) else 1
         commit = commit_to_check()
         branch = f"check/{commit[:9]}"

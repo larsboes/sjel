@@ -3,7 +3,7 @@
 Use the [vision](docs/Vision.md) to choose between options and to rank open work. Ask only when it does not decide.
 Read [Design](docs/Design.md) before you change or design a screen. Save new wishes about the look there.
 
-The README says [which data has which home](README.md#data-ownership-and-retiring-old-systems), and how to move a kind of data.
+The README says [which data has which home](README.md#where-data-lives), and how to move a kind of data.
 The private repository `~/Developer/sjel-private` is the overlay for data and settings. Its `docs/README.md` names the current focus and holds workstreams, tasks, experiments and research.
 The direction and the long-term plans are there too, in `Projects/LifeOS/LifeOS.md`.
 Follow the nearest `AGENTS.md` and the tool’s README. Work inside the affected tool; keep its

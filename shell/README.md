@@ -90,6 +90,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   [Apps](../.github/workflows/apps.yml) and Check, prints one line for each job and removes the branch. A suite that passed there counts as passed
   here for a day, so `verify-all --changed` and `release` show `SAME` for it. Both sides need the same Xcode. The Swift packages always run here too,
   because Apple's image analysis fails on a virtual Mac.
+  Each run tests what changed since the newest commit in its history that passed. So `main` skips what passed on the check branch, and a cancelled or failed run is made up for by the next one.
   GitHub compiles everything each time. A saved compile cache did not make a changed app faster (measured 2026-12-30).
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
@@ -327,3 +328,13 @@ The vault path is no private value: every tool uses the iCloud vault named `Vaul
 7. Set up the Obsidian plugins: clone [obsidian-config](https://github.com/larsboes/obsidian-config) to
    `~/Developer/obsidian-config`. Install with the command in [obsidian/README.md](../obsidian/README.md).
 8. Run the gate: `bash shell/verify-all`.
+
+## Move to a new Apple release
+
+Sjel supports only the newest major release ([supported platforms](../README.md#supported-platforms)). When Apple ships one, change all of these in one commit:
+
+1. Raise `deploymentTarget` in `mac/Sjel/project.yml`, `ios/Sjel/project.yml` and
+   `apple-home-probe/project.yml`, and `platforms` in each `Package.swift`. A new `.v` platform
+   version can need a newer `swift-tools-version`: version 27 needs 6.4.
+2. Remove the `#available` and `@available` checks that the new minimum makes true.
+3. Fix the deprecation warnings that the new SDK reports.
