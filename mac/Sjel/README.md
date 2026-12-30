@@ -896,7 +896,7 @@ Installing a ready Mac build and retrying the Watch use existing builds without 
 ([rules](../../AGENTS.md#release-the-apps)). The built app names its `SjelRelease` and `SjelCommit` in `Info.plist`.
 
 `--test` runs the package tests, the `SjelTests` bundle in `Tests/`, then the installer tests
-in `Tests/test_build.py`. `--test-app` leaves out the package tests.
+in `Tests/test_build.py`. `--test-app` leaves out the package tests. `--test StorageCleanupTests` runs only the named test classes of the app.
 The [build slot](../../shell/README.md#build-load) runs one build at a time. macOS manages temperature.
 Only fast mode runs the separate `TEST_GROUPS` concurrently. The bundle links
 the code of the Debug app (`Sjel.debug.dylib`) and does not launch Sjel. Add a test as a

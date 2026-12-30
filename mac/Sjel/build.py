@@ -33,7 +33,7 @@ BUNDLE = DERIVED_DATA / f"Build/Products/Release/{PROJECT}.app"
 RECEIPT = HERE / ".build/built-app"
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 STALE_BUILD = "The selected Sjel build is missing or has changed. Build again or select the new build."
-USAGE = "Usage: bash build.sh [--test|--test-app|--ui-test|--install [--allow-during-night] [--unreleased]]"
+USAGE = "Usage: bash build.sh [--test [CLASS...]|--test-app|--ui-test|--install [--allow-during-night] [--unreleased]]"
 # Sjel writes this while a night or nap runs (soundscape NightMarker). Installing quits Sjel.
 NIGHT_MARKER = (
     Path.home()
@@ -276,8 +276,21 @@ def package_tests() -> None:
         subprocess.run(command, check=True)
 
 
-def app_tests() -> int:
-    """Build SjelTests once. Only an explicit fast run fans out into several Xcode processes."""
+def check_classes(names: list[str]) -> None:
+    """Xcode passes when a selection matches no test."""
+    source = "\n".join(file.read_text() for file in (HERE / "Tests").rglob("*.swift"))
+    unknown = [
+        name
+        for name in names
+        if not re.search(rf"\b(?:class|struct)\s+{re.escape(name)}\b", source)
+    ]
+    if unknown:
+        raise BuildError(f"No test class in Tests/: {', '.join(unknown)}")
+
+
+def app_tests(classes: list[str]) -> int:
+    """Build SjelTests once. Without `classes`, every test runs. Only an explicit fast run fans out into several
+    Xcode processes."""
     products = HERE / ".build/UnitTestDD/Build/Products"
     for old in products.glob("*.xctestrun"):
         old.unlink()
@@ -301,10 +314,11 @@ def app_tests() -> int:
         "-destination",
         f"platform=macOS,arch={os.uname().machine}",
     ]
-    if os.environ.get("SJEL_FAST") != "1":
+    if classes or os.environ.get("SJEL_FAST") != "1":
+        chosen = [f"{only}/{name}" for name in classes] or [only]
         return run_tests(
             HERE / ".build/SjelTests.xcresult",
-            [*target, "-parallel-testing-enabled", "NO", only],
+            [*target, "-parallel-testing-enabled", "NO", *chosen],
             action="test-without-building",
         )
     with ThreadPoolExecutor() as pool:
@@ -674,12 +688,16 @@ def main(argv: list[str]) -> int:
     pid_pattern = re.compile(r"[1-9][0-9]*")
 
     if mode in ("--test", "--test-app"):
+        classes = argv[1:]
+        if classes and mode == "--test-app":
+            usage()
+        check_classes(classes)
         (HERE / ".build").mkdir(exist_ok=True)
-        if mode == "--test":
+        if mode == "--test" and not classes:
             package_tests()
         xcodegen()
-        status = app_tests()
-        if status != 0:
+        status = app_tests(classes)
+        if status != 0 or classes:
             return status
         return subprocess.run(
             [

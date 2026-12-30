@@ -150,8 +150,7 @@ jobs:
           xcrun simctl list devices available | sed -nE "s/^ +$name \(([0-9A-F-]{36})\).*/\1/p" >"$RUNNER_TEMP/simulators"
           cat "$RUNNER_TEMP/simulators"
           sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
-          # It starts while the app compiles. deploy.py waits until it is ready.
-          xcrun simctl boot "$(tail -n 1 "$RUNNER_TEMP/simulators")"
+          # Do not start it here. Its first start keeps this small runner busy for minutes, and deploy.py starts it after the build.
       - run: bash "$SCRIPT" "$SUITE"
       # Every branch can read what main saves. A failed test has compiled too.
       - if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.compiled.outputs.cache-hit != 'true' && env.SUITE != '--ui-test' }}
