@@ -20,6 +20,11 @@ export function splatOf(db: Database, flat: string, stamp: string): Photoreal | 
 	return row && { source: row.source, start: JSON.parse(row.start) as Photoreal['start'] };
 }
 
+// A training may arrive long after the scan. Use the date of the scan across all flats.
+export function latestSplat(db: Database) {
+	return db.query<{ flat: string; stamp: string }, []>('select flat, stamp from room_splats order by stamp desc, flat limit 1').get();
+}
+
 /** Five numbers with commas, or nothing. */
 function parseStart(text: string): Photoreal['start'] {
 	if (!text) return null;

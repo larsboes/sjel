@@ -7,16 +7,25 @@ import { notePage, type Note } from './overview/notes.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
 import { recordRows } from './records/pages.js';
+import { latestSplat } from './rooms/splats.js';
 import { currentTrip, listTrips } from './trips/service.js';
 
 /** What the owner can start from the search. Records that the vault still owns get no action to make one. */
 function actions(db: Database): Entry[] {
 	const current = currentTrip(db, Date.now());
 	const trip = current && { title: current.trip.title, href: `/trips/${encodeURIComponent(current.trip.id)}` };
+	const room = latestSplat(db);
 	const make = (title: string, href: string): Entry => ({ kind: 'action', title, detail: '', href, more: 'create add' });
 	return [
 		...(trip && current.today ? [{ kind: 'action' as const, title: 'Open today’s plan', detail: trip.title, href: `${trip.href}?view=plan`, more: 'trip day now' }] : []),
 		...(trip ? [{ kind: 'action' as const, title: 'Pack for the trip', detail: trip.title, href: `${trip.href}?view=packing`, more: 'packing list bags' }] : []),
+		...(room ? [{
+			kind: 'action' as const,
+			title: 'Walk inside the latest scan',
+			detail: room.flat,
+			href: `/rooms/${encodeURIComponent(room.flat)}/${room.stamp}`,
+			more: 'rooms 3D Gaussian splat walkthrough'
+		}] : []),
 		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
 		make('New task', '/tasks#new'),
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])

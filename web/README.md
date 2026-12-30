@@ -173,6 +173,8 @@ Cmd-K on the Mac, Ctrl-K elsewhere or the search button opens [Search.svelte](sr
 places and projects, and offers actions that open or create something. `GET /api/search` gives the names once per opening.
 The matching runs in the browser, so no typed text leaves it. `schema` and `saved_at` are for the native apps, which keep the answer.
 
+- **Walk inside the latest scan** opens the newest [room](#rooms) with a trained Gaussian splat, even if a newer scan has only a plan.
+  Search for “splat”, “3D rooms” or the flat name. Without a trained scan, the action is absent.
 - **People** are not in the index. Whether they belong there is an open question.
 - **Creating** opens the form of the area. Nothing is stored before **Save**. The action is missing while the vault owns the records.
 

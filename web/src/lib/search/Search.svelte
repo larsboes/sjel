@@ -85,6 +85,9 @@
 		if (entry.href === DARK || entry.href === LIGHT) {
 			const theme = entry.href === DARK ? 'dark' : 'light';
 			if (currentTheme() !== theme) applyTheme(theme);
+		} else if (entry.href.startsWith('/rooms/')) {
+			// The renderer needs the room page's own security policy, also when Enter opens it.
+			location.assign(entry.href);
 		} else if (entry.href.endsWith(NEW)) await goto(entry.href.slice(0, -NEW.length), { state: { create: true } });
 		else await goto(entry.href);
 	}
@@ -161,6 +164,7 @@
 						<a
 							id="{uid}-{before + i}"
 							role="option"
+							class={{ action: entry.kind === 'action' }}
 							tabindex="-1"
 							aria-selected={before + i === active}
 							aria-current={entry.href === page.url.pathname ? 'page' : undefined}
@@ -285,6 +289,20 @@
 		padding: 0.75rem 1rem;
 	}
 
+	@media (width < 40rem) {
+		a.action {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			row-gap: 0;
+		}
+		.action .title {
+			white-space: normal;
+		}
+		.action .detail {
+			grid-column: 2;
+			margin-left: 0;
+		}
+	}
 	@media (width >= 40rem) {
 		.box {
 			width: min(40rem, 100vw - 2rem);

@@ -299,6 +299,27 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('dialog').getByLabel('Name', { exact: true }).waitFor();
 			is('the page of the form', new URL(tab.url()).pathname, '/places');
 		},
+		async 'open a walkthrough from Search with the room policy'(tab) {
+			// The demo has only a plan. Give Search a walkthrough link to the same room.
+			const href = '/rooms/Demo%20flat/2026-01-31_1830';
+			const entry = { kind: 'action', title: 'Walk inside the latest scan', detail: 'Demo flat', href, more: 'Gaussian splat' };
+			await tab.route('**/api/search', (route) => route.fulfill({ json: { entries: [entry] } }));
+			for (const via of ['tap', 'Enter']) {
+				await tab.goto(origin);
+				if (via === 'Enter') await tab.evaluate(() => (document.documentElement.style.fontSize = '160%'));
+				await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+				const box = tab.getByRole('combobox');
+				await box.fill('splat');
+				const result = tab.getByRole('option', { name: /Walk inside/ });
+				is('the whole action fits', await result.locator('.title').evaluate((title) => title.scrollWidth <= title.clientWidth), true);
+				const [response] = await Promise.all([
+					tab.waitForResponse((r) => r.url() === origin + href && r.request().isNavigationRequest()),
+					via === 'tap' ? result.tap() : box.press('Enter')
+				]);
+				is(`room policy from ${via}`, response.headers()['content-security-policy'].includes('wasm-unsafe-eval'), true);
+				await tab.waitForURL(origin + href);
+			}
+		},
 		async 'filter without a request and go back at once'(tab) {
 			await tab.goto(`${origin}/gear`);
 			const asked = [];

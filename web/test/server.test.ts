@@ -493,6 +493,7 @@ test('a scan arrives once, and a layout of it needs the right revision', async (
 	expect(await (await send('PUT', '/api/rooms/scans', scan())).json()).toEqual({ stored: false });
 	expect(await text('/rooms')).toContain('31 Jan 2026, 18:30');
 	expect(await text(page)).toContain('Demo flat');
+	expect(await text('/api/search')).not.toContain('Walk inside the latest scan');
 	const content = { moved: [{ id: 'sofa-1', x: 2, y: 1, turn: 0, away: false }], added: [] };
 	const made = await send('POST', '/api/rooms/layouts', { flat: 'Demo flat', stamp: '2026-01-31_1830', name: 'Window side', content });
 	const { id } = (await made.json()) as { id: string };
@@ -530,6 +531,25 @@ test('a room gets its photoreal view, and a new training replaces the file', asy
 	const policy = async (path: string) => (await get(path, { headers: ME })).headers.get('content-security-policy')!;
 	expect(await policy(`/rooms/${room}`)).toMatch(/script-src 'self' 'nonce-[^;]+' 'wasm-unsafe-eval';.*worker-src 'self' blob:$/);
 	expect(await policy('/rooms')).not.toContain('blob:');
+});
+
+test('Search opens the newest trained scan across flats, even if an older training arrived last', async () => {
+	const walks = async () => {
+		const { entries } = await (await get('/api/search', { headers: ME })).json();
+		return entries.filter((entry: { title: string }) => entry.title === 'Walk inside the latest scan');
+	};
+	const upload = async (flat: string, stamp: string, trained: boolean) => {
+		expect((await send('PUT', '/api/rooms/scans', { ...scan(), flat, stamp })).status).toBe(200);
+		if (!trained) return;
+		const response = await get(`/api/rooms/splats/${encodeURIComponent(flat)}/${stamp}?source=${'d'.repeat(64)}`, {
+			method: 'PUT', headers: { ...WRITE, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array([0x50, 0x4b, 3, 4])
+		});
+		expect(response.status).toBe(200);
+	};
+	await upload('New flat', '2027-01-03', false);
+	await upload('West #2', '2027-01-02_1845', true);
+	await upload('East', '2027-01-02_1800', true);
+	expect(await walks()).toMatchObject([{ kind: 'action', detail: 'West #2', href: '/rooms/West%20%232/2027-01-02_1845', more: expect.stringContaining('splat') }]);
 });
 
 test('only the map page, and only with a key, has a wider policy', async () => {
