@@ -7,7 +7,7 @@ Commands of all sessions and worktrees wait for each other here. A command that 
 one, and each command moves forward while it waits. They run at the utility level of macOS, so the apps in use go first, and compile with at most JOBS processes. While macOS reports heat, no new one starts.
 While the chip is warmer than PAUSE_DEGREES, the compilers of the running command stop and wait. Tests of an app cannot
 pause, so they wait for a cool chip before they start.
-SJEL_FAST=1 turns these limits off. A command inside a slot waits only for the cool chip.
+SJEL_FAST=1 turns these limits off. Nested Xcode tests use the same temperature checks.
 `build.sh`, `deploy.sh` and `verify-all` take the slot by themselves.
 A test run ends at its time limit (TEST_LIMITS), so that it does not hold the slot when it hangs.
 Each run adds a line to log.jsonl in the state folder: seconds waited, seconds run, processor seconds and exit status.
@@ -37,25 +37,25 @@ HELD = "SJEL_BUILD_SLOT"
 WAITED = "SJEL_BUILD_WAITED"
 NOTICE_SECONDS = 60
 # The priority level alone does not reduce heat: a build at the utility level still takes every free core.
-JOBS = 4
+JOBS = 2
 # Verify-all, build.py and deploy.py pass this number to their compilers.
 JOBS_NAME = "SJEL_JOBS"
 # 0 is normal. macOS slows the processor down from 1 on.
 HEAT = ["notifyutil", "-g", "com.apple.system.thermalpressurelevel"]
 # A Mac that stays warm for another reason must not stop every build.
 COOL_SECONDS = 600
-# The owner's limit for the average chip temperature is 70 degrees. A pause works late, so it starts much earlier.
-# On 2026-12-25 a pause at 56 let the start of a build reach 71. With these two values a whole release reached 64.
+# Compiler pauses start early because temperature readings lag the work.
 PAUSE_DEGREES = 52
 RESUME_DEGREES = 47
 # Another app can keep the chip warm. When it has not cooled by one more degree for STEADY_SECONDS, waiting longer does
 # not help: below PAUSE_DEGREES all compilers go on, and below FEW_DEGREES only FEW of them.
 STEADY_SECONDS = 5
-FEW = 2
-# On 2026-12-25 two compilers beside a photo analysis of macOS stayed at 62 to 66 degrees.
+FEW = 1
 FEW_DEGREES = 66
-# A test cannot pause and adds up to 14 degrees, so it starts warmer than this only when waiting no longer helps.
+# Tests cannot pause. Keep headroom after the build and stop the test if it exhausts that headroom.
 START_DEGREES = 55
+MAX_START_DEGREES = 60
+STOP_TEST_DEGREES = 75
 # Above START_DEGREES, a chip that has not cooled by one more degree for this long will not get much cooler.
 # On 2026-12-27 it lost 8 to 10 degrees in the first second after a load, and then 2 degrees in 35 seconds.
 SETTLED_SECONDS = 20
@@ -82,12 +82,13 @@ AGING = 0.5
 TICKET_SECONDS = 10
 # Seconds after which a test run ends, so that one that hangs does not hold the slot. A build or a film has no limit.
 # In the log up to 2026-12-25 the UI flows took at most 966 s and every other test run that passed at most 305 s.
+TEST_SECONDS = 1800
 TEST_LIMITS = (
     (re.compile(r"\.py --ui-test\b"), 3000),
-    (re.compile(r"\bswift test\b|\.py --test\b|\bxcodebuild\b.* test"), 1800),
+    (re.compile(r"\bswift test\b|\.py --test\b|\bxcodebuild\b.* test"), TEST_SECONDS),
 )
 # The simulator and a test cannot pause, so such a command starts with a cool chip. It waits at most this long.
-STARTS_COOL = re.compile(r"^xcodebuild\b.* test")
+XCODE_TEST_PHASES = {"test", "test-without-building", "build-for-testing"}
 START_SECONDS = 120
 CHECKOUT = re.compile(r"\S*/(?:worktrees/[^/\s]+|sjel)/")
 
@@ -166,9 +167,13 @@ def meter() -> str | None:
     return shutil.which("macmon", path=places)
 
 
-def wait_for_a_cool_start(command: list[str]) -> None:
-    if not STARTS_COOL.search(" ".join(command)) or not (tool := meter()):
-        return
+def wait_for_a_cool_start(command: list[str]) -> bool:
+    if command[0] != "xcodebuild" or not {"test", "test-without-building"}.intersection(
+        command
+    ):
+        return True
+    if not (tool := meter()):
+        return False
     end = time.monotonic() + START_SECONDS
     cooling = Cooling()
     while time.monotonic() < end:
@@ -177,14 +182,16 @@ def wait_for_a_cool_start(command: list[str]) -> None:
                 [tool, "pipe", "-s", "1"], capture_output=True, text=True, timeout=10
             ).stdout
         except (OSError, subprocess.TimeoutExpired):
-            return  # Without a reading, tests go on.
-        warmth = degrees(line) or 0
+            return False
+        warmth = degrees(line)
+        if warmth is None:
+            return False
         needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
-        if warmth <= RESUME_DEGREES or cooling.is_steady(
-            warmth, time.monotonic(), needed
-        ):
-            return
+        steady = cooling.is_steady(warmth, time.monotonic(), needed)
+        if warmth <= RESUME_DEGREES or (steady and warmth <= MAX_START_DEGREES):
+            return True
         time.sleep(1)
+    return False
 
 
 def wait_until_cool() -> None:
@@ -224,8 +231,14 @@ def compilers_below(root: int) -> set[int]:
 class Cooler:
     """Stops the compilers of one command while the chip is warm. Without `macmon` it does nothing."""
 
-    def __init__(self, root: int) -> None:
+    def __init__(self, root: int, *, test: bool = False, compile: bool = True) -> None:
         self.root = root
+        self.test = test
+        self.compile = compile
+        self.aborted = False
+        self.started = time.monotonic()
+        self.peak_after = 0.0
+        self.closing = False
         self.stopped: set[int] = set()
         self.warm_since: float | None = None
         self.cooling = Cooling()
@@ -238,23 +251,48 @@ class Cooler:
         self.meter = None
         if tool := meter():
             self.meter = subprocess.Popen(
-                [tool, "pipe", "-s", "0", "-i", "500"],
+                [tool, "pipe", "-s", "0", "-i", "250"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-            threading.Thread(target=self.watch, daemon=True).start()
+            self.thread = threading.Thread(target=self.watch, daemon=True)
+            self.thread.start()
 
     def watch(self) -> None:
         try:
             for line in self.meter.stdout:
+                if self.closing:
+                    break
                 if (now := degrees(line)) is not None:
                     self.update(now, time.monotonic())
+                elif self.test:
+                    self.abort("No temperature reading")
         finally:
+            if self.test and not self.closing:
+                self.abort("Temperature monitor stopped")
             self.go_on()  # Without readings, builds go on.
 
+    def abort(self, reason: str) -> None:
+        if self.aborted or self.closing:
+            return
+        self.aborted = True
+        print(
+            f"{reason}. Stopping this test. Let the Mac cool and retry.",
+            file=sys.stderr,
+            flush=True,
+        )
+        # Only the test's time-limit process receives this. It owns and cleans up its child group.
+        self.send(self.root, signal.SIGTERM)
+
     def update(self, warmth: float, now: float) -> None:
-        self.highest = max(self.highest, warmth)
+        if warmth > self.highest:
+            self.highest = warmth
+            self.peak_after = now - self.started
+        if self.test and warmth >= STOP_TEST_DEGREES:
+            self.abort(f"Temperature reached {warmth:.1f} °C")
+        if not self.compile or self.aborted:
+            return
         if self.stopped and not self.few:
             self.paused += now - self.seen
         self.seen = now
@@ -307,9 +345,12 @@ class Cooler:
             pass
 
     def close(self) -> None:
+        self.closing = True
         if self.meter:
             self.meter.kill()
             self.meter.wait()
+            self.thread.join()
+            self.meter.stdout.close()
         self.go_on()
 
 
@@ -426,10 +467,54 @@ def log(
     if cooler and cooler.highest:
         entry |= {
             "degrees": round(cooler.highest),
+            "peak_after": round(cooler.peak_after, 1),
             "paused": round(cooler.paused),
         }
     with (STATE / "log.jsonl").open("a") as file:
         file.write(json.dumps(entry) + "\n")
+
+
+def xcode_test(command: list[str], phase: str, asked: float, nested: bool) -> int:
+    """Keep the test and its temperature monitor together, including inside verify-all."""
+    if not meter() or not wait_for_a_cool_start(command):
+        print(
+            f"Xcode {phase} deferred. Check macmon and let the chip cool to {MAX_START_DEGREES} °C or less.",
+            file=sys.stderr,
+        )
+        return 1
+    started = time.monotonic()
+    # Xcode's job limit alone can leave Swift using every core. Keep the project's existing flags.
+    if phase != "test-without-building" and not any(
+        arg.startswith("OTHER_SWIFT_FLAGS=") for arg in command
+    ):
+        command = [*command, f"OTHER_SWIFT_FLAGS=$(inherited) -j{JOBS}"]
+    # Log the phase only. Xcode settings can contain private values.
+    label = ["xcodebuild", phase]
+    env = {**os.environ, HELD: "1", JOBS_NAME: str(JOBS)}
+    wrapper = Path(__file__).resolve().parent / "time-limit"
+    child = subprocess.Popen(
+        [
+            "taskpolicy",
+            "-c",
+            "utility",
+            str(wrapper),
+            str(TEST_SECONDS),
+            " ".join(label),
+            *few_jobs(command),
+        ],
+        env=env,
+    )
+    cooler = Cooler(
+        child.pid, test=True, compile=not nested and not does_not_compile(command)
+    )
+    try:
+        status = child.wait()
+    finally:
+        cooler.close()
+    if cooler.aborted:
+        status = 1
+    log(label, started - asked, time.monotonic() - started, status, cooler)
+    return status
 
 
 def main(command: list[str]) -> int:
@@ -440,23 +525,32 @@ def main(command: list[str]) -> int:
         return 0 if slot_busy() else 1
     if command[0] == "--lock-light":
         return lock_light(int(command[1]))
+    fast = os.environ.get("SJEL_FAST") == "1"
+    testing = (
+        not fast
+        and command[0] == "xcodebuild"
+        and next((word for word in command if word in XCODE_TEST_PHASES), None)
+    )
     if os.environ.get(HELD):
-        if os.environ.get("SJEL_FAST") != "1":
-            wait_for_a_cool_start(command)
+        # The hosted virtual Mac has neither a physical sensor nor macmon.
+        if testing and os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            STATE.mkdir(parents=True, exist_ok=True)
+            return xcode_test(command, testing, time.monotonic(), True)
         os.execvp(command[0], command)
     STATE.mkdir(parents=True, exist_ok=True)
     # The kernel frees the lock when this process ends, also after a crash.
     with (STATE / "slot").open("a+") as lock:
         asked = time.monotonic()
         wait_for_slot(lock, command)
-        fast = os.environ.get("SJEL_FAST") == "1"
         if not fast:
             wait_until_cool()
-            wait_for_a_cool_start(command)
         started = time.monotonic()
         lock.truncate(0)
-        lock.write(f"{' '.join(command)} in {os.getcwd()} (process {os.getpid()})\n")
+        name = "Xcode tests" if testing else " ".join(command)
+        lock.write(f"{name} in {os.getcwd()} (process {os.getpid()})\n")
         lock.flush()
+        if testing:
+            return xcode_test(command, testing, asked, False)
         inside = {**os.environ, HELD: "1", WAITED: str(round(started - asked))}
         inside.pop(JOBS_NAME, None)
         run = limited(command)

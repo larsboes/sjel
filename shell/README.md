@@ -45,10 +45,15 @@ Several sessions work on this Mac at the same time. These rules keep their build
   A command that already runs goes on. `notifyutil -g com.apple.system.thermalpressurelevel` shows the heat: 0 is normal.
   Set `SJEL_FAST=1` to turn off these limits and the pause below. A release keeps them, unless you set it.
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
-- **Below 70 °C.** While the chip is warmer than `PAUSE_DEGREES`, the compilers of the running command stop until it reaches `RESUME_DEGREES`. When another app keeps the chip warm, `FEW` compilers go on.
-  `macmon` measures the average temperature, so one core can be warmer. Without `macmon` there is no pause. The simulator, tests and installs never stop.
-  So `xcodebuild … test` starts only when the chip is at `RESUME_DEGREES`, when it stops cooling (`SETTLED_SECONDS`), or after `START_SECONDS`. `deploy.py` starts the simulator before that.
-  `log.jsonl` has the highest temperature of each command (`degrees`) and the seconds in a pause (`paused`).
+- **Cooling.** [The slot](build-slot) pauses compilers at `PAUSE_DEGREES`. A steady warm chip allows `FEW` compilers to resume.
+  App test builds limit both Xcode jobs and Swift driver jobs. The Mac runs one test bundle at a time.
+  The iPhone tests build before simulator startup. Both apps check for cooling again before running tests.
+  Local Xcode tests need a live `macmon` reading. A steady reading above `MAX_START_DEGREES` cannot start a test.
+  At `STOP_TEST_DEGREES` the slot ends that Xcode test or test build and reports failure.
+  Let the Mac cool and repeat the same command. An interrupted test does not count as a pass.
+  This limit applies to sampled averages. Temperatures can rise between samples. Installs and unrelated apps stay running.
+  `log.jsonl` records each Xcode phase and the whole run. Check `degrees` for the peak, `peak_after` for seconds to peak and `paused` for cooling time.
+  The outer run includes the inner phases. Do not add their durations.
   The simulator is a separate service and does not follow this level. Do not use the background level (`taskpolicy -b`): on 2026-12-23 a clean build
   of `rooms` took 125 s with it, 14 s at the utility level and 11 s at full priority. It also used three times the processor time.
 - **Not twice.** `verify-all` prints `SAME` for a check or Swift suite whose files passed in the last day, in any worktree, with the same tools.

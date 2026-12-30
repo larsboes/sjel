@@ -246,14 +246,17 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     return build.wait()
 
 
-def boot_simulator() -> None:
-    """Xcode turns off a simulator that it started itself. One that already runs stays on for the next test run."""
+def boot_simulator() -> bool:
+    """Return whether this command started the simulator."""
     # This fails when the simulator is on. Any other problem shows up in the test run.
-    subprocess.run(["xcrun", "simctl", "boot", SIMULATOR_NAME], capture_output=True)
+    boot = subprocess.run(
+        ["xcrun", "simctl", "boot", SIMULATOR_NAME], capture_output=True
+    )
     # The start warms the chip as much as the tests do, so it ends before they begin.
     subprocess.run(
         ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
     )
+    return boot.returncode == 0
 
 
 def built_app(options: list[str]) -> Path:
@@ -490,10 +493,28 @@ def test_selection(names: list[str]) -> list[str]:
 
 def unit_tests(classes: list[str]) -> int:
     xcodegen()
-    boot_simulator()
+    slot = [str(SHELL / "build-slot")]
     names = [f"SjelTests/{name}" for name in classes] or ["SjelTests"]
     bundle = HERE / ".build/SjelTests.xcresult"
-    status = run_tests(bundle, [*test_options(SIMULATOR), *test_selection(names)])
+    options = test_options(SIMULATOR)
+    if status := xcodebuild(
+        [*options, "-only-testing:SjelTests", "build-for-testing"], slot
+    ):
+        return status
+    started = boot_simulator()
+    try:
+        calm_simulator()
+        status = run_tests(
+            bundle,
+            [*options, "-parallel-testing-enabled", "NO", *test_selection(names)],
+            "test-without-building",
+            slot,
+        )
+    finally:
+        if started:
+            subprocess.run(
+                ["xcrun", "simctl", "shutdown", SIMULATOR_NAME], capture_output=True
+            )
     if not status and classes and not passed_flows(bundle):
         eprint("No selected unit test passed. Check the class names and test target.")
         return 1

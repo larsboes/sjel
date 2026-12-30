@@ -99,15 +99,40 @@ class DeployTests(unittest.TestCase):
     def test_unit_filter_cannot_silently_run_nothing(self):
         with (
             patch.object(deploy, "xcodegen"),
-            patch.object(deploy, "boot_simulator"),
+            patch.object(deploy, "xcodebuild", return_value=0) as build,
+            patch.object(deploy, "boot_simulator", return_value=False),
+            patch.object(deploy, "calm_simulator"),
             patch.object(deploy, "run_tests", return_value=0) as run,
             patch.object(deploy, "passed_flows", return_value=set()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
             self.assertEqual(deploy.unit_tests(["ExploreTests"]), 1)
+            self.assertEqual(build.call_args.args[0][-1], "build-for-testing")
+            self.assertEqual(run.call_args.args[2], "test-without-building")
+            self.assertEqual(run.call_args.args[3], build.call_args.args[1])
+            self.assertEqual(Path(run.call_args.args[3][0]).name, "build-slot")
             self.assertIn("-only-testing:SjelTests/ExploreTests", run.call_args.args[1])
             self.assertEqual(deploy.unit_tests([]), 0)
             self.assertIn("-only-testing:SjelTests", run.call_args.args[1])
+
+    def test_unit_build_failure_never_boots_and_only_our_simulator_stops(self):
+        with (
+            patch.object(deploy, "xcodegen"),
+            patch.object(deploy, "xcodebuild", side_effect=[65, 0, 0]),
+            patch.object(deploy, "boot_simulator", side_effect=[False, True]) as boot,
+            patch.object(deploy, "calm_simulator"),
+            patch.object(deploy, "run_tests", return_value=1),
+            patch.object(deploy.subprocess, "run") as call,
+        ):
+            self.assertEqual(deploy.unit_tests([]), 65)
+            boot.assert_not_called()
+            self.assertEqual(deploy.unit_tests([]), 1)
+            call.assert_not_called()
+            self.assertEqual(deploy.unit_tests([]), 1)
+            call.assert_called_once_with(
+                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
+                capture_output=True,
+            )
 
     def test_one_ui_test_by_name(self):
         name = "testAppHandlesLinksWhileASheetIsOpen"

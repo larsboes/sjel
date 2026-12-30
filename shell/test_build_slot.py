@@ -415,11 +415,77 @@ done
             wait(lambda now: warm + 20 - now // 10), build_slot.START_SECONDS
         )
 
+    def test_a_hot_plateau_or_failed_meter_does_not_start_xcode_tests(self):
+        test = ["xcodebuild", "test-without-building"]
+        with (
+            mock.patch.object(build_slot, "meter", return_value="macmon"),
+            mock.patch.object(build_slot, "START_SECONDS", 0),
+        ):
+            self.assertFalse(build_slot.wait_for_a_cool_start(test))
+        with mock.patch.object(build_slot, "meter", return_value=None):
+            self.assertFalse(build_slot.wait_for_a_cool_start(test))
+
+    def test_test_cutoff_ends_only_the_test_wrapper_once_and_records_peak_time(self):
+        with (
+            mock.patch.object(build_slot, "meter", return_value=None),
+            mock.patch.object(build_slot.Cooler, "send") as send,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            guard = build_slot.Cooler(123, test=True, compile=False)
+            guard.update(60, guard.started + 1)
+            send.assert_not_called()
+            guard.update(build_slot.STOP_TEST_DEGREES, guard.started + 2)
+            guard.update(build_slot.STOP_TEST_DEGREES + 1, guard.started + 3)
+            send.assert_called_once_with(123, signal.SIGTERM)
+            self.assertTrue(guard.aborted)
+            self.assertEqual(guard.peak_after, 3)
+
     def test_fast_ignores_heat_and_the_limit_of_processes(self):
         path = self.fake_heat([2])
         run = self.start("echo [$SJEL_JOBS] > jobs", PATH=path, SJEL_JOBS="3")
         self.assertEqual(run.wait(), 0)
         self.assertEqual((self.work / "jobs").read_text().strip(), "[]")
+
+    def test_hot_sample_ends_the_nested_test_without_stopping_the_gate(self):
+        state = self.work / "state"
+        state.mkdir()
+        for name, body in {
+            "taskpolicy": 'shift 2\nexec "$@"',
+            "xcodebuild": "echo $$ > test-pid\nexec sleep 30",
+            "macmon": """
+if [ "$3" = 1 ]; then
+    echo '{"temp":{"cpu_temp_avg":40}}'
+    exit
+fi
+while [ ! -e test-pid ]; do sleep 0.02; done
+echo '{"temp":{"cpu_temp_avg":94}}'
+while :; do sleep 1; done
+""",
+        }.items():
+            path = self.work / name
+            path.write_text("#!/bin/sh\n" + body + "\n")
+            path.chmod(0o755)
+        env = self.variables | {
+            "PATH": f"{self.work}:{os.environ['PATH']}",
+            "SJEL_FAST": "",
+            "SJEL_BUILD_SLOT": "1",
+            "RUNNER_ENVIRONMENT": "",
+        }
+        run = subprocess.run(
+            [SLOT, "xcodebuild", "test-without-building", "PRIVATE=value"],
+            cwd=self.work,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Stopping this test", run.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.work / "test-pid").read_text()), 0)
+        record = json.loads((state / "log.jsonl").read_text())
+        self.assertEqual(record["degrees"], 94)
+        self.assertNotIn("PRIVATE", record["command"])
 
 
 class LimitTests(unittest.TestCase):

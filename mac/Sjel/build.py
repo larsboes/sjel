@@ -180,9 +180,13 @@ def run_xcodebuild(args: list[str]) -> int:
     failures. Sjel for Mac reads the raw log instead: it looks for "error:", which xcbeautify removes."""
     # Headless builds never serve the IDE index. Quiet builds also cap parallel compile jobs to reduce heat.
     extra = ["COMPILER_INDEX_STORE_ENABLE=NO"]
+    testing = any(
+        word in args for word in ("build-for-testing", "test-without-building", "test")
+    )
     if jobs := os.environ.get("SJEL_JOBS"):  # From build-slot.
         extra += ["-jobs", jobs]
-    full = ["xcodebuild", *extra, *args]
+    before = [str(HERE.parent.parent / "shell/build-slot")] if testing else []
+    full = [*before, "xcodebuild", *extra, *args]
     if not (sys.stderr.isatty() and shutil.which("xcbeautify")):
         return subprocess.run([*full, "-quiet"], stdout=sys.stderr).returncode
     build = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -267,7 +271,7 @@ def package_tests() -> None:
 
 
 def app_tests() -> int:
-    """Builds SjelTests once, then runs its groups at the same time. A suite without a group runs in the rest."""
+    """Build SjelTests once. Only an explicit fast run fans out into several Xcode processes."""
     products = HERE / ".build/UnitTestDD/Build/Products"
     for old in products.glob("*.xctestrun"):
         old.unlink()
@@ -291,6 +295,12 @@ def app_tests() -> int:
         "-destination",
         f"platform=macOS,arch={os.uname().machine}",
     ]
+    if os.environ.get("SJEL_FAST") != "1":
+        return run_tests(
+            HERE / ".build/SjelTests.xcresult",
+            [*target, "-parallel-testing-enabled", "NO", only],
+            action="test-without-building",
+        )
     with ThreadPoolExecutor() as pool:
         results = pool.map(
             lambda item: run_tests(

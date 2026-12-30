@@ -12,6 +12,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MAC = Path(__file__).resolve().parent.parent
@@ -349,6 +350,32 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(build.release_tag(), "v2026.01.02")
         (linked / "new").write_text("unfinished")
         self.assertIsNone(build.release_tag(), "A checkout with changes")
+
+    def test_quiet_tests_use_one_runner_and_keep_every_suite(self) -> None:
+        sys.path.insert(0, str(MAC))
+        self.addCleanup(sys.path.remove, str(MAC))
+        import build
+
+        def compile_tests(args):
+            self.assertEqual(args[-1], "build-for-testing")
+            run = self.work / ".build/UnitTestDD/Build/Products/tests.xctestrun"
+            run.parent.mkdir(parents=True)
+            run.touch()
+            return 0
+
+        with (
+            patch.object(build, "HERE", self.work),
+            patch.dict(os.environ, SJEL_FAST="0"),
+            patch.object(build, "xcodebuild", compile_tests),
+            patch.object(build, "run_tests", return_value=65) as run,
+        ):
+            self.assertEqual(build.app_tests(), 65)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.kwargs["action"], "test-without-building")
+            self.assertEqual(
+                run.call_args.args[1][-3:],
+                ["-parallel-testing-enabled", "NO", "-only-testing:SjelTests"],
+            )
 
     def test_every_build_unregisters_its_copies_only(self) -> None:
         sys.path.insert(0, str(MAC))
