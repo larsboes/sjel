@@ -1,12 +1,14 @@
 import { getApp } from '../app.js';
 import { answer, parseJson, readJsonBytes } from '../body.js';
 import { changeLink, readChange } from './changes.js';
-import { life } from './data.js';
+import { life, technology } from './data.js';
 
 export function routes(people: boolean) {
 	return {
-		GET: () => {
+		/** `?technology=all` gives the inventory with every package, for the page that joins it with these records. */
+		GET: ({ url }: { url: URL }) => {
 			const { db, snapshots } = getApp();
+			if (!people && url.searchParams.get('technology') === 'all') return Response.json(technology(snapshots, { every: true }));
 			return Response.json(life(db, snapshots, people));
 		},
 		POST: ({ request, locals }: { request: Request; locals: App.Locals }) =>

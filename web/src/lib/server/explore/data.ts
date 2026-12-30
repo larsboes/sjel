@@ -3,8 +3,9 @@ import { Places } from '#lib/gear/lists.js';
 import { connections, relations, type Relation } from '#lib/explore/relations.js';
 import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
 import { asText, linkTarget, readItems, type Fields } from '../gear/items.js';
-import { graph } from '../map/map.js';
+import { graph, nodeId, placeId } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
+import { finding } from '../overview/copies.js';
 import { notePage } from '../overview/notes.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
@@ -26,20 +27,45 @@ function pointOf(row: Row): { lat?: number; lon?: number } {
 	return lat === null || lon === null ? {} : { lat, lon };
 }
 
-/** Same technology inventory as /map. Keep the existing detail page as the authority for version findings. */
-export function technology(snapshots: SnapshotStore) {
+/**
+ * Same technology inventory as /map. Keep the existing detail page as the authority for version findings.
+ * Without `every`, only packages with a finding are in it, and the one that `keep` names. There are hundreds of others.
+ */
+export function technology(snapshots: SnapshotStore, { every = false, keep = '' } = {}) {
 	const sources = loadAll(snapshots);
-	const { nodes, edges } = graph(sources);
+	const inventory = graph(sources);
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
+	const nodes = new Map<string, ExploreNode>();
+	for (const n of inventory.nodes)
+		if (every || n.kind !== 'package' || n.findings || n.id === keep)
+			nodes.set(n.id, { ...n, href: '/map?at=' + url(n.id), status: n.kind === 'technology' ? verdicts.get(n.label) : undefined });
+	const links: ExploreLink[] = inventory.edges
+		.filter((e) => nodes.has(e.from) && nodes.has(e.to))
+		.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) }));
+	// One advisory is one record, however many places it was found in.
+	for (const t of sources.stack?.technologies ?? []) {
+		const technology = nodeId('technology', t.name);
+		const packages = Map.groupBy((sources.stars?.packages ?? []).filter((p) => p.technology === t.name), (p) => p.name);
+		for (const raw of t.findings) {
+			const { place, package: name, version, severity, vuln, url: page, urgent } = finding(raw);
+			const id = 'finding:' + vuln;
+			const known = nodes.get(id);
+			nodes.set(id, { id, kind: 'finding', label: vuln, detail: join(severity, name), href: page || known?.href, status: severity, urgent: urgent || known?.urgent });
+			const same = packages.get(name) ?? [];
+			const to = same.length === 1 ? nodeId('package', same[0]!.id) : '';
+			const add = (target: string, relation: 'affects' | 'foundIn') => {
+				if (nodes.has(target) && !links.some((l) => l.from === id && l.to === target))
+					links.push({ from: id, to: target, relation, source: 'Inventory', label: join(relations[relation].label, version) });
+			};
+			add(nodes.has(to) ? to : technology, 'affects');
+			add(placeId(place), 'foundIn');
+		}
+	}
 	return {
 		schema: 1,
 		saved_at: Date.now(),
-		nodes: nodes.map((n) => ({
-			...n,
-			href: '/map?at=' + url(n.id),
-			status: n.kind === 'technology' ? verdicts.get(n.label) : undefined
-		})),
-		links: edges.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) })),
+		nodes: [...nodes.values()],
+		links,
 		ages: [sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter(
 			(a) => a.state !== 'ok'
 		)

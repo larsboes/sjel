@@ -62,7 +62,7 @@ type Index = { nodes: Map<string, MapNode>; edges: Edge[]; around: Map<string, E
 type Sources = { stack: Stack | null; stars: Stars | null; decisions?: Decisions | null };
 
 export const nodeId = (kind: Kind, name: string) => `${kind}:${name}`;
-const placeId = (name: string) => nodeId(name === THIS_MAC ? 'mac' : 'project', name);
+export const placeId = (name: string) => nodeId(name === THIS_MAC ? 'mac' : 'project', name);
 /** The folders below ~/Developer, as the owner says them. Another folder keeps its name. */
 const FOLDERS: Record<string, string> = {
 	own: 'My projects',

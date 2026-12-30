@@ -41,9 +41,17 @@ export const relations = {
 	uses: { label: 'Uses', from: ['project', 'mac'], to: ['technology', 'package'], source: 'inventory' },
 	connects: { label: 'Works with', from: ['technology'], to: ['technology'], source: 'inventory' },
 	instead: { label: 'Instead of', from: ['technology'], to: ['technology'], source: 'inventory' },
-	includes: { label: 'Includes', from: ['technology'], to: ['package'], source: 'inventory' }
+	includes: { label: 'Includes', from: ['technology'], to: ['package'], source: 'inventory' },
+	affects: { label: 'Affects', from: ['finding'], to: ['package', 'technology'], source: 'inventory' },
+	foundIn: { label: 'Found in', from: ['finding'], to: ['project', 'mac'], source: 'inventory' }
 } satisfies Record<string, Rule>;
 /** Explore can draw no link without a rule here, so /atlas/data and `GET /api/model` know all of them. */
 export type Relation = keyof typeof relations | (typeof connections)[number]['relation'];
+
+/** The four ways to know a link, in the order of the filter. */
+export const SOURCES = ['record', 'found', 'inventory', 'confirmed'] as const;
+export type Source = (typeof SOURCES)[number];
+export const sourceOf = ({ relation, inferred }: { relation: Relation; inferred?: boolean }): Source =>
+	inferred ? 'found' : Object.hasOwn(relations, relation) ? relations[relation as keyof typeof relations].source : 'confirmed';
 
 export const other = (edge: { from: string; to: string }, id: string) => (edge.from === id ? edge.to : edge.from);

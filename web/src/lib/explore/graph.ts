@@ -35,7 +35,7 @@ const priority = (e: Line) => ['film', 'companion', 'meeting'].includes(e.relati
 const categories: Record<string, string> = {
 	trip: 'Trips', place: 'Places', person: 'People', circle: 'People', destination: 'Geography', city: 'Geography', country: 'Geography', film: 'Films', footage: 'Film locations',
 	room: 'Rooms', flat: 'Rooms', scan: 'Rooms', gear: 'Gear', goal: 'Goals', pin: 'Goals', task: 'Tasks', event: 'Events',
-	project: 'Projects', mac: 'Devices', technology: 'Technologies', package: 'Packages'
+	project: 'Projects', mac: 'Devices', technology: 'Technologies', package: 'Packages', finding: 'Findings'
 };
 export const categoryOf = (kind: string) => categories[kind] ?? kind;
 
