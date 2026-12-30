@@ -209,7 +209,7 @@ struct TodaySnapshotTests {
     /// An offscreen window, because `ImageRenderer` leaves out AppKit-backed controls such as menus.
     static func render(_ view: some View, width: CGFloat, scheme: ColorScheme) -> NSBitmapImageRep? {
         let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true)
-            .background(SjelSurface.canvas).environment(\.colorScheme, scheme))
+            .background(SjelSurface.canvas).environment(\.colorScheme, scheme).environment(\.sjelDrawsGlass, false))
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: width, height: 100), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

@@ -25,7 +25,7 @@ public struct SjelUndoBar: View {
         }
         .padding(.horizontal, SjelSpacing.l)
         .padding(.vertical, SjelSpacing.m)
-        .glassEffect(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        .sjelGlass(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
         .padding(.horizontal, SjelSpacing.l)
         .padding(.bottom, SjelSpacing.s)
         .task(id: text) {

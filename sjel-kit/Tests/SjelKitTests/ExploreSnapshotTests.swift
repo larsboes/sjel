@@ -16,6 +16,8 @@ import XCTest
         XCTAssertEqual(pins.segments.count, 2)
         let day = ExplorePins(copy: copy, results: [], path: ["trip:coast"], day: "2025-05-05")
         XCTAssertEqual(day.markers.map(\.id), ["place:cafe"])
+        XCTAssertNotEqual(ExploreSnapshot.label(day: "2025-05-05"), "2025-05-05")
+        XCTAssertEqual(ExploreSnapshot.label(day: "in May"), "in May")
     }
 
     func testOnlyExplicitMeetingsCanLocatePeople() throws {

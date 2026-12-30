@@ -49,12 +49,18 @@ public struct ExploreSnapshot: HomelabAnswer {
         }
     }
 
+    /// `May 4, 2025` for `2025-05-04`. Text that is not a day stays as it is.
+    public static func label(day: String) -> String { PlanDate.day(day).map { PlanDate.label($0, now: .now) } ?? day }
+
     public struct Link: Codable, Sendable {
         public let from, to, relation, label: String
         public let day: String?
         public let order: Int?
         public let inferred: Bool?
         public let source: String?
+
+        /// The day as the owner reads it.
+        public var when: String? { day.map(ExploreSnapshot.label) }
 
         /// These links provide context only. They never supply day or stop numbers.
         public var context: Bool { ["destination", "near", "mentions", "savedPlace", "mapArea", "nearCity", "footage"].contains(relation) }

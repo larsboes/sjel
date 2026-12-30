@@ -244,10 +244,10 @@ struct ExplorePage: View {
                     NavigationLink("Open Trip") { TripPage(id: node.recordID, trips: trips, tracker: tracker) }
                     Spacer()
                     if days.count > 1 {
-                        Menu(day ?? "All days") {
+                        Menu(day.map(ExploreSnapshot.label) ?? "All days") {
                             Picker("Day", selection: $day) {
                                 Text("All days").tag(String?.none)
-                                ForEach(days, id: \.self) { date in Text(date).tag(Optional(date)) }
+                                ForEach(days, id: \.self) { date in Text(ExploreSnapshot.label(day: date)).tag(Optional(date)) }
                             }
                         }
                         .onChange(of: day) { _, _ in position = .automatic }
@@ -273,7 +273,7 @@ struct ExplorePage: View {
                 SjelGroup("Connections") {
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                         if let other = copy.nodes[link.other(node.id)] {
-                            let detail = [link.inferred == true ? "Suggested" : nil, link.label, link.provenance, link.day,
+                            let detail = [link.inferred == true ? "Suggested" : nil, link.label, link.provenance, link.when,
                                           other.kind == "trip" ? other.start : nil].compactMap { $0 }.joined(separator: " · ")
                             recordButton(other, detail: detail)
                         }

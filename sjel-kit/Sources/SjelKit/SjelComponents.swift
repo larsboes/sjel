@@ -4,6 +4,8 @@ extension EnvironmentValues {
     /// The fill opacity of every `SjelCard`. The default is opaque. A window with a translucent
     /// background can lower it, but must set 1 for Reduce Transparency and Increase Contrast.
     @Entry public var sjelCardOpacity: Double = 1
+    /// False draws `sjelGlass` as a plain card. For images of a view: `cacheDisplay` leaves out glass and all that shares its layer.
+    @Entry public var sjelDrawsGlass = true
     /// Set by `sjelBackdrop(hour:minute:)`. A card on the backdrop looks like a tile.
     @Entry var isOnSjelBackdrop = false
 }
@@ -315,6 +317,9 @@ extension View {
         modifier(PageBackdrop(hour: hour, minute: minute, date: date))
     }
 
+    /// `glassEffect`, unless `sjelDrawsGlass` is false.
+    public func sjelGlass(_ glass: Glass = .regular, in shape: some Shape) -> some View { modifier(SjelGlass(glass: glass, shape: shape)) }
+
     /// A field over a list. The tint keeps the words behind the glass from mixing with the words in it.
     public func sjelBarGlass() -> some View { modifier(BarGlass()) }
 
@@ -322,11 +327,21 @@ extension View {
     public func sjelTileSurface(isOpen: Bool = false) -> some View { modifier(SjelSurfaceModifier(kind: .tile(isOpen: isOpen))) }
 }
 
+private struct SjelGlass<S: Shape>: ViewModifier {
+    @Environment(\.sjelDrawsGlass) private var drawsGlass
+    let glass: Glass
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if drawsGlass { content.glassEffect(glass, in: shape) } else { content.background(SjelSurface.card, in: shape) }
+    }
+}
+
 private struct BarGlass: ViewModifier {
     @Environment(\.self) private var environment
 
     func body(content: Content) -> some View {
-        content.glassEffect(.regular.tint(Color(SjelSurface.card.resolve(in: environment)).opacity(0.72)).interactive(), in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        content.sjelGlass(.regular.tint(Color(SjelSurface.card.resolve(in: environment)).opacity(0.72)).interactive(), in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
     }
 }
 
@@ -621,7 +636,7 @@ public struct SjelChip: View {
             .padding(.horizontal, compact ? SjelSpacing.s : SjelSpacing.m)
             .padding(.vertical, compact ? SjelSpacing.xs : 6)
             .contentShape(.capsule)
-            .glassEffect(isSelected ? .regular.tint(tint.opacity(0.34)).interactive() : .regular.interactive(), in: .capsule)
+            .sjelGlass(isSelected ? .regular.tint(tint.opacity(0.34)).interactive() : .regular.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

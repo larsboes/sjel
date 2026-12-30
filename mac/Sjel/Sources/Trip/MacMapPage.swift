@@ -113,7 +113,7 @@ struct MacMapPage: View {
         .padding(SjelSpacing.m)
         .frame(width: 320)
         .frame(maxHeight: .infinity, alignment: .top)
-        .glassEffect(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        .sjelGlass(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
     }
 
     /// Small switches on the glass panel. A chip is glass itself, so it does not stand on this panel.
@@ -191,7 +191,7 @@ struct MacMapPage: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                             if let other = copy.nodes[link.other(node.id)] {
-                                row(other, detail: [link.inferred == true ? "Suggested" : nil, link.label, link.day].compactMap { $0 }.joined(separator: " · "))
+                                row(other, detail: [link.inferred == true ? "Suggested" : nil, link.label, link.when].compactMap { $0 }.joined(separator: " · "))
                             }
                         }
                     }
@@ -202,7 +202,7 @@ struct MacMapPage: View {
         }
         .padding(SjelSpacing.l)
         .frame(width: 300, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        .sjelGlass(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
     }
 
     /// Native where the Mac has the page, else the page of the web app.

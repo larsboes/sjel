@@ -145,7 +145,7 @@ public struct ExploreMap: View {
                         Text(group.pins.count, format: .number)
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                             .frame(minWidth: 40, minHeight: 40)
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .sjelGlass(.regular.interactive(), in: .circle)
                             .accessibilityLabel("\(group.pins.count) records")
                             .accessibilityHint("Zooms in")
                     }
