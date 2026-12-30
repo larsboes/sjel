@@ -11,7 +11,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -228,301 +227,18 @@ class BuildSlotTests(unittest.TestCase):
         self.assertEqual((self.work / "level").read_text().strip(), "-c utility")
         self.assertEqual((self.work / "jobs").read_text().strip(), str(build_slot.JOBS))
 
-    def fake_heat(self, readings):
-        """A notifyutil that gives one reading per call and then repeats the last one."""
-        tools = self.work / "tools"
-        tools.mkdir()
-        (self.work / "heat").write_text("".join(f"{number}\n" for number in readings))
-        fake = tools / "notifyutil"
-        fake.write_text(
-            f"""#!/bin/sh
-cd "{self.work}"
-echo "level $(head -1 heat)"
-[ "$(wc -l < heat)" -lt 2 ] || {{ tail -n +2 heat > next; mv next heat; }}
-"""
-        )
-        fake.chmod(0o755)
-        return f"{tools}:{os.environ['PATH']}"
-
-    def test_no_command_starts_while_the_mac_is_hot(self):
-        readings = iter([2, 0])
-        notices = io.StringIO()
-        sleeps = []
-        with (
-            mock.patch.object(build_slot, "heat", lambda: next(readings)),
-            mock.patch.object(build_slot.time, "sleep", sleeps.append),
-            contextlib.redirect_stderr(notices),
-        ):
-            build_slot.wait_until_cool()
-        self.assertIn("cooler", notices.getvalue())
-        self.assertEqual(sleeps, [5])
-
-    def test_a_warm_chip_stops_the_compilers_until_it_is_cool(self):
-        tools = self.work / "tools"
-        tools.mkdir()
-        meter = tools / "macmon"  # Warm while the file `warm` exists.
-        meter.write_text(
-            f"""#!/bin/sh
-while sleep 0.03; do
-    [ -e "{self.work}/warm" ] && t=60 || t=40
-    echo '{{"temp":{{"cpu_temp_avg":'$t',"gpu_temp_avg":null}}}}'
-done
-"""
-        )
-        meter.chmod(0o755)
-        ticks = self.work / "ticks"
-        ticks.touch()
-        # Bash stands for a compiler that a helper of the command started.
-        work = f"while sleep 0.02; do echo >> {ticks}; done"
-        command = subprocess.Popen(
-            ["sh", "-c", "/bin/bash -c \"$0\" & trap 'kill %1' TERM; wait", work]
-        )
-        self.addCleanup(command.wait)
-        self.addCleanup(command.terminate)
-
-        def reach(works):
-            for _ in range(40):
-                before = ticks.stat().st_size
-                time.sleep(0.1)
-                if (ticks.stat().st_size > before) is works:
-                    return
-            self.fail(f"Not reached: the compiler works = {works}")
-
-        with (
-            mock.patch.dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}"),
-            mock.patch.object(build_slot, "COMPILERS", {"bash"}),
-        ):
-            cooler = build_slot.Cooler(command.pid)
-            self.addCleanup(cooler.close)
-            reach(True)
-            (self.work / "warm").touch()
-            reach(False)
-            (self.work / "warm").unlink()
-            reach(True)
-            self.assertEqual(cooler.highest, 60)
-            (self.work / "warm").touch()
-            reach(False)
-            cooler.close()  # No compiler stays behind in a pause.
-            reach(True)
-
-    def test_a_sensor_without_a_value_is_no_reading(self):
-        def line(cpu, gpu):
-            return json.dumps({"temp": {"cpu_temp_avg": cpu, "gpu_temp_avg": gpu}})
-
-        self.assertEqual(build_slot.degrees(line(41.5, None)), 41.5)
-        self.assertEqual(build_slot.degrees(line(40, 55)), 55)
-        self.assertIsNone(build_slot.degrees(line(None, 0)))
-        self.assertIsNone(build_slot.degrees("no"))
-
-    def working(self, readings):
-        """How many of four compilers work after each reading, one reading per second, and the seconds of standstill."""
-        cooler = build_slot.Cooler.__new__(build_slot.Cooler)
-        with mock.patch.object(build_slot.shutil, "which", return_value=None):
-            cooler.__init__(1)
-        found = []
-        with (
-            mock.patch.object(build_slot, "compilers_below", lambda _: {1, 2, 3, 4}),
-            mock.patch.object(build_slot.Cooler, "send"),
-        ):
-            for second, warmth in enumerate(readings):
-                cooler.update(warmth, second)
-                found.append(4 - len(cooler.stopped))
-        return found, cooler.paused
-
-    def test_a_stopped_compiler_that_becomes_another_program_goes_on(self):
-        cooler = build_slot.Cooler.__new__(build_slot.Cooler)
-        cooler.root, cooler.lock, cooler.stopped = 1, threading.Lock(), {7, 8}
-        with (
-            mock.patch.object(build_slot, "compilers_below", lambda _: {8}),
-            mock.patch.object(build_slot.Cooler, "send") as send,
-        ):
-            cooler.hold(0)
-        send.assert_called_once_with(7, signal.SIGCONT)
-        self.assertEqual(cooler.stopped, {8})
-
-    def test_a_chip_that_another_app_keeps_warm_does_not_stop_the_work(self):
-        low, high = build_slot.RESUME_DEGREES, build_slot.PAUSE_DEGREES
-        steady, few = build_slot.STEADY_SECONDS, build_slot.FEW
-        self.assertEqual(self.working([high - 1, high, low]), ([4, 0, 4], 1))
-        # A little warm: all go on. Warmer: only a few, until it is cool.
-        found, _ = self.working([high, *[low + 2] * (steady + 1)])
-        self.assertEqual(found, [0] * (steady + 1) + [4])
-        found, paused = self.working([*[high + 3] * 60, low])
-        self.assertEqual(found, [0] * steady + [few] * (60 - steady) + [4])
-        self.assertEqual(paused, steady)
-        # It still cools, or it is too warm: nothing works, and after PAUSE_SECONDS a few for a moment.
-        self.assertEqual(set(self.working(range(high + 20, high, -1))[0]), {0})
-        hot = build_slot.FEW_DEGREES
-        found, _ = self.working([hot] * (build_slot.PAUSE_SECONDS + 20))
-        self.assertEqual(set(found[: build_slot.PAUSE_SECONDS]), {0})
-        self.assertEqual(found.count(few), steady + 1)
-        # The few make it too warm: all stop again.
-        found, _ = self.working([*[high + 3] * 20, *[hot] * 2])
-        self.assertEqual(found[-3:], [few, 0, 0])
-
-    def test_only_the_tests_of_an_app_wait_for_a_cool_chip(self):
-        asked = []
-
-        def read(*_, **__):
-            asked.append(1)
-            warmth = 60 if len(asked) < 3 else 40
-            line = json.dumps({"temp": {"cpu_temp_avg": warmth}})
-            return subprocess.CompletedProcess([], 0, stdout=line)
-
-        with (
-            mock.patch.object(build_slot, "meter", return_value="macmon"),
-            mock.patch.object(build_slot.subprocess, "run", read),
-            mock.patch.object(build_slot.time, "sleep"),
-        ):
-            for command in (["swift", "test"], ["xcodebuild", "build-for-testing"]):
-                build_slot.wait_for_a_cool_start(command)
-            self.assertEqual(asked, [])
-            build_slot.wait_for_a_cool_start(
-                ["xcodebuild", "-quiet", "test-without-building"]
-            )
-            self.assertEqual(len(asked), 3)
-
-    def test_simulator_needs_more_headroom_than_a_running_test(self):
-        with (
-            mock.patch.object(build_slot, "meter", return_value="macmon"),
-            mock.patch.object(build_slot.subprocess, "run") as read,
-            mock.patch.object(build_slot.time, "sleep"),
-            mock.patch.object(
-                build_slot.time, "monotonic", side_effect=[0, 0, 0, 22, 22, 23, 23]
-            ),
-        ):
-            warm = json.dumps({"temp": {"cpu_temp_avg": build_slot.MAX_START_DEGREES}})
-            cool = json.dumps({"temp": {"cpu_temp_avg": build_slot.RESUME_DEGREES}})
-            read.side_effect = [
-                subprocess.CompletedProcess([], 0, stdout=line)
-                for line in (warm, warm, cool)
-            ]
-            self.assertTrue(build_slot.wait_for_a_cool_start(["--before-simulator"]))
-            self.assertEqual(read.call_count, 3)
-
-    def seconds_until_a_cool_start(self, warmth):
-        """How long a test run waits when the chip has warmth(second)."""
-        clock = [0]
-
-        def read(*_, **__):
-            line = json.dumps({"temp": {"cpu_temp_avg": warmth(clock[0])}})
-            return subprocess.CompletedProcess([], 0, stdout=line)
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        with (
-            mock.patch.object(build_slot, "meter", return_value="macmon"),
-            mock.patch.object(build_slot.subprocess, "run", read),
-            mock.patch.object(build_slot.time, "sleep", sleep),
-            mock.patch.object(build_slot.time, "monotonic", lambda: clock[0]),
-        ):
-            build_slot.wait_for_a_cool_start(["xcodebuild", "test"])
-        return clock[0]
-
-    def test_a_test_run_waits_only_while_the_chip_gets_cooler(self):
-        warm = build_slot.START_DEGREES + 5
-        wait = self.seconds_until_a_cool_start
-        self.assertEqual(wait(lambda _: build_slot.RESUME_DEGREES), 0)
-        self.assertEqual(
-            wait(lambda _: build_slot.START_DEGREES), build_slot.STEADY_SECONDS
-        )
-        self.assertEqual(wait(lambda _: warm), build_slot.SETTLED_SECONDS)
-        # One degree less every 10 seconds still helps, up to the longest wait.
-        self.assertEqual(
-            wait(lambda now: build_slot.STOP_TEST_DEGREES - 1 - now // 10),
-            build_slot.START_SECONDS,
-        )
-
-    def test_a_hot_plateau_or_failed_meter_does_not_start_xcode_tests(self):
-        test = ["xcodebuild", "test-without-building"]
-        with (
-            mock.patch.object(build_slot, "meter", return_value="macmon"),
-            mock.patch.object(build_slot.subprocess, "run") as read,
-        ):
-            read.return_value.stdout = json.dumps(
-                {"temp": {"cpu_temp_avg": build_slot.STOP_TEST_DEGREES}}
-            )
-            self.assertFalse(build_slot.wait_for_a_cool_start(test))
-            read.assert_called_once()
-        with (
-            mock.patch.object(build_slot, "meter", return_value="macmon"),
-            mock.patch.object(build_slot, "START_SECONDS", 0),
-        ):
-            self.assertFalse(build_slot.wait_for_a_cool_start(test))
-        with mock.patch.object(build_slot, "meter", return_value=None):
-            self.assertFalse(build_slot.wait_for_a_cool_start(test))
-
-    def test_simulator_can_cool_after_a_short_boot_spike_but_never_starts_hot(self):
-        test = [
-            "xcodebuild",
-            "-destination",
-            "platform=iOS Simulator,name=Example",
-            "test-without-building",
-        ]
-        warm = build_slot.STOP_TEST_DEGREES + 1
-        cool = build_slot.RESUME_DEGREES
-        steady = build_slot.STEADY_SECONDS
-        for readings, expected in [
-            ([warm, warm, cool], True),
-            ([warm] * (steady + 1), False),
-            ([build_slot.STOP_SETUP_DEGREES], False),
-            ([warm, None], False),
-        ]:
-            with (
-                self.subTest(readings=readings),
-                mock.patch.object(build_slot, "meter", return_value="macmon"),
-                mock.patch.object(build_slot.subprocess, "run") as read,
-                mock.patch.object(build_slot.time, "sleep") as sleep,
-                mock.patch.object(
-                    build_slot.time, "monotonic", lambda: sleep.call_count
-                ),
-            ):
-                read.side_effect = [
-                    subprocess.CompletedProcess(
-                        [], 0, stdout=json.dumps({"temp": {"cpu_temp_avg": reading}})
-                    )
-                    for reading in readings
-                ]
-                self.assertEqual(build_slot.wait_for_a_cool_start(test), expected)
-                self.assertEqual(read.call_count, len(readings))
-
-    def test_test_cutoff_ends_only_the_test_wrapper_once_and_records_peak_time(self):
-        with (
-            mock.patch.object(build_slot, "meter", return_value=None),
-            mock.patch.object(build_slot.Cooler, "send") as send,
-            contextlib.redirect_stderr(io.StringIO()),
-        ):
-            guard = build_slot.Cooler(123, test=True, compile=False)
-            guard.update(60, guard.started + 1)
-            send.assert_not_called()
-            guard.update(build_slot.STOP_TEST_DEGREES, guard.started + 2)
-            guard.update(build_slot.STOP_TEST_DEGREES + 1, guard.started + 3)
-            send.assert_called_once_with(123, signal.SIGTERM)
-            self.assertTrue(guard.aborted)
-            self.assertEqual(guard.peak_after, 3)
-
-    def test_fast_ignores_heat_and_the_limit_of_processes(self):
-        path = self.fake_heat([2])
-        run = self.start("echo [$SJEL_JOBS] > jobs", PATH=path, SJEL_JOBS="3")
+    def test_fast_skips_job_limits_but_still_holds_the_slot(self):
+        run = self.start("echo [$SJEL_JOBS] $SJEL_BUILD_SLOT > jobs", SJEL_JOBS="3")
         self.assertEqual(run.wait(), 0)
-        self.assertEqual((self.work / "jobs").read_text().strip(), "[]")
+        self.assertEqual((self.work / "jobs").read_text().strip(), "[] 1")
 
-    def test_hot_sample_ends_the_nested_test_without_stopping_the_gate(self):
-        state = self.work / "state"
-        state.mkdir()
+    def test_build_and_nested_xcode_need_no_temperature_tools(self):
         for name, body in {
+            "gate": f'exec "{SLOT}" xcodebuild build-for-testing PRIVATE=value',
             "taskpolicy": 'shift 2\nexec "$@"',
-            "xcodebuild": "echo $$ > test-pid\nexec sleep 30",
-            "macmon": """
-if [ "$3" = 1 ]; then
-    echo '{"temp":{"cpu_temp_avg":40}}'
-    exit
-fi
-while [ ! -e test-pid ]; do sleep 0.02; done
-echo '{"temp":{"cpu_temp_avg":94}}'
-while :; do sleep 1; done
-""",
+            "xcodebuild": 'echo "$SJEL_BUILD_SLOT $*" >> calls\nexit 7',
+            "macmon": "touch sensor-used; exit 1",
+            "notifyutil": "touch sensor-used; exit 1",
         }.items():
             path = self.work / name
             path.write_text("#!/bin/sh\n" + body + "\n")
@@ -530,24 +246,34 @@ while :; do sleep 1; done
         env = self.variables | {
             "PATH": f"{self.work}:{os.environ['PATH']}",
             "SJEL_FAST": "",
-            "SJEL_BUILD_SLOT": "1",
             "RUNNER_ENVIRONMENT": "",
         }
-        run = subprocess.run(
-            [SLOT, "xcodebuild", "test-without-building", "PRIVATE=value"],
-            cwd=self.work,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=15,
+        for args in (
+            ["gate"],
+            ["xcodebuild", "test-without-building", "PRIVATE=value"],
+        ):
+            run = subprocess.run([SLOT, *args], cwd=self.work, env=env, timeout=15)
+            self.assertEqual(run.returncode, 7)
+        self.assertFalse((self.work / "sensor-used").exists())
+        build, test = (self.work / "calls").read_text().splitlines()
+        self.assertTrue(
+            build.startswith(f"1 -jobs {build_slot.JOBS} build-for-testing")
         )
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("Stopping this test", run.stderr)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int((self.work / "test-pid").read_text()), 0)
-        record = json.loads((state / "log.jsonl").read_text())
-        self.assertEqual(record["degrees"], 94)
-        self.assertNotIn("PRIVATE", record["command"])
+        self.assertIn(f"OTHER_SWIFT_FLAGS=$(inherited) -j{build_slot.JOBS}", build)
+        self.assertTrue(
+            test.startswith(f"1 -jobs {build_slot.JOBS} test-without-building")
+        )
+        self.assertNotIn("OTHER_SWIFT_FLAGS", test)
+        records = [
+            json.loads(line)
+            for line in (self.work / "state/log.jsonl").read_text().splitlines()
+        ]
+        self.assertEqual([entry["status"] for entry in records], [7, 7, 7])
+        self.assertEqual(records[0]["command"], "xcodebuild build-for-testing")
+        self.assertEqual(records[-1]["command"], "xcodebuild test-without-building")
+        for entry in records:
+            self.assertNotIn("PRIVATE", entry["command"])
+            self.assertFalse({"degrees", "peak_after", "paused"}.intersection(entry))
 
 
 class LimitTests(unittest.TestCase):
@@ -562,10 +288,6 @@ class LimitTests(unittest.TestCase):
             "bash build.sh": "bash build.sh",
         }.items():
             self.assertEqual(build_slot.few_jobs(text.split()), expected.split())
-
-    def test_a_missing_heat_reading_stops_nothing(self):
-        with mock.patch.object(build_slot, "HEAT", ["/no/such/tool"]):
-            self.assertEqual(build_slot.heat(), 0)
 
     def test_only_a_test_run_has_a_limit(self):
         def limit(text):
@@ -585,17 +307,6 @@ class LimitTests(unittest.TestCase):
             "shell/verify-all --all": None,
         }.items():
             self.assertEqual(limit(text), seconds, text)
-
-    def test_does_not_compile_skips_test_without_building(self):
-        self.assertTrue(
-            build_slot.does_not_compile(
-                ["xcodebuild", "-quiet", "-xctestrun", "x", "test-without-building"]
-            )
-        )
-        self.assertFalse(
-            build_slot.does_not_compile(["xcodebuild", "-scheme", "Sjel", "build"])
-        )
-        self.assertFalse(build_slot.does_not_compile(["swift", "test"]))
 
 
 class OrderTests(unittest.TestCase):

@@ -37,8 +37,6 @@ WEB_URL = Path.home() / ".config/sjel/web-url"
 RECEIPT = HERE / ".build/last-iphone-app"
 # A test that hangs fails after this time and does not block the other builds.
 TEST_SECONDS = 300
-# Limit the first burst. Background priority can stall first-boot migration.
-QUIET_BOOT_SECONDS = 10
 SIMULATOR_NAME = "iPhone 18 Pro"
 SIMULATOR = f"platform=iOS Simulator,name={SIMULATOR_NAME}"
 SHELL = HERE.parent.parent / "shell"
@@ -46,9 +44,6 @@ SHELL = HERE.parent.parent / "shell"
 FLOW_GROUP = 5
 # As in shell/affected.
 PASSED_SECONDS = 24 * 3600
-SIMULATOR_EXTRAS = re.compile(
-    r"\.appex/|diagnosticd|search|spotlight|suggestd|photoanalysisd|mediaanalysisd|newsd|weatherd|intelligence"
-)
 USAGE = "Usage: bash deploy.sh [--build-only | --link | --test [CLASS...] | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
 # The UI flows by page. A new flow gets its places here. Every flow runs each night and before a release.
 BIKE = (
@@ -248,72 +243,32 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     return build.wait()
 
 
-def simulator_hosts() -> set[str]:
-    result = subprocess.run(
-        ["pgrep", "-x", "launchd_sim"], capture_output=True, text=True
-    )
-    return set(result.stdout.split())
-
-
 def shutdown_simulator() -> None:
     subprocess.run(["xcrun", "simctl", "shutdown", SIMULATOR_NAME], capture_output=True)
 
 
 def boot_simulator() -> bool:
     """Return whether this command started the simulator."""
-    if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
-        raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
-    before = simulator_hosts()
-    # This fails when the simulator is on. Any other problem shows up in the test run.
     boot = subprocess.run(
-        ["xcrun", "simctl", "boot", SIMULATOR_NAME],
-        capture_output=True,
+        ["xcrun", "simctl", "boot", SIMULATOR_NAME], capture_output=True
     )
-    # Simulator services descend from launchd_sim, outside the build slot's process tree.
-    started = simulator_hosts() - before if boot.returncode == 0 else set()
-    host = started.pop() if len(started) == 1 else None
-    if (
-        host
-        and subprocess.run(
-            ["taskpolicy", "-b", "-p", host], capture_output=True
-        ).returncode
-    ):
-        eprint("Could not lower simulator priority.")
-        host = None
-    monitor = ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME]
-    ready = None
+    # A running simulator rejects a second boot. Check readiness in either case.
+    started = boot.returncode == 0
     try:
-        if host:
-            ready = subprocess.run(
-                monitor, capture_output=True, timeout=QUIET_BOOT_SECONDS
-            )
+        ready = subprocess.run(
+            ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME],
+            capture_output=True,
+            timeout=TEST_SECONDS,
+        )
     except subprocess.TimeoutExpired:
-        # Only the status command timed out. The simulator continues booting.
-        pass
-    finally:
-        # A test runner launched at background priority can miss timers and connection deadlines.
-        if host and host in simulator_hosts():
-            restored = subprocess.run(
-                ["taskpolicy", "-B", "-p", host], capture_output=True
-            )
-            if restored.returncode:
-                shutdown_simulator()
-                raise DeployError(
-                    "Could not restore simulator priority. Retry the test."
-                )
-            eprint("Restored normal simulator priority before testing.")
-    if ready is None:
-        try:
-            ready = subprocess.run(monitor, capture_output=True, timeout=TEST_SECONDS)
-        except subprocess.TimeoutExpired:
-            if boot.returncode == 0:
-                shutdown_simulator()
-            raise DeployError("Simulator startup timed out. Retry the test.") from None
+        if started:
+            shutdown_simulator()
+        raise DeployError("Simulator startup timed out. Retry the test.") from None
     if ready.returncode:
-        if boot.returncode == 0:
+        if started:
             shutdown_simulator()
         raise DeployError("Simulator startup failed. Check the simulator and retry.")
-    return boot.returncode == 0
+    return started
 
 
 def built_app(options: list[str]) -> Path:
@@ -560,7 +515,6 @@ def unit_tests(classes: list[str]) -> int:
         return status
     started = boot_simulator()
     try:
-        calm_simulator()
         status = run_tests(
             bundle,
             [*options, "-parallel-testing-enabled", "NO", *test_selection(names)],
@@ -613,18 +567,6 @@ def passed_flows(bundle: Path) -> set[str]:
     return found
 
 
-def calm_simulator() -> None:
-    """Widgets of Apple's apps and search services in the simulator run at background priority. They warmed the chip
-    more than the tests did. Sjel and the test runner keep their priority."""
-    rows = subprocess.run(
-        ["ps", "-Ao", "pid=,args="], capture_output=True, text=True
-    ).stdout.splitlines()
-    for row in rows:
-        pid, _, command = row.strip().partition(" ")
-        if "/RuntimeRoot/" in command and SIMULATOR_EXTRAS.search(command):
-            subprocess.run(["taskpolicy", "-b", "-p", pid], capture_output=True)
-
-
 def failed_flows() -> Path:
     """Holds the flows that failed in the last run of each, in any worktree."""
     state = (
@@ -674,7 +616,6 @@ def ui_flows(only: list[str], again: bool = False, stop: bool = False) -> int:
     for start in range(0, len(flows), FLOW_GROUP):
         group = flows[start : start + FLOW_GROUP]
         eprint(f"UI flows {start + 1} to {start + len(group)} of {len(flows)}")
-        calm_simulator()
         bundle = HERE / f".build/SjelUITests-{start // FLOW_GROUP + 1}.xcresult"
         result = run_tests(
             bundle,

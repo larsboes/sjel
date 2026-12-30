@@ -39,25 +39,12 @@ Several sessions work on this Mac at the same time. These rules keep their build
   A gate already inside the slot skips the light lock to avoid deadlock.
 - **Short commands first.** The log gives the usual duration of a command. Waiting moves each command forward, so a long one also gets its turn:
   `AGING` in `build-slot` sets how fast.
-- **Quiet.** They run at the utility level of macOS, so the apps in use go first. This level alone does not reduce heat, because a build still takes every free core.
-  So a build compiles with at most `JOBS` processes (in `build-slot`), and no new command starts while macOS reports heat, for at most `COOL_SECONDS`.
-  A command that already runs goes on. `notifyutil -g com.apple.system.thermalpressurelevel` shows the heat: 0 is normal.
-  Set `SJEL_FAST=1` to turn off these limits and the pause below. A release keeps them, unless you set it.
-- **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
-- **Cooling.** [The slot](build-slot) pauses compilers at `PAUSE_DEGREES`. A steady warm chip allows `FEW` compilers to resume.
+- **Build load.** macOS manages temperature. The build slot uses utility priority and limits compilation to `JOBS` processes.
   App test builds limit both Xcode jobs and Swift driver jobs. The Mac runs one test bundle at a time.
-  The iPhone tests build first. `--before-simulator` waits for `START_DEGREES` or less before boot.
-  Both apps check for cooling again before running tests.
-  While Xcode waits after simulator startup, a spike at `STOP_TEST_DEGREES` gets up to `STEADY_SECONDS` to subside.
-  Sustained heat or one reading at `STOP_SETUP_DEGREES` ends setup. The normal cool-start limit still applies.
-  Local Xcode tests need a live `macmon` reading. A steady reading above `MAX_START_DEGREES` cannot start a test.
-  At `STOP_TEST_DEGREES` the slot ends that Xcode test or test build and reports failure.
-  Let the Mac cool and repeat the same command. An interrupted test does not count as a pass.
-  This limit applies to sampled averages. Temperatures can rise between samples. Installs and unrelated apps stay running.
-  `log.jsonl` records each Xcode phase and the whole run. Check `degrees` for the peak, `peak_after` for seconds to peak and `paused` for cooling time.
-  The outer run includes the inner phases. Do not add their durations.
-  The simulator is a separate service and does not follow this level. Do not use the background level (`taskpolicy -b`): on 2026-12-23 a clean build
-  of `rooms` took 125 s with it, 14 s at the utility level and 11 s at full priority. It also used three times the processor time.
+  `SJEL_FAST=1` skips the priority and job limits. Commands still wait for the slot.
+- **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
+- **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
+  The outer run includes the individual Xcode phases. Do not add their durations.
 - **Not twice.** `verify-all` prints `SAME` for a check or Swift suite whose files passed in the last day, in any worktree, with the same tools.
   Normal releases reuse both light and Swift results. A failed repeat invalidates the matching pass.
   `verify-all --all` and `release --check` run everything. Changing either gate script invalidates every cached result.

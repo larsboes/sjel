@@ -101,7 +101,6 @@ class DeployTests(unittest.TestCase):
             patch.object(deploy, "xcodegen"),
             patch.object(deploy, "xcodebuild", return_value=0) as build,
             patch.object(deploy, "boot_simulator", return_value=False),
-            patch.object(deploy, "calm_simulator"),
             patch.object(deploy, "run_tests", return_value=0) as run,
             patch.object(deploy, "passed_flows", return_value=set()),
             contextlib.redirect_stderr(io.StringIO()),
@@ -115,147 +114,48 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(deploy.unit_tests([]), 0)
             self.assertIn("-only-testing:SjelTests", run.call_args.args[1])
 
-    def test_hot_simulator_setup_stops_before_boot(self):
-        with patch.object(deploy.subprocess, "run") as call:
-            call.return_value.returncode = 1
-            with self.assertRaises(deploy.DeployError):
-                deploy.boot_simulator()
-            call.assert_called_once_with(
-                [str(deploy.SHELL / "build-slot"), "--before-simulator"]
-            )
-
-    def test_unit_simulator_restores_priority_before_the_test_runner_starts(self):
-        events = []
-
-        def run(args, **kwargs):
-            events.append(args)
-            return subprocess.CompletedProcess(args, 0)
-
-        def test(*args):
-            events.append(["test"])
-            return 0
-
-        with (
-            patch.object(deploy, "xcodegen"),
-            patch.object(deploy, "xcodebuild", return_value=0),
-            patch.object(deploy, "calm_simulator"),
-            patch.object(deploy, "run_tests", test),
-            patch.object(deploy.subprocess, "run", run),
-            patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}, {"5"}]),
-        ):
-            self.assertEqual(deploy.unit_tests([]), 0)
-        self.assertEqual(
-            events,
-            [
-                [str(deploy.SHELL / "build-slot"), "--before-simulator"],
-                ["xcrun", "simctl", "boot", deploy.SIMULATOR_NAME],
-                ["taskpolicy", "-b", "-p", "5"],
-                ["xcrun", "simctl", "bootstatus", deploy.SIMULATOR_NAME],
-                ["taskpolicy", "-B", "-p", "5"],
-                ["test"],
-                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
-            ],
-        )
-
-    def test_stalled_start_closes_the_simulator_we_booted(self):
-        with (
-            patch.object(deploy.subprocess, "run") as run,
-            patch.object(deploy, "simulator_hosts", return_value=set()),
-        ):
-            ok = subprocess.CompletedProcess([], 0)
-            run.side_effect = [
-                ok,
-                ok,
-                subprocess.TimeoutExpired("bootstatus", deploy.TEST_SECONDS),
-                ok,
-            ]
-            with self.assertRaisesRegex(deploy.DeployError, "timed out"):
-                deploy.boot_simulator()
-            self.assertEqual(
-                run.call_args.args[0],
-                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
-            )
-
-    def test_long_boot_restores_priority_before_waiting_for_migration(self):
-        with (
-            patch.object(deploy.subprocess, "run") as run,
-            patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}, {"5"}]),
-        ):
-            ok = subprocess.CompletedProcess([], 0)
-            run.side_effect = [
-                ok,
-                ok,
-                ok,
-                subprocess.TimeoutExpired("bootstatus", deploy.QUIET_BOOT_SECONDS),
-                ok,
-                ok,
-            ]
-            self.assertTrue(deploy.boot_simulator())
-            short, restore, long = run.call_args_list[-3:]
-            self.assertEqual(short.kwargs["timeout"], deploy.QUIET_BOOT_SECONDS)
-            self.assertEqual(restore.args[0], ["taskpolicy", "-B", "-p", "5"])
-            self.assertEqual(long.args, short.args)
-            self.assertEqual(long.kwargs["timeout"], deploy.TEST_SECONDS)
-
-    def test_failed_restore_closes_our_simulator_instead_of_running_throttled(self):
-        with (
-            patch.object(deploy.subprocess, "run") as run,
-            patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}, {"5"}]),
-        ):
-            run.side_effect = lambda args, **kwargs: subprocess.CompletedProcess(
-                args, int("-B" in args)
-            )
-            with self.assertRaisesRegex(
-                deploy.DeployError, "restore simulator priority"
+    def test_boot_waits_for_readiness_without_changing_simulator_priority(self):
+        for status in (0, 1):
+            with (
+                self.subTest(status=status),
+                patch.object(deploy.subprocess, "run") as run,
             ):
-                deploy.boot_simulator()
-            self.assertEqual(
-                run.call_args.args[0],
-                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
-            )
+                run.side_effect = [
+                    subprocess.CompletedProcess([], code) for code in (status, 0)
+                ]
+                self.assertEqual(deploy.boot_simulator(), status == 0)
+                self.assertEqual(
+                    [call.args[0] for call in run.call_args_list],
+                    [
+                        ["xcrun", "simctl", action, deploy.SIMULATOR_NAME]
+                        for action in ("boot", "bootstatus")
+                    ],
+                )
+                self.assertEqual(run.call_args.kwargs["timeout"], deploy.TEST_SECONDS)
 
-    def test_failed_bootstatus_never_shuts_down_a_shared_simulator(self):
-        with (
-            patch.object(deploy.subprocess, "run") as run,
-            patch.object(deploy, "simulator_hosts", return_value={"5"}),
-            patch.object(deploy, "shutdown_simulator") as shutdown,
-        ):
-            run.side_effect = [
-                subprocess.CompletedProcess([], code) for code in (0, 1, 1)
-            ]
-            with self.assertRaisesRegex(deploy.DeployError, "startup failed"):
-                deploy.boot_simulator()
-            shutdown.assert_not_called()
-
-    def test_only_lower_priority_for_one_new_simulator_until_it_boots(self):
-        with (
-            patch.object(deploy.subprocess, "run") as call,
-            patch.object(
-                deploy,
-                "simulator_hosts",
-                side_effect=[{"4"}, {"4", "5"}, {"4", "5"}, set(), {"6", "7"}, {"4"}],
-            ),
-        ):
-            call.return_value.returncode = 0
-            self.assertTrue(deploy.boot_simulator())
-            self.assertTrue(deploy.boot_simulator())
-            call.side_effect = [
-                subprocess.CompletedProcess([], code) for code in (0, 1, 0)
-            ]
-            self.assertFalse(deploy.boot_simulator())
-        policies = [
-            c.args[0] for c in call.call_args_list if c.args[0][0] == "taskpolicy"
-        ]
-        self.assertEqual(
-            policies, [["taskpolicy", flag, "-p", "5"] for flag in ("-b", "-B")]
-        )
+    def test_failed_or_stalled_start_only_closes_the_simulator_we_booted(self):
+        for status in (0, 1):
+            for failure in (
+                subprocess.CompletedProcess([], 1),
+                subprocess.TimeoutExpired("bootstatus", deploy.TEST_SECONDS),
+            ):
+                with (
+                    self.subTest(status=status, failure=failure),
+                    patch.object(deploy.subprocess, "run") as run,
+                    patch.object(deploy, "shutdown_simulator") as shutdown,
+                ):
+                    run.side_effect = [subprocess.CompletedProcess([], status), failure]
+                    with self.assertRaisesRegex(
+                        deploy.DeployError, "Simulator startup"
+                    ):
+                        deploy.boot_simulator()
+                    self.assertEqual(shutdown.call_count, int(status == 0))
 
     def test_unit_build_failure_never_boots_and_only_our_simulator_stops(self):
         with (
             patch.object(deploy, "xcodegen"),
             patch.object(deploy, "xcodebuild", side_effect=[65, 0, 0]),
             patch.object(deploy, "boot_simulator", side_effect=[False, True]) as boot,
-            patch.object(deploy, "calm_simulator"),
             patch.object(deploy, "run_tests", return_value=1),
             patch.object(deploy.subprocess, "run") as call,
         ):
@@ -415,7 +315,6 @@ class DeployTests(unittest.TestCase):
             patch.object(deploy, "xcodebuild", xcodebuild),
             patch.object(deploy, "xcodegen"),
             patch.object(deploy, "boot_simulator"),
-            patch.object(deploy, "calm_simulator"),
             patch.object(deploy, "passed_flows", lambda _: set(passed)),
             patch.object(
                 deploy, "flow_mark", lambda f: self.root / f"passed/{mark}{f}"

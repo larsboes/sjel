@@ -49,8 +49,9 @@ Personal data and settings never go into this repository, also not as an example
 - **Swift changed:** test the changed package or app. `bash shell/verify-all --changed` picks the suites that a change can reach and skips each one that already passed.
   It leaves out the [iPhone UI flows](ios/Sjel/README.md#build-and-install). They run each night and before a release.
   Leave `verify-all --all` to the nightly run, or run it when the owner asks.
-- When asked to test, run the smallest test that checks the change. App tests cannot pause to cool down.
-- Keep the [thermal limits](shell/README.md#build-load) on. Never use `SJEL_FAST=1` without explicit approval for that run.
+- When asked to test, run the smallest test that checks the change.
+- Let macOS manage temperature during builds and tests. Keep the [job limits](shell/README.md#build-load) and the shared build slot.
+  Never use `SJEL_FAST=1` without explicit approval for that run.
 - `build.sh`, `deploy.sh` and `verify-all` take the build slot automatically. Run other heavy commands through `shell/build-slot <command>`, including `swift test` and [room training](room-capture/README.md#limits).
 - If asked to stop, stop this run and verify that its child processes exited. Leave other sessions alone.
 - Keep the required release checks before a release.
@@ -124,7 +125,7 @@ When all lanes are in use, finish one first. `shell/lane` lists them.
 The owner authorizes routine Sjel rebuilds, releases and deployments without another request.
 After the checks pass, push the finished batch to `main` and deploy the affected services.
 Install native changes through `shell/release` on the affected platforms. Skip unchanged platforms.
-Keep the release checks, thermal limits and night guard. Follow any narrower instruction for the current task.
+Keep the release checks, build slot and night guard. Follow any narrower instruction for the current task.
 
 | Command | Result |
 |---|---|

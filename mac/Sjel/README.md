@@ -871,7 +871,7 @@ Installing a ready Mac build and retrying the Watch use existing builds without 
 
 `--test` runs the package tests, the `SjelTests` bundle in `Tests/`, then the installer tests
 in `Tests/test_build.py`. `--test-app` leaves out the package tests.
-The [build slot](../../shell/README.md#build-load) checks the temperature between compilation and the single test run.
+The [build slot](../../shell/README.md#build-load) runs one build at a time. macOS manages temperature.
 Only fast mode runs the separate `TEST_GROUPS` concurrently. The bundle links
 the code of the Debug app (`Sjel.debug.dylib`) and does not launch Sjel. Add a test as a
 `@Test` function in `Tests/`. A new file needs `@testable import Sjel`; no file list to update. Run `bash build.sh` to build the Release
