@@ -39,8 +39,9 @@ It owns one thing: the tools around the owner's life, and the screens where they
 
 ## Web screens inside the Swift apps
 
-- The best fit decides. Native where it shows something better or has better functions. Web where a library, the technique or the interface gives a better result, and for quick trials.
-- The apps show single web pages beside their native screens, never the whole web app with its own menu.
+- The best fit decides. A new view of the records starts as a web page inside the apps, because one page serves every device and changes fast. Native where it shows something better or has better functions.
+- One map and one graph show everything. A new source becomes a layer or a filter there, not another screen.
+- The apps show single web pages as their own screens, never the whole web app with its own menu.
 - A web page stays until its native version is really good enough. A native screen also stays.
 - The iPhone comes first, then the Mac. Both show the same records and share their parts. The Watch and widgets carry the moments that need no app.
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.

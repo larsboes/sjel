@@ -10,7 +10,7 @@ updated: 2026-12-29
 The look that the owner wants for the iPhone and the Mac. The [vision](Vision.md#calm-and-beautiful-in-daily-use) says why.
 [SjelKit](../sjel-kit/README.md#look) has the parts that build it: colours, spacing, cards and buttons.
 
-Design settled workflows for native use. Follow [Web or Swift](../AGENTS.md#web-or-swift) for prototypes and specialist views.
+[Web or Swift](../AGENTS.md#web-or-swift) says where a screen is built. A web page follows the same tokens and layout as the native screens beside it.
 
 ## The feeling
 

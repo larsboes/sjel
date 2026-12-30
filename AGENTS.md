@@ -24,19 +24,20 @@ Look here before you make something new. The global section "Use what exists" ha
 
 ## Web or Swift
 
-The best fit decides, for each screen. Use as much native as makes sense.
+The best fit decides, for each screen. A new screen that shows, connects or explores records starts as a web page inside the apps:
+one page serves the iPhone, the Mac and the browser, and a trial takes minutes instead of an app release.
 
 | Build it in | When |
 |---|---|
-| Swift | Native shows it better or has better functions for it: daily use, offline, sensors, sound, widgets, Siri, a system look. This is the default for a settled workflow. |
-| Web, shown inside the apps | A web library or another advantage in technique, interface or use gives a better result, such as a map, a graph, 3D or a free canvas. |
-| Web first | The interaction still needs quick trials. Move it to Swift when it settles and native does it better. |
+| Web, shown inside the apps | A new view of the records. A web library, the technique or the interface gives a better result, such as the map, the graph, 3D or a free canvas. The interaction still needs quick trials. |
+| Swift | Native has better functions for it or shows it better: sensors, sound, sleep, widgets, Siri, the Watch, Photos, Calendar, quick capture, live travel, and what must open at once or without a network. |
 
-- **One page at a time.** The apps show a web page as a screen [beside its native neighbour](web/README.md#single-web-screens), without the menu of the web app. Do not add an entry for the whole web app again.
-- **A web page stays until its native screen is really good enough.** That holds for every page. Compare both side by side: looks, functions, speed, offline. Port what the web page does better first. Then the owner decides.
-- **A native screen also stays** until the owner asks for its removal.
+- **One view for one job.** Extend the one map and the one graph with a layer or a filter. Do not add another map, graph or tab.
+- **A web page must feel like a part of the app.** It uses the tokens, light and dark, has no menu of its own, opens with the right record, leads its links to the right tab, and says so when it shows a saved copy. [Single web screens](web/README.md#single-web-screens) has the frame. Do not add an entry for the whole web app.
+- **A web page stays until its native screen is really good enough.** Do not port a page only because it is web. When the owner asks for a native version, compare both side by side: looks, functions, speed, offline. Port what the web page does better first. Then the owner decides.
+- **A native screen also stays** until the owner asks for its removal. It can be hidden.
 - **A new screen starts hidden.** It gets a row in `LibraryScreen` (iPhone) and `SjelTool` (Mac), off by default. The owner decides which screens show. [Design](docs/Design.md#both-devices) has the structure.
-- **Say why a page is web** in the table of [Single web screens](web/README.md#single-web-screens). A page without a reason is the next one to port.
+- **Say why a page is web** in the table of [Single web screens](web/README.md#single-web-screens).
 - Share the server and the records. A rule about the records lives on the server.
 - The browser keeps the whole web app with its menu, for prototypes and other computers.
 
@@ -113,7 +114,9 @@ what it changed, and the follow-ups. It does not merge, push, install, release o
 
 1. Read each diff. Compare it with the task and look for removed behavior.
 2. Rebase the first branch onto `main` and each next branch onto the one before it.
-3. Run `bash shell/verify-all --changed` once for the whole batch.
+3. Run `shell/github-check` on the last branch when the batch reaches an app. GitHub runs the full app suites, and the Mac stays free.
+   Then run `bash shell/verify-all --changed` once for the whole batch. It reuses those results. Without a network, or when GitHub fails for a
+   reason of its own, `verify-all` runs the suites here.
 4. In the main checkout, run `git merge --ff-only <last branch>`. If Git refuses because of another session's files, stop and tell the owner.
 5. Push. Update the notes in `~/Developer/sjel-private/docs`, then commit and push them there. Run `shell/lane done <folder>` for each lane.
 
@@ -159,7 +162,7 @@ Each push to `larsboes/sjel` publishes at once, with every commit, message and m
 - The [hooks](shell/README.md#private-values) stop known private values and secrets. They cannot see a personal fact in a sentence, so read the diff before you push.
 - Never use `--no-verify`. If a hook stops you, remove the value from the commit itself. A later commit does not unpublish it.
 - Commit with the name and address that Git is set to. The push hook refuses the address of anyone else. Do not propose another address.
-- Push only `main`, a branch for a pull request, or the tag that `shell/release` makes. Never use `git push --tags`, `--all` or `--mirror`.
+- Push only `main`, a branch for a pull request, the `check/` branch of `shell/github-check`, or the tag that `shell/release` makes. Never use `git push --tags`, `--all` or `--mirror`.
 - Never add a self-hosted runner. A pull request from a stranger could run code on it.
 - The history before 2026-12-27 is private and not on GitHub. Never push it or add it as a remote here.
 
