@@ -373,6 +373,11 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 - **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
   [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
+- The device remembers the last scope and the last view (graph, 3D or list) in the cookie `sjel-explore`, so the server draws the page with them.
+  An address with a record, a scope or a view comes first. The cookie never holds a record.
+- **Actions:** the details offer what the [model](#actions) allows for the record in its state now, such as Go, Maybe or Not for an event, a due date
+  for a task, a trip for a place and the focus for a goal. A tap shows the change in one line. **Save** writes it, and the notice has **Undo**.
+  When the record changed meanwhile, nothing is saved and the preview starts again from the new values. People offer no actions here.
 - The earlier map with plain outlines is at `/explore?view=outlines` until the owner has compared both. There, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
 - Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
@@ -399,7 +404,7 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
   The address never holds a person, and it stays as it is while people are on the map.
 - **Address:** `c=<latitude>,<longitude>,<zoom>`, `layers`, `at=<record>` and `year`. The years filter only what has a date.
 - **Keyboard:** the arrow keys move the map, plus and minus zoom, N and P go from record to record, and Escape closes the details.
-- [Inspector.svelte](src/lib/explore/map/Inspector.svelte) shows the details here and in Explore.
+- [Inspector.svelte](src/lib/explore/map/Inspector.svelte) shows the details here and in Explore, with the [actions](#explore).
 
 **Base map.** [MapLibre GL](https://github.com/maplibre/maplibre-gl-js) draws vector tiles from [PMTiles](https://github.com/protomaps/PMTiles) files. Both have the BSD 3-Clause licence.
 The tiles are [Protomaps](https://docs.protomaps.com/basemaps/downloads) builds of OpenStreetMap data under the ODbL, so the page names © OpenStreetMap.
@@ -616,6 +621,8 @@ from the fields, the links of Explore and [actions.ts](src/lib/server/records/ac
 | `POST /api/actions/<name>` | `{ kind?, id, revision?, values?, preview? }`. The answer is `{ action, preview, changes, revision?, undo }`. |
 
 - **Preview is the default.** It lists each field before and after, and saves nothing. Send `"preview": false` to save.
+- **State:** `when` in the model names the states in which an action makes sense. The server refuses it in any other.
+  Explore offers each action that can be undone and does not take every field ([offers.ts](src/lib/explore/offers.ts)), so a new one shows up there by itself.
 - **Undo:** the answer of a saved change has `undo`, an action with its body that takes the change back.
 - **The revision** is the one of the record. For `connect` and `disconnect` it is the one of the link, in `edits` of `GET /api/explore`, or 0 for a new link.
 - **People** have their own address, `/api/records/people/actions/<name>`. The other one answers 404 for them.

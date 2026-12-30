@@ -84,6 +84,48 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await hosts.click();
 			await layers.getByText('People load only when you switch them on.').waitFor();
 		},
+		async 'judge an event on the map, meet a newer change and take it back'(tab) {
+			const id = '77777777-0000-4000-8000-000000000001';
+			await tab.goto(`${origin}/explore/map?at=event:${id}`);
+			const details = tab.getByRole('complementary', { name: 'Details' });
+			const more = details.getByRole('button', { name: 'Details', exact: true });
+			const verdict = (name) => details.getByRole('group', { name: 'Verdict' }).getByRole('button', { name, exact: true });
+			const open = async () => {
+				await more.or(verdict('Go')).first().waitFor();
+				if (await more.count()) await more.click();
+				await verdict('Go').waitFor();
+			};
+			await open();
+			await verdict('Go').click();
+			await details.getByText('Verdict: Maybe → Go').waitFor();
+			// Another device answers first. Nothing of it may be lost.
+			const other = await tab.evaluate(async (id) => {
+				const { revision } = await (await fetch('/api/records/events/' + id)).json();
+				const answer = await fetch('/api/actions/judge', {
+					method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sjel': '1' },
+					body: JSON.stringify({ id, revision, values: { verdict: 'not', reason: 'Too loud' }, preview: false })
+				});
+				return answer.status;
+			}, id);
+			is('the other change', other, 200);
+			const save = details.getByRole('button', { name: 'Save', exact: true });
+			await save.click();
+			await details.getByText('changed in the meantime').waitFor();
+			await details.getByText('Verdict: Not → Go').waitFor();
+			await save.click();
+			await tab.getByRole('button', { name: 'Undo' }).click();
+			await tab.getByText('Back as before').waitFor();
+			await tab.reload();
+			await open();
+			is('the other verdict is back', await verdict('Not').getAttribute('aria-pressed'), 'true');
+			// The device opens the graph in the way that it was left.
+			await tab.goto(`${origin}/explore`);
+			await tab.getByText('All', { exact: true }).filter({ has: tab.locator('input') }).click();
+			await tab.getByText('List', { exact: true }).filter({ has: tab.locator('input') }).click();
+			await tab.goto(`${origin}/explore`);
+			is('the scope stays', await tab.locator('input[name="scope"]:checked').inputValue(), 'All');
+			is('the view stays', await tab.locator('input[name="view"]:checked').inputValue(), 'List');
+		},
 		async 'turn the 3D graph, select a record with the keyboard and go back'(tab) {
 			await tab.goto(origin + '/explore');
 			const space = tab.getByRole('application', { name: /records and their links/ });

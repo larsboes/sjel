@@ -9,6 +9,7 @@
 	import Inspector from '#lib/explore/map/Inspector.svelte';
 	import LayerPanel from '#lib/explore/map/LayerPanel.svelte';
 	import { contentOf, drawn, layerOf, layers, worldOf, yearsOf, type LayerId } from '#lib/explore/map/layers.js';
+	import Notice from '#lib/explore/Notice.svelte';
 	import OneMap, { type Ground, type Pointed } from '#lib/explore/map/OneMap.svelte';
 	import { core } from '#lib/explore/map/overlay.js';
 	import { isPrivate, readView, writeView, type Camera } from '#lib/explore/map/view.js';
@@ -297,6 +298,7 @@
 	<Inspector
 		nodes={dataset.nodes} links={dataset.links} suggestions={dataset.suggestions} {selected} people={links.people} busy={links.busy} indexed={dataset.filmDate}
 		trail={trail.map((id) => world.byId.get(id)?.label ?? '')} onselect={(id) => (stop(), choose(id, 'fly', true))} onback={back} onclose={() => (stop(), choose(''))} onconnect={links.connect.bind(links)}
+		offered={data.offered} onact={links.act.bind(links)}
 	>
 		{#snippet extra()}
 			{#if rooms.length}
@@ -324,7 +326,7 @@
 		<!-- The swipe back of the phone starts here, so the map must not take it. -->
 		<div class="edge" aria-hidden="true"></div>
 	{/if}
-	{#if failed}<p class="failed">This browser cannot draw the map. <a href="/explore" data-sveltekit-reload>Open the list in Explore</a></p>{/if}
+	{#if failed}<p class="failed">This browser cannot draw the map. <a href="/explore?view=list" data-sveltekit-reload>Open the list in Explore</a></p>{/if}
 
 	<div class="head" bind:this={head}>
 		<div class="find glass">
@@ -333,7 +335,7 @@
 				bind:this={field} bind:value={query} oninput={() => (picked = 0)} onkeydown={searchKey}
 				type="search" placeholder="Find a place, trip or film" aria-label="Find on the map" autocomplete="off" role="combobox" aria-expanded={found.length > 0} aria-controls="found" aria-activedescendant={found[picked] ? `found-${picked}` : undefined}
 			/>
-			<a class="button icon" aria-label="Graph" href="/explore{selected && !isPrivate(selected) ? `?at=${encodeURIComponent(selected)}` : ''}">{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
+			<a class="button icon" aria-label="Graph" href="/explore{selected && !isPrivate(selected) ? `?at=${encodeURIComponent(selected)}` : '?view=graph'}">{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
 			<button class="button icon" aria-label="Layers" aria-expanded={panel} onclick={() => (panel = !panel)}>{@render symbol('m12 4 8.500 4.500-8.500 4.500-8.500-4.500ZM4 12.500l8 4.250 8-4.250M4 16.250l8 4.250 8-4.250')}</button>
 		</div>
 		<div id="found" class={['found', 'glass', { none: !query.trim() }]} role="listbox" aria-label="Found">
@@ -395,12 +397,7 @@
 			{:else}{GROUND[ground]}{/if}
 		</p>
 	{/if}
-	{#if links.error || links.undo}
-		<div class="saved glass" role="status">
-			{#if links.error}<span>{links.error}</span><button class="button quiet" onclick={() => (links.error = '')}>Close</button>
-			{:else if links.undo}<span>Link {links.undo.active ? 'removed' : 'saved'}</span><button class="button quiet" disabled={links.busy} onclick={links.takeBack}>Undo</button><button class="button quiet" onclick={() => (links.undo = undefined)}>Close</button>{/if}
-		</div>
-	{/if}
+	<div class="saved"><Notice {links} /></div>
 	<p class="visually-hidden" role="status">{record ? `${record.label}, ${record.kind}${focus?.points.size ? '' : ', no position'}` : ''}</p>
 </div>
 
@@ -414,7 +411,7 @@
 		isolation: isolate;
 	}
 	/* What floats. While the map moves, the blur would be drawn again for each picture, so the panels are solid then. */
-	.stage :is(.find, .found, .side, .sheet, .hover, .years, .zoom, .saved) {
+	.stage :is(.find, .found, .side, .sheet, .hover, .years, .zoom) {
 		position: absolute;
 		border-radius: 1.5rem;
 		background: var(--glass);
@@ -728,18 +725,12 @@
 		color: inherit;
 		text-decoration: none;
 	}
-	.stage .saved {
+	.saved {
+		position: absolute;
 		z-index: 4;
-		left: 50%;
-		bottom: calc(var(--foot) + 4.25rem);
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-		width: max-content;
-		max-width: calc(100% - 2 * var(--gap));
-		padding: 0.25rem 0.375rem 0.25rem 1.125rem;
-		background: var(--glass-strong);
-		translate: -50%;
+		/* Below the search, so that it covers neither the details nor their buttons. */
+		inset: calc(env(safe-area-inset-top) + var(--gap) + 3.75rem) var(--gap) auto;
+		pointer-events: none;
 	}
 	.failed {
 		display: grid;
@@ -796,6 +787,10 @@
 				translate: 1rem 0;
 			}
 		}
+		.saved {
+			right: auto;
+			width: 20.5rem;
+		}
 		.stage .years {
 			left: 50%;
 			max-width: 26rem;
@@ -826,6 +821,18 @@
 		}
 		.stage:has(.sheet) .credit {
 			right: calc(23.5rem + 2 * var(--gap) + 3.75rem);
+		}
+	}
+	/* Here the map has room between the search and the details. */
+	@media (width >= 76rem) {
+		.saved {
+			top: calc(env(safe-area-inset-top) + var(--gap));
+			left: calc(20.5rem + 2 * var(--gap));
+			right: var(--gap);
+			width: auto;
+		}
+		.stage:has(.sheet) .saved {
+			right: calc(23.5rem + 2 * var(--gap));
 		}
 	}
 </style>

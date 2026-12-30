@@ -2,6 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
+	import { Links } from '#lib/explore/edits.svelte.js';
+	import { keepChoice } from '#lib/explore/memory.js';
+	import Notice from '#lib/explore/Notice.svelte';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
@@ -13,21 +16,16 @@
 	import { join, SCOPES, type Scope } from '#lib/explore/ontology.js';
 	import { reason, SOURCES } from '#lib/explore/relations.js';
 	import type { ExploreData, ExploreNode } from '#lib/explore/types.js';
-	import type { life } from '#lib/server/explore/data.js';
 
 	let { data }: { data: PageData } = $props();
-	type Life = ReturnType<typeof life>;
-	type Edit = Life['edits'][number];
+	const records = new Links(() => data.dataset);
 	let scope = $state<Scope>(untrack(() => data.scope));
 	const tools = $derived(scope === 'Technology');
 	/** With every package, after somebody asked for them. */
 	let inventory = $state.raw<ExploreData>();
-	let local = $state.raw<Life>();
-	let people = $state(false),
-		busy = $state(false),
-		error = $state('');
-	let undo = $state<Edit>();
-	const dataset: ExploreData = $derived(local ?? data.dataset);
+	const dataset = $derived(records.data);
+	const people = $derived(records.people);
+	const busy = $derived(records.busy);
 	const graph = $derived(join(dataset, inventory ?? data.technology, data.bridge, scope));
 	const nodes = $derived(graph.nodes);
 	const links = $derived(graph.links);
@@ -41,6 +39,8 @@
 	$effect(() => {
 		if (drawn) opened = true;
 	});
+	/** Only a choice of the owner counts, not what a link asked for. */
+	const remember = () => keepChoice({ scope, view: mode === 'List' ? 'list' : flat ? 'graph' : 'space' });
 	let selected = $state(initial);
 	let trip = $state(initial.startsWith('trip:') || initial.startsWith('film:') ? initial : '');
 	let year = $state(''),
@@ -115,7 +115,6 @@
 	/** How the filter names the sources of links. */
 	const KNOWN = { record: 'Written down', found: 'Worked out', inventory: 'Inventory', confirmed: 'Confirmed' };
 	let filtering = $state(false);
-	const endpoint = (withPeople: boolean) => (withPeople ? '/api/records/people/explore' : '/api/explore');
 	const address = (node: ExploreNode) =>
 		node.href + (node.id === initial && data.version ? '&version=' + encodeURIComponent(data.version) : '');
 	const empty = () => {
@@ -169,66 +168,16 @@
 		day = '';
 		layer = '';
 	}
-	async function reload(include: boolean) {
-		const response = await fetch(endpoint(include), { cache: 'no-store' });
-		if (!response.ok) throw new Error('Cannot load connections. Check the connection and try again.');
-		local = (await response.json()) as Life;
-		people = include;
-	}
-	async function togglePeople() {
-		const includePeople = !people;
-		error = '';
-		busy = true;
+	function togglePeople() {
 		empty();
-		if (people) {
-			people = false;
-			local = undefined;
+		if (!people) void records.showPeople();
+		else {
+			records.hidePeople();
 			history = [];
-			undo = undefined;
 			if (region.startsWith('person:')) region = '';
 			if (selected.startsWith('person:') || selected.startsWith('circle:')) selected = '';
 			search = '';
 			if (['meeting', 'people', 'hosts'].includes(layer)) layer = '';
-		}
-		try {
-			await reload(includePeople);
-		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			busy = false;
-		}
-	}
-	function connect(to: string, from: string, relation: string, active = true) {
-		const edits = local?.edits ?? ('edits' in data.dataset ? data.dataset.edits : []);
-		const old = edits.find((e) => e.from === from && e.to === to && e.relation === relation);
-		if (old?.active === active) {
-			error = 'This connection is already saved.';
-			return;
-		}
-		void save({ from, to, relation, active, revision: old?.revision ?? 0 });
-	}
-	async function save(edit: Edit) {
-		if (busy) return;
-		error = '';
-		busy = true;
-		try {
-			const response = await fetch(endpoint(people), {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json', 'X-Sjel': '1' },
-				body: JSON.stringify(edit)
-			});
-			const result = await response.json();
-			if (!response.ok) {
-				if (response.status === 409) await reload(people);
-				throw new Error(result.error || 'Could not save this link.');
-			}
-			undo = { ...edit, active: !edit.active, revision: result.revision };
-			empty();
-			await reload(people);
-		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			busy = false;
 		}
 	}
 	function find() {
@@ -262,17 +211,11 @@
 	}
 	async function togglePackages() {
 		if (inventory) return void (inventory = undefined);
-		error = '';
-		busy = true;
-		try {
+		await records.run(async () => {
 			const response = await fetch('/api/explore?technology=all', { cache: 'no-store' });
 			if (!response.ok) throw new Error('Cannot load the packages. Check the connection and try again.');
 			inventory = (await response.json()) as ExploreData;
-		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			busy = false;
-		}
+		});
 	}
 	const recent = $derived(
 		nodes.filter((n) => n.kind === 'trip' || n.kind === 'film').sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
@@ -283,7 +226,7 @@
 	const notices = $derived(
 		[
 			...(scope === 'Life' ? [] : data.technology.ages.map((a) => a.label + ' ' + a.state)),
-			...(tools || (local?.filmDate ?? data.dataset.filmDate) ? [] : ['Film index unavailable'])
+			...(tools || dataset.filmDate ? [] : ['Film index unavailable'])
 		].join(' · ')
 	);
 </script>
@@ -309,7 +252,7 @@
 		<h1>Explore</h1>
 		<div class="segments views">
 			{#each tools ? ['Graph', 'List'] : ['Graph', 'Map', 'List'] as v}
-				<label><input name="view" type="radio" value={v} checked={mode === v} onchange={() => (v === 'Map' ? goto(mapHref(selected)) : (mode = v))} />{v}</label>
+				<label><input name="view" type="radio" value={v} checked={mode === v} onchange={() => (v === 'Map' ? goto(mapHref(selected)) : ((mode = v), remember()))} />{v}</label>
 			{/each}
 		</div>
 	</div>
@@ -369,7 +312,7 @@
 		</details>
 		<div class="segments scope">
 			{#each SCOPES as v}
-				<label><input name="scope" type="radio" value={v} bind:group={scope} onchange={narrow} />{v}</label>
+				<label><input name="scope" type="radio" value={v} bind:group={scope} onchange={() => (narrow(), remember())} />{v}</label>
 			{/each}
 		</div>
 		{#if mode === 'Map'}
@@ -420,17 +363,12 @@
 			</select>
 		{/if}
 	</div>
-	{#if error}<p role="alert">{error}</p>{/if}
-	{#if undo}<div role="status">
-			Link {undo.active ? 'removed' : 'saved'}
-			<button class="button" disabled={busy} onclick={() => undo && save(undo)}>Undo</button>
-		</div>{/if}
 	<div class="workspace">
 		<section class="stage panel" aria-label={mode}>
 			<!-- It stays while another view is open, so it is where somebody left it. -->
 			<div hidden={!drawn} class="view">
 				{#if opened && nodes.length}
-					<Space {nodes} {links} shown={visible.shown} {sources} {found} {selected} {path} bind:flat onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
+					<Space {nodes} {links} shown={visible.shown} {sources} {found} {selected} {path} bind:flat={() => flat, (value) => ((flat = value), remember())} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
 						{#if selected}
 							<div class="trace">
 								{#if finding}
@@ -491,11 +429,12 @@
 			<Inspector
 				{nodes} {links} suggestions={dataset.suggestions} {selected} path={drawn ? path : []} {people} {busy} {address}
 				trail={history.map((step) => byId.get(step.id)?.label ?? (tools ? 'Workshop' : 'Life'))}
-				indexed={'filmDate' in data.dataset ? data.dataset.filmDate : ''}
+				indexed={dataset.filmDate}
 				overview={tools ? 'Workshop' : 'Life'}
 				onselect={(id) => pick(id)}
 				onback={back}
-				onconnect={(from, to, relation, active) => connect(to, from, relation, active)}
+				onconnect={(from, to, relation, active) => (empty(), void records.connect(from, to, relation, active))}
+				offered={data.offered} onact={records.act.bind(records)}
 			>
 				<h2>{tools ? 'Findings' : 'Journeys & films'}</h2>
 				<p class="small muted">{nodes.length} records · {links.length} connections</p>
@@ -504,11 +443,12 @@
 				{:else}<p class="muted">Nothing here yet. Open the list for all records.</p>{/each}
 			</Inspector>
 			<footer class="small">
-				<a href={tools ? '/explore' : '/explore?tools=1'}>{tools ? 'Explore life' : 'Technology graph'}</a>
-				{#if !tools}<a href={endpoint(false)} download="connections.json">Export without people</a>{/if}
+				<a href={tools ? '/explore?scope=life' : '/explore?tools=1'}>{tools ? 'Explore life' : 'Technology graph'}</a>
+				{#if !tools}<a href="/api/explore" download="connections.json">Export without people</a>{/if}
 			</footer>
 		</aside>
 	</div>
+	<div class="saved"><Notice links={records} /></div>
 </div>
 
 <style>
@@ -813,6 +753,13 @@
 		.stage {
 			height: clamp(23.75rem, calc(100svh - 25.5rem), 38rem);
 		}
+	}
+	/* It floats, because the details can be far below the top of the page on a phone. */
+	.saved {
+		position: fixed;
+		z-index: 6;
+		inset: auto var(--gutter) calc(var(--bar) + 0.75rem);
+		pointer-events: none;
 	}
 	/* A finger on it moves the picture, so the page keeps some room to scroll. */
 	.stage {

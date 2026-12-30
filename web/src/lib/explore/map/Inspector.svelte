@@ -1,13 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Actions from '../Actions.svelte';
+	import type { Links } from '../edits.svelte.js';
 	import LocalFilm from '../LocalFilm.svelte';
 	import { neighbours } from '../journey.js';
+	import type { Offered } from '../offers.js';
 	import { connections, type Relation } from '../relations.js';
 	import type { ExploreLink, ExploreNode, Suggestion } from '../types.js';
 	import { isSure } from './connect.js';
 	import { isApproximate } from './layers.js';
 
-	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, onselect, onback, onclose, onconnect, extra, children }: {
+	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, offered, onselect, onback, onclose, onconnect, onact, extra, children }: {
 		nodes: ExploreNode[];
 		links: ExploreLink[];
 		suggestions?: Suggestion[];
@@ -23,10 +26,13 @@
 		/** The word at the top without a record. */
 		overview?: string;
 		address?: (node: ExploreNode) => string | undefined;
+		/** What the model allows for each kind of record. */
+		offered: Offered;
 		onselect: (id: string) => void;
 		onback: () => void;
 		onclose?: () => void;
 		onconnect: (from: string, to: string, relation: Relation, active: boolean) => void;
+		onact: Links['act'];
 		/** More about the record, before its links. */
 		extra?: Snippet;
 		/** What stands here without a record. */
@@ -47,12 +53,14 @@
 	);
 	const available = $derived(connections.filter((one) => (one.from === record?.kind || one.to === record?.kind) && (people || (one.from !== 'person' && one.to !== 'person'))));
 	let linking = $state(false);
+	/** An action shows its preview, with the button that saves it. */
+	let acting = $state(false);
 	let action = $state(0);
 	let target = $state('');
 	let all = $state(false);
 	$effect.pre(() => {
 		void selected;
-		[linking, action, target, all] = [false, 0, '', false];
+		[linking, acting, action, target, all] = [false, false, 0, '', false];
 	});
 	const rule = $derived(available[action]);
 	const forward = $derived(rule?.from === record?.kind);
@@ -99,12 +107,15 @@
 	{#if record.kind === 'film' && indexed}<p class="muted small">Indexed {indexed.slice(0, 10)}</p>{/if}
 	{#if lost(record)}<p class="small">No position yet. Open the {record.kind} to add one.</p>{/if}
 	{#if record.findings}<p>{record.findings} {record.findings === 1 ? 'finding' : 'findings'} across versions</p>{/if}
-	<div class="actions">
-		{#if record.href}
-			<a class="button primary" href={address(record)} data-sveltekit-reload>{record.kind === 'scan' && record.detail === 'Gaussian splat' ? 'Walk inside' : 'Open ' + record.kind}</a>
-		{/if}
-		{#if available.length}<button class="button" onclick={() => (linking = !linking)}>{linking ? 'Cancel' : 'Add link'}</button>{/if}
-	</div>
+	{#key record.id}
+		<Actions {record} {nodes} {links} {offered} {busy} {onact} bind:open={acting} more={available.length ? [{ id: 'link', label: 'Add link', expanded: linking, run: () => (linking = !linking) }] : []}>
+			{#snippet lead()}
+				{#if record.href}
+					<a class={['button', { primary: !acting && !linking }]} href={address(record)} data-sveltekit-reload>{record.kind === 'scan' && record.detail === 'Gaussian splat' ? 'Walk inside' : 'Open ' + record.kind}</a>
+				{/if}
+			{/snippet}
+		</Actions>
+	{/key}
 	{#if linking}
 		<div class="editor">
 			<select aria-label="Relationship" class="input" bind:value={action} onchange={() => (target = '')}>
@@ -114,7 +125,10 @@
 				<option value="">Choose a {wanted}</option>
 				{#each choices as node (node.id)}<option value={node.id}>{node.label} {node.start ?? ''}</option>{/each}
 			</select>
-			<button class="button primary" disabled={!target || busy} onclick={confirm}>Confirm link</button>
+			<div class="decide">
+				<button class="button primary" disabled={!target || busy} onclick={confirm}>Confirm link</button>
+				<button class="button quiet" onclick={() => (linking = false)}>Cancel</button>
+			</div>
 		</div>
 	{/if}
 	{#if record.kind === 'film'}{#key record.id}<LocalFilm />{/key}{/if}
@@ -155,7 +169,6 @@
 <style>
 	.heading,
 	.heading nav,
-	.actions,
 	.link {
 		display: flex;
 		align-items: center;
@@ -198,15 +211,15 @@
 		padding-top: 1rem;
 		font-size: 0.95rem;
 	}
-	.actions {
-		flex-wrap: wrap;
-		margin: 0.8rem 0;
-	}
 	.editor {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.8rem;
 		margin: 0.8rem 0;
+	}
+	.decide {
+		display: flex;
+		gap: 0.375rem;
 	}
 	/* The same line as on the map: solid for a record, dotted for what the app worked out. */
 	.link::before {
