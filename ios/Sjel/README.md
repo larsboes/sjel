@@ -85,10 +85,15 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `objects.json` with room-labeled unique IDs to
   `Areas/Housing/<flat>/Scans/<yyyy-MM-dd_HHmm>/` and adds a line to the flat note's `## Scans`
   section.
-  - **Photos for a splat:** during the scan, Sjel also records photos with camera poses, up to
-    `FrameSelector.maxFrames` in one session. The camera button in the scan turns this on or off. Off pauses
-    recording and keeps the photos already taken. For a good result, go slowly, film each wall from two heights
-    and overlap the views.
+  - **Add Apartment Scan** starts a separate walk in **Library → Rooms → a flat** after the first scan.
+    **Continue Latest Scan** opens the saved rooms for editing.
+    1. Turn on Photos with the camera button. Include the floor, corners and walls from your earlier scan.
+    2. Move slowly. Overlap views and scan each wall from two heights. Prompts use camera movement to estimate blur and gaps.
+    3. Tap **Done** and save the room. Wait for the plan to reach your Mac through the vault.
+    4. Connect and unlock the iPhone. On your Mac, open Rooms and choose **Refresh Apartment**.
+       The [Mac tool](../../room-capture/README.md#add-a-walk-to-an-existing-splat) checks alignment before training.
+  - Sjel records up to `FrameSelector.maxFrames` photos with camera poses in one session.
+    Turning Photos off pauses recording and keeps the photos already taken.
   - The photos of all rooms form one Nerfstudio dataset in the coordinates of the scan. A removed or retaken room
     loses its photos. Sjel keeps the dataset only when the scan is saved, in
     `Documents/Captures/Rooms/<flat>/<scan stamp>/`. [`CaptureFiles`](../../rooms/Sources/RoomsKit/CaptureFiles.swift)
@@ -99,8 +104,8 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   detailed model. They stay even when the iPhone cannot build or save its own model. Only leaving before the
   capture is complete deletes them.
 - **Raw captures:** these room and item photos stay in the app container, outside the vault and the iPhone's
-  iCloud backup. **Vault → a flat → Raw Captures on This iPhone** shows their size and deletes them from the
-  iPhone. Nothing sends them: `devicectl` on the Mac copies them from the container.
+  iCloud backup. **Library → Rooms → a flat → Raw Captures on This iPhone** shows their size and lets you delete them.
+  The Mac copies them with `devicectl`. Only the plan and compressed splat go to the private web app.
 
 - **[Photo & Scan](#photo--scan):** photograph items, shelves, documents and codes one after another, and sort them later.
 

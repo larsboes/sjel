@@ -31,6 +31,7 @@ final class RoomFrameRecorder {
 
     /// Turning it off pauses recording and keeps the photos taken so far.
     var isEnabled = true
+    private(set) var hint: FrameSelector.Hint? = .start
     private(set) var photoCount = 0
     /// Why no more photos are taken, for the scan screen.
     private(set) var notice: String?
@@ -61,6 +62,7 @@ final class RoomFrameRecorder {
         self.session = session
         self.segment = segment
         selector = FrameSelector(settleTime: loadsWorldMap ? Self.worldMapSettleTime : 0)
+        hint = selector.hint
         if writer == nil {
             Task.detached(priority: .utility) { RoomCaptureWriter.removeStaleRecordings() }
         }
@@ -182,6 +184,9 @@ final class RoomFrameRecorder {
                 timestamp: frame.timestamp, isTracking: isTracking, pose: camera.transform,
                 blurPerRadianPerSecond: camera.intrinsics.columns.0.x * Float(camera.exposureDuration)
             )
+            defer {
+                if hint != selector.hint { hint = selector.hint }
+            }
             switch selector.consider(sample, spacing: heat == .serious ? 2 : 1) {
             case .keep: break
             case .notTracking: tally.notTracking += 1; return

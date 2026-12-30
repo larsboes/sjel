@@ -27,34 +27,61 @@ struct FrameSelector {
 
     enum Decision: Equatable { case keep, settling, notTracking, tooFast, tooClose }
 
+    enum Hint: String, CaseIterable {
+        case start = "Include the floor and corners. Keep some of the last view in each photo."
+        case slow = "Slow down. The camera is skipping blurry photos."
+        case overlap = "Return to the last view. Pan slowly across the gap."
+        case height = "Scan the same wall again with the phone about 30 cm higher or lower."
+    }
+
+    private(set) var hint: Hint? = .start
+    private var holdUntil: TimeInterval = 0
+    private var fastSamples = 0
+    private var poses: [simd_float4x4] = []
+    private var lastHeightPair = 0
+
     /// Samples in the first seconds are ignored. See `RoomFrameRecorder.worldMapSettleTime`.
     private let settleTime: TimeInterval
     private var firstTimestamp: TimeInterval?
     private var previous: CameraSample?
-    private var lastKept: simd_float4x4?
 
     init(settleTime: TimeInterval = 0) { self.settleTime = settleTime }
 
     /// - Parameter spacing: multiplies the distance and angle limits, to record less when the iPhone is hot.
     mutating func consider(_ sample: CameraSample, spacing: Float = 1) -> Decision {
+        if sample.timestamp >= holdUntil {
+            hint = poses.count - lastHeightPair >= 10 ? .height : .start
+        }
         let start = firstTimestamp ?? sample.timestamp
         firstTimestamp = start
         guard sample.timestamp - start >= settleTime else { return .settling }
         guard sample.isTracking else {
             previous = nil
+            fastSamples = 0
+            hint = nil
+            holdUntil = 0
             return .notTracking
         }
         defer { previous = sample }
         // The speed needs two recent samples.
         guard let previous else { return .settling }
         let elapsed = sample.timestamp - previous.timestamp
-        guard elapsed > 0, elapsed <= Self.maxSampleGap else { return .settling }
+        guard elapsed > 0, elapsed <= Self.maxSampleGap else {
+            fastSamples = 0
+            return .settling
+        }
         let turn = Self.angle(previous.pose, sample.pose) / Float(elapsed)
         let walk = Self.distance(previous.pose, sample.pose) / Float(elapsed)
         guard (turn + walk / Self.assumedDepth) * sample.blurPerRadianPerSecond <= Self.maxBlurPixels else {
+            fastSamples += 1
+            if fastSamples >= 4 {
+                hint = .slow
+                holdUntil = sample.timestamp + 2
+            }
             return .tooFast
         }
-        if let lastKept,
+        fastSamples = 0
+        if let lastKept = poses.last,
            Self.distance(lastKept, sample.pose) < Self.minDistance * spacing,
            Self.angle(lastKept, sample.pose) < Self.minAngle * spacing {
             return .tooClose
@@ -63,7 +90,24 @@ struct FrameSelector {
     }
 
     /// Call when the writer took the frame. A frame that a busy writer dropped is not marked, so the next one is tried.
-    mutating func markKept(_ sample: CameraSample) { lastKept = sample.pose }
+    mutating func markKept(_ sample: CameraSample) {
+        let pose = sample.pose
+        if let last = poses.last,
+           Self.distance(last, pose) > 0.6 || Self.angle(last, pose) > 40 * .pi / 180 {
+            hint = .overlap
+            holdUntil = sample.timestamp + 3
+        }
+        // Nearby cameras facing the same way at different heights suggest a second pass.
+        // Keep only poses, bounded by maxFrames. Never inspect a photo for coaching.
+        if poses.reversed().contains(where: { earlier in
+            let delta = pose.columns.3 - earlier.columns.3
+            return abs(delta.y) >= 0.3 && delta.x * delta.x + delta.z * delta.z <= 1.2 * 1.2
+                && simd_dot(earlier.columns.2, pose.columns.2) >= cos(Float.pi / 6)
+        }) {
+            lastHeightPair = poses.count + 1
+        }
+        poses.append(pose)
+    }
 
     static func distance(_ a: simd_float4x4, _ b: simd_float4x4) -> Float {
         simd_distance(a.columns.3, b.columns.3)

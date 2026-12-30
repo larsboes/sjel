@@ -4,6 +4,7 @@ import RoomsKit
 import RoomsUI
 import simd
 import SjelKit
+import SwiftUI
 import XCTest
 @testable import Sjel
 
@@ -73,6 +74,65 @@ final class RoomCaptureTests: XCTestCase {
         selector.markKept(sample(102.1))
         XCTAssertEqual(selector.consider(sample(102.4, x: 0.09), spacing: 2), .tooClose)
         XCTAssertEqual(selector.consider(sample(102.5, x: 0.09), spacing: 1), .keep)
+    }
+
+    func testHintWaitsForRepeatedBlurAndHidesWhenTrackingFails() {
+        var selector = FrameSelector()
+        _ = selector.consider(sample(0))
+        for i in 1...4 {
+            XCTAssertEqual(selector.consider(sample(Double(i) / 10, degrees: Float(i * 5))), .tooFast)
+            XCTAssertEqual(selector.hint, i == 4 ? .slow : .start)
+        }
+        XCTAssertEqual(selector.consider(sample(0.5, degrees: 20)), .keep)
+        XCTAssertEqual(selector.hint, .slow)
+        _ = selector.consider(sample(0.6, tracking: false))
+        XCTAssertNil(selector.hint)
+    }
+
+    func testHintUsesOnlyKeptFramesAndLooksForANearbySecondHeight() {
+        var selector = FrameSelector()
+        for i in 0..<10 {
+            selector.markKept(sample(Double(i), x: Float(i) / 10))
+        }
+        _ = selector.consider(sample(10, x: 2))
+        XCTAssertEqual(selector.hint, .height)
+        let otherView = CameraSample(timestamp: 11, isTracking: true, pose: pose(x: 0.9, y: 0.35, degrees: 36), blurPerRadianPerSecond: 1)
+        selector.markKept(otherView)
+        _ = selector.consider(otherView)
+        XCTAssertEqual(selector.hint, .height, "a different view should not count as a second height")
+        selector.markKept(CameraSample(timestamp: 12, isTracking: true, pose: pose(x: 0.9, y: 0.35), blurPerRadianPerSecond: 1))
+        _ = selector.consider(sample(13))
+        XCTAssertEqual(selector.hint, .start)
+        selector.markKept(sample(14, x: 1.8))
+        XCTAssertEqual(selector.hint, .overlap)
+        _ = selector.consider(sample(18))
+        XCTAssertEqual(selector.hint, .start)
+        selector.markKept(sample(19, x: 1.8, degrees: 50))
+        XCTAssertEqual(selector.hint, .overlap)
+    }
+
+    @MainActor
+    func testRoomScanPromptsOnANarrowScreen() throws {
+        let saved = RoomScanView.photoSummary(.saved(photos: 20), fitModel: false)
+        XCTAssertTrue(saved.contains("Refresh Apartment"))
+        XCTAssertTrue(saved.contains("may not line up"))
+        for outcome in [RoomFrameRecorder.Outcome.nothingRecorded, .failed] {
+            XCTAssertFalse(RoomScanView.photoSummary(outcome, fitModel: true).contains("Refresh Apartment"))
+        }
+        let prompts = FrameSelector.Hint.allCases.map { RoomScanNotice(status: "Move around the room.", tip: $0.rawValue) }
+        let view = VStack {
+            ForEach(prompts.indices, id: \.self) { prompts[$0] }
+            RoomScanNotice(status: "Saved." + saved, tip: nil)
+        }
+        .frame(width: 288)
+        .background(.black)
+        .environment(\.colorScheme, .dark)
+        let image = try XCTUnwrap(ImageRenderer(content: view).uiImage)
+        XCTAssertEqual(image.size.width, 288)
+        XCTAssertGreaterThan(image.size.height, 200)
+        let shot = XCTAttachment(image: image)
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     // MARK: Intrinsics, transforms and points

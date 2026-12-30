@@ -16,9 +16,9 @@ struct FlatRoomsHubView: View {
         SjelForm(hour: TodayClock.hour) {
             Section {
                 NavigationLink {
-                    RoomScanView(flat: flat)
+                    RoomScanView(flat: flat, apartmentWalk: !scans.isEmpty)
                 } label: {
-                    Label("Start New Room Scan", systemImage: "camera.metering.matrix")
+                    Label(scans.isEmpty ? "Start New Room Scan" : "Add Apartment Scan", systemImage: "camera.metering.matrix")
                         .font(.subheadline.weight(.semibold))
                 }
                 if let latest = scans.first {
@@ -34,8 +34,8 @@ struct FlatRoomsHubView: View {
             } footer: {
                 if !RoomCaptureSession.isSupported {
                     Text("RoomPlan capture requires an iPhone with LiDAR. You can still view saved floor plans and check fit.")
-                } else {
-                    Text("Continuing a scan loads its saved rooms and ARWorldMap so you can add or replace a room on another day.")
+                } else if !scans.isEmpty {
+                    Text("Add a scan with Photos on. Include walls from your previous scan so the Mac can align them. Continue Latest Scan opens the saved rooms for editing.")
                 }
             }
 

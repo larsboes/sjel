@@ -5,6 +5,27 @@ import RoomsKit
 import SjelKit
 import SwiftUI
 
+struct RoomScanNotice: View {
+    let status: String
+    let tip: String?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(status)
+                .font(.subheadline)
+            if let tip {
+                Text(tip)
+                    .font(.caption)
+                    .foregroundStyle(SjelText.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
+    }
+}
+
 /// RoomPlan scan of one room (fast default) or an optional multi-room structure using
 /// `StructureBuilder`. Single-room saves `room.usdz`, `room.json` and `objects.json`;
 /// multi-room (2+ rooms) builds a `CapturedStructure` and saves `structure.usdz`,
@@ -80,6 +101,8 @@ struct RoomScanView: View {
     let flat: String
     /// Optional scan folder stamp (e.g. `2026-12-11_2200`) to resume & upgrade on another day.
     var resumeFromStamp: String? = nil
+    /// A separate walk for the Mac to align. Loading the previous rooms would discard the current photos.
+    var apartmentWalk = false
     @Environment(Vault.self) var vault
     @Environment(\.dismiss) private var dismiss
 
@@ -179,19 +202,7 @@ struct RoomScanView: View {
 
                 GlassEffectContainer(spacing: 12) {
                     VStack(spacing: 12) {
-                        VStack(spacing: 4) {
-                            Text(status)
-                                .font(.subheadline)
-                            if phase == .scanning, recordsPhotos {
-                                Text("For a sharp 3D view: go slowly, film each wall from two heights, overlap the views.")
-                                    .font(.caption)
-                                    .foregroundStyle(SjelText.secondary)
-                            }
-                        }
-                        .multilineTextAlignment(.center)
-                        .padding(12)
-                        .frame(maxWidth: .infinity)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
+                        RoomScanNotice(status: status, tip: scanTip)
 
                         controls
                     }
@@ -207,7 +218,7 @@ struct RoomScanView: View {
         .task {
             recorder.isEnabled = recordsPhotos
             recorder.start(arSession, segment: captureSessionID, loadsWorldMap: false)
-            loadPreviousScanRooms()
+            if !apartmentWalk { loadPreviousScanRooms() }
         }
         .onChange(of: recordsPhotos) { recorder.isEnabled = recordsPhotos }
         .onDisappear {
@@ -215,6 +226,12 @@ struct RoomScanView: View {
             setTorch(false)
             if !isStoring { discardScan() }
         }
+    }
+
+    private var scanTip: String? {
+        guard phase == .scanning, !finalizingRoom, !recorder.isFull, recorder.notice == nil else { return nil }
+        guard recordsPhotos else { return apartmentWalk ? "Turn on Photos to update the apartment’s 3D view." : nil }
+        return recorder.hint?.rawValue
     }
 
     private var photoToggle: some View {
@@ -661,13 +678,14 @@ struct RoomScanView: View {
         cleanupPendingExport()
     }
 
-    private static func photoSummary(_ outcome: RoomFrameRecorder.Outcome, fitModel: Bool) -> String {
+    static func photoSummary(_ outcome: RoomFrameRecorder.Outcome, fitModel: Bool) -> String {
         switch outcome {
-        case .nothingRecorded: ""
+        case .nothingRecorded: " No photos recorded."
         case .failed: " The photos could not be kept."
         case .saved(let count):
-            " \(count) photos kept on this iPhone."
+            " \(count) \(count == 1 ? "photo" : "photos") saved on this iPhone."
                 + (fitModel ? "" : " They may not line up with every room of the model.")
+                + "\n\nConnect and unlock this iPhone. On your Mac, open Rooms and choose Refresh Apartment."
         }
     }
 
