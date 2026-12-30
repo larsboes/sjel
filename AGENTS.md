@@ -44,6 +44,8 @@ Personal data and settings never go into this repository, also not as an example
 ## Keep the Mac cool
 
 - **Run selective checks for what you changed.** Run the smallest type check, test or build that covers the files you edited (for example `bun run check` and focused `bun test` for `web/`, `ruff` for Python). Do not rebuild Swift or run unrelated suites when no Swift files changed.
+- **While editing** use `web/smoke --page /explore` or `web/smoke --flow "graph to map"` on a current web build. In `ios/Sjel`, `bash deploy.sh --test ExploreTests` selects a unit test class. Substitute the page, flow or class you changed. Keep the combined gate for the batch.
+- **After the last simulator check** shut down a simulator used only for this batch once no session is using it. Leave other devices and shared build services alone.
 - **Swift changed:** test the changed package or app. `bash shell/verify-all --changed` picks the suites that a change can reach and skips each one that already passed.
   It leaves out the [iPhone UI flows](ios/Sjel/README.md#build-and-install). They run each night and before a release.
   Leave `verify-all --all` to the nightly run, or run it when the owner asks.

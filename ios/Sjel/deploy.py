@@ -47,7 +47,7 @@ PASSED_SECONDS = 24 * 3600
 SIMULATOR_EXTRAS = re.compile(
     r"\.appex/|diagnosticd|search|spotlight|suggestd|photoanalysisd|mediaanalysisd|newsd|weatherd|intelligence"
 )
-USAGE = "Usage: bash deploy.sh [--build-only | --link | --test | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
+USAGE = "Usage: bash deploy.sh [--build-only | --link | --test [CLASS...] | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
 # The UI flows by page. A new flow gets its places here. Every flow runs each night and before a release.
 BIKE = (
     "testEverySjelLinkOpensItsPlace",
@@ -487,13 +487,16 @@ def test_selection(names: list[str]) -> list[str]:
     ]
 
 
-def unit_tests() -> int:
+def unit_tests(classes: list[str]) -> int:
     xcodegen()
     boot_simulator()
-    return run_tests(
-        HERE / ".build/SjelTests.xcresult",
-        [*test_options(SIMULATOR), *test_selection(["SjelTests"])],
-    )
+    names = [f"SjelTests/{name}" for name in classes] or ["SjelTests"]
+    bundle = HERE / ".build/SjelTests.xcresult"
+    status = run_tests(bundle, [*test_options(SIMULATOR), *test_selection(names)])
+    if not status and classes and not passed_flows(bundle):
+        eprint("No selected unit test passed. Check the class names and test target.")
+        return 1
+    return status
 
 
 def flow_mark(flow: str) -> Path | None:
@@ -627,6 +630,7 @@ class Request:
     link: bool = False
     run_tests: bool = False
     run_ui_tests: bool = False
+    unit_classes: list[str] = field(default_factory=list)
     ui_tests: list[str] = field(default_factory=list)
     changed: bool = False
     since_release: bool = False
@@ -661,12 +665,20 @@ def parse(argv: list[str]) -> Request:
             raise SystemExit(usage())
         elif request.run_ui_tests:
             request.ui_tests.append(ui_test_id(arg))
+        elif request.run_tests:
+            if not re.fullmatch(r"\w+", arg) or not any(
+                re.search(rf"\bclass\s+{arg}\s*:\s*XCTestCase\b", file.read_text())
+                for file in (HERE / "tests").glob("*.swift")
+            ):
+                eprint(f"No SjelTests class named {arg}.")
+                raise SystemExit(2)
+            request.unit_classes.append(arg)
         else:
             request.phone = arg
     choices = request.changed + request.since_release + request.again
     if choices and (not request.run_ui_tests or request.ui_tests):
         raise SystemExit(usage())
-    allowed = 1 + len(request.ui_tests) + min(choices, 1)
+    allowed = 1 + len(request.unit_classes) + len(request.ui_tests) + min(choices, 1)
     allowed += request.link and request.unreleased
     if (request.run_tests or request.run_ui_tests or request.link) and len(
         argv
@@ -865,12 +877,14 @@ def deploy(request: Request) -> int:
             print("Passed iOS UI tests (SjelUITests).")
         return status
     if request.run_tests:
+        if request.unit_classes:
+            return unit_tests(request.unit_classes)
         unit = subprocess.run(
             [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"]
         ).returncode
         if unit != 0:
             return unit
-        status = unit_tests()
+        status = unit_tests([])
         if status == 0:
             print("Passed iOS tests (Python discovery and SjelTests).")
         return status

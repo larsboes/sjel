@@ -83,6 +83,32 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(self.run_deploy("--test", PHONE)[0], 2)
         self.assertEqual(self.run_deploy("--ui-test", "--link")[0], 2)
 
+    def test_selected_unit_classes_are_checked_before_boot(self):
+        names = ["ExploreTests", "InboxTriageTests"]
+        (self.root / "tests").mkdir()
+        for name in names:
+            (self.root / "tests" / f"{name}.swift").write_text(
+                f"final class {name}: XCTestCase {{}}"
+            )
+        with patch.object(deploy, "unit_tests", return_value=0) as run:
+            self.assertEqual(self.run_deploy("--test", *names)[0], 0)
+            self.assertEqual(self.run_deploy("--test", "MissingTests")[0], 2)
+            self.assertEqual(self.run_deploy("--test", names[0], "--link")[0], 2)
+            run.assert_called_once_with(names)
+
+    def test_unit_filter_cannot_silently_run_nothing(self):
+        with (
+            patch.object(deploy, "xcodegen"),
+            patch.object(deploy, "boot_simulator"),
+            patch.object(deploy, "run_tests", return_value=0) as run,
+            patch.object(deploy, "passed_flows", return_value=set()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(deploy.unit_tests(["ExploreTests"]), 1)
+            self.assertIn("-only-testing:SjelTests/ExploreTests", run.call_args.args[1])
+            self.assertEqual(deploy.unit_tests([]), 0)
+            self.assertIn("-only-testing:SjelTests", run.call_args.args[1])
+
     def test_one_ui_test_by_name(self):
         name = "testAppHandlesLinksWhileASheetIsOpen"
         request = deploy.parse(["--ui-test", name])

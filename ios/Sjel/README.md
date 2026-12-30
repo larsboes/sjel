@@ -221,6 +221,7 @@ cd ~/Developer/sjel/ios/Sjel
 ../../shell/release --phone  # the release on the iPhone, plus the Apple Watch when it is reachable
 bash deploy.sh --link        # install link over Tailscale, for when the iPhone is not on this network
 bash deploy.sh --build-only  # unsigned, no physical device or install
+bash deploy.sh --test ExploreTests AppNavigatorTests  # only these XCTest classes, without an install
 bash deploy.sh --test        # Python tests, then SjelTests on Simulator
 bash deploy.sh --ui-test --changed  # the flows of the changed pages (FLOWS in deploy.py), or SHORT for shared code
 bash deploy.sh --ui-test --since-release  # the flows of everything since the last release, and those that failed last time
