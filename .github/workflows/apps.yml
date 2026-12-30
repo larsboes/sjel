@@ -25,7 +25,6 @@ env:
   # Each runner has one job, so nothing waits for a build slot.
   SJEL_BUILD_SLOT: "1"
   # build.py and deploy.py give this folder to Xcode.
-  SJEL_COMPILE_CACHE: /Users/runner/compiled
 
 jobs:
   changes:
@@ -131,13 +130,6 @@ jobs:
         with:
           enable-cache: false
       - run: sudo xcode-select --switch "$XCODE"
-      # Compiled code by its content, so files that did not change are not compiled again.
-      - id: compiled
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SJEL_COMPILE_CACHE }}
-          key: compiled-${{ env.CACHE }}-${{ env.XCODE }}-${{ github.sha }}
-          restore-keys: compiled-${{ env.CACHE }}-${{ env.XCODE }}-
       - run: brew install xcodegen
       # The app looks for its tools in the folders of Homebrew only.
       - run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
@@ -152,16 +144,9 @@ jobs:
           sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
           # Do not start it here. Its first start keeps this small runner busy for minutes, and deploy.py starts it after the build.
       - run: bash "$SCRIPT" "$SUITE"
-      # Every branch can read what main saves. A failed test has compiled too.
-      - if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.compiled.outputs.cache-hit != 'true' && env.SUITE != '--ui-test' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SJEL_COMPILE_CACHE }}
-          key: ${{ steps.compiled.outputs.cache-primary-key }}
     env:
       SCRIPT: mac/Sjel/build.sh
       SUITE: --test-app
-      CACHE: mac
 
   iphone:
     name: iPhone app
@@ -172,7 +157,6 @@ jobs:
     steps: *app
     env:
       SCRIPT: ios/Sjel/deploy.sh
-      CACHE: iphone
       SUITE: --test
 
   flows:
@@ -183,5 +167,4 @@ jobs:
     steps: *app
     env:
       SCRIPT: ios/Sjel/deploy.sh
-      CACHE: iphone
       SUITE: --ui-test

@@ -49,7 +49,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   [Apps](../.github/workflows/apps.yml) and Check, prints one line for each job and removes the branch. A suite that passed there counts as passed
   here for a day, so `verify-all --changed` and `release` show `SAME` for it. Both sides need the same Xcode. The Swift packages always run here too,
   because Apple's image analysis fails on a virtual Mac.
-  GitHub keeps the compiled code of the last run on `main` (`SJEL_COMPILE_CACHE`). Do not set that variable on this Mac: the cache makes the next edit slower.
+  GitHub compiles everything each time. A saved compile cache did not make a changed app faster (measured 2026-12-30).
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
   The outer run includes the individual Xcode phases. Do not add their durations.
