@@ -807,6 +807,14 @@ if __name__ == "__main__":
 
 
 class FilmIndexTests(unittest.TestCase):
+    location = """[[location]]
+project = "2030-07 West"
+name = "Glass Bay"
+lat = 3.14159
+lon = 12.987
+source = "event"
+"""
+
     def test_only_rounded_locations_and_project_metadata_leave_the_mac(self):
         index = load("send-films")
         with tempfile.TemporaryDirectory() as tmp:
@@ -829,6 +837,98 @@ class FilmIndexTests(unittest.TestCase):
             last = index.catalogue(root, root)["films"][0]
             self.assertEqual(last["status"], "Delivered")
             self.assertEqual(first["id"], last["id"])
+
+    def test_configured_locations_share_areas_and_keep_evidence_separate(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("2030-07 West", "2030-08 East"):
+                (root / name).mkdir()
+                (root / (name + ".mp4")).touch()
+            path = root / "locations.toml"
+            item = self.location
+            entries = [
+                item,
+                item.replace("Glass Bay", "Stone Hill").replace("event", "landmark"),
+                item.replace("07 West", "08 East").replace("event", "notes"),
+            ]
+            path.write_text("".join(entries))
+            films = index.catalogue(root, root, locations=path)["films"]
+            self.assertEqual([len(f["locations"]) for f in films], [2, 1])
+            bay = films[1]["locations"][0]
+            self.assertEqual((bay["lat"], bay["lon"]), (3.14, 12.99))
+            self.assertIn({**bay, "source": "event"}, films[0]["locations"])
+            self.assertEqual(films[0]["points"] + films[0]["maps"], [])
+            self.assertNotIn("2030-07 West", str(films))
+            path.write_text("".join(reversed(entries)))
+            self.assertEqual(
+                index.catalogue(root, root, locations=path)["films"], films
+            )
+            for bad in (
+                item.replace("event", "private text"),
+                item.replace("2030-07 West", "West"),
+                item.replace("3.14159", "nan"),
+                item.replace("12.987", "181"),
+                item + item,
+                item + 'private = "text"',
+            ):
+                path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    index.catalogue(root, root, locations=path)
+
+    def test_only_default_folders_and_server_use_locations(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text(f'films = "{tmp}"\ndelivery = "{tmp}"')
+            with (
+                mock.patch.object(index, "SETTINGS", config),
+                mock.patch.object(index, "choose_url"),
+                mock.patch.object(index, "refresh") as send,
+            ):
+                for args in ([], [tmp, tmp], ["--url", "https://example.com"]):
+                    with mock.patch.object(
+                        sys, "argv", ["send-films", "--send", *args]
+                    ):
+                        index.main()
+                    self.assertEqual(
+                        send.call_args.args[-1], None if args else index.LOCATIONS
+                    )
+
+    def test_scheduled_refresh_detects_location_changes_and_guards_against_loss(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "2030-07 West"
+            folder.mkdir()
+            (root / (folder.name + ".mp4")).touch()
+            path, state = root / "locations.toml", root / "state"
+            current = {"nodes": [], "links": []}
+            with (
+                mock.patch.object(index, "enrich"),
+                mock.patch.object(index, "summary"),
+                mock.patch.object(index, "call") as call,
+                redirect_stdout(StringIO()),
+            ):
+                for source in ("event", "notes"):
+                    path.write_text(self.location.replace("event", source))
+                    call.side_effect = [{"trips": []}, current, {}]
+                    index.refresh("", root, root, state, True, path)
+                    self.assertEqual(call.call_args.args[-1], "PUT")
+                    previous = json.loads(state.read_text())
+                    current["filmDate"] = previous["sent"]
+                call.reset_mock()
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    index.refresh("", root, root, state, True, path)
+                call.assert_not_called()
+                self.assertEqual(json.loads(state.read_text()), previous)
+                from_id, to = previous["locations"][0]
+                current["links"] = [
+                    {"from": from_id, "to": to, "relation": "destination"}
+                ]
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    index.guard(index.catalogue(root, root), current)
 
     def test_metadata_cache_and_plan_areas(self):
         index = load("send-films")

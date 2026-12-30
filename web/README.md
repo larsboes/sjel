@@ -435,6 +435,24 @@ It labels coordinates from the latest numbered edit separately from camera locat
 Choose a local movie for playback. The Mac matches titles and nearby cities offline with
 [GeoNames](https://www.geonames.org/) via geonamescache and CountryInfo. It sends only matching entries.
 
+For a location supported by an event, project notes or a landmark, add a `[[location]]` entry to
+`~/.config/sjel/film-locations.toml`. Use the exact dated project folder name and a public locality or area.
+Only the default film folders and configured server use this file. For example, an invented project could have this entry.
+
+```toml
+[[location]]
+project = "2030-07 West"
+name = "Glass Bay"
+lat = 3.14
+lon = 12.99
+source = "event"
+```
+
+Repeat the entry for each place. The only sources are `event`, `notes` and `landmark`. Keep the evidence itself local.
+**Named destinations** shows approximate locations rounded to 0.01°. Two films with the same area name and rounded
+coordinates share a pin. No camera position or visit is inferred. Invalid entries stop the update.
+To remove or move a pin, preview the change and run `./send-films --send` as in step 4.
+
 ## Map
 
 `/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect, together with security

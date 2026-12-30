@@ -69,6 +69,33 @@ test('films sharing a point keep independent links, with no automatic trip assig
 	expect(life(db, store).links.find((e) => e.relation === 'film')?.label).toBe('Filmed here');
 });
 
+test('film locations share areas without creating camera points, confirmed visits or trip links', () => {
+	const bay = { id: 'a'.repeat(32), name: 'Glass Bay', lat: 3.14, lon: 12.99, source: 'event' };
+	const hill = { id: 'b'.repeat(32), name: 'Stone Hill', lat: 3.16, lon: 13, source: 'landmark' };
+	const films = ['a', 'b'].map((id) => ({
+		id, title: id, month: '2030-01', status: 'Project', points: [],
+		locations: id === 'a' ? [bay, hill] : [{ ...bay, source: 'notes' }]
+	}));
+	const save = () => store.put('films', Buffer.from(JSON.stringify({ schema_version: 1, generated: '2030-01-01', films })));
+	save();
+	const data = life(db, store);
+	const area = 'destination:film-area-' + bay.id;
+	expect(data.nodes.filter((n) => n.kind === 'destination')).toHaveLength(2);
+	expect(data.nodes.find((n) => n.id === area)).toMatchObject({
+		label: bay.name, lat: bay.lat, lon: bay.lon, detail: 'Approximate film location'
+	});
+	expect(data.links.filter((e) => e.from.startsWith('film:'))).toMatchObject([
+		{ from: 'film:a', to: area, relation: 'destination', source: 'Film event' },
+		{ from: 'film:a', relation: 'destination', source: 'Landmark' },
+		{ from: 'film:b', to: area, relation: 'destination', source: 'Film notes' }
+	]);
+	for (const bad of [{ source: 'free text' }, { lat: 3.14159 }, { lon: 181 }]) {
+		films[0]!.locations[0] = { ...bay, ...bad };
+		expect(save).toThrow();
+		expect(life(db, store).links).toEqual(data.links);
+	}
+});
+
 test('a saved place can be undone without changing the itinerary', () => {
 	const data = life(db, store);
 	const from = data.nodes.find(n => n.kind === 'trip')!.id;

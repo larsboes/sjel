@@ -23,6 +23,7 @@ from trips_api import Failed, base_url, call, choose_url
 VIDEO = {".mov", ".mp4", ".m4v", ".mts", ".mkv", ".avi", ".mxf", ".insv"}
 PHOTO = {".jpg", ".jpeg", ".heic", ".insp"}
 SETTINGS = Path.home() / ".config/film/config.toml"
+LOCATIONS = Path.home() / ".config/sjel/film-locations.toml"
 STATE = Path.home() / ".local/state/sjel/film-index.json"
 
 
@@ -30,7 +31,7 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()[:32]
 
 
-def cell(lat, lon):
+def cell(lat, lon, digits=1):
     if (
         type(lat) in (float, int)
         and type(lon) in (float, int)
@@ -38,7 +39,7 @@ def cell(lat, lon):
         and abs(lon) <= 180
         and (lat or lon)
     ):
-        return round(lat, 1) or 0, round(lon, 1) or 0
+        return round(lat, digits) or 0, round(lon, digits) or 0
     return None
 
 
@@ -94,7 +95,52 @@ def map_cells(folder: Path) -> set:
     return set()
 
 
-def catalogue(library: Path, delivery: Path, cache: dict | None = None) -> dict:
+def add_locations(projects: list[dict], path: Path):
+    """Attach only the named area and a source category. Keep project paths and notes local."""
+    try:
+        config = tomllib.loads(path.read_text())
+    except FileNotFoundError:
+        return
+    if set(config) != {"location"} or not isinstance(config["location"], list):
+        raise ValueError("Expected a list of film locations.")
+    films = {f["id"]: f for f in projects}
+    fields = {"project", "name", "lat", "lon", "source"}
+    for item in config["location"]:
+        if not isinstance(item, dict) or set(item) != fields:
+            raise ValueError("Unknown or missing film location field.")
+        project, name, source = item["project"], item["name"], item["source"]
+        film = films.get(digest(project)) if isinstance(project, str) else None
+        point = cell(item["lat"], item["lon"], 2)
+        if (
+            film is None
+            or not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 100
+            or not name.isprintable()
+            or source not in ("event", "notes", "landmark")
+            or not point
+            or point == (0, 0)
+        ):
+            raise ValueError("Invalid film location.")
+        lat, lon = point
+        name = name.strip()
+        area = digest(f"{name}:{lat:.2f},{lon:.2f}")
+        locations = film.setdefault("locations", [])
+        if any(previous["id"] == area for previous in locations):
+            raise ValueError("Duplicate location for a film.")
+        locations.append(
+            {"id": area, "name": name, "lat": lat, "lon": lon, "source": source}
+        )
+    for film in projects:
+        film.get("locations", []).sort(key=lambda row: row["id"])
+
+
+def catalogue(
+    library: Path,
+    delivery: Path,
+    cache: dict | None = None,
+    locations: Path | None = None,
+) -> dict:
     library = library.resolve(strict=True)
     if not library.is_dir() or not delivery.is_dir():
         raise ValueError("Both folders must be available.")
@@ -154,6 +200,8 @@ def catalogue(library: Path, delivery: Path, cache: dict | None = None) -> dict:
         )
     if not projects:
         raise ValueError("No projects. Kept the previous index.")
+    if locations is not None:
+        add_locations(projects, locations)
     return {
         "schema_version": 1,
         "generated": datetime.now(timezone.utc).isoformat(),
@@ -273,10 +321,22 @@ def write_state(path: Path, data: dict):
     os.replace(file.name, path)
 
 
-def refresh(url, library, delivery, state, scheduled):
+def location_links(index):
+    return {
+        ("film:" + f["id"], "destination:film-area-" + area["id"])
+        for f in index["films"]
+        for area in f.get("locations", [])
+    }
+
+
+def refresh(url, library, delivery, state, scheduled, locations=None):
     before = json.loads(state.read_text()) if state.exists() else {}
     cache = before.get("cells", {})
-    index = catalogue(library, delivery, cache)
+    index = catalogue(library, delivery, cache, locations)
+    links = location_links(index)
+    # A previous server version may not expose these links yet.
+    if scheduled and not set(map(tuple, before.get("locations", []))) <= links:
+        raise ValueError("Film location missing.")
     trips = call(url, "/api/trips")["trips"]
     current = call(url, "/api/explore")
     stamp = digest(
@@ -302,7 +362,15 @@ def refresh(url, library, delivery, state, scheduled):
     enrich(index, trips)
     summary(index)
     call(url, "/api/snapshots/films", index, "PUT")
-    write_state(state, {"stamp": stamp, "sent": index["generated"], "cells": cache})
+    write_state(
+        state,
+        {
+            "stamp": stamp,
+            "sent": index["generated"],
+            "cells": cache,
+            "locations": sorted(links),
+        },
+    )
     print("Sent the index.")
 
 
@@ -321,7 +389,14 @@ def guard(index, current):
             and now["status"] == "Footage"
         ):
             raise ValueError("Project unavailable.")
+    locations = location_links(index)
     for link in current["links"]:
+        if (
+            link["relation"] == "destination"
+            and link["to"].startswith("destination:film-area-")
+            and (link["from"], link["to"]) not in locations
+        ):
+            raise ValueError("Film location missing.")
         if link["relation"] not in ("footage", "mapArea"):
             continue
         film = films[link["from"]]
@@ -337,7 +412,8 @@ def summary(index):
     print(
         f"{len(films)} projects, {sum(f['status'] == 'Delivered' for f in films)} delivery files, "
         f"{sum(bool(f['points']) for f in films)} with GPS, {sum(len(f['points']) for f in films)} areas, "
-        f"{sum(len(f['maps']) for f in films)} map areas, {len(index['destinations'])} city or country references"
+        f"{sum(len(f['maps']) for f in films)} map areas, "
+        f"{len(location_links(index))} configured locations, {len(index['destinations'])} city or country references"
     )
 
 
@@ -352,7 +428,10 @@ def main():
     try:
         if args.scheduled and (args.library or args.delivery or args.url or args.send):
             parser.error("--scheduled uses only the configured folders and server.")
+        locations = None
         if not (args.library or args.delivery):
+            if not args.url:
+                locations = LOCATIONS
             config = tomllib.loads(SETTINGS.read_text())
             if not config.get("films") or not config.get("delivery"):
                 raise ValueError("Missing paths.")
@@ -367,12 +446,19 @@ def main():
             print("Film folders unavailable. Kept the previous index.")
             return
         if args.send or args.scheduled:
-            refresh(choose_url(args.url), library, delivery, STATE, args.scheduled)
+            refresh(
+                choose_url(args.url),
+                library,
+                delivery,
+                STATE,
+                args.scheduled,
+                locations,
+            )
         else:
             cache = (
                 json.loads(STATE.read_text()).get("cells", {}) if STATE.exists() else {}
             )
-            index = catalogue(library, delivery, cache)
+            index = catalogue(library, delivery, cache, locations)
             enrich(index, [])
             summary(index)
     except (
@@ -385,7 +471,7 @@ def main():
         subprocess.SubprocessError,
     ) as error:
         parser.error(
-            f"Cannot index the films ({type(error).__name__}). Check the folders, scan files and server."
+            f"Cannot index the films ({type(error).__name__}). Check the folders, scan files, film-locations.toml and server."
         )
 
 

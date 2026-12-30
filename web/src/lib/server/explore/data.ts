@@ -201,6 +201,12 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	if (films.state === 'ok')
 		for (const film of films.data.films) {
 			const id = add('film', film.id, film.title, join(film.month, film.status), { start: film.month, status: film.status });
+			for (const { id: area, name, lat, lon, source } of film.locations) {
+				const to = add('destination', 'film-area-' + area, name, 'Approximate film location', { lat, lon });
+				link(id, to, 'destination', 'Approximate location', {
+					source: { event: 'Film event', notes: 'Film notes', landmark: 'Landmark' }[source]
+				});
+			}
 			for (const [relation,cells] of [['footage',film.points],['mapArea',film.maps]] as const) {
 				for (const { lat, lon } of cells) {
 					if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;

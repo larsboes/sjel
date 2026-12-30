@@ -425,7 +425,7 @@
 			{#if record}
 				<h2>{record.label}</h2>
 				<p class="muted">{record.detail}</p>
-				{#if record.kind === 'destination'}
+				{#if record.kind === 'destination' && !record.id.startsWith('destination:film-area-')}
 					<p class="muted small">Approximate location from <a href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> and CountryInfo.</p>
 				{/if}
 				{#if record.kind === 'film' && 'filmDate' in data.dataset && data.dataset.filmDate}

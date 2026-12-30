@@ -168,10 +168,24 @@ const things: Shape<Atlas> = (value, path) => {
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
 const cell = object({ lat: number, lon: number });
+const locationFields = object({ id: text, name: text, lat: number, lon: number, source: text });
+function filmLocation(value: unknown, path: string) {
+	const row = locationFields(value, path);
+	const { id, name, lat, lon, source } = row;
+	if (!/^[0-9a-f]{32}$/.test(id) || !name.trim() || Array.from(name).length > 100)
+		throw new ShapeError(`${path} needs an area ID and name.`);
+	if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (!lat && !lon) ||
+		[lat, lon].some((n) => Math.round(n * 100) / 100 !== n))
+		throw new ShapeError(`${path} needs approximate coordinates rounded to two decimals.`);
+	if (source !== 'event' && source !== 'notes' && source !== 'landmark')
+		throw new ShapeError(`${path}.source must be event, notes or landmark.`);
+	return { id, name, lat, lon, source } as const;
+}
 const films = object({
 	schema_version: exactly(1), generated: text,
 	films: list(object({
-		id: text, title: text, month: text, status: text, points: list(cell), maps: optional(list(cell), [])
+		id: text, title: text, month: text, status: text, points: list(cell), maps: optional(list(cell), []),
+		locations: optional(list(filmLocation), [])
 	})),
 	destinations: optional(list(object({
 		id: text, name: text, country: text, level: text, lat: number, lon: number, terms: optional(list(text), [])
