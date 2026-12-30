@@ -152,7 +152,7 @@ private struct SjelWebPage: View {
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    enum Start { case area(SjelWebArea, record: String?), record([String]) }
+    enum Start { case area(SjelWebArea, record: String? = nil), record([String]) }
 
     /// The web app leaves out its menu for this name in the user agent: `isScreen` in `web/src/lib/screens/embedded.ts`.
     static let agent = "SjelScreen/1"
