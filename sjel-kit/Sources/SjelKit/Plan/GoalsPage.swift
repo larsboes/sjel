@@ -10,15 +10,22 @@ import AppKit
 public struct GoalsPage: View {
     @State private var editing: Draft?
     @State private var stepFor: LifeGoal?
+    @State private var planning: PlanTask?
     @State private var showsClosed = false
     @State private var looksBack = false
     let books: PlanBooks
     let hour: Int
     @Binding var chosen: String?
+    /// When the calendar has time for a task, by its ID.
+    let planned: [String: Date]
+    /// Finds a free time for a task. Nil where the app cannot write into a calendar.
+    let slots: ((PlanTask) -> AnyView)?
 
     private struct Draft: Identifiable { let id = UUID(); let draft: RecordDraft }
 
-    public init(_ books: PlanBooks, hour: Int, chosen: Binding<String?> = .constant(nil)) { (self.books, self.hour, _chosen) = (books, hour, chosen) }
+    public init(_ books: PlanBooks, hour: Int, chosen: Binding<String?> = .constant(nil), planned: [String: Date] = [:], slots: ((PlanTask) -> AnyView)? = nil) {
+        (self.books, self.hour, _chosen, self.planned, self.slots) = (books, hour, chosen, planned, slots)
+    }
 
     private var book: RecordBook { books.goals }
 
@@ -36,7 +43,7 @@ public struct GoalsPage: View {
             if !goals.focus.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: SjelSpacing.l)], spacing: SjelSpacing.l) {
                     ForEach(goals.focus) { goal in
-                        FocusCard(goal: goal, store: books.store, canEdit: books.tasks.isEditable, finish: finish, addStep: { stepFor = goal }, open: { edit(goal) })
+                        FocusCard(goal: goal, store: books.store, canEdit: books.tasks.isEditable, planned: goal.next.flatMap { planned[$0.id] }, plan: slots == nil ? nil : { planning = $0 }, finish: finish, addStep: { stepFor = goal }, open: { edit(goal) })
                             .contextMenu { menu(goal, goals) }
                     }
                 }
@@ -78,6 +85,7 @@ public struct GoalsPage: View {
             #endif
         }
         .sheet(item: $stepFor) { StepSheet(goal: $0, book: books.tasks) }
+        .sheet(item: $planning) { slots?($0) }
         .sheet(isPresented: $looksBack) { LookBack(books: books, hour: hour) }
         .task { await open() }
         .onChange(of: chosen, initial: true) { openChosen(goals) }
@@ -140,6 +148,8 @@ private struct FocusCard: View {
     let goal: LifeGoal
     let store: RecordStore?
     let canEdit: Bool
+    let planned: Date?
+    let plan: ((PlanTask) -> Void)?
     let finish: (PlanTask) -> Void
     let addStep: () -> Void
     let open: () -> Void
@@ -166,7 +176,18 @@ private struct FocusCard: View {
                 if let next = goal.next {
                     Button { finish(next) } label: { Image(systemName: next.state == .doing ? "circle.lefthalf.filled" : "circle").font(.title3).foregroundStyle(next.state == .doing ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(SjelText.secondary)) }
                         .buttonStyle(SjelPress()).disabled(!canEdit).accessibilityLabel("Finish \(next.title)").accessibilityIdentifier("sjel.goals.finish")
-                    Text(next.title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(next.title).lineLimit(2)
+                        let more = [next.project, planned.map { "Planned \(PlanDate.label($0, now: .now)), \(PlanDate.text(time: $0))" } ?? ""].filter { !$0.isEmpty }
+                        if !more.isEmpty { Text(more.joined(separator: " · ")).font(.footnote).foregroundStyle(SjelText.secondary).lineLimit(2) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    if planned == nil, let plan {
+                        Button { plan(next) } label: { Image(systemName: "calendar.badge.plus").font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
+                            .buttonStyle(SjelPress()).foregroundStyle(Color.accentColor).help("Find Free Time")
+                            .accessibilityLabel("Find free time for \(next.title)").accessibilityIdentifier("sjel.goals.plan")
+                    }
                 } else {
                     Button("Add the next step", systemImage: "plus.circle", action: addStep).buttonStyle(.plain).foregroundStyle(Color.accentColor).disabled(!canEdit)
                     Spacer(minLength: 0)
@@ -178,8 +199,10 @@ private struct FocusCard: View {
                 }
             }
             .padding(.horizontal, SjelSpacing.l).padding(.vertical, SjelSpacing.m)
-            .frame(minHeight: 60)
+            .frame(minHeight: 68)
         }
+        // Cards beside each other share the height of the tallest one.
+        .frame(maxHeight: .infinity, alignment: .top)
         .clipShape(.rect(cornerRadius: SjelRadius.tile, style: .continuous))
         .sjelTileSurface()
     }

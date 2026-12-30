@@ -80,6 +80,8 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
   - **Go also needs a free calendar.** One similar event is never enough for it. The distance is a straight line, not a travel time.
   - **The reason of a Not counts:** "too far", "too expensive" or "no time" says nothing about the taste. The first two set a limit for later events. `Obstacle` lists the words.
 - **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
+  A card in focus names the project of that step and its time in the calendar, or offers **Find Free Time**.
+  `DeviceCalendar.plannedTasks` finds the time by the link that `SlotSheet` writes into the event.
 - **`ReminderImport`** copies lists of Apple Reminders once. It never changes Reminders.
 
 [`Explore/`](Sources/SjelKit/Explore) holds the map: `ExploreSnapshot` reads the graph, `MapLayer` chooses what shows, and `ExploreClusters` joins pins that would cover each other.

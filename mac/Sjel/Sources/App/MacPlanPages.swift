@@ -59,11 +59,17 @@ struct MacEventsPage: View {
 }
 
 struct MacGoalsPage: View {
+    @State private var planned: [String: Date] = [:]
     private let books = MacPlan.books
     var body: some View {
         @Bindable var books = books
-        GoalsPage(books, hour: MacPlan.hour, chosen: $books.chosenGoal)
+        GoalsPage(books, hour: MacPlan.hour, chosen: $books.chosenGoal, planned: planned,
+                  slots: { AnyView(SlotSheet($0, book: books.tasks, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
+            .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
+            .task { readCalendar() }
     }
+
+    private func readCalendar() { planned = DeviceCalendar.shared.plannedTasks() }
 }
 
 struct MacWeekPage: View {

@@ -113,7 +113,7 @@ public enum PlanSample {
             record(6, "Oil the bench", ["project": "Home"]), record(7, "Read about lenses", [:]),
             record(8, "A map of every lighthouse", ["status": "idea"]), record(9, "Film the storm from the pier", ["status": "idea", "project": "Salt Coast film"]),
             record(10, "Return the lamp", ["status": "done", "closed_on": day(-1, now)]),
-            record(11, "Choose the harbour shots", ["goal": .text(id(41))]), record(12, "Record the wind", ["status": "done", "goal": .text(id(41)), "closed_on": day(-20, now)]),
+            record(11, "Choose the harbour shots", ["goal": .text(id(41)), "project": "Salt Coast film"]), record(12, "Record the wind", ["status": "done", "goal": .text(id(41)), "closed_on": day(-20, now)]),
             record(13, "Swim twice a week", ["status": "doing", "goal": .text(id(42))])
         ]
     }

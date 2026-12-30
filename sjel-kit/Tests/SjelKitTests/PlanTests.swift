@@ -24,6 +24,15 @@ import Testing
         #expect(lists.now[0].dueText(now, calendar)?.hasPrefix("Overdue") == true)
     }
 
+    @Test func aTaskKnowsItsNextTimeInTheCalendar() {
+        let id = PlanSample.id(1), link = SjelRoute.task(id).url, hour = 3600.0
+        let times = DeviceCalendar.plannedTasks([
+            (link, now - 5 * hour, now - 4 * hour), (link, now + 30 * hour, now + 31 * hour), (link, now + 2 * hour, now + 3 * hour),
+            (SjelRoute.goal(id).url, now + hour, now + 2 * hour), (nil, now + hour, now + 2 * hour), (URL(string: "https://example.com"), now + hour, now + 2 * hour)
+        ], now: now)
+        #expect(times == [id: now + 2 * hour])
+    }
+
     @Test func aTickWithoutAConnectionShowsAtOnceGoesOutLaterAndCanGoBack() async throws {
         let server = SampleRecordServer(Self.task("1", "Water"))
         let book = RecordBook(.tasks, store: server.store())

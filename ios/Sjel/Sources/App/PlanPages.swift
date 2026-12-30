@@ -49,11 +49,19 @@ struct PlanEventsPage: View {
 
 struct PlanGoalsPage: View {
     @Environment(PlanBooks.self) private var plan
+    @State private var planned: [String: Date] = [:]
 
     var body: some View {
         @Bindable var plan = plan
-        GoalsPage(plan, hour: TodayClock.hour, chosen: $plan.chosenGoal).webPage(.life).toolbarTitleDisplayMode(.inline)
+        GoalsPage(plan, hour: TodayClock.hour, chosen: $plan.chosenGoal, planned: planned,
+                  slots: { AnyView(SlotSheet($0, book: plan.tasks, hour: TodayClock.hour)) })
+            .webPage(.life)
+            .toolbarTitleDisplayMode(.inline)
+            .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
+            .task { readCalendar() }
     }
+
+    private func readCalendar() { planned = DeviceCalendar.shared.plannedTasks() }
 }
 
 struct PlanOutfitsPage: View {

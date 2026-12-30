@@ -28,6 +28,20 @@ public final class DeviceCalendar {
         return TodayFeed.Event.inOrder(found.map { .init(title: $0.title ?? "Event", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay) })
     }
 
+    /// The next planned time of each task, by its ID. `SlotSheet` writes the link of the task into the event.
+    /// Empty without access. It also reads hidden calendars, because planned work can have one of its own.
+    public func plannedTasks(_ now: Date = .now, days: Int = 28, calendar: Calendar = .current) -> [String: Date] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let end = calendar.date(byAdding: .day, value: days, to: now) else { return [:] }
+        let found = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil)).filter { $0.status != .canceled }
+        return Self.plannedTasks(found.map { ($0.url, $0.startDate, $0.endDate) }, now: now)
+    }
+    nonisolated static func plannedTasks(_ events: [(link: URL?, start: Date, end: Date)], now: Date) -> [String: Date] {
+        events.reduce(into: [:]) { times, event in
+            guard event.end > now, let link = event.link, case .task(let id) = SjelRoute(url: link) else { return }
+            times[id] = min(times[id] ?? .distantFuture, event.start)
+        }
+    }
+
     /// Every calendar with its switch, by account. Empty without access.
     public var calendars: [CalendarOption] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
