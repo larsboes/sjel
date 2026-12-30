@@ -825,8 +825,9 @@ export class SpaceScene {
 				const cost = Math.hypot(s.x - this.middle.x, s.y - this.middle.y) - this.sizes[i]! * 12;
 				if (cost < least) [least, from] = [cost, i];
 			});
-			if (from < 0) return false;
-			this.point(from, true);
+			// Nothing is in view, so it goes back to the picture first.
+			if (from < 0) this.reset();
+			else this.point(from, true);
 			return true;
 		}
 		const to = step(this.web, this.light, spots, from, direction);

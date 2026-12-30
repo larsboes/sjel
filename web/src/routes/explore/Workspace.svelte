@@ -702,7 +702,7 @@
 		display: grid;
 		gap: 0.75rem;
 		width: min(25rem, calc(100vw - 2 * var(--gutter)));
-		max-height: min(36rem, 72svh);
+		max-height: min(36rem, 100svh - 20rem);
 		overflow: auto;
 		padding: 0.875rem;
 		border-radius: 1.5rem;
@@ -759,7 +759,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.625rem;
-		min-height: calc(var(--target) - 0.375rem);
+		min-height: var(--target);
 		padding: 0 0.625rem;
 		font-size: 0.9375rem;
 		cursor: pointer;
