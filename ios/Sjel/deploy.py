@@ -261,27 +261,16 @@ def shutdown_simulator() -> None:
 
 def boot_simulator() -> bool:
     """Return whether this command started the simulator."""
-    start = subprocess.run(
-        [str(SHELL / "build-slot"), "--before-simulator"],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    if start.returncode:
+    if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
         raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
-    before = simulator_hosts() if start.stdout.strip() == "background" else None
+    before = simulator_hosts()
     # This fails when the simulator is on. Any other problem shows up in the test run.
     boot = subprocess.run(
         ["xcrun", "simctl", "boot", SIMULATOR_NAME],
         capture_output=True,
     )
     # Simulator services descend from launchd_sim, outside the build slot's process tree.
-    if boot.returncode == 0 and before is None:
-        eprint("Started the simulator at normal priority.")
-    started = (
-        simulator_hosts() - before
-        if before is not None and boot.returncode == 0
-        else set()
-    )
+    started = simulator_hosts() - before if boot.returncode == 0 else set()
     host = started.pop() if len(started) == 1 else None
     if (
         host

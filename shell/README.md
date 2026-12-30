@@ -47,7 +47,6 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **Cooling.** [The slot](build-slot) pauses compilers at `PAUSE_DEGREES`. A steady warm chip allows `FEW` compilers to resume.
   App test builds limit both Xcode jobs and Swift driver jobs. The Mac runs one test bundle at a time.
   The iPhone tests build first. `--before-simulator` waits for `START_DEGREES` or less before boot.
-  It prints `normal` at or below `RESUME_DEGREES`. A warmer, steady chip gets `background` for the first seconds of boot.
   Both apps check for cooling again before running tests.
   While Xcode waits after simulator startup, a spike at `STOP_TEST_DEGREES` gets up to `STEADY_SECONDS` to subside.
   Sustained heat or one reading at `STOP_SETUP_DEGREES` ends setup. The normal cool-start limit still applies.

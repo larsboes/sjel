@@ -217,8 +217,6 @@ def wait_for_a_cool_start(command: list[str]) -> bool:
         needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
         steady = cooling.is_steady(warmth, time.monotonic(), needed)
         if warmth <= RESUME_DEGREES or (steady and warmth <= limit):
-            if simulator:
-                print("normal" if warmth <= RESUME_DEGREES else "background")
             return True
         time.sleep(1)
     return False
