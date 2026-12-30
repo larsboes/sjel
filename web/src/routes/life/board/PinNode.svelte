@@ -4,7 +4,7 @@
 	import type { Pin } from '#lib/server/life/views.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 
-	type Data = { pin: Pin; arranging: boolean; chosen: boolean; area: string; onresized: () => void };
+	type Data = { pin: Pin; arranging: boolean; chosen: boolean; highlighted: boolean; area: string; onresized: () => void };
 	let { data, selected }: NodeProps<Node<Data, 'pin'>> = $props();
 	const { pin } = $derived(data);
 	const host = $derived(pin.url ? URL.parse(pin.url)?.hostname.replace(/^www\./, '') : '');
@@ -12,7 +12,7 @@
 </script>
 
 <NodeResizer isVisible={selected && data.arranging} minWidth={100} minHeight={70} keepAspectRatio={!!pin.picture} onResizeEnd={data.onresized} />
-<div class={['pin', { words: !pin.picture, chosen: data.chosen, arranging: data.arranging }]}>
+<div class={['pin', { words: !pin.picture, chosen: data.chosen || data.highlighted, arranging: data.arranging }]}>
 	{#if pin.picture}
 		<Picture id={pin.picture} />
 		{#if caption}<span class="pane caption">{caption}</span>{/if}

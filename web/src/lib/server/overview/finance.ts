@@ -338,12 +338,48 @@ const overview = object({
 	)
 });
 
+const allocation = object({
+	as_of: text,
+	securities_eur: text,
+	unmapped_pct: nullable(text),
+	drift_pp: nullable(text),
+	classes: list(object({ name: text, target_pct: nullable(text), actual_pct: nullable(text), drift_pp: nullable(text) })),
+	cost: object({ known_pct: nullable(text), known_annual_eur: nullable(text), weighted_pct: nullable(text) })
+});
+
+const flows = {
+	deposits: integer, withdrawals: integer, moved_in: integer, moved_out: integer,
+	dividends: integer, interest: integer, fees: integer, taxes: integer, trades: integer, other: integer
+};
+const unitAdjustment = object({ factor: integer, extra: integer });
+const brokerReturns = object({
+	portfolio: optional(list(object({ day: text, broker: integer })), []),
+	daily: optional(nullable(object({ day: text, state: text, stage: text })), null),
+	estimates: optional(nullable(object({
+		instruments: integer, priced: integer, missing_months: list(text),
+		values: list(object({
+			day: text, cash: integer, securities: integer,
+			possible_basis: optional(nullable(unitAdjustment), null),
+			verified_adjustments: optional(list(unitAdjustment), [])
+		}))
+	})), null),
+	account: nullable(text), ready: flag, rejected_days: list(text),
+	points: list(object({
+		day: text, series: text, since: text, cash: integer, securities: integer, gain: nullable(integer),
+		pairs: integer, unresolved: integer, continuous: flag, ...flows
+	})),
+	books: list(object({ source: text, months: list(object({ month: text, ...flows })) }))
+});
+
+export type BrokerReturns = Of<typeof brokerReturns>;
+
 export const finance = object({
 	schema_version: (value: unknown, path: string) => {
 		if (value !== 1) throw new Error(`${path}: expected schema_version 1`);
 		return 1 as const;
 	},
 	generated: text,
+	broker_returns: optional(nullable(brokerReturns), null),
 	net_worth: optional(nullable(netWorth), null),
 	risk: optional(nullable(risk), null),
 	guide: optional(nullable(guide), null),
@@ -351,6 +387,7 @@ export const finance = object({
 	tax_returns: optional(nullable(taxReturns), null),
 	plan: optional(nullable(plan), null),
 	policy: optional(nullable(policy), null),
+	allocation: optional(nullable(allocation), null),
 	overview: optional(nullable(overview), null)
 });
 

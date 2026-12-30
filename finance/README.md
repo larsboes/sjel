@@ -242,6 +242,65 @@ Each run writes a new folder to `Areas/Finance/<year>/Statements/Scalable/` in t
 - The CSV export and the snapshot use different IDs for trades. Keep one account to one source. The vault ledger uses the snapshot.
 - `sc` returns fractions of a cent. The import rounds each row half-up (checked against a real balance, 2026-12-22).
 
+### Daily snapshots and historical prices
+
+Run `./finance/finance broker-daily` to capture a Scalable valuation and start the price backfill.
+For recurring collection, enable the [hourly job](../web/README.md#finance-and-mac) and run `touch ~/.config/sjel/finance-daily`.
+Move the marker away to pause. Local collection and web uploads have separate switches.
+Use `sc login --local-read-only` in your own terminal when Scalable requires another login.
+
+The [daily job](broker_daily.py) takes the first usable snapshot of each Berlin calendar day while the Mac is awake.
+It accepts a manual export for that day. This is a point in time, not necessarily a market close.
+The job checks the account, cash and units before it moves a new export into the usual list.
+Rejected exports stay under `.daily` beside the snapshots. Check pending orders and the selected portfolio.
+The job can retry later. It never writes ledger rows or places orders.
+
+Each run can fetch a small batch of [Scalable price histories](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/commands.md#portfolio-and-market-data).
+The job starts with long histories, including sold securities, and keeps earlier price files when filling recent gaps.
+The private `Broker history` folder beside the yearly ledger files holds prices, portfolio charts and the last job status.
+Once per Berlin day the job saves Scalable’s full portfolio chart in `Portfolio/YYYY-MM-DDTHHMMSS/max.json`.
+It checks the account, dates and coverage first. If the refresh fails, the last valid chart stays available.
+The job uses `BATCH` and `RETRY_DAYS` in the daily module to limit requests.
+
+Use `./finance/finance broker-returns --json` to inspect `portfolio`, `daily`, `estimates.values` and `estimates.missing_months`.
+Each portfolio reading contains only the Berlin date and the broker’s valuation in cents.
+The [reconstruction](price_history.py) replays the latest reconciled history, starting with zero cash and units.
+It uses the booked day and completed EUR candles for the exact securities held that day.
+It treats an interval ending at local midnight as the previous day.
+Long histories can contain weekly or monthly intervals. Their dates mark the end of each interval.
+A missing close, negative units or a matched transfer in progress leaves a gap.
+Corporate actions, price adjustments and booking times can affect estimates. Compare them with statements.
+Only measured snapshots supply the [gain comparison](#broker-funding-and-investment-gain).
+
+### Compare reconstructed balances with Scalable
+
+Use the saved daily chart or save `sc broker chart --timeframe max --json` in a new private file outside the repository.
+Run `./finance/finance broker-returns --compare "$chart"` with that file path in `chart`.
+Add `--json` for the broker dates, values and differences in cents.
+The [comparison](broker_returns.py) requires a matching portfolio and a distinct, increasing sequence of Berlin dates.
+It subtracts the broker balance from the reconstructed balance. A null difference means no independent estimate.
+The separate closing reference and shorter chart windows stay out of this comparison.
+
+The reconstruction also reads individual Scalable security charts in `Broker history/Security charts`.
+For `sc broker chart --isin "$isin" --timeframe max --json`, use the filename `<ISIN>.json`.
+Use `<ISIN>-1y.json` or `<ISIN>-6m.json` for the corresponding shorter windows.
+The latest timestamped EUR quote on a completed date takes precedence over a candle.
+The [price reader](price_history.py) can adjust earlier units for a recorded full-position split.
+It requires the same security on both legs and independent price evidence from nearby trades.
+Same-day swaps cancel before matching legs across days. Remaining differences can reflect quote times or unrecorded corporate actions.
+For closed positions without a recorded adjustment, `possible_basis` flags a possible change in units.
+It compares trade amounts per unit with the historic price ranges, independently of portfolio balances.
+The hypothetical `extra` is in cents. It never changes reported values or estimates.
+
+For positions sold before a later split or bonus issue, record reviewed evidence in private `Broker history/verified-actions.json`.
+Use an object keyed by ISIN. Each entry holds the first adjusted trading date (`ex_date`), integer `factor`,
+an HTTPS `source` and `prices` mapping each reviewed Berlin date to its adjusted EUR quote as a decimal string.
+Verify both the issuer action and the price basis against historical trades before recording a quote.
+Only a matching quote before the ex-date qualifies. The position must have closed through trades before that date.
+A recorded split takes precedence. Remove an entry to stop applying that correction on the next report.
+The report includes the corrected estimate and `verified_adjustments` with each factor and change in cents.
+The source and security identifier stay on the Mac. Broker balances, funding and cash stay unchanged.
+
 ## Statement coverage
 
 ```sh
@@ -398,6 +457,35 @@ Enter gross amounts in `[savings_plan]`. Sjel subtracts one flat fee per order b
 ```
 
 Use whole calendar months. The position statement must match the end date. Include all accounts. The policy must cover average living costs. Sjel checks the contribution against average income less planned living costs. This is the total monthly contribution, not extra money on top of existing investments. A null `budget_check` means Sjel checked no cash history. Past savings do not guarantee future income.
+
+## Broker funding and investment gain
+
+```sh
+./finance/finance broker-returns
+./finance/finance broker-returns --json
+```
+
+[Broker returns](broker_returns.py) reads local Scalable exports and the yearly cash ledger. It needs no login.
+Use the same `--ledger-dir` and `--accounts` as [net worth](#net-worth).
+The report uses the last export on each date. It checks pagination, portfolio identity, EUR cash and all open and closed positions.
+Missing pages, pending trades, unsupported crypto activity or a mismatch exclude that reading.
+
+Investment gain in euros equals the change in securities plus broker cash, less net funding.
+Deposits add funding. Withdrawals reduce it. Transfers from and to overnight savings count separately in net funding.
+Trades stay inside the account. Booked distributions, interest, fees and taxes contribute to gain.
+Charges included in a trade or distribution stay in that amount. See [Portfolio Performance’s treatment of transfers](https://help.portfolio-performance.info/en/reference/view/reports/performance/calculation/).
+
+The first estimate assumes zero opening cash and units. It treats balanced same-day swaps as internal.
+Equal units of one security leaving and arriving at different custodians within a day suggest an internal transfer.
+Unmatched deliveries suppress the estimate. Between readings, any new securities delivery, swap, or changed earlier booking breaks the comparison.
+Use the next reconciled reading as a new starting point. For percentage returns use [consecutive daily closes](#performance-and-benchmark).
+
+JSON money fields use integer EUR cents. Each point gives cumulative flows, cash and market value.
+A portfolio fingerprint distinguishes account changes. Raw identifiers, descriptions and positions stay out of this report.
+Monthly totals use posted Scalable activity or the ledger when no usable export exists.
+Later ledger bookings appear separately until a new export covers those dates. They never change the earlier valuation.
+Trade Republic and overnight savings show ledger activity separately. Transfer signs determine direction in the ledger.
+A transfer may appear in two accounts. Do not sum deposits across accounts.
 
 ## Performance and benchmark
 
@@ -995,4 +1083,4 @@ uv run --offline --no-project python -B -m unittest discover -s finance
 | [trade_republic_pdf.py](trade_republic_pdf.py) | Trade Republic statement PDF reader |
 | [scalable_fetch.py](scalable_fetch.py) | `scalable-fetch`: snapshots through the `sc` CLI |
 
-Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.
+Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `broker_returns.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.

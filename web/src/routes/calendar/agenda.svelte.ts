@@ -31,7 +31,7 @@ export class Agenda {
 	}
 
 	/** Loads the days now and every minute, until the returned function runs. */
-	watch(start: string, days: number): () => void {
+	watch(start: string, days: number, requireFresh = false): () => void {
 		this.readFilter();
 		const path = `/api/calendar?start=${start}&days=${days}`;
 		const controller = new AbortController();
@@ -74,7 +74,7 @@ export class Agenda {
 			}
 		};
 		const known = answers.get(path);
-		if (known) show(known.value);
+		if (known && !requireFresh) show(known.value);
 		else if (this.schedule) this.busy = true;
 		else this.message = 'Reading Google Calendar…';
 		void refresh();

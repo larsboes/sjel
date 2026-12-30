@@ -21,6 +21,8 @@
 	import ItemDetails from './ItemDetails.svelte';
 	import Notes from './Notes.svelte';
 	import Packing from './Packing.svelte';
+	import Prepare from './Prepare.svelte';
+	import type { Preparation } from '#lib/server/trips/preparation.js';
 	import { keepCopy } from './offline.js';
 	import { Planner } from './planner.svelte.js';
 	import SectionView from './SectionView.svelte';
@@ -28,8 +30,8 @@
 	import Toast from './Toast.svelte';
 	import TripDetails from './TripDetails.svelte';
 
-	type Props = { view: TripView; original?: Original | null; now: number; offline?: boolean; /** The app has a key for the Google map. */ map?: boolean };
-	let { view: loaded, original = null, now: loadedAt, offline = false, map = false }: Props = $props();
+	type Props = { view: TripView; prep?: Preparation; original?: Original | null; now: number; offline?: boolean; /** The app has a key for the Google map. */ map?: boolean };
+	let { view: loaded, prep, original = null, now: loadedAt, offline = false, map = false }: Props = $props();
 
 	let online = $state(true);
 	const planner = new Planner(untrack(() => loaded), () => offline || !online);
@@ -218,6 +220,10 @@
 			</div>
 		{/if}
 	</header>
+
+	{#if prep && !offline}
+		<Prepare {planner} {prep} {shown} {openDay} />
+	{/if}
 
 	{#if shown === 'plan' && day}
 		<div class="plan" {@attach drag}>

@@ -9,6 +9,7 @@ import { formOf } from '../records/pages.js';
 import { readAllShared, readShared, type SharedRecord } from '../records/store.js';
 import { listScans } from '../rooms/store.js';
 import { listTrips } from '../trips/service.js';
+import { fundingTarget } from './funding.js';
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
 const listOf = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
@@ -32,6 +33,10 @@ function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks
 	const steps = tasks.filter((task) => task.fields.goal === id && task.fields.status !== 'cancelled').map(stepOf);
 	return {
 		id, name, revision, picture,
+		target: fundingTarget(fields),
+		/** A deleted pin keeps its place for undo. */
+		pinIds: chosen,
+		cover: textOf(fields.cover),
 		area: textOf(fields.area),
 		status: textOf(fields.status) || 'open',
 		focus: fields.focus === 'yes',
@@ -67,6 +72,11 @@ export function areasOf(goals: Goal[], pins: Pin[]) {
 /** A goal can point at these pages of the app. */
 export const linkable = (db: Database, notes: Note[]) => [
 	{ title: 'Trips', pages: listTrips(db).map(({ id, title }) => ({ href: `/trips/${encodeURIComponent(id)}`, label: title })) },
+	...(['events', 'places', 'items'] as const).map((kind) => ({
+		title: { events: 'Events', places: 'Places', items: 'Gear' }[kind],
+		pages: db.query<{ id: string; name: string }, []>(`select id, name from ${kind} order by name collate nocase`).all()
+			.map(({ id, name }) => ({ href: '/' + (kind === 'items' ? 'gear' : kind) + '/' + encodeURIComponent(id), label: name }))
+	})),
 	{ title: 'Projects', pages: notes.map(({ id }) => ({ href: notePage(id), label: id.split('/').at(-1)! })) },
 	{ title: 'Rooms', pages: [...new Map(listScans(db).map(({ flat, stamp }) => [flat, { href: `/rooms/${encodeURIComponent(flat)}/${encodeURIComponent(stamp)}`, label: flat }])).values()] }
 ];
@@ -85,11 +95,9 @@ export function goalPage(db: Database, notes: Note[], id: string) {
 		goal: goals.find((goal) => goal.id === id)!,
 		why: textOf(record.fields.why),
 		doneWhen: textOf(record.fields.done_when),
-		/** Also the IDs of pins that are gone, so a change keeps them. */
-		chosen: listOf(record.fields.pins),
 		pins, groups, areas,
 		links: links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
 		focused: goals.filter((goal) => goal.focus && goal.status === 'open' && goal.id !== id),
-		form: formOf('goals', record.fields, ['area', 'by', 'why', 'done_when', 'status']).map((field) => (field.name === 'area' ? { ...field, suggest: areas } : field))
+		form: formOf('goals', record.fields, ['area', 'by', 'target_eur', 'why', 'done_when', 'status']).map((field) => (field.name === 'area' ? { ...field, suggest: areas } : field))
 	};
 }

@@ -105,6 +105,7 @@ extension RecordKind {
             RecordField("focus", "In focus", .choice, choices: ["no", "yes"], unset: "no"),
             RecordField("area", "Area", .word),
             RecordField("by", "Until the end of", .year),
+            RecordField("target_eur", "Funding target in euros (optional)", .number),
             RecordField("why", "Why", .long),
             RecordField("done_when", "Done when", .long),
             RecordField("cover", "Picture", .record, of: .pins),

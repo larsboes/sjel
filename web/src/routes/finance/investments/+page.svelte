@@ -3,6 +3,10 @@
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 	import Plan from './Plan.svelte';
+	import Allocation from './Allocation.svelte';
+	import BrokerTimeline from './BrokerTimeline.svelte';
+	import Performance from './Performance.svelte';
+	import Funding from './Funding.svelte';
 	import PriceChart from './PriceChart.svelte';
 	import ValueChart from './ValueChart.svelte';
 
@@ -41,6 +45,10 @@
 
 <div class="inv-page" data-wide>
 	<FinanceHead age={data.age} heading="Investments" />
+	{#if data.finance?.broker_returns}
+		<BrokerTimeline report={data.finance.broker_returns} />
+	{/if}
+	<Funding report={data.finance?.broker_returns ?? null} plan={data.planning} saved={data.saved} history={data.history} />
 
 	{#if !data.finance}
 		<section class="panel">
@@ -68,7 +76,20 @@
 			</div>
 		</dl>
 
-		<ValueChart history={data.history} missing={data.finance.net_worth?.securities?.missing ?? []} />
+		{#if data.finance.broker_returns?.portfolio.length && data.history.length}
+			<details>
+				<summary>All securities accounts · Value and cost excluding cash</summary>
+				<ValueChart history={data.history} missing={data.finance.net_worth?.securities?.missing ?? []} />
+			</details>
+		{:else}
+			<ValueChart history={data.history} missing={data.finance.net_worth?.securities?.missing ?? []} />
+		{/if}
+		{#if data.finance.broker_returns}
+			<Performance report={data.finance.broker_returns} />
+		{/if}
+		{#if data.finance.allocation}
+			<Allocation report={data.finance.allocation} problem={data.planning.problem} value={data.planning.value} />
+		{/if}
 
 		<section class="panel block">
 			<div class="row">

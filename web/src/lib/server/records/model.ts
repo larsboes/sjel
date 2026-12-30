@@ -1,6 +1,6 @@
 /**
- * The kinds of things that this app knows, how they connect, and what may be done with them. Everything comes from the
- * tables that the app itself uses: the fields of a record, the links of Explore and the actions. Only the names are here.
+ * The kinds, links and actions behind Atlas. Explore and records supply the live rules.
+ * Private snapshots describe links by type here. Their values stay in Finance.
  */
 import { connections, relations } from '#lib/explore/relations.js';
 import { ACTIONS, offeredFor, type Param, type When } from './actions.js';
@@ -22,6 +22,11 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		goal: { title: 'Goal', summary: 'Something that I want.', records: 'goals' },
 		pin: { title: 'Pin', summary: 'A picture, line or link on the board.', records: 'pins' },
 		task: { title: 'Task', summary: 'Something to do, or an idea.', records: 'tasks' }
+	},
+	Finance: {
+		funding: { title: 'Goal funding', summary: 'Open goals with a funding target. The amounts stay out of Explore.' },
+		scenario: { title: 'Scenario', summary: 'A dated comparison saved in Investments. Its original inputs and results stay together.' },
+		valuation: { title: 'Portfolio value', summary: 'The value of the securities on a broker date.' }
 	},
 	'Places and films': {
 		place: { title: 'Place', summary: 'Somewhere to go, with its position.', records: 'places' },
@@ -84,12 +89,15 @@ export function model(): Model {
 	const about = Object.entries(ABOUT_KINDS).flatMap(([group, kinds]) => Object.entries(kinds).map(([id, one]) => ({ id, group, ...one })));
 	const nodeOf = new Map(about.flatMap(({ id, records }) => (records ? [[records, id] as const] : [])));
 	const links: ModelLink[] = [
+		{ relation: 'budgeted', label: 'Included goal at save time', from: ['scenario'], to: ['goal'], source: 'record', fields: [], explore: false },
+		{ relation: 'basedOn', label: 'Started from broker value', from: ['scenario'], to: ['valuation'], source: 'inventory', fields: [], explore: false },
+		{ relation: 'observed', label: 'Compared with a later reading of the same accounts', from: ['scenario'], to: ['valuation'], source: 'found', fields: [], explore: false },
 		...Object.entries(relations).map(([relation, rule]) => ({
 			relation, label: rule.label, from: [...rule.from], to: [...rule.to], source: rule.source, fields: 'fields' in rule ? [...rule.fields] : [], explore: true
 		})),
 		...connections.map(({ relation, label, from, to }) => ({ relation, label, from: [from], to: [to], source: 'confirmed' as const, fields: [], explore: true }))
 	];
-	// Explore does not draw these, such as the pieces of an outfit.
+	// Keep field links discoverable even before Explore draws them.
 	const drawn = new Set(links.flatMap((l) => l.fields));
 	for (const { kind, name, label, to } of fieldLinks)
 		if (!drawn.has(`${kind}.${name}`))

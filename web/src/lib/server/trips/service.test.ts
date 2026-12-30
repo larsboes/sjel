@@ -13,6 +13,8 @@ import { bookingTrips, changePacking, changeTrip, createTrip, currentTrip, delet
 import { parseChange, parseCreate, parsePackingChange, parseRestore } from './shapes.js';
 import { gearChoices } from './gear.js';
 import { searchPlaces } from './vault.js';
+import { createRecord } from '../records/edit.js';
+import { outfitPreview } from './preparation.js';
 
 const sample = await Bun.file(join(import.meta.dir, '../../../../../records-export/sample.json')).json();
 const TRIP = '0071db6a-a331-5ad9-883a-e0a37b4c34ae';
@@ -333,6 +335,28 @@ test('search finds places without accents, and the choice of gear holds owned it
 	expect(gearChoices(db)).toEqual([{ id: LAMP, name: 'Prüflampe', category: 'electronics', weight: 90, bag: 'carry-on', tripTypes: ['all'], quantity: 2 }]);
 	set({ ...lamp, status: 'retired' });
 	expect(gearChoices(db)).toEqual([]);
+});
+
+test('outfit additions require current eligible pieces and undo never removes a ticked line', () => {
+	takeOver();
+	db.run('update items set fields = ? where id = ?', [JSON.stringify({ packable: true, location: 'Shelf' }), LAMP]);
+	createRecord(db, 'outfits', 'demo', { id: crypto.randomUUID(), name: 'Evening', text: '',
+		values: { planned: '2030-05-01', pieces: [LAMP] } });
+	const plan = readTrip(db, TRIP).plan;
+	const preview = outfitPreview(db, plan);
+	expect(preview.sets[0]!.pieces[0]).toMatchObject({ available: true, location: 'Shelf' });
+	expect(outfitPreview(db, { ...plan, sample: true }).sets).toEqual([]);
+	expect(outfitPreview(db, { ...plan, custom: { ...plan.custom, hidden: ['packing'] } }).sets).toEqual([]);
+	const entries = [{ id: 'added', item_id: LAMP, count: 1, packed: false, name: '' }];
+	const apply = (revision: string) => changePacking(db, TRIP, parsePackingChange({ type: 'outfit', revision, entries }));
+	const undo = () => changePacking(db, TRIP, parsePackingChange({ type: 'undo-outfit', entries }));
+	expect(() => apply('old')).toThrow('preview changed');
+	apply(preview.revision);
+	expect(undo().packing).toEqual([]);
+	apply(preview.revision);
+	changePacking(db, TRIP, { type: 'set', id: 'added', packed: true });
+	expect(() => undo()).toThrow('Nothing was removed');
+	expect(readTrip(db, TRIP).packing[0]!.packed).toBe(true);
 });
 
 test('a write is checked before the service sees it, and errors hold no content', () => {

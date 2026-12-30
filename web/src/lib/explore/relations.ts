@@ -1,5 +1,6 @@
 /** The links that the owner adds and removes in Explore. `explore_changes` keeps them. */
 export const connections = [
+	{ from: 'task', to: 'film', relation: 'delivery', label: 'Film deadline' },
 	{ from: 'trip', to: 'person', relation: 'companion', label: 'Travelled with' },
 	{ from: 'person', to: 'place', relation: 'meeting', label: 'Met here' },
 	{ from: 'person', to: 'person', relation: 'introduced', label: 'Introduced by' },
@@ -7,6 +8,8 @@ export const connections = [
 	{ from: 'film', to: 'place', relation: 'film', label: 'Filmed here' },
 	{ from: 'trip', to: 'place', relation: 'savedPlace', label: 'Saved for trip' },
 	{ from: 'trip', to: 'place', relation: 'visit', label: 'Visited' },
+	{ from: 'event', to: 'place', relation: 'venue', label: 'Held at' },
+	{ from: 'event', to: 'trip', relation: 'considered', label: 'Considered for trip' },
 	{ from: 'room', to: 'scan', relation: 'scan', label: 'Room in scan' }
 ] as const;
 
@@ -18,12 +21,14 @@ export const relations = {
 	alternative: { label: 'Alternative', from: ['trip'], to: ['place'], source: 'record' },
 	saved: { label: 'Saved for trip', from: ['trip'], to: ['place'], source: 'record' },
 	packing: { label: 'Packing list', from: ['trip'], to: ['gear'], source: 'record' },
+	pieces: { label: 'Includes item', from: ['outfit'], to: ['gear'], source: 'record', fields: ['outfits.pieces'] },
 	goal: { label: 'Step towards', from: ['task'], to: ['goal'], source: 'record', fields: ['tasks.goal'] },
+	funding: { label: 'Has a funding target', from: ['goal'], to: ['funding'], source: 'record', fields: ['goals.target_eur', 'goals.status'] },
 	project: { label: 'Part of', from: ['task'], to: ['project'], source: 'record', fields: ['tasks.project'] },
 	pin: { label: 'On board', from: ['goal'], to: ['pin'], source: 'record', fields: ['goals.cover', 'goals.pins'] },
 	reference: {
 		label: 'Referenced', from: ['trip', 'place', 'person', 'gear', 'goal'],
-		to: ['trip', 'place', 'person', 'gear', 'task', 'goal', 'pin', 'event', 'scan', 'project'], source: 'record', fields: ['goals.links']
+		to: ['trip', 'place', 'person', 'gear', 'task', 'goal', 'pin', 'event', 'scan', 'project', 'funding'], source: 'record', fields: ['goals.links']
 	},
 	circle: { label: 'Shared circle', from: ['person'], to: ['circle'], source: 'found', fields: ['people.company', 'people.interests', 'people.skills'] },
 	city: { label: 'In city', from: ['place'], to: ['city'], source: 'record', fields: ['places.city'] },

@@ -78,7 +78,7 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 ## Finance and Mac
 
-`/finance`, `/finance/investments`, `/finance/taxes` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
+`/finance`, `/finance/investments`, `/finance/taxes` and `/mac` read snapshots. Imports, corrections and financial actions stay on the Mac.
 Without a snapshot, each page says how to send one.
 **How it develops** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
@@ -86,9 +86,55 @@ A day without a new broker value adds nothing. The line breaks when a depot join
 The draft stays in the browser tab. Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
+**Funding and performance** uses the Mac’s [broker report](../finance/README.md#broker-funding-and-investment-gain).
+Choose two Scalable valuations for investment gain after net funding. With one valuation, the page labels the first-booking estimate.
+Expand a source, year and month to see the recorded activity. Ledger activity alone supplies no gain figure.
+**Scalable portfolio** opens with the broker’s full history of securities and cash.
+On dates without a broker value, the chart uses a saved snapshot, then a [reconstructed value](../finance/README.md#daily-snapshots-and-historical-prices).
+Choose a year and move the slider to inspect a date. **Compare estimates** shows same-day differences and possible explanations.
+Expand **Verified share adjustments** to inspect the original and corrected estimates. Differences use the corrected value.
+The next broker reading provides timing context only. Estimates never enter plan comparisons.
+Expand **All securities accounts** for the separate history excluding cash.
+The scheduled `--refresh` run without an explicit URL collects a daily balance when `~/.config/sjel/finance-daily` exists.
+Local collection can succeed even when the server is unreachable. The separate `finance-on-web` setting controls automatic uploads.
+
+**Compare scenarios** in Investments uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
+The [server](src/lib/server/finance/planning.ts) checks the broker dates and missing accounts.
+If the total is unusable, enter a starting amount. Only a complete, matching risk report supplies stress tests.
+The [calculation](src/lib/life/scenario.ts) applies a constant assumed annual return as equal monthly factors.
+Contributions start next month. Life costs come out at year-end and policy costs before their due month.
+A cost due this month comes out now. Later contributions cannot erase earlier gaps.
+The comparison excludes taxes, fees and inflation. Leaving the page discards unsaved edits.
+
+**Save a copy** keeps the assumptions, goal amounts and dates, starting value and monthly projections in the app database.
+Reusing a name adds a dated version. Choose A and B in **Scenario history**.
+Move the slider across their shared calendar months to compare projected balances. The list shows input changes from B to A.
+**Portfolio vs plan** shows the last broker reading of each month after the save date beside the projected month-end balance.
+The date matters. An early reading can precede a contribution or a withdrawal. The difference measures balances, not returns.
+Choose **Use Scalable securities and broker cash** to track that balance separately. The growth assumption includes cash.
+The server matches the latest securities value and date to the account before enabling this option.
+The monthly comparison separates actual funding and gain from planned net contributions and growth.
+Unpaid costs do not count as planned withdrawals. The comparison starts on the saved broker date.
+A securities-only plan covering that same account also shows the change in cash needed to explain the difference.
+Both endpoints must match their recorded values and the broker history must be continuous.
+Only complete, dated readings with the same securities accounts qualify. A manual plan needs an explicit choice of current accounts.
+Older readings without coverage evidence stay in **How it develops**. Another upload for the same day replaces its coverage evidence.
+**Use assumptions** starts a draft with current goals and a fresh portfolio when available.
+Review skipped goals and any change of accounts before saving. Archiving hides a version until you restore it.
+
+- `GET /api/finance/scenarios` exports every version, including archived ones. Only `balances[]` uses cents. Other money fields use euros.
+- `POST` takes a request UUID, name, note, planning revision and [choices](src/lib/life/scenario.ts).
+  The server recalculates before saving. Repeat the same request ID and inputs to retry safely.
+- `PATCH` takes the version ID, its current revision and `archived`. Both writes require JSON and `X-Sjel: 1`.
+  A stale revision returns 409. Reload and review the changes.
+
+**Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
+This part of the snapshot carries only class weights, differences, coverage and cost totals.
+Missing classifications hide the overall difference. Partial cost coverage hides the full cost rate.
+
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | The answers of eight read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, the investment policy, taxes, tax returns and spending |
+| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, broker funding and gains, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when
@@ -202,6 +248,11 @@ On a narrow screen the first click opens the page.
 
 `/trips` holds the plan, ideas, packing list, costs and notes of each trip. The code is in [src/lib/trips](src/lib/trips),
 [src/lib/server/trips](src/lib/server/trips) and the routes below `/trips` and `/api/trips`.
+
+**Prepare this trip** shows events linked in Explore, their venues and matching trip days. Confirming a link leaves the itinerary unchanged.
+The packing preview matches outfits by date. Review their pieces and storage locations before adding missing items.
+Each item enters once. **Undo last addition** removes that batch only if all its lines still match and remain unticked.
+The preview stays out of the offline copy. Sample trips and trips with packing hidden omit outfit suggestions.
 
 - **Owner:** a trip with a vault record is read-only while `record_owners` gives trips to the `vault`. A trip that was
   made in the app has no vault record, so the app owns it from its first revision. An import with the ID of such a trip gets status 409.
@@ -566,7 +617,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | People | Library | Sidebar | No native screen yet |
 | Rooms | More Screens | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
 | Wishlist | More Screens | Gear → Wishlist | Decide on one wish after the other |
-| Finance, Investments | Library | Finance → Investments | No native Finance on the iPhone. The Mac has no line of value against paid in |
+| Finance, Investments | Library | Finance → Investments | Compare goal deadlines and portfolio scenarios interactively. The Mac owns the financial records |
 | Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
 | Technology map | Project Links | Atlas → Technology Map | Groups with counts that open in place |
 | Atlas | More Screens | Atlas | Own drawing, rarely used |
@@ -644,6 +695,9 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 
 An agent or a script can change records through named actions. [model.ts](src/lib/server/records/model.ts) derives the kinds, links and actions
 from the fields, the links of Explore and [actions.ts](src/lib/server/records/actions.ts). `/atlas/data` shows them.
+Each link names its source and whether Explore draws it. The model describes saved scenarios, goals and valuations by type.
+Scenario names, balances and notes stay in Finance. Explore reads outfit pieces from Gear references.
+Confirm an event venue or a possible trip in Explore. Neither implies a visit.
 
 | Request | Body or answer |
 |---|---|
@@ -694,14 +748,27 @@ An outfit is a [record](#records) that names its `pieces`, which are items of [G
 
 ## Goals and the board
 
+Open **Weekly review** on Life for changes to goals, tasks and trip plans. The first review covers seven calendar days.
+**Mark reviewed** saves a checkpoint per login. Undo restores the previous one. New edits require a refresh before marking.
+`GET /api/life/week` returns the review and commitments. Send `revision` and `undo` as JSON with `X-Sjel: 1` to POST a change.
+
+The review compares cumulative task estimates with free time through each deadline, including overdue work.
+It uses the native free-time rules and waits for all calendars. Missing estimates remain visible.
+Link a dated task to a film with **Film deadline** in Explore. The shoot month never sets a deadline.
+Project findings link to their source projects. The latest active scenario supplies the first projected gap. Amounts stay in Investments.
+
 A goal, and a pin on the board, is a [record](#records) that the app owns. Life shows them:
 
 | Page | What it does |
 |---|---|
-| `/life` | Goals in focus with their next step, the areas, and the other goals by year. |
-| `/life/board` | The board. Add a picture, a line or a link. On a computer, paste or drop a picture. **Choose** makes a goal from several pins. |
-| `/life/goals/<id>` | One goal: steps, why, done when, year, pins, and the trips, projects and rooms it belongs to. |
+| `/life` | Goals in focus and later goals. **Plan by year** edits dates and optional euro targets together, with one undo. |
+| `/life/board` | Add a picture, line or link. **Choose** links pins to a new or existing goal. **Find a goal** frames its pins and shows the next step. |
+| `/life/goals/<id>` | Steps, why, done when, year, pins and searchable links to trips, events, places, gear, projects and rooms. |
 | `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. December counts as the end (`yearsAt`). |
+
+An open goal with a positive `target_eur` connects to **Goal funding** in Explore.
+`/api/model` describes this relation. The graph omits amounts. Investments needs a year to include the cost.
+Closing a goal removes it from new plans. Earlier saved scenarios retain its original cost and date.
 
 - **Moving pins:** with a finger, a drag moves the view, and pins move only after **Arrange**. With a mouse, a pin always moves. Arrow keys move a chosen pin,
   and the details of a pin have buttons for it.

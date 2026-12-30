@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { Places } from '#lib/gear/lists.js';
 import { connections, relations, type Relation } from '#lib/explore/relations.js';
 import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
+import { fundingTarget } from '../life/funding.js';
 import { asText, linkTarget, readItems, type Fields } from '../gear/items.js';
 import { graph, nodeId, placeId } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
@@ -152,6 +153,10 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				link(id, add('project', asText(f.project), asText(f.project), 'Task project'), 'project', 'Part of');
 			if (kind === 'task' && f.goal) link(id, 'goal:' + asText(f.goal), 'goal', 'Step towards');
 			if (kind === 'goal') {
+				if (fundingTarget(f) !== null) {
+					const plan = add('funding', 'life', 'Goal funding', 'Compare scenarios', { href: '/finance/investments#funding' });
+					link(id, plan, 'funding', relations.funding.label);
+				}
 				for (const pin of new Set([f.cover, ...(Array.isArray(f.pins) ? f.pins : [])].filter(Boolean)))
 					link(id, 'pin:' + asText(pin), 'pin', pin === f.cover ? 'Cover' : 'On board');
 				for (const path of Array.isArray(f.links) ? f.links : []) references.push([id, asText(path)]);
@@ -200,6 +205,12 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		.all())
 		imported.push(['trip:' + id, links]);
 	const items = readItems(db);
+	for (const row of db.query<Pick<Row, 'id' | 'name' | 'fields'>, []>('select id, name, fields from outfits order by name collate nocase').all()) {
+		const fields = JSON.parse(row.fields) as Fields;
+		const outfit = add('outfit', row.id, row.name, asText(fields.occasion), { start: asText(fields.planned) || undefined });
+		for (const piece of Array.isArray(fields.pieces) ? fields.pieces : [])
+			link(outfit, 'gear:' + asText(piece), 'pieces', relations.pieces.label);
+	}
 	const locations = new Places(items);
 	for (const item of items) {
 		const room = locations.room(item);

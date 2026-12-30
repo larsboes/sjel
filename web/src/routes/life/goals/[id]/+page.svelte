@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
+	import { formatEur } from '#lib/finance-format.js';
 	import Notice from '#lib/life/Notice.svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { Saved, upper } from '#lib/life/saved.svelte.js';
@@ -12,7 +13,7 @@
 	let { data } = $props();
 	const saved = new Saved();
 	const goal = $derived(data.goal);
-	const mine = $derived(data.chosen.map((id) => data.pins.find((pin) => pin.id === id)).filter((pin) => !!pin));
+	const mine = $derived(goal.pinIds.map((id) => data.pins.find((pin) => pin.id === id)).filter((pin) => !!pin));
 	let form = $state<ReturnType<typeof RecordForm>>();
 	let sheet = $state<'' | 'pins' | 'links' | 'swap'>('');
 	let shownPin = $state('');
@@ -37,8 +38,20 @@
 		step = '';
 		stepId = crypto.randomUUID();
 	}
-	const togglePin = (id: string) => set({ pins: data.chosen.includes(id) ? data.chosen.filter((one) => one !== id) : [...data.chosen, id] }, 'Saved.');
+	function togglePin(id: string) {
+		const removing = goal.pinIds.includes(id);
+		const pins = removing ? goal.pinIds.filter((one) => one !== id) : [...goal.pinIds, id];
+		return set({ pins, ...(removing && goal.cover === id ? { cover: '' } : {}) }, 'Saved.');
+	}
 	const hrefs = $derived(data.links.map(({ href }) => href));
+	let search = $state('');
+	const groups = $derived.by(() => {
+		const query = search.trim().toLowerCase();
+		const chosen = new Set(hrefs);
+		return [{ title: 'Chosen', pages: data.links }, ...data.groups.map(({ title, pages }) => ({
+			title, pages: pages.filter((p) => !chosen.has(p.href) && (title + ' ' + p.label).toLowerCase().includes(query))
+		}))];
+	});
 	const toggleLink = (href: string) => set({ links: hrefs.includes(href) ? hrefs.filter((one) => one !== href) : [...hrefs, href] }, 'Saved.');
 	async function addAddress(event: SubmitEvent) {
 		event.preventDefault();
@@ -90,10 +103,17 @@
 		<section class="block">
 			<h2>When</h2>
 			<When by={goal.by} years={data.years} disabled={saved.busy} onchange={(year) => set({ by: year === null ? '' : String(year) }, 'Saved.')} />
+			{#if goal.status === 'open'}
+				<div class="line">
+					<button type="button" class="button quiet" onclick={() => form?.open()}>{goal.target ? 'Target · ' + formatEur(goal.target) : 'Add a funding target'}</button>
+					{#if goal.target}<a href="/finance/investments#funding">Compare scenarios</a>{/if}
+				</div>
+			{/if}
 		</section>
 		<section class="block">
 			<div class="line"><h2>From the board</h2>{#if data.pins.length}<button type="button" class="button quiet" onclick={() => (sheet = 'pins')}>Choose</button>{/if}</div>
 			{#if mine.length}
+				{#if goal.status === 'open'}<a href="/life/board?goal={encodeURIComponent(goal.id)}">Show together on the board</a>{/if}
 				<ul class="strip" role="list">
 					{#each mine as one (one.id)}
 						<li><button type="button" aria-label={one.name} onclick={() => (shownPin = one.id)}>{#if one.picture}<Picture id={one.picture} />{:else}<span>{one.line || one.name}</span>{/if}</button></li>
@@ -132,22 +152,28 @@
 	<Sheet title="From the board" onclose={() => (sheet = '')}>
 		<div class="grid">
 			{#each data.pins as one (one.id)}
-				<label><input type="checkbox" checked={data.chosen.includes(one.id)} disabled={saved.busy} aria-label={one.name} onchange={() => togglePin(one.id)} />
+				<label><input type="checkbox" checked={goal.pinIds.includes(one.id)} disabled={saved.busy} aria-label={one.name} onchange={() => togglePin(one.id)} />
 					{#if one.picture}<Picture id={one.picture} />{:else}<span class="line-pin">{one.line || one.name}</span>{/if}<span class="mark"><Icon name="check" /></span></label>
 			{/each}
 		</div>
 	</Sheet>
 {:else if sheet === 'links'}
-	<Sheet title="Belongs to" onclose={() => (sheet = '')}>
+	<Sheet title="Belongs to" onclose={() => { sheet = ''; search = ''; }}>
+		<div class="field">
+			<label for="goal-link-search">Find a record</label>
+			<input id="goal-link-search" class="input" type="search" autocomplete="off" bind:value={search} />
+		</div>
 		<form class="add" onsubmit={addAddress}>
 			<input class="input" type="url" aria-label="Web address" placeholder="https://" required bind:value={address} />
 			<button class="button" disabled={saved.busy}>Add</button>
 		</form>
 		{#if saved.message && !saved.batch}<p class="notice" role="alert">{saved.message}</p>{/if}
-		{#each [{ title: 'Chosen', pages: data.links }, ...data.groups.map((group) => ({ ...group, pages: group.pages.filter(({ href }) => !hrefs.includes(href)) }))] as { title, pages } (title)}
+		{#each groups as { title, pages } (title)}
 			{#if pages.length}
-				<h3>{title}</h3>
-				<ul class="choices" role="list">{#each pages as { href, label } (href)}<li><label><input type="checkbox" checked={hrefs.includes(href)} disabled={saved.busy} onchange={() => toggleLink(href)} />{label}</label></li>{/each}</ul>
+				<details open={title === 'Chosen' || !!search.trim() || pages.length <= 8}>
+					<summary>{title} ({pages.length})</summary>
+					<ul class="choices" role="list">{#each pages as { href, label } (href)}<li><label><input type="checkbox" checked={hrefs.includes(href)} disabled={saved.busy} onchange={() => toggleLink(href)} />{label}</label></li>{/each}</ul>
+				</details>
 			{/if}
 		{/each}
 	</Sheet>
@@ -338,10 +364,11 @@
 	.grid label:has(:checked) .mark {
 		display: grid;
 	}
-	h3 {
-		margin: 1.25rem 0 0.25rem;
+	summary {
+		cursor: pointer;
+		line-height: 3rem;
 		color: var(--muted);
-		font-size: 0.8125rem;
+		font-weight: 600;
 	}
 	.choices label,
 	.other {

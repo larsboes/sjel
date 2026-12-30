@@ -6,6 +6,7 @@
 	import NewGoal from '#lib/life/NewGoal.svelte';
 	import Notice from '#lib/life/Notice.svelte';
 	import { Saved, upper } from '#lib/life/saved.svelte.js';
+	import Sheet from '#lib/trips/ui/Sheet.svelte';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import type { Pin } from '#lib/server/life/views.js';
 	import AddPin, { type Fresh } from './AddPin.svelte';
@@ -20,6 +21,12 @@
 	let opened = $state(untrack(() => page.url.searchParams.get('pin') ?? ''));
 	let adding = $state<File[] | null>(null);
 	let making = $state.raw<Pin[] | null>(null);
+	let linking = $state(false);
+	let goalId = $state(untrack(() => page.url.searchParams.get('goal') ?? ''));
+	const live = $derived(new Set(data.pins.map((p) => p.id)));
+	const pictured = $derived(data.goals.filter((g) => live.has(g.cover) || g.pinIds.some((id) => live.has(id))));
+	const goal = $derived(pictured.find((g) => g.id === goalId));
+	const highlighted = $derived(new Set(goal ? [...goal.pinIds, goal.cover].filter(Boolean) : []));
 	const pin = $derived(data.pins.find(({ id }) => id === opened));
 	const pinAreas = $derived([...new Set(data.pins.map((one) => one.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en')));
 
@@ -54,14 +61,13 @@
 		const room = makeRoom(placed, inArea);
 		// The undo stays the one of the new pin.
 		if (room.length && (await move(room, ''))) [saved.message, saved.batch] = ['Added.', batch];
-		area = inArea;
-		requestAnimationFrame(() => board?.show(inArea));
+		requestAnimationFrame(() => fly(inArea));
 		return true;
 	}
 	async function tidyUp() {
 		const before = new Map(placed.map((one) => [one.id, JSON.stringify(one.box)]));
 		const list = tidy(placed).filter((one) => before.get(one.id) !== JSON.stringify(one.box));
-		if (list.length && (await move(list, 'Tidied up.'))) requestAnimationFrame(() => board?.show(area));
+		if (list.length && (await move(list, 'Tidied up.'))) requestAnimationFrame(() => board?.show(area, false, highlighted));
 	}
 	async function edit(values: Record<string, string>) {
 		const name = (values.why || values.line || pin!.name).trim().split('\n')[0]!.slice(0, 80);
@@ -91,8 +97,23 @@
 		chosen = new Set();
 	}
 	function fly(name: string) {
+		goalId = '';
 		area = name;
 		board?.show(name);
+	}
+	function showGoal(id: string) {
+		goalId = id;
+		area = '';
+		board?.show('', false, highlighted);
+	}
+	async function attach(to: (typeof data.goals)[number]) {
+		const pins = [...new Set([...to.pinIds, ...chosen])];
+		if (pins.length !== to.pinIds.length && !(await saved.change('goals', [
+			{ id: to.id, revision: to.revision, values: { pins } }
+		], 'Linked to ' + to.name + '.'))) return;
+		linking = false;
+		switchTo('look');
+		showGoal(to.id);
 	}
 	const imagesOf = (from: DataTransfer | null) => [...(from?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
 	function receive(event: ClipboardEvent | DragEvent) {
@@ -109,14 +130,30 @@
 
 <div class="stage">
 	{#if Loaded && data.pins.length}
-		{#key redraw}<Loaded bind:this={board} pins={data.pins} {placed} {area} arranging={mode === 'arrange'} {chosen} onopen={open} onmoved={moved} />{/key}
+		{#key redraw}<Loaded bind:this={board} pins={data.pins} {placed} {area} arranging={mode === 'arrange'} {chosen} {highlighted} onopen={open} onmoved={moved} />{/key}
 	{/if}
 </div>
 
 <div class="over">
 	<div class="title glass"><h1>Life</h1><LifeTabs /></div>
-	{#if pinAreas.length > 1}
-		<div class="areas" role="group" aria-label="Show an area">
+	{#if mode === 'choose' && data.goals.length}
+		<button class="button" type="button" disabled={!chosen.size} onclick={() => (linking = true)}>Link to an existing goal</button>
+	{:else if goal}
+		<div class="goal glass">
+			<div>
+				<a href="/life/goals/{goal.id}">{goal.name}{goal.by ? ' · ' + goal.by : ''}</a>
+				{#if goal.next}<p class="small muted">Next · {goal.next}</p>{/if}
+			</div>
+			<button class="button quiet" type="button" onclick={() => fly('')}>Show all</button>
+		</div>
+	{:else if pinAreas.length > 1 || pictured.length}
+		<div class="areas" role="group" aria-label="Show an area or goal">
+			{#if pictured.length}
+				<select class="input" aria-label="Show pins for a goal" onchange={({ currentTarget }) => showGoal(currentTarget.value)}>
+					<option value="">Find a goal</option>
+					{#each pictured as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+				</select>
+			{/if}
 			{#each ['', ...pinAreas] as name (name)}<button type="button" class="glass" aria-pressed={area === name} onclick={() => fly(name)}>{name ? upper(name) : 'All'}</button>{/each}
 		</div>
 	{/if}
@@ -148,7 +185,17 @@
 <Notice {saved} />
 {#if adding}<AddPin areas={data.areas} {area} files={adding} {add} {problem} onclose={() => (adding = null)} />{/if}
 {#if pin}
-	<PinSheet {pin} areas={data.areas} busy={saved.busy} {problem} save={edit} move={nudge} {remove} makeGoal={() => { making = [pin]; opened = ''; }} onclose={() => (opened = '')} />
+	<PinSheet {pin} goals={data.goals.filter((g) => g.pinIds.includes(pin.id) || g.cover === pin.id)} areas={data.areas} busy={saved.busy} {problem} save={edit} move={nudge} {remove} makeGoal={() => { making = [pin]; opened = ''; }} onclose={() => (opened = '')} />
+{/if}
+{#if linking}
+	<Sheet title="Link to a goal" onclose={() => (linking = false)}>
+		{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
+		<ul class="rows" role="list">
+			{#each data.goals as g (g.id)}
+				<li><button type="button" class="button quiet" disabled={saved.busy} onclick={() => attach(g)}>{g.name}{g.by ? ' · ' + g.by : ''}</button></li>
+			{/each}
+		</ul>
+	</Sheet>
 {/if}
 {#if making}<NewGoal pins={making} areas={data.areas} years={data.years} onclose={() => (making = null)} />{/if}
 
@@ -200,6 +247,29 @@
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
+	.areas select {
+		flex: none;
+		inline-size: 10rem;
+		background-color: var(--glass-strong);
+		border-radius: 2rem;
+	}
+	.goal {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		max-inline-size: min(28rem, 100%);
+		padding: 0.375rem 0.375rem 0.375rem 1rem;
+		border-radius: 1.5rem;
+		background: var(--glass-strong);
+	}
+	.goal div { min-inline-size: 0; }
+	.goal :is(a, p) {
+		display: block;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.goal button { flex: none; }
 	.areas button {
 		flex: none;
 		min-height: var(--target);

@@ -310,6 +310,8 @@ export type Operation =
 export type Change = { base_revision: number; summary: string; operations: Operation[]; change_id?: string };
 
 export type PackingChange =
+	| { type: 'outfit'; revision: string; entries: Packed[] }
+	| { type: 'undo-outfit'; entries: Packed[] }
 	| { type: 'add'; entries: Packed[] }
 	| { type: 'set'; id: string; packed?: boolean; count?: number }
 	| { type: 'remove'; ids: string[] };

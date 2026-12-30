@@ -255,6 +255,7 @@ event(2, 'Early run', { verdict: 'not', day: addDays(today, 9), time: '06:30', c
 event(3, 'Night of open studios', { day: addDays(today, 30), url: 'https://events.example/studios' });
 for (const kind of ['goals', 'tasks', 'events'] as const) for (const one of more?.[kind] ?? []) createRecord(db, kind, 'demo', { ...one, text: '' });
 createRecord(db, 'outfits', 'demo', { id: idOf(8, 0), name: 'Rain in the city', values: { pieces: ['g-shirt', 'g-jacket', 'g-boots'], occasion: 'city', worn: [addDays(today, -4)] }, text: '' });
+createRecord(db, 'outfits', 'demo', { id: idOf(8, 1), name: 'Beach morning', values: { pieces: ['g-shirt', 'g-swim'], planned: today }, text: '' });
 // Invented broker days, with a deposit and one day without a run.
 for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {
 	const cost = back > 15 ? 26000 : 29500;

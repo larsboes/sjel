@@ -4,6 +4,10 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RequestError } from '../body.js';
+import { planning } from '../finance/planning.js';
+import { finance } from '../overview/finance.js';
+import type { Freshness } from '../overview/views.js';
+import { sample } from '../../../../test/finance-sample.js';
 import { migrate, openDatabase } from '../database.js';
 import { changeRecords, createRecord, deleteRecord, undoChange } from '../records/edit.js';
 import type { RecordKind } from '../records/fields.js';
@@ -13,6 +17,9 @@ import { readAllShared, readShared } from '../records/store.js';
 import { taskForm } from '../tasks.js';
 import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
+import { createTrip, deleteTrip, undeleteTrip } from '../trips/service.js';
+import { settings } from '../settings/migrations.js';
+import { markWeek, week } from './week.js';
 import { exportLife, toCanvas } from './export.js';
 import { areasOf, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
 import { readPicture, storePicture, storeSmall, withoutNotes } from './pictures.js';
@@ -32,6 +39,31 @@ const add = (kind: RecordKind, n: number, name: string, values: Record<string, u
 const fields = (kind: RecordKind, n: number) => readShared(db, kind, idOf(n))!.fields;
 const edit = (kind: RecordKind, n: number, values: Record<string, unknown>) => ({ id: idOf(n), revision: readShared(db, kind, idOf(n))!.revision, values });
 const change = (kind: RecordKind, n: number, values: Record<string, unknown>) => changeRecords(db, kind, ME, [edit(kind, n, values)]);
+
+test('review checkpoints cover only seen changes, survive a reload and undo independently per login', () => {
+	migrate(db, [settings]);
+	add('goals', 1, 'Garden', { by: '2030' });
+	const trip = createTrip(db, { title: 'Coast', start: null, end: null, timezone: 'Europe/Lisbon', currency: 'EUR' });
+	deleteTrip(db, trip);
+	const hidden = week(db, ME);
+	expect(hidden.entries).toHaveLength(1);
+	undeleteTrip(db, trip);
+	const save = (revision: string, undo = false) => markWeek(db, ME, { revision, undo });
+	expect(() => save(hidden.revision)).toThrow('Refresh');
+	const initial = week(db, ME);
+	expect(initial.entries.map((e) => e.kind).sort()).toEqual(['Goal', 'Trip']);
+	save(initial.revision);
+	expect(week(db, ME).entries).toEqual([]);
+	expect(week(db, 'second@example.com').entries).toHaveLength(2);
+	change('goals', 1, { by: '2032' });
+	const newer = week(db, ME);
+	expect(newer.entries[0]!.detail).toContain('2030 → 2032');
+	add('tasks', 2, 'Book');
+	expect(() => save(newer.revision)).toThrow('Refresh');
+	const done = save(week(db, ME).revision);
+	expect(save(done.revision, true).entries.map((e) => e.kind).sort()).toEqual(['Goal', 'Task']);
+});
+
 function refused(status: number, work: () => unknown) {
 	const dump = () => (['goals', 'pins', 'tasks'] as const).map((kind) => readAllShared(db, kind));
 	const before = dump();
@@ -57,6 +89,38 @@ test('a goal needs only a name, and takes a year, pins and links', () => {
 		refused(422, () => change('goals', 1, values));
 	for (const values of [{ x: '1.5' }, { x: '--1' }, { width: '-3' }, { picture: '../../sjel.sqlite' }, { url: 'ftp://x' }]) refused(422, () => change('pins', 1, values));
 	refused(409, () => moveRecords(db, 'goals', { owner: 'vault' } as never, () => ''));
+});
+
+const fresh: Freshness = { name: 'finance', label: 'Finance', state: 'ok', time: '', at: null, age: '' };
+test('year planning saves a batch, keeps links and unknown pin IDs, and undoes both targets', () => {
+	add('pins', 1, 'Pier');
+	add('goals', 1, 'Boat', { pins: [idOf(1)] });
+	add('goals', 2, 'Course');
+	deleteRecord(db, 'pins', ME, idOf(1), readShared(db, 'pins', idOf(1))!.revision);
+	const { batch } = changeRecords(db, 'goals', ME, [
+		edit('goals', 1, { by: '2032', target_eur: '400,50' }), edit('goals', 2, { target_eur: '100' })
+	]);
+	const plan = planning(db, null, fresh);
+	expect(plan.targets.map((t) => [t.amount, t.due])).toEqual([[400.5, '2032-12-31'], [100, null]]);
+	expect(fields('goals', 1).pins).toEqual([idOf(1)]);
+	expect(plan.problem).toBeTruthy();
+	undoChange(db, ME, batch);
+	expect(planning(db, null, fresh).targets).toEqual([]);
+	refused(422, () => change('goals', 1, { target_eur: '-5' }));
+});
+
+test('securities need a dated broker total, while unrelated gaps only disable crash comparisons', () => {
+	const snapshot = finance(sample, '');
+	const broker = snapshot.net_worth!.securities!;
+	const plan = () => planning(db, snapshot, fresh, Date.parse('2026-12-29T12:00Z'));
+	expect(plan().problem).toBeTruthy();
+	broker.missing = [];
+	expect(plan().crashes[0]).toEqual({ fall: '20', after: 26800 });
+	snapshot.risk!.complete = false;
+	expect(plan()).toMatchObject({ problem: '', value: 35000, crashes: [] });
+	expect(planning(db, snapshot, { ...fresh, state: 'old' }).problem).toBeTruthy();
+	broker.as_of = null;
+	expect(plan().problem).toBeTruthy();
 });
 
 test('a deleted pin leaves the goal alone, and undo brings the link back', () => {

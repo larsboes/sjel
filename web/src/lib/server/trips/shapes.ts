@@ -250,6 +250,8 @@ const degrees = (most: number): Shape<number> => (v, path) => {
 };
 const points = strict({ points: limited(strict({ id: googleId, lat: degrees(90), lon: degrees(180) }), 500) });
 const packingChange: Shape<PackingChange> = typed<PackingChange>({
+	outfit: strict({ type: exactly('outfit'), revision: filled, entries: limited(packed, 500) }),
+	'undo-outfit': strict({ type: exactly('undo-outfit'), entries: limited(packed, 500) }),
 	add: strict({ type: exactly('add'), entries: limited(packed, 500) }),
 	set: (value, path) => {
 		const sent = some({ type: exactly('set'), id, packed: flag, count: between(1, 99) })(value, path);
