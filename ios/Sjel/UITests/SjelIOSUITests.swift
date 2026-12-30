@@ -228,7 +228,11 @@ final class SjelIOSUITests: XCTestCase {
     private func openLibrary(_ app: XCUIApplication, _ page: String, _ title: String) {
         let row = app.buttons["sjel.library.\(page)"].firstMatch
         XCTAssertTrue(row.appears(within: 5), "Expected \(title) in the Library")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        // A row behind one of the glass bars counts as hittable, but the bar takes the tap.
+        let top = app.navigationBars.firstMatch.frame.maxY, bottom = app.tabBars.firstMatch.frame.minY
+        for _ in 0..<6 {
+            if row.frame.midY < top { app.swipeDown(velocity: .slow) } else if row.frame.midY > bottom { app.swipeUp(velocity: .slow) } else { break }
+        }
         row.tap()
         XCTAssertTrue(app.navigationBars[title].appears(within: 5), "\(title) must open")
     }

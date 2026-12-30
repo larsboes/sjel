@@ -172,12 +172,16 @@ final class TodayUITests: XCTestCase {
         capture("tasks-done")
         app.buttons["sjel.today.undoTick"].firstMatch.tap()
         XCTAssertTrue(tick.appears(within: 5), "Undo brings the task back")
-        // The full list has the same circles.
+        // The task page finishes and takes back the records of the homelab.
         app.buttons["sjel.today.tasks.all"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Tasks"].appears(within: 5))
-        app.buttons["sjel.today.tick.Compare tents"].firstMatch.tap()
-        XCTAssertTrue(text(app, "Done: Compare tents").appears(within: 5))
+        let circle = app.buttons["sjel.tasks.tick.Water the olive tree"].firstMatch
+        XCTAssertTrue(circle.appears(within: 5))
+        circle.tap()
+        XCTAssertTrue(text(app, "Done: Water the olive tree").appears(within: 5))
         capture("tasks-list-done")
+        app.buttons["sjel.book.undo"].firstMatch.tap()
+        XCTAssertTrue(circle.appears(within: 5), "Undo brings the task back")
     }
 
     func testAnInboxNoteIsDeletedRestoredAndFiled() {
