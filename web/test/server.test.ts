@@ -352,6 +352,11 @@ test('a vault trip is read-only until the move, and a trip that was made here is
 	// The same base again is stale.
 	expect((await send('POST', `${path}/changes`, change)).status).toBe(409);
 	const { id } = (await (await send('POST', '/api/trips', fresh)).json()) as { id: string };
+	const booking = { type: 'add_booking', date: '2031-03-02', item: { id: 'ferry', kind: 'transport', title: 'Ferry', time: '09:05', currency: 'EUR', state: 'confirmed' }, source: { id: 'mail', title: 'Mail', url: 'https://mail.example/t4', notes: '' } };
+	const add = (base_revision: number) => send('POST', `/api/trips/${id}/changes`, { base_revision, summary: 'Add Ferry', operations: [booking] });
+	expect([(await add(1)).status, (await add(1)).status, (await add(2)).status]).toEqual([200, 409, 422]);
+	const { trips: open } = (await (await get('/api/trips/bookings', { headers: ME })).json()) as { trips: { id: string }[] };
+	expect(open.find((t) => t.id === id)).toEqual({ id, title: 'Test week', start: '2031-03-01', end: '2031-03-03', timezone: 'Europe/Berlin', currency: 'EUR', revision: 2, booked: [{ url: 'https://mail.example/t4', item_id: 'ferry' }] } as never);
 	expect((await get(`/trips/${id}`, { headers: ME })).status).toBe(200);
 	expect((await get('/trips/unknown', { headers: ME })).status).toBe(404);
 	expect((await send('POST', `${path}/changes`, { base_revision: 1 })).status).toBe(422);

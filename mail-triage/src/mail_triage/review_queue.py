@@ -290,7 +290,7 @@ MODES = {
     ),
 }
 # In a hotel mail, the arrival is the start and the departure is the end.
-START, END = r"depart(?:ure|s)?|abfahrt|abflug", r"arriv(?:al|es)|ankunft"
+START, END = r"departure|departs?|abfahrt|abflug", r"arriv(?:al|es)|ankunft"
 STAY_START = r"check-?in|arrival|anreise|ankunft"
 STAY_END = r"check-?out|departure|abreise"
 FROM, TO = r"from|von|origin|startbahnhof", r"to|nach|destination|zielbahnhof|ziel"
@@ -299,7 +299,7 @@ ADDRESS = r"where|location|address|ort|adresse"
 FORWARDED = re.compile(r"^\W*(?:subject|betreff|sent|gesendet)\s*:", re.I | re.M)
 REFERENCE = re.compile(
     r"\b(?i:(?:booking|reservation|confirmation) (?:reference|code|number|no\.?|id)(?: (?:number|code))?|"
-    r"reference(?: (?:number|code|no\.?))?|record locator|pnr|buchungs(?:nummer|code|referenz)|"
+    r"reference(?: (?:number|code|no\.?))?|record locator|pnr|buchungs(?:nummer|code)|buchungsreferenz|"
     r"reservierungs(?:nummer|code)|bestätigungsnummer|auftragsnummer)"
     r"\s*(?i:is|ist|lautet)?\s*[:#]?\s*(?P<value>[A-Z0-9][A-Z0-9.-]{3,22}[A-Z0-9])\b"
 )
