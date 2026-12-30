@@ -14,6 +14,7 @@ GH = """#!/usr/bin/env python3
 import json, os, sys
 answers = json.loads(open(os.environ["ANSWERS"]).read())
 if sys.argv[2] == "list":
+    open(os.environ["ANSWERS"] + ".asked", "w").write(" ".join(sys.argv))
     print(json.dumps([
         {"databaseId": i, "workflowName": name, "status": "completed", "url": ""}
         for i, name in enumerate(answers)
@@ -124,6 +125,10 @@ class GitHubCheckTests(unittest.TestCase):
         packages = ["homelab", "learning", "rooms", "sjel-kit", "soundscape"]
         self.assertEqual(self.remembered(), sorted(["ios-Sjel", *packages]))
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "check/*"), "")
+        # main skips what passed on the check branch, so both count. A pull request does not.
+        asked = (self.home / "answers.asked").read_text()
+        self.assertNotIn("--branch", asked)
+        self.assertIn("--event push", asked)
 
     def test_both_workflows_start_for_a_check_branch(self):
         for name in ("apps", "check"):

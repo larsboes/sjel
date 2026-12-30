@@ -30,6 +30,9 @@ jobs:
     name: What changed
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       packages: ${{ steps.find.outputs.packages }}
       mac: ${{ steps.find.outputs.mac }}
@@ -42,11 +45,19 @@ jobs:
           persist-credentials: false
       - id: find
         env:
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # A check branch is new, so it has no earlier commit. Its change starts at main.
-          if [[ "$GITHUB_REF" == refs/heads/check/* ]]; then BEFORE="$(git merge-base origin/main HEAD)"; fi
-          # Without a known base (a first push, the nightly run, a run by hand) everything runs.
+          # The newest commit in this history whose run passed. Everything up to it is tested, so only later changes count.
+          # A commit that passed on its check branch needs no second run on main. A cancelled or failed run is no base.
+          # A pull request can change this file, so its runs do not count.
+          BEFORE=""
+          if [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/apps.yml/runs?status=success&per_page=100" \
+              --jq '.workflow_runs[] | select(.event != "pull_request") | .head_sha')" || passed=""
+            if [[ -n "$passed" ]]; then BEFORE="$(git rev-list HEAD | grep -Fxm1 "$passed" || true)"; fi
+          fi
+          echo "Last tested commit: ${BEFORE:-none}"
+          # Without a base (no passed run, the nightly run, a run by hand) everything runs.
           if [[ -n "$BEFORE" ]] && files="$(git diff --name-only "$BEFORE" HEAD 2>/dev/null)"; then
             echo "$files"
           else
