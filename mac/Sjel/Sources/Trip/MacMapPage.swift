@@ -4,21 +4,22 @@ import SwiftUI
 
 /// The one map. The web page has the better map and every source. Without the homelab the native map opens the saved records.
 struct MacWorldMap: View {
-    @State private var isAway = SjelPaths.webApp == nil
+    @State private var isNative = SjelPaths.webApp == nil
     /// A record that another page wants to show here.
     @State private var record: String?
     private let books = MacPlan.books
 
     var body: some View {
-        if isAway {
+        if isNative {
             MacMapPage().toolbar {
-                if SjelPaths.webApp != nil { Button("Full Map", systemImage: "map") { isAway = false }.help("Try the map of the homelab again") }
+                if SjelPaths.webApp != nil { Button("Full Map", systemImage: "map") { isNative = false }.help("Open the map of the homelab") }
             }
         } else {
-            SjelWebScreen(server: SjelPaths.webApp, area: .world, record: record) { isAway = true }
+            SjelWebScreen(server: SjelPaths.webApp, area: .world, record: record) { isNative = true }
                 .id(record)
                 .onAppear(perform: take)
                 .onChange(of: books.chosenOnMap) { take() }
+                .toolbar { Button("Offline Map", systemImage: "map.fill") { isNative = true }.help("Open the native map of the saved records") }
         }
     }
 

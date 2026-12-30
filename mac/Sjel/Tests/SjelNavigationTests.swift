@@ -36,7 +36,6 @@ enum SjelNavigationTests {
         #expect(SjelTool.gear.shownTabs(open: .gear).map(\.tool) == [.gear, .outfits])
         #expect(SjelTool.gear.shownTabs(open: .wishlist).map(\.tool) == [.gear, .outfits, .wishlist])
         #expect(SjelTool.rooms.shownTabs(open: .rooms).isEmpty, "one tab needs no bar")
-        #expect(SjelTool.savedMap.sidebarRow == .worldMap && SjelTool.worldMap.shownTabs(open: .worldMap).isEmpty)
         #expect(SjelTool.allCases.filter { $0.isShownByDefault && $0.sidebarRow == $0 }.count == 18, "a new row must earn its place in the sidebar")
     }
 
@@ -44,13 +43,14 @@ enum SjelNavigationTests {
     @Test static func webPagesAreToolsOfTheirOwn() {
         for area in SjelWebArea.allCases {
             let place = SjelRoute.web(area).macPlace
-            if [.finance, .security, .packages, .mac].contains(area) {
+            if [.finance, .security, .packages, .mac, .world].contains(area) {
                 #expect(place.tool.webArea == nil, "the Mac has its own \(area)")
             } else {
                 #expect(place.tool.webArea == area, "\(area)")
             }
         }
         #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.life.sidebarRow == .goals)
+        #expect(SjelRoute.web(.world).macPlace == MacPlace(tool: .worldMap))
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 
