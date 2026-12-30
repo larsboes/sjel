@@ -4,7 +4,7 @@
 public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits }
 
 /// One field that the owner can change.
-public struct RecordField: Sendable, Equatable, Identifiable {
+public struct RecordField: Sendable, Hashable, Identifiable {
     /// What the web app accepts. `check` in `edit.ts` has the rules.
     public enum Kind: String, Sendable { case address, choice, date, days, links, list, long, moment, number, offset, picture, point, record, records, shelf, text, time, whole, word, words, year }
 

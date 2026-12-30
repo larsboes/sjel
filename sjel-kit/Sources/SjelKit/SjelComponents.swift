@@ -337,6 +337,8 @@ public struct SjelForm<Content: View>: View {
         Form {
             Group { content }.listRowBackground(isPlain ? AnyView(Rectangle().fill(SjelSurface.card)) : AnyView(Color(SjelBackdrop.tile(scheme, isOpen: false))))
         }
+        // On the Mac the default is columns without tiles.
+        .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .sjelBackdrop(hour: hour)
     }

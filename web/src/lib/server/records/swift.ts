@@ -26,7 +26,7 @@ export function swiftFields(): string {
 public enum RecordKind: String, Codable, Sendable, CaseIterable { case ${KINDS.join(', ')} }
 
 /// One field that the owner can change.
-public struct RecordField: Sendable, Equatable, Identifiable {
+public struct RecordField: Sendable, Hashable, Identifiable {
     /// What the web app accepts. \`check\` in \`edit.ts\` has the rules.
     public enum Kind: String, Sendable { case ${types.join(', ')} }
 
