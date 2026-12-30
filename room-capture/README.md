@@ -99,7 +99,8 @@ The command saves a version only when `gain_db` over the better baseline exceeds
 Then `saved_version` gives its ID. Otherwise it is null. The active files stay in place.
 To activate that version later, use `restore <flat> <stamp> <id>`. Use `source_version` to restore the previous view.
 
-At 62 °C the command pauses and waits up to 90 seconds for 57 °C.
+Brush runs in short bursts (`REFINE_BURST`) and pauses during each temperature reading.
+At 62 °C the command waits up to 90 seconds for 57 °C.
 It stops at 72 °C, when macmon cannot read the temperature, or when the wait expires.
 
 ## Data

@@ -68,6 +68,7 @@ REFINE_PAUSE = 62
 REFINE_RESUME = 57
 REFINE_STOP = 72
 REFINE_WAIT = 90
+REFINE_BURST = 0.2
 TEST_EVERY = 8
 MIN_FRAMES = 16
 FEW_FRAMES = 60
@@ -1305,6 +1306,9 @@ def refinement_temperature(process=None, done=None) -> None:
     """Pause only this job. The caller kills and reaps a stopped trainer on any failure."""
     deadline = time.monotonic() + REFINE_WAIT
     paused = False
+    # Hold Brush during the sample. Otherwise it can queue another burst of GPU work before we see the reading.
+    if process:
+        process.send_signal(signal.SIGSTOP)
     while True:
         temperature = chip_temperature()
         if temperature is None:
@@ -1317,9 +1321,9 @@ def refinement_temperature(process=None, done=None) -> None:
             )
         if not paused:
             if temperature < REFINE_PAUSE:
+                if process:
+                    process.send_signal(signal.SIGCONT)
                 return
-            if process:
-                process.send_signal(signal.SIGSTOP)
             paused = True
             print("Pausing refinement to cool the Mac.", file=sys.stderr, flush=True)
         if temperature <= REFINE_RESUME:
@@ -1352,7 +1356,7 @@ def run_trainer(
 
     def watch() -> None:
         nonlocal heat_error
-        while not done.wait(0.25 if refining else WATCH_SECONDS):
+        while not done.wait(REFINE_BURST if refining else WATCH_SECONDS):
             if free_memory_percent() < MIN_FREE_PERCENT:
                 low_memory.set()
                 process.kill()
@@ -1536,6 +1540,8 @@ def train_brush(job: Job, *, refine_count: int = 0) -> None:
     log = job.output / "trainer.log"
     BRUSH_CACHE.mkdir(parents=True, exist_ok=True)
     verbose = {"RUST_LOG": "warn,brush_cli=info"}
+    if refine_count:
+        verbose.update(RAYON_NUM_THREADS="1", TOKIO_WORKER_THREADS="1")
     run_trainer(
         command,
         log,
