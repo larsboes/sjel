@@ -11,8 +11,10 @@ import { records } from '../records/migrations.js';
 import { moveRecords } from '../records/owner.js';
 import { readAllShared, readShared } from '../records/store.js';
 import { taskForm } from '../tasks.js';
+import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
 import { exportLife, toCanvas } from './export.js';
+import { areasOf, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
 import { readPicture, storePicture, storeSmall, withoutNotes } from './pictures.js';
 
 const ME = 'me@example.com';
@@ -21,7 +23,7 @@ let db: Database;
 let folder: string;
 beforeEach(() => {
 	db = openDatabase(':memory:');
-	migrate(db, [records, trips]);
+	migrate(db, [records, trips, rooms]);
 	folder = mkdtempSync(join(tmpdir(), 'sjel-life-'));
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
@@ -100,6 +102,34 @@ test('a step of a goal is a task, and the form of a task keeps the goal', () => 
 	change('tasks', 1, { priority: 'now' });
 	expect(fields('tasks', 1)).toEqual({ goal: idOf(1), priority: 'now' });
 	expect(exportLife(db).steps.map((step) => step.name)).toEqual(['Call the harbour']);
+});
+
+test('the pages show the next step, a picture and what needs an answer', () => {
+	const picture = 'd'.repeat(64);
+	add('pins', 1, 'Pier', { area: 'home', picture, x: '0', y: '0', width: '240', height: '200' });
+	add('pins', 2, 'Quote', { area: 'work', line: 'Slow down' });
+	add('goals', 1, 'Live by the water', { area: 'home', by: '2026', pins: [idOf(2), idOf(1)] });
+	add('goals', 2, 'Someday');
+	add('tasks', 1, 'Call', { goal: idOf(1), status: 'done' });
+	add('tasks', 2, 'Look', { goal: idOf(1) });
+	add('tasks', 3, 'Pack', { goal: idOf(1), status: 'doing' });
+	add('tasks', 4, 'No', { goal: idOf(1), status: 'cancelled' });
+	const goals = goalsOf(db);
+	expect(goals.map(({ name, picture }) => [name, picture])).toEqual([['Live by the water', picture], ['Someday', '']]);
+	expect(goals[0]!.steps.map(({ name }) => name)).toEqual(['Pack', 'Look', 'Call']);
+	expect(pinsOf(db).map(({ box }) => box?.width)).toEqual([240, undefined]);
+	expect(areasOf(goals, pinsOf(db))).toEqual([{ name: 'home', goals: 1, picture }, { name: 'work', goals: 0, picture: '' }]);
+	// In November the year still runs. In December and later it asks.
+	const at = (date: string) => yearsAt(Date.parse(`${date}T12:00:00Z`));
+	expect(at('2026-11-30')).toEqual({ ending: 2025, next: 2026 });
+	expect(at('2026-12-01')).toEqual({ ending: 2026, next: 2027 });
+	expect(at('2027-01-05')).toEqual({ ending: 2026, next: 2027 });
+	expect(unanswered(goals, at('2026-11-30'))).toEqual([]);
+	expect(unanswered(goals, at('2026-12-01'))).toHaveLength(1);
+	change('goals', 1, { links: ['/trips/none', 'https://pier.example/a'] });
+	const page = goalPage(db, [], idOf(1))!;
+	expect(page.links.map(({ label }) => label)).toEqual(['/trips/none', 'pier.example']);
+	expect(goalPage(db, [], idOf(9))).toBeNull();
 });
 
 // --- Pictures --------------------------------------------------------------------------------------

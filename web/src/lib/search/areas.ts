@@ -13,6 +13,7 @@ const GROUPS: Group[] = [
 		title: 'Day',
 		areas: [
 			{ href: '/', label: 'Home', phone: true, icon: 'M4 11 12 4l8 7M6 9.5V20h12V9.5' },
+			{ href: '/life', label: 'Life', phone: true, icon: 'M12 20 4.750 12.750a4.500 4.500 0 0 1 6.500-6.250L12 7.250l.750-.750a4.500 4.500 0 0 1 6.500 6.250Z' },
 			{ href: '/calendar', label: 'Calendar', icon: 'M4 5h16v15H4ZM4 10h16M8 3v4m8-4v4' },
 			{ href: '/tasks', label: 'Tasks', icon: 'M4 5.500l1.500 1.500L8.500 4M4 12l1.500 1.500 3-3M4 18.500 5.500 20l3-3M12 6h8M12 12.500h8M12 19h8' },
 			{ href: '/trips', label: 'Trips', phone: true, icon: 'M9 7V4.5h6V7M4 7h16v12.5H4ZM8.500 7v12.5M15.500 7v12.5' },
@@ -22,7 +23,7 @@ const GROUPS: Group[] = [
 	{
 		title: 'Records',
 		areas: [
-			{ href: '/gear', label: 'Gear', phone: true, icon: 'M6.5 20V10a5.5 5.5 0 0 1 11 0v10ZM9.5 5V3.500h5V5M9.500 14h5v6h-5Z' },
+			{ href: '/gear', label: 'Gear', icon: 'M6.5 20V10a5.5 5.5 0 0 1 11 0v10ZM9.5 5V3.500h5V5M9.500 14h5v6h-5Z' },
 			{ href: '/explore', label: 'Explore', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20ZM16 8l-2 6-6 2 2-6Z' },
 			{ href: '/places', label: 'Places', icon: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z' },
 			{ href: '/people', label: 'People', icon: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500a6.500 6.500 0 0 1 13 0M16 4.900a3.500 3.500 0 0 1 0 6.200M18 14.200a6.500 6.500 0 0 1 3.500 5.300' },

@@ -14,6 +14,8 @@ import { sample as financeSample } from './finance-sample.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
 import { createRecord } from '../src/lib/server/records/edit.js';
+import { sizeFor, tidy, type Placed } from '../src/lib/life/layout.js';
+import { storePicture, storeSmall } from '../src/lib/server/life/pictures.js';
 import { recordDay } from '../src/lib/server/finance/history.js';
 import { finance as financeArea } from '../src/lib/server/finance/migrations.js';
 import { finance as financeShape } from '../src/lib/server/overview/finance.js';
@@ -207,6 +209,36 @@ createRecord(db, 'tasks', 'demo', {
 	values: { project: 'Demo', priority: 'now', due: addDays(today, -1), summary: 'An invented task with steps.' },
 	text: '- [ ] Find the papers\n- [ ] Fill in the form\n\nThe **blue** folder has them.'
 });
+// Invented goals and a board. The pictures are drawn, not photos: test/pictures.
+const picture = async (name: string) => {
+	const bytes = await Bun.file(join(import.meta.dir, 'pictures', `${name}.jpg`)).bytes();
+	const { id } = storePicture(folder, bytes);
+	storeSmall(folder, id, bytes);
+	return id;
+};
+const idOf = (kind: number, n: number) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const board: [area: string, name: string, picture: string, ratio: number][] = [
+	['travel', 'Quiet above the clouds', 'peaks', 1.25], ['home', 'Warm light, few things', 'cabin', 1.25], ['people', 'Say yes first, then learn how.', '', 0.7],
+	['travel', 'Mornings like this', 'sea', 1.25], ['body', 'Walk before the hard question', 'forest', 1.25], ['home', 'Fewer things, used for longer.', '', 0.7]
+];
+const spots: Placed[] = tidy(board.map(([area, , , ratio], n) => ({ id: idOf(4, n), area, box: { x: 0, y: 0, ...sizeFor(ratio) } })));
+for (const [n, [area, name, drawn]] of board.entries()) {
+	const { box } = spots.find(({ id }) => id === idOf(4, n))!;
+	const place = Object.fromEntries(Object.entries(box).map(([key, value]) => [key, String(value)]));
+	createRecord(db, 'pins', 'demo', { id: idOf(4, n), name, values: { area, ...(drawn ? { why: name, picture: await picture(drawn) } : { line: name }), ...place }, text: '' });
+}
+const year = Number(today.slice(0, 4));
+const goal = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'goals', 'demo', { id: idOf(5, n), name, values, text: '' });
+goal(0, 'Cross the high route in summer', { area: 'travel', focus: 'yes', by: String(year + 1), pins: [idOf(4, 0), idOf(4, 3)], why: 'I want to carry little and stay out for days.', done_when: 'Six huts, one bag under seven kilos.', links: [`/trips/${id}`] });
+goal(1, 'A flat that is finished', { area: 'home', focus: 'yes', by: String(year + 1), pins: [idOf(4, 1)], why: 'I want to invite people without tidying first.' });
+goal(2, 'Climb twice a week', { area: 'body', focus: 'yes', pins: [idOf(4, 4)] });
+goal(3, 'Speak a third language', { area: 'people' });
+goal(4, 'Run ten kilometres', { area: 'body', by: String(year - 1) });
+goal(5, 'Ship the first version', { area: 'work', by: String(year - 1) });
+const step = (n: number, of: number, name: string, status = 'open') => createRecord(db, 'tasks', 'demo', { id: idOf(6, n), name, values: { goal: idOf(5, of), status }, text: '' });
+step(0, 0, 'Book the first two huts');
+step(1, 0, 'Choose the week', 'done');
+step(2, 1, 'Measure the wall for the shelf');
 // Invented broker days, with a deposit and one day without a run.
 for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {
 	const cost = back > 15 ? 26000 : 29500;

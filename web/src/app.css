@@ -46,6 +46,8 @@
 	--glass-chosen: light-dark(rgb(255 255 255 / 0.5), rgb(0 0 0 / 0.25));
 	/* Glass that holds text to read: a sheet, a menu, the search. */
 	--glass-strong: light-dark(rgb(251 253 253 / 0.95), rgb(22 32 34 / 0.93));
+	/* Behind text on a picture. The pane also darkens the picture, so this can stay clear. */
+	--on-picture: rgb(8 28 34 / 0.46);
 	/* Light falls from the upper left, so that edge is the brightest and the opposite one catches a little. */
 	--shine: inset 1px 1px 0 light-dark(#ffffff, rgb(255 255 255 / 0.24)), inset -1px -1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
 	--edge: 0 0 0 1px light-dark(rgb(9 40 43 / 0.055), rgb(255 255 255 / 0.05));
@@ -87,6 +89,7 @@
 		--card: var(--surface);
 		--glass: var(--surface);
 		--glass-strong: var(--surface);
+		--on-picture: rgb(8 20 24 / 0.94);
 	}
 	.sky {
 		display: none;
@@ -96,6 +99,7 @@
 	:root {
 		--glass: var(--surface);
 		--glass-strong: var(--surface);
+		--on-picture: rgb(8 20 24 / 0.72);
 	}
 }
 
@@ -299,6 +303,17 @@ h1 + nav {
 .glass {
 	-webkit-backdrop-filter: blur(1.5rem) saturate(1.35);
 	backdrop-filter: blur(1.5rem) saturate(1.35);
+}
+
+/* Text on a picture. It is dark in both looks, because a picture has any colour. */
+.pane {
+	color-scheme: dark;
+	border-radius: 1.25rem;
+	background: var(--on-picture);
+	-webkit-backdrop-filter: blur(1.25rem) saturate(1.5) brightness(0.55);
+	backdrop-filter: blur(1.25rem) saturate(1.5) brightness(0.55);
+	color: var(--text);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 
 /* A part that folds. A small arrow replaces the marker of the browser, and a summary with its own picture keeps that. */
@@ -793,11 +808,15 @@ dialog.sheet::backdrop {
 	}
 }
 
-/* Moving between pages is one short fade. */
+/* Moving between pages is one short fade. A picture grows into its page. */
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) {
 	animation-duration: 140ms;
+}
+::view-transition-group(picture) {
+	animation-duration: 320ms;
+	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

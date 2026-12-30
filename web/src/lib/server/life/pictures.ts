@@ -2,12 +2,12 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { LONGEST_SIDE } from '#lib/life/sizes.js';
 import { RequestError } from '../body.js';
 import { syncPath } from '../database.js';
 
+export const PICTURE_ROUTE = '/api/life/pictures/[id]';
 export const MAX_PICTURE_BYTES = 3 * 1024 * 1024;
-/** The longer side in pixels. A photo straight from the camera is larger, so it never arrives by accident. */
-export const LONGEST_SIDE = { large: 1600, small: 480 };
 export type Size = keyof typeof LONGEST_SIDE;
 
 /** The SHA-256 of the large copy, so an ID always means the same picture. It is safe as a part of a path. */

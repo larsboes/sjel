@@ -4,6 +4,7 @@ import { checkAccess } from '#lib/server/access.js';
 import { getApp, startApp } from '#lib/server/app.js';
 import { compress } from '#lib/server/compress.js';
 import { trains } from '#lib/server/journeys/rail.js';
+import { PICTURE_ROUTE } from '#lib/server/life/pictures.js';
 import { ROOM_ROUTE, roomPolicy } from '#lib/server/rooms/policy.js';
 import { mapSettings } from '#lib/server/settings/map.js';
 import { MAP_ROUTE, mapPolicy } from '#lib/server/trips/google.js';
@@ -48,6 +49,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (event.request.method !== 'GET')
 		console.log(`${event.request.method} ${pathname} ${response.status}`);
 	for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value);
+	// The ID is the hash of the picture, so the browser can keep it.
+	if (event.route.id === PICTURE_ROUTE && response.status === 200 && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
 	if (event.route.id === MAP_ROUTE && response.ok && mapSettings(getApp().db)) {
 		const policy = response.headers.get('Content-Security-Policy');
 		if (policy) response.headers.set('Content-Security-Policy', mapPolicy(policy));

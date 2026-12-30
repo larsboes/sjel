@@ -1,0 +1,71 @@
+<script lang="ts">
+	import AreaField from '#lib/life/AreaField.svelte';
+	import type { Pin } from '#lib/server/life/views.js';
+	import Icon from '#lib/trips/ui/Icon.svelte';
+	import Sheet from '#lib/trips/ui/Sheet.svelte';
+
+	type Props = {
+		pin: Pin;
+		areas: string[];
+		busy: boolean;
+		problem: string;
+		save: (values: Record<string, string>) => void;
+		move: (x: number, y: number) => void;
+		remove: () => void;
+		makeGoal: () => void;
+		onclose: () => void;
+	};
+	let { pin, areas, busy, problem, save, move, remove, makeGoal, onclose }: Props = $props();
+	let why = $derived(pin.why);
+	let line = $derived(pin.line);
+	let area = $derived(pin.area);
+	const changed = $derived(why.trim() !== pin.why || line.trim() !== pin.line || area.trim().toLowerCase() !== pin.area);
+	/** Without a drag, such as with VoiceOver. */
+	const STEP = 40;
+	const WAYS = [['left', 'Left', -STEP, 0], ['up', 'Up', 0, -STEP], ['down', 'Down', 0, STEP], ['right', 'Right', STEP, 0]] as const;
+</script>
+
+<Sheet title={pin.picture ? 'Picture' : pin.url ? 'Link' : 'Line'} {onclose}>
+	<form onsubmit={(event) => { event.preventDefault(); save({ why, line, area }); }}>
+		{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} />{/if}
+		{#if pin.url}<p><a href={pin.url} target="_blank" rel="noreferrer">Open {URL.parse(pin.url)?.hostname}</a></p>{/if}
+		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={line}></textarea></div>{/if}
+		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={why} /></div>
+		<AreaField bind:value={area} {areas} />
+		{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
+		<div class="actions">
+			{#if changed}<button class="button primary" disabled={busy}>Save</button>{:else}<button type="button" class="button primary" onclick={makeGoal}>Make a goal</button>{/if}
+			<button type="button" class="button danger" disabled={busy} onclick={remove}>Remove</button>
+		</div>
+		<details>
+			<summary class="muted">Move without dragging</summary>
+			<div class="actions">
+				{#each WAYS as [icon, label, x, y] (label)}<button type="button" class="button icon" aria-label="Move {label.toLowerCase()}" disabled={busy} onclick={() => move(x, y)}><Icon name={icon} /></button>{/each}
+			</div>
+		</details>
+	</form>
+</Sheet>
+
+<style>
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
+	img {
+		justify-self: center;
+		max-width: 100%;
+		max-height: 48dvh;
+		border-radius: 1.25rem;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	summary {
+		width: fit-content;
+		line-height: var(--target);
+		cursor: pointer;
+	}
+</style>

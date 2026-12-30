@@ -68,7 +68,7 @@ bun test/serve.ts /tmp/sjel-web-demo
 - **Sky:** `.sky` in the layout is the background. [sky.ts](src/lib/ui/sky.ts) picks one of four by the time in Berlin.
 - **Cards** (`.panel`, `.rows`, `.figures`) let the sky through without a blur. Use `.figures` for the numbers of a page.
 - **Glass** (`--glass`, `--glass-strong`) blurs, so only what floats has it. `--surface` is solid, for a field or a choice.
-- **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card, and the bar above black and white. Add a new text or sky colour there.
+- **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card, the bar above black and white, and a `.pane` on a picture. Add a new text or sky colour there.
 - **Reduce Transparency and Increase Contrast** remove the sky and make every surface solid.
 
 ## Finance and Mac
@@ -528,7 +528,20 @@ Small errands without steps belong in Apple Reminders.
 
 ## Goals and the board
 
-A goal, and a pin on the board, is a [record](#records) that the app owns. There is no page for them yet.
+A goal, and a pin on the board, is a [record](#records) that the app owns. Life shows them:
+
+| Page | What it does |
+|---|---|
+| `/life` | Goals in focus with their next step, the areas, and the other goals by year. |
+| `/life/board` | The board. Add a picture, a line or a link. On a computer, paste or drop a picture. **Choose** makes a goal from several pins. |
+| `/life/goals/<id>` | One goal: steps, why, done when, year, pins, and the trips, projects and rooms it belongs to. |
+| `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. December counts as the end (`yearsAt`). |
+
+- **Moving pins:** with a finger, a drag moves the view, and pins move only after **Arrange**. With a mouse, a pin always moves. Arrow keys move a chosen pin,
+  and the details of a pin have buttons for it.
+- **An area is a word** on a goal or a pin. A pin that lands in the field of another area takes its word. [layout.ts](src/lib/life/layout.ts) finds the places.
+- **The canvas** is [Svelte Flow](https://svelteflow.dev) (MIT). Only the board loads it.
+- **Smaller copies:** the browser makes both copies of a picture before the upload ([picture.ts](src/lib/life/picture.ts)).
 
 - **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home.
 - **Focus:** `MOST_IN_FOCUS` open goals at most. To swap two, change both in one `PATCH`.
@@ -542,7 +555,7 @@ A goal, and a pin on the board, is a [record](#records) that the app owns. There
 | `GET /api/life/pictures/<id>` | The large copy, or the small one with `?size=small` |
 | `GET /api/life/export` | Goals, steps, pins, the board as JSON Canvas and the IDs of the pictures |
 
-- **A picture never changes.** Its ID is the hash of its content. A change or an undo never deletes the file.
+- **A picture never changes**, so a browser keeps it for a year. Its ID is the hash of its content. A change or an undo never deletes the file.
 - **No position:** [pictures.ts](src/lib/server/life/pictures.ts) removes the notes of the camera, such as the place and the time, before it stores a file.
 - **Readable history:** [export-life](export-life) writes the export into a private folder on the Mac and commits what changed.
   `shell/schedules/install.sh local.sjel.life-export` runs it each night. Log: `~/Library/Logs/sjel-life-export.log`.

@@ -435,6 +435,121 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('button', { name: /Find Oak Shelf/ }).tap();
 			await tab.getByRole('heading', { name: 'Oak Shelf' }).waitFor();
 		},
+		async 'arrange the board, collect on it and make a goal'(tab) {
+			await tab.goto(`${origin}/life/board`);
+			const pin = tab.locator('.svelte-flow__node-pin', { hasText: 'Mornings like this' });
+			const place = () => pin.evaluate((node) => getComputedStyle(node).transform);
+			await pin.waitFor();
+			await tab.waitForTimeout(300);
+			const drag = async (x, y) => {
+				const box = await pin.boundingBox();
+				await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+				await tab.mouse.down();
+				await tab.mouse.move(box.x + box.width / 2 + x / 2, box.y + box.height / 3 + y / 2, { steps: 4 });
+				await tab.mouse.move(box.x + box.width / 2 + x, box.y + box.height / 3 + y, { steps: 4 });
+				await tab.mouse.up();
+			};
+			const start = await place();
+			await drag(20, 30);
+			is('looking around moves no pin', await place(), start);
+			await tab.getByRole('button', { name: 'Arrange' }).tap();
+			await saved(tab, () => drag(30, 60));
+			await tab.getByText('Moved.').waitFor();
+			const moved = await place();
+			is('the pin moved', moved === start, false);
+			await tab.reload();
+			await pin.waitFor();
+			is('the place is saved', await place(), moved);
+			await tab.getByRole('button', { name: 'Arrange' }).tap();
+			await saved(tab, () => tab.getByRole('button', { name: 'Tidy up' }).tap());
+			await tab.getByText('Tidied up.').waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await tab.getByText('Undone.').waitFor();
+			is('undo brings the place back', await place(), moved);
+			// A key moves a chosen pin too.
+			await pin.focus();
+			await tab.keyboard.press('Space');
+			await saved(tab, () => tab.keyboard.press('ArrowDown'));
+			is('a key moved it', (await place()) === moved, false);
+			await tab.goto(`${origin}/life/board`);
+			const pins = tab.locator('.svelte-flow__node-pin');
+			await pins.first().waitFor();
+			const before = await pins.count();
+			await tab.getByRole('button', { name: 'Add to the board' }).tap();
+			await tab.getByRole('button', { name: 'Line', exact: true }).tap();
+			await tab.getByLabel('Your line, or a quote').fill('Start before it is ready');
+			// An area with pins stays while the other flows close goals.
+			await tab.getByRole('dialog').getByText('Travel', { exact: true }).tap();
+			await tab.getByRole('button', { name: 'Add', exact: true }).tap();
+			await tab.getByText('Added.').waitFor();
+			await tab.getByRole('button', { name: 'Add to the board' }).tap();
+			// A photo that is larger than the server takes, so the page must make it smaller.
+			await tab.locator('input[type=file]').evaluate(async (input) => {
+				const canvas = Object.assign(document.createElement('canvas'), { width: 3000, height: 2000 });
+				canvas.getContext('2d').fillRect(0, 0, 900, 900);
+				const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+				const list = new DataTransfer();
+				list.items.add(new File([blob], 'photo.png', { type: 'image/png' }));
+				input.files = list.files;
+				input.dispatchEvent(new Event('change', { bubbles: true }));
+			});
+			await tab.getByLabel('Why, in one line').fill('Black on white');
+			await tab.locator('.previews canvas').waitFor();
+			await tab.getByRole('button', { name: 'Add', exact: true }).tap();
+			await tab.getByRole('dialog').waitFor({ state: 'detached' });
+			await tab.reload();
+			await pins.first().waitFor();
+			is('two new pins', await pins.count(), before + 2);
+			const drawn = tab.locator('.svelte-flow__node-pin', { hasText: 'Black on white' }).locator('img');
+			is('the small copy is stored', await drawn.evaluate(async (img) => { img.loading = 'eager'; await img.decode(); return `${img.naturalWidth} x ${img.naturalHeight}`; }), '480 x 320');
+			await tab.getByRole('button', { name: 'Choose', exact: true }).tap();
+			await pins.filter({ hasText: 'Black on white' }).tap();
+			await pins.filter({ hasText: 'Start before' }).tap();
+			await tab.getByRole('button', { name: 'Make a goal from 2' }).tap();
+			await tab.getByLabel('What do you want?').fill('Print my own poster');
+			await tab.getByRole('button', { name: 'Save goal' }).tap();
+			await tab.getByRole('heading', { level: 1, name: 'Print my own poster' }).waitFor();
+			is('both pins came along', await tab.locator('.strip li').count(), 2);
+		},
+		async 'work on a goal'(tab) {
+			await tab.goto(`${origin}/life`);
+			const step = tab.getByRole('checkbox', { name: 'Finish Book the first two huts' });
+			await saved(tab, () => tab.locator('label', { has: step }).tap());
+			await tab.getByText('Done: “Book the first two huts”.').waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await step.waitFor({ state: 'attached' });
+			await tab.getByRole('link', { name: 'Speak a third language' }).tap();
+			await tab.getByRole('button', { name: 'Focus', exact: true }).tap();
+			await tab.getByRole('heading', { name: 'Three are in focus. Which one waits?' }).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Climb twice a week' }).tap());
+			await tab.getByRole('button', { name: 'In focus' }).waitFor();
+			await tab.getByLabel('New step').fill('Find a teacher');
+			await saved(tab, () => tab.getByRole('button', { name: 'Add', exact: true }).first().tap());
+			await tab.getByRole('link', { name: 'Find a teacher' }).waitFor();
+			await tab.goto(`${origin}/life`);
+			is('three in focus', await tab.locator('.focus > li').count(), 3);
+			is('the new one is there', await tab.locator('.focus').getByText('Find a teacher').count(), 1);
+		},
+		async 'look back at the year'(tab) {
+			await tab.goto(`${origin}/life`);
+			await tab.getByRole('link', { name: /^Look back at/ }).tap();
+			await tab.getByRole('button', { name: 'Let go' }).waitFor();
+			const title = tab.getByRole('heading', { level: 1 });
+			const first = await title.innerText();
+			await tab.getByRole('button', { name: 'Let go' }).tap();
+			await tab.getByText('1 goal left').waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await tab.getByText('2 goals left').waitFor();
+			is('undo shows it again', await title.innerText(), first);
+			await tab.getByRole('button', { name: 'Reword' }).tap();
+			await tab.getByRole('textbox').fill('Run for the joy of it');
+			await tab.getByRole('button', { name: 'Keep it' }).tap();
+			await tab.getByText('1 goal left').waitFor();
+			await tab.getByRole('button', { name: 'Done' }).tap();
+			await tab.getByRole('heading', { level: 1, name: / is sorted$/ }).waitFor();
+			await tab.goto(`${origin}/life`);
+			await tab.getByRole('link', { name: 'Run for the joy of it' }).waitFor();
+		},
 		async 'decide on wishes'(tab) {
 			await tab.goto(`${origin}/gear/wishlist`);
 			await tab.getByRole('link', { name: 'Decide on 2 wishes' }).tap();

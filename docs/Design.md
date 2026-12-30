@@ -14,7 +14,7 @@ The look that the owner wants for the iPhone and the Mac. The [vision](Vision.md
 
 Minimal, glassy, calm and high quality. The app looks almost empty until something matters, and then shows exactly that.
 Beauty is a reason of its own. A lovely element may stay although it has no other use.
-The web pages have a strong sky and clear cards, so the colour shows through. Open: which pages lead with a picture (life board (private notes)).
+The web pages have a strong sky and clear cards, so the colour shows through. A page leads with a picture where one exists, as Life does. Open: which other pages follow (life board (private notes)).
 
 ## Show what is needed
 
@@ -33,6 +33,7 @@ The web pages have a strong sky and clear cards, so the colour shows through. Op
 
 - **Glass needs something behind it.** A soft living background follows the time of day. It is smooth, slow and never busy.
 - **Glass is for what floats:** the tab bar, buttons, search, sheets and the player. No glass on glass.
+- **Text on a picture stands on a dark pane** that blurs the picture behind it, in light and in dark mode.
 - **Content sits on translucent cards** with a fine bright edge. Text keeps its contrast on every background colour.
 - **Navigation floats.** On a wide screen it is a glass panel beside the page, on a phone a glass bar in reach of the thumb.
 - **Large groups first.** A page with many entries starts with a few groups that open in place, never with a cloud of small names.

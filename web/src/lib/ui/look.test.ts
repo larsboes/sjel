@@ -63,3 +63,22 @@ test('the bar is readable above anything that scrolls behind it', () => {
 	}
 	expect(weak).toEqual([]);
 });
+
+test('text on a picture is readable on black and on white', () => {
+	const panes = [...css.matchAll(/--on-picture: (rgb\([^)]*\))/g)].map((found) => parse(found[1]!));
+	const [, saturate, darker] = /\.pane \{[^}]*\n\tbackdrop-filter: blur\([^)]*\) saturate\(([\d.]+)\) brightness\(([\d.]+)\)/.exec(css)!.map(Number);
+	expect(saturate).toBeGreaterThan(1);
+	// The first one needs the filter. The others work without it.
+	expect(panes).toHaveLength(3);
+	const weak: string[] = [];
+	panes.forEach((pane, i) => {
+		for (const light of [0, 255]) {
+			const behind = Array(3).fill(i ? light : light * darker!).concat(1) as Colour;
+			for (const text of ['text', 'muted', 'accent']) {
+				const ratio = contrast(pair(root, text)[1], over(pane, behind));
+				if (ratio < 4.5) weak.push(`pane ${i}, ${text} on ${light}: ${ratio.toFixed(2)}`);
+			}
+		}
+	});
+	expect(weak).toEqual([]);
+});

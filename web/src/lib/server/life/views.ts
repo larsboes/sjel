@@ -1,0 +1,95 @@
+/** What the pages of Life show. */
+import type { Database } from 'bun:sqlite';
+import { ZONE } from '#lib/overview-time.js';
+import type { Box } from '#lib/life/layout.js';
+import { localTime } from '#lib/trips/time.js';
+import { notePage, type Note } from '../overview/notes.js';
+import { taskPage } from '../overview/tasks.js';
+import { formOf } from '../records/pages.js';
+import { readAllShared, readShared, type SharedRecord } from '../records/store.js';
+import { listScans } from '../rooms/store.js';
+import { listTrips } from '../trips/service.js';
+
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
+const listOf = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+const isWhole = (value: unknown): value is number => typeof value === 'number';
+
+function pinOf({ id, name, revision, fields }: SharedRecord) {
+	const { x, y, width, height } = fields;
+	const box: Box | null = isWhole(x) && isWhole(y) && isWhole(width) && isWhole(height) && width > 0 && height > 0 ? { x, y, width, height } : null;
+	return { id, name, revision, area: textOf(fields.area), why: textOf(fields.why), picture: textOf(fields.picture), line: textOf(fields.line), url: textOf(fields.url), box };
+}
+export type Pin = ReturnType<typeof pinOf>;
+export const pinsOf = (db: Database): Pin[] =>
+	readAllShared(db, 'pins').toSorted((a, b) => Number(a.fields.order ?? 0) - Number(b.fields.order ?? 0)).map(pinOf);
+
+const stepOf = ({ id, name, revision, fields }: SharedRecord) => ({ id, name, revision, href: taskPage(id), done: fields.status === 'done', doing: fields.status === 'doing' });
+export type Step = ReturnType<typeof stepOf>;
+
+function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks: SharedRecord[]) {
+	const chosen = listOf(fields.pins);
+	const picture = [textOf(fields.cover), ...chosen].map((one) => pins.find((pin) => pin.id === one)?.picture).find(Boolean) ?? '';
+	const steps = tasks.filter((task) => task.fields.goal === id && task.fields.status !== 'cancelled').map(stepOf);
+	return {
+		id, name, revision, picture,
+		area: textOf(fields.area),
+		status: textOf(fields.status) || 'open',
+		focus: fields.focus === 'yes',
+		by: isWhole(fields.by) ? fields.by : null,
+		/** The open ones first, and of them the one that is in progress. */
+		steps: steps.toSorted((a, b) => Number(a.done) - Number(b.done) || Number(b.doing) - Number(a.doing))
+	};
+}
+export type Goal = ReturnType<typeof goalOf>;
+export function goalsOf(db: Database, pins = pinsOf(db)): Goal[] {
+	const tasks = readAllShared(db, 'tasks');
+	return readAllShared(db, 'goals').map((goal) => goalOf(goal, pins, tasks)).toSorted((a, b) => (a.by ?? 9999) - (b.by ?? 9999));
+}
+
+/** In December a year is nearly over, so its goals ask for an answer and a new goal gets the next one. */
+export function yearsAt(now: number) {
+	const [year, month] = localTime(now, ZONE).date.split('-').map(Number) as [number, number];
+	return { ending: month === 12 ? year : year - 1, next: month === 12 ? year + 1 : year };
+}
+export type Years = ReturnType<typeof yearsAt>;
+export const unanswered = (goals: Goal[], { ending }: Years) => goals.filter((goal) => goal.status === 'open' && goal.by !== null && goal.by <= ending);
+
+/** Every area that a goal or a pin names, with a picture from the board. */
+export function areasOf(goals: Goal[], pins: Pin[]) {
+	const open = goals.filter((goal) => goal.status === 'open');
+	return [...new Set([...open, ...pins].map(({ area }) => area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en')).map((name) => ({
+		name,
+		goals: open.filter((goal) => goal.area === name).length,
+		picture: pins.find((pin) => pin.area === name && pin.picture)?.picture ?? ''
+	}));
+}
+
+/** A goal can point at these pages of the app. */
+export const linkable = (db: Database, notes: Note[]) => [
+	{ title: 'Trips', pages: listTrips(db).map(({ id, title }) => ({ href: `/trips/${encodeURIComponent(id)}`, label: title })) },
+	{ title: 'Projects', pages: notes.map(({ id }) => ({ href: notePage(id), label: id.split('/').at(-1)! })) },
+	{ title: 'Rooms', pages: [...new Map(listScans(db).map(({ flat, stamp }) => [flat, { href: `/rooms/${encodeURIComponent(flat)}/${encodeURIComponent(stamp)}`, label: flat }])).values()] }
+];
+
+export function goalPage(db: Database, notes: Note[], id: string) {
+	const record = readShared(db, 'goals', id);
+	if (!record) return null;
+	const pins = pinsOf(db);
+	const goals = goalsOf(db, pins);
+	const groups = linkable(db, notes);
+	const pages = groups.flatMap((group) => group.pages);
+	const links = listOf(record.fields.links);
+	const areas = areasOf(goals, pins).map(({ name }) => name);
+	return {
+		record,
+		goal: goals.find((goal) => goal.id === id)!,
+		why: textOf(record.fields.why),
+		doneWhen: textOf(record.fields.done_when),
+		/** Also the IDs of pins that are gone, so a change keeps them. */
+		chosen: listOf(record.fields.pins),
+		pins, groups, areas,
+		links: links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
+		focused: goals.filter((goal) => goal.focus && goal.status === 'open' && goal.id !== id),
+		form: formOf('goals', record.fields, ['area', 'by', 'why', 'done_when', 'status']).map((field) => (field.name === 'area' ? { ...field, suggest: areas } : field))
+	};
+}

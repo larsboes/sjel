@@ -72,6 +72,8 @@ EXAMPLES = {
     "/people": ["/people?sort=recent"],
     "/people/[id]": ["/people/h-ada"],
     "/places/[id]": ["/places/p-market"],
+    "/life/board": ["/life/board?area=travel"],
+    "/life/goals/[id]": ["/life/goals/55555555-0000-4000-8000-000000000000"],
     "/map": ["/map?at=technology:Alpha/UI", "/map?view=drawing"],
     "/projects": ["/projects?q=auto"],
     "/projects/[...name]": ["/projects/own/auto"],
