@@ -891,9 +891,14 @@ def install_watch(request: Request, app: Path, build_options: list[str]) -> None
     status, output = install_on_watch(request.watch, watch_apps[0])
     if status == 0:
         return
-    if "still locked" in output or connection_dropped(output):
+    if "still locked" in output:
         raise DeployError(
-            f"{output}\nerror: Apple Watch is locked or asleep. Unlock it, then use Retry Watch (deploy.sh --watch-only)."
+            f"{output}\nerror: Apple Watch is locked. Unlock it, then use Retry Watch (deploy.sh --watch-only)."
+        )
+    if connection_dropped(output):
+        raise DeployError(
+            f"{output}\nerror: This Mac did not reach the Apple Watch in time. It can be asleep. "
+            "Wake it near this Mac, then use Retry Watch (deploy.sh --watch-only)."
         )
     if request.watch_only and UNREGISTERED_DEVICE in output:
         raise DeployError(

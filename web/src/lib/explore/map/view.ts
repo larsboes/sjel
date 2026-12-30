@@ -39,5 +39,23 @@ export function writeView({ camera, on, at, year }: View): string {
 	if (year) query.set('year', year);
 	return query.size ? '?' + query.toString().replaceAll('%2C', ',').replaceAll('%3A', ':') : '';
 }
+
+const LAST = 'sjel-map';
+/** The section and the layers that this device showed last, for an address that asks for nothing. Never a record or a year. */
+export function lastView(): Pick<View, 'camera' | 'on'> | undefined {
+	try {
+		const kept = localStorage.getItem(LAST);
+		return kept === null ? undefined : readView(new URLSearchParams(kept));
+	} catch {
+		return undefined; // A browser can refuse its storage.
+	}
+}
+export function keepView({ camera, on }: Pick<View, 'camera' | 'on'>): void {
+	try {
+		localStorage.setItem(LAST, writeView({ camera, on, at: '', year: '' }));
+	} catch {
+		// Then the next visit shows everything.
+	}
+}
 /** The map with one record chosen. */
 export const mapHref = (at = '') => '/explore/map' + writeView({ on: usual(), at, year: '' });

@@ -83,6 +83,18 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			if (/person|hosts/.test(tab.url())) throw new Error('The address names people: ' + tab.url());
 			await hosts.click();
 			await layers.getByText('People load only when you switch them on.').waitFor();
+			// The next visit opens at the same section with the same layers, without the people.
+			await layers.getByRole('switch', { name: /^Films/ }).click();
+			await tab.waitForURL(/[?&]c=.*layers=/);
+			const section = new URL(tab.url()).searchParams.get('c');
+			await tab.goto(origin + '/gear');
+			await tab.goto(origin + '/explore/map');
+			await map.waitFor();
+			if (!(await layers.count())) await tab.getByRole('button', { name: 'Layers', exact: true }).click();
+			is('the films stay off', await layers.getByRole('switch', { name: /^Films/ }).isChecked(), false);
+			await layers.getByRole('switch', { name: /^Films/ }).click();
+			await tab.waitForURL(/[?&]c=/);
+			is('the map opens at the last section', new URL(tab.url()).searchParams.get('c'), section);
 		},
 		async 'judge an event on the map, meet a newer change and take it back'(tab) {
 			const id = '77777777-0000-4000-8000-000000000001';

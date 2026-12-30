@@ -602,7 +602,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertEqual(
             err.splitlines()[-1],
-            "error: Apple Watch is locked or asleep. Unlock it, then use Retry Watch (deploy.sh --watch-only).",
+            "error: Apple Watch is locked. Unlock it, then use Retry Watch (deploy.sh --watch-only).",
         )
 
     def test_dropped_watch_connection_is_retried(self):
@@ -616,7 +616,7 @@ class DeployTests(unittest.TestCase):
         status, _, err = self.run_deploy()
         self.assertEqual(status, 1)
         self.assertEqual(len(self.installs), 1 + deploy.WATCH_ATTEMPTS)
-        self.assertIn("error: Apple Watch is locked or asleep.", err)
+        self.assertIn("error: This Mac did not reach the Apple Watch in time.", err)
 
     def test_unclear_iphone_stops_before_the_build(self):
         self.devices = {"phoneProblem": "No iPhone reported Sjel.", "watch": {}}

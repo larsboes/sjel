@@ -455,6 +455,7 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
   [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
 - The device remembers the last scope and the last view (graph, 3D or list) in the cookie `sjel-explore`, so the server draws the page with them.
+- The map opens at the section and with the layers that this device showed last ([`view.ts`](src/lib/explore/map/view.ts)). An address with a record or a choice wins. **Show everything** goes back to all records.
   An address with a record, a scope or a view comes first. The cookie never holds a record.
 - **Actions:** the details offer what the [model](#actions) allows for the record in its state now, such as Go, Maybe or Not for an event, a due date
   for a task, a trip for a place and the focus for a goal. A tap shows the change in one line. **Save** writes it, and the notice has **Undo**.

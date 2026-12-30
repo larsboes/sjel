@@ -192,8 +192,15 @@
 			console.warn(error);
 			if (!gone) onfail();
 		});
+		// MapLibre skips the first change of size that it sees. The app hides its bar at that moment, and the map would stay too short.
+		const size = new ResizeObserver(() => {
+			const canvas = map?.getCanvas();
+			if (canvas && (canvas.clientHeight !== box.clientHeight || canvas.clientWidth !== box.clientWidth)) map!.resize();
+		});
+		size.observe(box);
 		return () => {
 			gone = true;
+			size.disconnect();
 			map?.remove();
 		};
 	});

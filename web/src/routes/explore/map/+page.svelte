@@ -12,7 +12,7 @@
 	import Notice from '#lib/explore/Notice.svelte';
 	import OneMap, { type Ground, type Pointed } from '#lib/explore/map/OneMap.svelte';
 	import { core } from '#lib/explore/map/overlay.js';
-	import { isPrivate, readView, writeView, type Camera } from '#lib/explore/map/view.js';
+	import { isPrivate, keepView, lastView, readView, writeView, type Camera } from '#lib/explore/map/view.js';
 	import { neighbours } from '#lib/explore/journey.js';
 	import type { ExploreNode } from '#lib/explore/types.js';
 	import { ZONE } from '#lib/overview-time.js';
@@ -55,6 +55,8 @@
 	let failed = $state(false);
 	let moving = $state(false);
 	let camera: Camera | undefined = first.camera;
+	/** Where the map opens. */
+	let opening = $state.raw(first.camera);
 	let dark = $state(false);
 	let wide = $state(true);
 	let panel = $state(false);
@@ -171,6 +173,7 @@
 			if (links.people || !mounted) return;
 			const query = writeView({ camera, on, at: selected, year });
 			if (query !== location.search) replaceState(location.pathname + query, {});
+			keepView({ camera, on });
 		}, 300);
 	}
 
@@ -246,6 +249,11 @@
 		look();
 		size();
 		panel = wide;
+		const last = location.search ? undefined : lastView();
+		if (last) {
+			on = last.on;
+			camera = opening = last.camera;
+		}
 		mounted = true;
 		scheme.addEventListener('change', look);
 		width.addEventListener('change', size);
@@ -319,7 +327,7 @@
 		<OneMap
 			bind:this={map} files={data.maps} {marks} {faces} {routes} {focus} {dark} {inset}
 			colour={record?.kind === 'film' ? pair('films') : pair('trips')}
-			camera={first.camera} start={focus?.points.size ? [...focus.points.values()] : core(marks.map((mark) => mark.point))}
+			camera={opening} start={focus?.points.size ? [...focus.points.values()] : core(marks.map((mark) => mark.point))}
 			onopen={open} onpoint={(value) => (pointed = value)} onmoving={(value) => (moving = value)}
 			onmove={(value) => ((camera = value), remember())} onready={(value) => (ground = value)} onfail={() => (failed = true)}
 		/>
