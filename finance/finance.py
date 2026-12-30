@@ -750,6 +750,10 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Separate broker deposits, withdrawals and investment gains in EUR",
     )
+    p_broker_returns.add_argument(
+        "--compare",
+        help="Compare reconstructed balances to a private Scalable max portfolio chart JSON",
+    )
     p_flows = sub.add_parser(
         "flows",
         parents=[sub_common],

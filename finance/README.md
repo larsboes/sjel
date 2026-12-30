@@ -269,6 +269,23 @@ A missing close, negative units or a matched transfer in progress leaves a gap.
 Corporate actions, price adjustments and booking times can affect estimates. Compare them with statements.
 Only measured snapshots supply the [gain comparison](#broker-funding-and-investment-gain).
 
+### Compare reconstructed balances with Scalable
+
+Save the output of `sc broker chart --timeframe max --json` in a new private file outside the repository.
+Run `./finance/finance broker-returns --compare "$chart"` with that file path in `chart`.
+Add `--json` for the broker dates, values and differences in cents.
+The [comparison](broker_returns.py) requires a matching portfolio and a distinct, increasing sequence of Berlin dates.
+It subtracts the broker balance from the reconstructed balance. A null difference means no independent estimate.
+The separate closing reference and shorter chart windows stay out of this comparison.
+
+The reconstruction also reads individual Scalable security charts in `Broker history/Security charts`.
+For `sc broker chart --isin "$isin" --timeframe max --json`, use the filename `<ISIN>.json`.
+Use `<ISIN>-1y.json` or `<ISIN>-6m.json` for the corresponding shorter windows.
+The latest timestamped EUR quote on a completed date takes precedence over a candle.
+The [price reader](price_history.py) can adjust earlier units for a recorded full-position split.
+It requires the same security on both legs and independent price evidence from nearby trades.
+Same-day swaps cancel before matching legs across days. Remaining differences can reflect quote times or unrecorded corporate actions.
+
 ## Statement coverage
 
 ```sh

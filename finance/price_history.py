@@ -5,6 +5,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, DecimalException
+from statistics import median
 from typing import NamedTuple
 
 from finance_io import quantize_money
@@ -91,6 +92,32 @@ def archives(folder):
     return [folder, *sorted(folder.glob("????-??-??"))]
 
 
+def chart_prices(path, isin, span, through):
+    """Read Scalable security quotes only. The portfolio valuation cannot supply prices."""
+    data = payload(path.read_text(encoding="utf-8"), "broker.chart")
+    if (
+        data["isin"] != isin
+        or data["currency"] != "EUR"
+        or data["source"] != "CONSOLIDATED"
+        or data["timeframe"] != span
+        or data["point_count"] != len(data["data_points"])
+    ):
+        raise ValueError("Check security chart identity and coverage.")
+    captured = datetime.fromtimestamp(path.stat().st_mtime, BERLIN).date()
+    result = {}
+    for row in data["data_points"]:
+        stamp = datetime.fromisoformat(row["timestamp_utc"])
+        price = Decimal(str(row["mid_price"]))
+        if not stamp.tzinfo or not price.is_finite() or price <= 0:
+            raise ValueError("Invalid security chart point.")
+        day = stamp.astimezone(BERLIN).date()
+        if day < min(through, captured) and (
+            day not in result or stamp > result[day][0]
+        ):
+            result[day] = (stamp, price)
+    return result
+
+
 def closes(ledger, history, through):
     # The guide can chart an underlying instead of the held security. Match exact IDs only.
     folders = archives(archive(ledger))
@@ -116,29 +143,90 @@ def closes(ledger, history, through):
                             marks[day][isin] = close
                 except BAD_DATA:
                     continue
+        # Prefer the last timestamped quote to an interval label on the same day.
+        quotes = {}
+        for span in ("max", "1y", "6m"):
+            try:
+                filename(isin, "max")
+                suffix = "" if span == "max" else "-" + span
+                path = archive(ledger) / "Security charts" / f"{isin}{suffix}.json"
+                if not path.is_file():
+                    continue
+                for day, point in chart_prices(path, isin, span, through).items():
+                    if day not in quotes or point[0] > quotes[day][0]:
+                        quotes[day] = point
+            except BAD_DATA:
+                continue
+        for day, (_, price) in quotes.items():
+            marks[day][isin] = price
     return marks
+
+
+def adjusted_units(history, marks):
+    """Match pre-split units to already adjusted prices. Never fit a ratio to the portfolio."""
+    swaps = defaultdict(list)
+    for m in history.values():
+        if m.side in ("SWAP_OUT", "SWAP_IN"):
+            swaps[m.isin].append(m)
+    result = {}
+    for isin, legs in swaps.items():
+        if len(legs) != 2 or {m.side for m in legs} != {"SWAP_IN", "SWAP_OUT"}:
+            continue
+        incoming, outgoing = sorted(legs, key=lambda m: m.side)
+        day = outgoing.day
+        if incoming.day != day or incoming.cancelled or outgoing.cancelled:
+            continue
+        earlier = [m for m in history.values() if m.isin == isin and m.day < day]
+        if sum(m.change for m in earlier) != outgoing.units:
+            continue
+        factor = incoming.units / outgoing.units
+        if Decimal("0.5") < factor < 2:
+            continue
+        # A recorded swap alone cannot establish which price basis the provider uses.
+        # Require two earlier trade dates and agreement of nearby price ratios within 20%.
+        dates = [d for d, quotes in marks.items() if isin in quotes and d < day]
+        ratios = defaultdict(list)
+        for m in earlier:
+            if m.side not in ("BUY", "SELL") or m.cancelled or not dates:
+                continue
+            near = min(dates, key=lambda d: (abs((d - m.day).days), d))
+            if abs((near - m.day).days) <= 15:
+                ratios[m.day].append(
+                    abs(m.amount) / (100 * m.units * marks[near][isin])
+                )
+        if len(ratios) >= 2 and all(
+            abs(median(r) / factor - 1) <= Decimal("0.2") for r in ratios.values()
+        ):
+            result[isin] = (day, factor)
+    return result
 
 
 def reconstruct(ledger, history, rows, through, excluded):
     """Value all units on the same day. Never fill gaps from another day or from a trade."""
     marks = closes(ledger, history, through)
+    adjustments = adjusted_units(history, marks)
     changes = defaultdict(Counter)
     cash = Counter()
     transfer_days = set()
-    outgoing = {}
-    for m in sorted(history.values(), key=lambda item: item.day):
+    deliveries = defaultdict(Counter)
+    for m in history.values():
         if m.change:
             changes[m.day][m.isin] += m.change
         if m.kind == "NON_TRADE_SECURITY_TRANSACTION":
             transfer_days.add(m.day)
             # Do not show a temporary loss between a departure and a matching arrival.
             key = (m.isin, m.units) if m.side.startswith("TRANSFER_") else "swap"
-            if m.change < 0:
-                outgoing.setdefault(key, m.day)
-            elif key in outgoing:
-                start = outgoing.pop(key)
+            deliveries[key][m.day] += 1 if m.change > 0 else -1
+    # A same-day swap can arrive in either order. Match same-day legs before crossing dates.
+    for legs in deliveries.values():
+        pending = []
+        for booked, count in sorted(legs.items()):
+            if count < 0:
+                pending.extend([booked] * -count)
+            for _ in range(min(count, len(pending))):
+                start = pending.pop(0)
                 transfer_days.update(
-                    start + timedelta(days=n) for n in range((m.day - start).days)
+                    start + timedelta(days=n) for n in range((booked - start).days)
                 )
     for day, _, amount, _ in rows:
         cash[day] += amount
@@ -155,6 +243,9 @@ def reconstruct(ledger, history, rows, through, excluded):
         if day not in excluded:
             months.add(day.strftime("%Y-%m"))
             active = {k: v for k, v in units.items() if v}
+            for isin, (split, factor) in adjustments.items():
+                if day < split and isin in active:
+                    active[isin] *= factor
             quotes = marks.get(day, {})
             if day in marks or not active:
                 if (
@@ -179,6 +270,7 @@ def reconstruct(ledger, history, rows, through, excluded):
     covered.update(d.strftime("%Y-%m") for d in excluded)
     return {
         "values": values,
+        "split_adjustments": len(adjustments),
         "missing_months": sorted(months - covered),
         "instruments": len(instruments(history)),
         "priced": len({k for prices_on_day in marks.values() for k in prices_on_day}),

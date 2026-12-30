@@ -3,8 +3,10 @@
 import hashlib
 import json
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
+from statistics import median
 
 import accounts_file
 import scalable
@@ -70,6 +72,10 @@ def identity(data):
     if not all(isinstance(part, str) and part.strip() for part in pair):
         raise ValueError("Missing broker identity.")
     return pair
+
+
+def series_id(owner):
+    return hashlib.sha256(json.dumps(owner).encode()).hexdigest()
 
 
 def movements(pages, held, day, owner):
@@ -189,7 +195,7 @@ def reading(day, folder):
     )
     point = {
         "day": day.isoformat(),
-        "series": hashlib.sha256(json.dumps(owner).encode()).hexdigest(),
+        "series": series_id(owner),
         "since": min((r[0] for r in rows), default=day).isoformat(),
         "cash": balance,
         "securities": securities,
@@ -292,9 +298,69 @@ def broker_returns(accounts, ledger, today):
     }
 
 
+def compare_history(report, path):
+    """Compare only independently reconstructed dates with the broker's longest series."""
+    raw = json.loads(Path(path).expanduser().read_text(), parse_float=Decimal)
+    try:
+        envelope = raw["data"]
+        chart = envelope["result"]
+        if (
+            raw["ok"] is not True
+            or raw["command"] != "broker.chart"
+            or chart["target"] != "portfolio"
+            or chart["timeframe"] != "max"
+            or chart["point_count"] != len(chart["data_points"])
+            or not report["points"]
+            or series_id(identity(envelope)) != report["points"][-1]["series"]
+        ):
+            raise ValueError("Check broker portfolio and chart coverage.")
+        estimates = {
+            p["day"]: p["securities"] + p["cash"] for p in report["estimates"]["values"]
+        }
+        rows = []
+        for point in chart["data_points"]:
+            stamp = datetime.fromisoformat(point["timestamp_utc"])
+            day = stamp.astimezone(scalable.BERLIN).date().isoformat()
+            if stamp.tzinfo is None or rows and rows[-1]["day"] >= day:
+                raise ValueError("Expected distinct increasing dates.")
+            value = cents(point["valuation"])
+            estimate = estimates.get(day)
+            rows.append(
+                {
+                    "day": day,
+                    "broker": value,
+                    "estimate": estimate,
+                    "difference": None if estimate is None else estimate - value,
+                }
+            )
+    except BAD_DATA as exc:
+        raise ValueError(
+            "Use the matching Scalable portfolio chart with timeframe max."
+        ) from exc
+    differences = [abs(p["difference"]) for p in rows if p["difference"] is not None]
+    return {
+        "days": rows,
+        "matched": len(differences),
+        "median_absolute_cents": median(differences) if differences else None,
+    }
+
+
 def cmd_broker_returns(args):
     ledger, accounts = accounts_file.paths(args)
     report = broker_returns(accounts, ledger, date.today())
+    if args.compare:
+        comparison = compare_history(report, args.compare)
+        if args.json:
+            print(json.dumps(comparison))
+        else:
+            print(
+                f"Matched {comparison['matched']} of {len(comparison['days'])} broker dates."
+            )
+            if comparison["matched"]:
+                print(
+                    f"Median absolute difference: {comparison['median_absolute_cents'] / 100:.2f} EUR"
+                )
+        return 0
     if args.json:
         print(json.dumps(report))
         return 0

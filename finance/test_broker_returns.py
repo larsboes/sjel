@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from broker_daily import daily
-from broker_returns import broker_returns
+from broker_returns import broker_returns, compare_history
 from price_history import archive, filename, prices
 from scalable import BERLIN
 from ledger_store import LEDGER_CSV_COLUMNS
@@ -186,6 +186,61 @@ class BrokerReturns(unittest.TestCase):
         self.snapshot(7)
         self.price(day=4)
         self.assertEqual(self.report()["estimates"]["values"], [])
+
+    def test_same_day_swaps_do_not_hide_the_dates_between_them(self):
+        for day in (3, 6):
+            for side in ("SWAP_IN", "SWAP_OUT"):
+                self.items.append(
+                    delivery(side, "A")
+                    | {"last_event_datetime": f"2030-01-{day:02d}T00:00:00Z"}
+                )
+        self.snapshot(7)
+        self.price(day=4)
+        self.assertEqual(self.report()["estimates"]["values"][0]["day"], "2030-01-04")
+
+    def test_split_requires_both_evidence_from_trades_and_a_recorded_swap(self):
+        buy = self.items[1]
+        buy.update(quantity=1, amount=-30)
+        self.items.append(buy | {"last_event_datetime": "2030-01-03T00:00:00Z"})
+        for side, quantity in (("SWAP_IN", 6), ("SWAP_OUT", 2)):
+            self.items.append(
+                delivery(side, "A")
+                | {"quantity": quantity, "last_event_datetime": "2030-01-05T00:00:00Z"}
+            )
+        self.snapshot(7, quantity=6)
+        for close, adjustments in ((10, 1), (30, 0)):
+            self.price(day=4, close=close)
+            estimates = self.report()["estimates"]
+            self.assertEqual(estimates["split_adjustments"], adjustments)
+            self.assertEqual(estimates["values"][0]["securities"], 6000)
+
+    def test_compare_matches_portfolio_and_keeps_unpriced_days_empty(self):
+        self.snapshot(5)
+        self.price()
+        chart = self.root / "max.json"
+        data = {
+            **OWNER,
+            "result": {
+                "timeframe": "max",
+                "target": "portfolio",
+                "point_count": 2,
+                "data_points": [
+                    {
+                        "timestamp_utc": f"2030-01-{day:02d}T20:00:00Z",
+                        "valuation": "99.99",
+                    }
+                    for day in (3, 5)
+                ],
+            },
+        }
+        raw = {"command": "broker.chart", "ok": True, "data": data}
+        chart.write_text(json.dumps(raw))
+        result = compare_history(self.report(), chart)
+        self.assertEqual([p["difference"] for p in result["days"]], [101, None])
+        data["portfolio_id"] = "elsewhere"
+        chart.write_text(json.dumps(raw))
+        with self.assertRaises(ValueError):
+            compare_history(self.report(), chart)
 
     def test_midnight_boundary_uses_the_completed_day(self):
         text = json.dumps(
