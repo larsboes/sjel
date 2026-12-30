@@ -255,3 +255,15 @@ test('an idea becomes a task with the same ID, and a reminder needs a date with 
 	set({ status: 'open', remind_at: '2027-01-05T09:00' });
 	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'open', minutes: 45, remind_at: '2027-01-05T09:00' });
 });
+
+test('a closed task knows its day, and an open one has none', () => {
+	createRecord(db, 'tasks', ME, { id: ID, name: 'Water the plants', values: {}, text: '' });
+	const set = (values: Record<string, unknown>) => changeRecords(db, 'tasks', ME, [{ id: ID, revision: readShared(db, 'tasks', ID)!.revision, values }]);
+	const { batch } = set({ status: 'done' });
+	expect(readShared(db, 'tasks', ID)!.fields.closed_on).toMatch(/^\d{4}-\d\d-\d\d$/);
+	undoChange(db, ME, batch);
+	expect(readShared(db, 'tasks', ID)!.fields).toEqual({});
+	set({ status: 'done' });
+	set({ status: 'doing' });
+	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'doing' });
+});

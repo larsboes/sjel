@@ -68,6 +68,7 @@ public final class SampleRecordServer: Sendable {
         }
         guard request.value(forHTTPHeaderField: "X-Sjel") == "1" else { return try refuse(403, "The header X-Sjel is missing.") }
         if id == "undo" {
+            if state.before.isEmpty, state.records.count == 1 { state.records = [] }
             state.records = state.before.map { old in
                 guard let now = state.records.first(where: { $0.id == old.id }), now != old else { return old }
                 return SharedRecord(id: old.id, name: old.name, revision: "\(Int(now.revision)! + 1)", fields: old.fields, text: old.text)
@@ -82,7 +83,10 @@ public final class SampleRecordServer: Sendable {
             return true
         }
         let before = state.records
-        if method == "POST" {
+        if method == "DELETE" {
+            guard state.records.contains(where: { $0.id == id }) else { return try refuse(404, "gone") }
+            state.records.removeAll { $0.id == id }
+        } else if method == "POST" {
             let new = try JSONDecoder().decode(New.self, from: request.httpBody!)
             guard validSize(new.values) else { return try refuse(422, "Dimensions must be text.") }
             if state.records.contains(where: { $0.id == new.id }) { return try refuse(409, "This ID is taken.") }

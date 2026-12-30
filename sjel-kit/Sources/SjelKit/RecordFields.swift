@@ -95,6 +95,7 @@ extension RecordKind {
             RecordField("due", "Due", .date),
             RecordField("remind_at", "Remind me", .moment),
             RecordField("minutes", "Minutes to plan", .whole),
+            RecordField("closed_on", "Closed on", .date),
             RecordField("goal", "Goal", .record, of: .goals),
             RecordField("url", "Link", .address),
             RecordField("summary", "Summary", .long),

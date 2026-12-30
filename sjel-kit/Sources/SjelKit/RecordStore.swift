@@ -250,6 +250,27 @@ public actor RecordStore {
         }
     }
 
+    /// Deletes a record. It needs the web app, which keeps the record for `undo`.
+    public func delete(_ kind: RecordKind, _ record: SharedRecord) async throws -> Outcome {
+        try await inOrder { store in
+            guard await store.canEdit(kind) else { throw Failure.readOnly }
+            do {
+                let saved: Saved = try await store.request("DELETE", "\(kind.rawValue)/\(record.id)", body: ["revision": record.revision])
+                try? await store.load(kind)
+                return .saved(batch: saved.batch)
+            } catch is Conflict { throw Failure.stale }
+        }
+    }
+
+    /// Takes a new record back that still waits on this device. False when it went out already.
+    public func withdraw(_ kind: RecordKind, id: String) async throws -> Bool {
+        try await inOrder { store in
+            let count = try await store.waitingCount()
+            try await store.updateOutbox { $0.waiting.removeAll { $0.isNew && $0.kind == kind && $0.change.record.id == id } }
+            return try await store.waitingCount() < count
+        }
+    }
+
     /// Takes a saved change back. Returns how many records changed again since and stay.
     public func undo(_ kind: RecordKind, batch: String) async throws -> Int {
         struct Answer: Decodable { let kept: Int }

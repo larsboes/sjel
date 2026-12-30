@@ -122,6 +122,8 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		due: { label: 'Due', type: 'date' },
 		remind_at: { label: 'Remind me', type: 'moment' },
 		minutes: { label: 'Minutes to plan', type: 'whole' },
+		/** The server sets it with the state, so the week review knows what got done. */
+		closed_on: { label: 'Closed on', type: 'date' },
 		goal: { label: 'Goal', type: 'record', of: 'goals' },
 		url: { label: 'Link', type: 'address' },
 		summary

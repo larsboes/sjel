@@ -5,6 +5,8 @@ import { FIELDS, isNoteKind, MOST_IN_FOCUS, type Field, type RecordKind } from '
 import { isPictureId } from '../life/pictures.js';
 import { hashOf } from './import.js';
 import { readTrip } from '../trips/service.js';
+import { ZONE } from '#lib/overview-time.js';
+import { localTime } from '#lib/trips/time.js';
 
 const refuse = (status: number, message: string): never => {
 	throw new RequestError(status, message);
@@ -237,6 +239,10 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 		else fields[name] = next;
 		links = links.filter((l) => l.in !== name || (Array.isArray(next) && next.includes(l.text)));
 		if (field.type === 'shelf' && next) links.push(shelfLink(db, name, next as string));
+	}
+	if (kind === 'tasks' && differs && 'status' in values && !('closed_on' in values)) {
+		if (fields.status !== 'done' && fields.status !== 'cancelled') delete fields.closed_on;
+		else if (JSON.parse(row.fields).status !== fields.status) fields.closed_on = localTime(Date.now(), ZONE).date;
 	}
 	return differs ? { ...row, fields: JSON.stringify(fields), links: JSON.stringify(links) } : row;
 }
