@@ -96,7 +96,7 @@
 			<h2>Why</h2>
 			{#if data.why}<p>{data.why}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>Say it in one line</button>{/if}
 			<h2>Done when</h2>
-			{#if data.doneWhen}<p>{data.doneWhen}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>What would you see?</button>{/if}
+			{#if goal.doneWhen}<p>{goal.doneWhen}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>What would you see?</button>{/if}
 		</section>
 	</div>
 	<div class="column">

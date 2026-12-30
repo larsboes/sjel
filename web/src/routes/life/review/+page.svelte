@@ -31,6 +31,7 @@
 			<div class="pane">
 				<p class="muted small number">{[upper(goal.area), `Until the end of ${goal.by}`].filter(Boolean).join(' · ')}</p>
 				<h1>{goal.name}</h1>
+				{#if goal.doneWhen}<p class="when"><span class="muted">Done when:</span> {goal.doneWhen}</p>{/if}
 				<p>Does this still matter to you?</p>
 			</div>
 		</article>
@@ -93,6 +94,10 @@
 	h1 {
 		font-size: 1.75rem;
 		overflow-wrap: anywhere;
+	}
+	.when {
+		overflow-wrap: anywhere;
+		white-space: pre-line;
 	}
 	.answers {
 		display: grid;

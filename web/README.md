@@ -764,7 +764,7 @@ A goal, and a pin on the board, is a [record](#records) that the app owns. Life 
 | `/life` | Goals in focus and later goals. **Plan by year** edits dates and optional euro targets together, with one undo. |
 | `/life/board` | Add a picture, line or link. **Choose** links pins to a new or existing goal. **Find a goal** frames its pins and shows the next step. |
 | `/life/goals/<id>` | Steps, why, done when, year, pins and searchable links to trips, events, places, gear, projects and rooms. |
-| `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. December counts as the end (`yearsAt`). |
+| `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. It shows what **Done when** says. December counts as the end (`yearsAt`). |
 
 An open goal with a positive `target_eur` connects to **Goal funding** in Explore.
 `/api/model` describes this relation. The graph omits amounts. Investments needs a year to include the cost.
