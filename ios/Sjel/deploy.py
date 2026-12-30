@@ -12,14 +12,18 @@ the last "Installed on" line, or the "error:" line, from the combined output.
 from __future__ import annotations
 
 import base64
+import fcntl
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -37,8 +41,6 @@ WEB_URL = Path.home() / ".config/sjel/web-url"
 RECEIPT = HERE / ".build/last-iphone-app"
 # A test that hangs fails after this time and does not block the other builds.
 TEST_SECONDS = 300
-SIMULATOR_NAME = "iPhone 18 Pro"
-SIMULATOR = f"platform=iOS Simulator,name={SIMULATOR_NAME}"
 SHELL = HERE.parent.parent / "shell"
 # A group holds the build slot for about two minutes.
 FLOW_GROUP = 5
@@ -243,32 +245,137 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     return build.wait()
 
 
-def shutdown_simulator() -> None:
-    subprocess.run(["xcrun", "simctl", "shutdown", SIMULATOR_NAME], capture_output=True)
-
-
-def boot_simulator() -> bool:
-    """Return whether this command started the simulator."""
-    boot = subprocess.run(
-        ["xcrun", "simctl", "boot", SIMULATOR_NAME], capture_output=True
+def select_simulator() -> str:
+    """Choose one iPhone on the newest usable iOS runtime, even across a runtime upgrade."""
+    inventory = json.loads(
+        subprocess.check_output(["xcrun", "simctl", "list", "--json"])
     )
-    # A running simulator rejects a second boot. Check readiness in either case.
-    started = boot.returncode == 0
+    runtime = max(
+        (
+            item
+            for item in inventory["runtimes"]
+            if item["isAvailable"] and ".SimRuntime.iOS-" in item["identifier"]
+        ),
+        key=lambda item: tuple(map(int, item["version"].split("."))),
+        default=None,
+    )
+    if runtime is None:
+        raise DeployError("Install an iOS simulator runtime in Xcode Settings.")
+    identifier = runtime["identifier"]
+    models = [
+        item
+        for item in runtime.get("supportedDeviceTypes", [])
+        if item.get("productFamily") == "iPhone"
+    ]
+    rank = {model["identifier"]: index for index, model in enumerate(models)}
+    phones = [
+        device
+        for device in inventory["devices"].get(identifier, [])
+        if device["isAvailable"]
+        and (
+            device["deviceTypeIdentifier"] in rank
+            or ".iPhone-" in device["deviceTypeIdentifier"]
+        )
+    ]
+    eprint(f"Using the iOS {runtime['version']} simulator.")
+    if phones:
+        # Keep the same destination across worktrees. Reuse an already running phone.
+        chosen = min(
+            phones,
+            key=lambda d: (
+                d["state"] != "Booted",
+                rank.get(d["deviceTypeIdentifier"], len(rank)),
+                d["udid"],
+            ),
+        )
+        return chosen["udid"]
+    if not models:
+        raise DeployError(f"Create an iPhone simulator for iOS {runtime['version']}.")
+    model = models[0]
+    return subprocess.check_output(
+        [
+            "xcrun",
+            "simctl",
+            "create",
+            f"Sjel {model['name']}",
+            model["identifier"],
+            identifier,
+        ],
+        text=True,
+    ).strip()
+
+
+def build_state() -> Path:
+    return Path(
+        os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build"
+    )
+
+
+@contextmanager
+def simulator_lock() -> Iterator[Path]:
+    """Serialize device changes across worktrees. Never wait for the build slot here."""
+    root = build_state() / "simulators"
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield root
+
+
+def try_exclusive_lock(fd: int) -> bool:
+    """Take the lock only if no other session holds a shared lock."""
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+@contextmanager
+def simulator_session() -> Iterator[str]:
+    """Keep the phone in use from destination selection through the last test group."""
+    with simulator_lock() as root:
+        udid = select_simulator()
+        users = (root / f"{udid}.users").open("a")
+        owned = root / f"{udid}.owned"
+        # A previous process may have died before cleanup. Never inherit a stale claim.
+        if try_exclusive_lock(users.fileno()):
+            owned.unlink(missing_ok=True)
+        fcntl.flock(users, fcntl.LOCK_SH)
+    with users:
+        try:
+            yield udid
+        finally:
+            with simulator_lock():
+                fcntl.flock(users, fcntl.LOCK_UN)
+                if try_exclusive_lock(users.fileno()) and owned.exists():
+                    shutdown_simulator(udid)
+                    owned.unlink()
+
+
+def shutdown_simulator(udid: str) -> None:
+    result = subprocess.run(
+        ["xcrun", "simctl", "shutdown", udid], capture_output=True, text=True
+    )
+    if result.returncode:
+        eprint(f"Simulator shutdown failed: {result.stderr.strip()}")
+
+
+def boot_simulator(udid: str) -> None:
+    with simulator_lock() as root:
+        boot = subprocess.run(["xcrun", "simctl", "boot", udid], capture_output=True)
+        # A running simulator rejects a second boot. Never claim a manual boot.
+        if boot.returncode == 0:
+            (root / f"{udid}.owned").touch()
     try:
         ready = subprocess.run(
-            ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME],
+            ["xcrun", "simctl", "bootstatus", udid],
             capture_output=True,
             timeout=TEST_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        if started:
-            shutdown_simulator()
         raise DeployError("Simulator startup timed out. Retry the test.") from None
     if ready.returncode:
-        if started:
-            shutdown_simulator()
         raise DeployError("Simulator startup failed. Check the simulator and retry.")
-    return started
 
 
 def built_app(options: list[str]) -> Path:
@@ -476,7 +583,7 @@ def run_tests(
     return status
 
 
-def test_options(destination: str) -> list[str]:
+def test_options(udid: str) -> list[str]:
     return [
         "-project",
         f"{PROJECT}.xcodeproj",
@@ -485,7 +592,7 @@ def test_options(destination: str) -> list[str]:
         "-configuration",
         "Debug",
         "-destination",
-        destination,
+        f"platform=iOS Simulator,id={udid}",
         "-derivedDataPath",
         str(HERE / ".build/SimDD"),
     ]
@@ -508,22 +615,19 @@ def unit_tests(classes: list[str]) -> int:
     slot = [str(SHELL / "build-slot")]
     names = [f"SjelTests/{name}" for name in classes] or ["SjelTests"]
     bundle = HERE / ".build/SjelTests.xcresult"
-    options = test_options(SIMULATOR)
-    if status := xcodebuild(
-        [*options, "-only-testing:SjelTests", "build-for-testing"], slot
-    ):
-        return status
-    started = boot_simulator()
-    try:
+    with simulator_session() as udid:
+        options = test_options(udid)
+        if status := xcodebuild(
+            [*options, "-only-testing:SjelTests", "build-for-testing"], slot
+        ):
+            return status
+        boot_simulator(udid)
         status = run_tests(
             bundle,
             [*options, "-parallel-testing-enabled", "NO", *test_selection(names)],
             "test-without-building",
             slot,
         )
-    finally:
-        if started:
-            shutdown_simulator()
     if not status and classes and not passed_flows(bundle):
         eprint("No selected unit test passed. Check the class names and test target.")
         return 1
@@ -569,10 +673,7 @@ def passed_flows(bundle: Path) -> set[str]:
 
 def failed_flows() -> Path:
     """Holds the flows that failed in the last run of each, in any worktree."""
-    state = (
-        os.environ.get("SJEL_BUILD_STATE") or Path.home() / ".local/state/sjel/build"
-    )
-    return Path(state) / "failed-flows.json"
+    return build_state() / "failed-flows.json"
 
 
 def read_failed() -> set[str]:
@@ -586,7 +687,6 @@ def ui_flows(only: list[str], again: bool = False, stop: bool = False) -> int:
     """Builds once, then runs the flows in groups. Each step waits in the build slot, so other builds go in between.
     A flow that passed with the same content does not run again, so an ended run continues where it stopped.
     Flows that failed last time go first. With `stop`, a failed group ends the run: a fix changes the app, so the passes of the others would not count."""
-    slot = [str(SHELL / "build-slot")]
     flows = only or all_ui_tests()
     if mark := None if again else flow_mark(""):
         recent = time.time() - PASSED_SECONDS
@@ -604,10 +704,17 @@ def ui_flows(only: list[str], again: bool = False, stop: bool = False) -> int:
     if not flows:
         return 0
     xcodegen()
-    status = xcodebuild([*test_options(SIMULATOR), "build-for-testing"], slot)
+    with simulator_session() as udid:
+        return run_ui_groups(flows, stop, udid)
+
+
+def run_ui_groups(flows: list[str], stop: bool, udid: str) -> int:
+    slot = [str(SHELL / "build-slot")]
+    options = test_options(udid)
+    status = xcodebuild([*options, "build-for-testing"], slot)
     if status != 0:
         return status
-    boot_simulator()
+    boot_simulator(udid)
     known = read_failed()
     flows.sort(key=lambda flow: flow.split("/")[-1] not in known)
     before = flow_mark("")
@@ -619,7 +726,7 @@ def ui_flows(only: list[str], again: bool = False, stop: bool = False) -> int:
         bundle = HERE / f".build/SjelUITests-{start // FLOW_GROUP + 1}.xcresult"
         result = run_tests(
             bundle,
-            [*test_options(SIMULATOR), *test_selection(group)],
+            [*options, "-parallel-testing-enabled", "NO", *test_selection(group)],
             "test-without-building",
             slot,
         )
@@ -1042,5 +1149,13 @@ def cli(argv: list[str]) -> int:
     return 1
 
 
+def stop_tests(number: int, _frame: object) -> None:
+    # Let the simulator session release its lock on cancellation.
+    raise SystemExit(128 + number)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("--test", "--ui-test"):
+        signal.signal(signal.SIGTERM, stop_tests)
+        signal.signal(signal.SIGHUP, stop_tests)
     sys.exit(cli(sys.argv[1:]))
