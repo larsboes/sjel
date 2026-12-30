@@ -7,6 +7,7 @@ import { answers } from './answers/migrations.js';
 import { backupDatabase, backupPath, migrate, openDatabase } from './database.js';
 import { finance } from './finance/migrations.js';
 import { gear } from './gear/migrations.js';
+import { NODE_MAPS_DIR } from './maps/files.js';
 import { SnapshotStore } from './overview/snapshots.js';
 import { projects } from './projects/migrations.js';
 import { records } from './records/migrations.js';
@@ -18,7 +19,7 @@ import { rooms } from './rooms/migrations.js';
 const AREAS = [records, trips, gear, rooms, settings, answers, projects, finance];
 const NODE_DATA_DIR = '/var/lib/sjel-data/app';
 
-type App = { dataDir: string; allowed: Allowed; db: Database; snapshots: SnapshotStore };
+type App = { dataDir: string; mapsDir: string; allowed: Allowed; db: Database; snapshots: SnapshotStore };
 let app: App | undefined;
 
 export function startApp(): void {
@@ -45,7 +46,8 @@ export function startApp(): void {
 	if (!allowed.admins.size) console.warn('SJEL_ADMINS is empty, so every login is refused.');
 	if (!dev && !allowed.devices.size)
 		console.warn('SJEL_DEVICES is empty, so every device is refused.');
-	app = { dataDir, allowed, db, snapshots: new SnapshotStore(join(dataDir, 'snapshots')) };
+	const mapsDir = process.env.SJEL_MAPS_DIR || (dev ? join(dataDir, 'maps') : NODE_MAPS_DIR);
+	app = { dataDir, mapsDir, allowed, db, snapshots: new SnapshotStore(join(dataDir, 'snapshots')) };
 	process.once('sveltekit:shutdown' as never, () => db.close());
 }
 
