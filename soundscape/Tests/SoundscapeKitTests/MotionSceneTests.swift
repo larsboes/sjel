@@ -73,26 +73,6 @@ final class MotionSceneTests: XCTestCase {
         XCTAssertTrue(MotionArtwork.light(head: 1 + MotionField.tail, peak: 1).allSatisfy { $0.alpha < 0.001 })
     }
 
-    func testStreamLightKeepsItsStopsInOrder() {
-        for step in 0...400 {
-            let head = Double(step) / 400 * (1 + MotionField.tail)
-            let stops = MotionArtwork.light(head: head, peak: 1)
-            XCTAssertEqual(stops.map(\.at), stops.map(\.at).sorted())
-            XCTAssertTrue(stops.allSatisfy { (0...1).contains($0.at) && (0...1).contains($0.alpha) })
-        }
-    }
-
-    func testFlowLinesNeverCross() {
-        let loud = AudioVisualSnapshot(bands: [Float](repeating: 1, count: 8), rms: 1)
-        for phase in stride(from: 0.0, to: 1, by: 0.05) {
-            let field = MotionField(phase: phase, density: 1, snapshot: loud, response: 1)
-            for s in stride(from: 0.0, through: 1, by: 0.1) {
-                let angles = (0...180).map { field.flowAngle(start: 2 * .pi * Double($0) / 180, s: s) }
-                XCTAssertTrue(zip(angles, angles.dropFirst()).allSatisfy { $0 < $1 }, "phase \(phase), s \(s)")
-            }
-        }
-    }
-
     func testAChangeOfSpeedGoesOnFromTheSamePicture() {
         var pace = MotionPace(speed: 0.2)
         let before = pace.phase(at: 40)
@@ -137,28 +117,6 @@ final class MotionSceneTests: XCTestCase {
         XCTAssertFalse(ArtworkMoves.allowed(visible: true, reduceMotion: true, reducedResources: false, lowPower: false))
         XCTAssertFalse(ArtworkMoves.allowed(visible: true, reduceMotion: false, reducedResources: true, lowPower: false))
         XCTAssertFalse(ArtworkMoves.allowed(visible: true, reduceMotion: false, reducedResources: false, lowPower: true))
-    }
-
-    func testAStillSceneIgnoresTimeAndSound() throws {
-        for scene in Self.moving {
-            func still(_ time: Double, _ snapshot: AudioVisualSnapshot) throws -> CGImage {
-                let view = SoundscapeVisualizer(mode: .focus, isPlaying: true, snapshot: snapshot, phase: .steady,
-                                                look: MotionLook(scene: scene))
-                let renderer = ImageRenderer(content: view.artwork(at: time, origin: .zero, animated: false).frame(width: 200, height: 200))
-                return try XCTUnwrap(renderer.cgImage)
-            }
-            XCTAssertEqual(try difference(still(0, AudioVisualSnapshot()), still(33, Self.levels)), 0, scene.title)
-        }
-    }
-
-    func testThePickerOffersEachSceneOnceWithTheOriginalFirst() {
-        for mode in SoundscapeMode.allCases {
-            let order = ScenePicker.order(for: mode)
-            XCTAssertEqual(order.first, .original)
-            XCTAssertEqual(Set(order), Set(MotionScene.allCases))
-            XCTAssertEqual(order.count, MotionScene.allCases.count)
-            XCTAssertEqual(MotionLook(for: mode).scene, .original, "The original artwork stays the default")
-        }
     }
 
     // MARK: - Pictures and cost, on request

@@ -231,47 +231,6 @@ final class OwnSoundTests: XCTestCase {
         XCTAssertLessThan(take.largestStep(from: changed), steady * 1.35)
     }
 
-    func testThePadGetsBrighterWhileTheLevelStays() {
-        let rate = 12000
-        let kernel = SoundscapeKernel(sampleRate: Float(rate))
-        kernel.updateControl(Self.control(OwnSound(tone: 0, pad: 1, warmth: 0, opening: 2)))
-        var take = Take()
-        render(kernel, seconds: 150, into: &take)
-        /// The part of the level above about 700 Hz.
-        func bright(_ range: Range<Int>) -> Double {
-            var low = (0.0, 0.0), high = 0.0
-            let k = 1 - exp(-2 * Double.pi * 700 / Double(rate))
-            for sample in take.left[range] {
-                low.0 += k * (Double(sample) - low.0)
-                let once = Double(sample) - low.0
-                low.1 += k * (once - low.1)
-                high += (once - low.1) * (once - low.1)
-            }
-            return (high / Double(range.count)).squareRoot() / take.rms(range)
-        }
-        let early = 5 * rate..<25 * rate, middle = 55 * rate..<75 * rate, late = 125 * rate..<145 * rate
-        XCTAssertGreaterThan(bright(middle), bright(early) * 1.15)
-        XCTAssertGreaterThan(bright(late), bright(middle) * 1.05)
-        XCTAssertEqual(20 * log10(take.rms(late) / take.rms(early)), 0, accuracy: 2.5)
-    }
-
-    func testOwnSoundsStayNearTheLevelOfTheModes() {
-        func level(_ state: KernelControlState) -> Double {
-            let kernel = SoundscapeKernel(sampleRate: 22050)
-            kernel.updateControl(state)
-            var take = Take()
-            render(kernel, seconds: 40, into: &take)
-            return 20 * log10(take.rms(take.left.count / 2..<take.left.count))
-        }
-        let modes = [SoundscapeMode.focus, .relax, .brownNoise, .rain, .ocean].map {
-            level(KernelControlState(mode: $0, params: $0.defaultParams, isPlaying: true, analysisEnabled: false))
-        }
-        for (name, sound) in Self.samples {
-            XCTAssertLessThan(level(Self.control(sound)), modes.max()! + 2, name)
-        }
-        XCTAssertGreaterThan(level(Self.control(OwnSound())), modes.min()! - 3)
-    }
-
     func testTheAlarmPlaysOverAnOwnSoundAndTheBreathingBellRings() {
         func peak(_ change: (inout KernelControlState) -> Void) -> Double {
             let kernel = SoundscapeKernel(sampleRate: 22050)

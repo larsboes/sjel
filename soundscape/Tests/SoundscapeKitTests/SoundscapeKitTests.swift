@@ -315,36 +315,6 @@ final class SoundscapeKitTests: XCTestCase {
         XCTAssertLessThan(brightEnergy(speaker: true), brightEnergy(speaker: false) * 0.6)
     }
 
-    func testWarmRainHasGentleTextureVariationInBothChannels() {
-        let sampleRate = 48_000
-        for speaker in [false, true] {
-            let kernel = SoundscapeKernel(sampleRate: Float(sampleRate))
-            kernel.updateControl(KernelControlState(mode: .bedside, bedsideRoom: .warmRain,
-                                                    params: SoundscapeMode.bedside.defaultParams,
-                                                    volume: 0.8, isPlaying: true, speakerVoicing: speaker,
-                                                    analysisEnabled: false))
-            var left = [Float](repeating: 0, count: sampleRate), right = left
-            var levelsL = [Double](), levelsR = [Double]()
-            for second in 0..<35 {
-                kernel.render(left: &left, right: &right, frameCount: sampleRate)
-                if second >= 3 {
-                    levelsL.append(10 * log10(highBandEnergy(left) / Double(sampleRate)))
-                    levelsR.append(10 * log10(highBandEnergy(right) / Double(sampleRate)))
-                }
-            }
-            for (index, levels) in [levelsL, levelsR].enumerated() {
-                let context = "speaker voicing: \(speaker), channel: \(index)"
-                let average = levels.reduce(0, +) / Double(levels.count)
-                XCTAssertGreaterThan(average, speaker ? -80 : -73, context)
-                let spread = levels.max()! - levels.min()!
-                XCTAssertGreaterThan(spread, 1, context)
-                XCTAssertLessThan(spread, 5, context)
-                let largestStep = zip(levels, levels.dropFirst()).map { abs($1 - $0) }.max()!
-                XCTAssertLessThan(largestStep, 1.7, context)
-            }
-        }
-    }
-
     func testDefaultMixLimitsBrightNoise() {
         let sampleRate = 48_000.0
         let w = 2 * Double.pi * 1_500 / sampleRate

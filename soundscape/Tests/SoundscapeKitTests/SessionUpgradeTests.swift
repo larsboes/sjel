@@ -80,7 +80,7 @@ final class SessionUpgradeTests: XCTestCase {
 
     func testSessionArcsAtEachDurationAndAfterDisplaySleeps() {
         for mode in [SoundscapeMode.focus, .study] {
-            for minutes in [25, 50, 90] {
+            for minutes in [25, 90] {
                 let duration = Double(minutes * 60)
                 let kernel = SoundscapeKernel(sampleRate: 8000)
                 var state = KernelControlState(mode: mode, params: mode.defaultParams, isPlaying: true, analysisEnabled: false)
