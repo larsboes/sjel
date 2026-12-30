@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { Option } from '#lib/ui/filter.js';
 
@@ -21,6 +21,8 @@
 	};
 	let { label, search, name, legend, options, selected, result, remote = false, more, actions }: Props = $props();
 	let form: HTMLFormElement;
+	/** Bound, because a plain value would wipe the letters that somebody types before the page has started. */
+	let text = $derived(search);
 
 	const PAUSE = 180;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,7 +31,10 @@
 		if (remote && (event.target as Element).matches('[type="search"]')) timer = setTimeout(update, PAUSE);
 		else update();
 	}
-	$effect(() => () => clearTimeout(timer));
+	onMount(() => {
+		if (text !== search) update();
+		return () => clearTimeout(timer);
+	});
 
 	// The address holds the filters, so a reload, a link and Back show the same list. It also works without JS.
 	function update() {
@@ -57,7 +62,7 @@
 			id="search"
 			type="search"
 			name="q"
-			value={search}
+			bind:value={text}
 			placeholder={label}
 			autocomplete="off"
 			autocapitalize="none"

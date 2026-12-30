@@ -456,6 +456,21 @@ async (page, { origin, trip, engine, workers, filter }) => {
 				await tab.waitForURL(origin + href);
 			}
 		},
+		async 'type in a search before the page has started'(tab) {
+			let start;
+			const held = new Promise((resolve) => (start = resolve));
+			await tab.route('**/_app/**/*.js', async (route) => {
+				await held;
+				await route.continue();
+			});
+			await tab.goto(`${origin}/gear`, { waitUntil: 'commit' });
+			const search = tab.getByRole('searchbox', { name: 'Search gear' });
+			await search.pressSequentially('jacket');
+			start();
+			await tab.getByText('1 of 12 items').or(tab.getByText('1 of 13 items')).waitFor();
+			is('the field keeps the letters', await search.inputValue(), 'jacket');
+			is('the address holds the filter', new URL(tab.url()).searchParams.get('q'), 'jacket');
+		},
 		async 'filter without a request and go back at once'(tab) {
 			await tab.goto(`${origin}/gear`);
 			const asked = [];
