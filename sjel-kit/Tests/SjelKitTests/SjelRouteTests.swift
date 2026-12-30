@@ -5,7 +5,7 @@ import Testing
 @Suite struct SjelRouteTests {
     static let all: [SjelRoute] = [
         .today, .soundscape, .sleep, .headphones, .reflect, .reflectCheckIn, .vault, .bike, .transit,
-        .photos, .calendar, .documents, .rooms, .gear, .homelab, .web, .media(link: nil), .media(link: "https://example.com/v?a=1&b=2"),
+        .photos, .calendar, .documents, .rooms, .gear, .homelab, .web(.life), .web(.rooms), .media(link: nil), .media(link: "https://example.com/v?a=1&b=2"),
         .package("zod"), .package("@types/node"), .decision("sec-0042"),
         .project("own/alpha"), .project("own/alpha/web app"), .project("security"),
         .technology("TypeScript 7"), .technology("C++ & C#/x"), .technology("stack"),

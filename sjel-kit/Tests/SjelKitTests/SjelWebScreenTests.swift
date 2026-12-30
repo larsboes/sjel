@@ -25,21 +25,35 @@ import WebKit
     /// The view goes when the owner opens another part of the app. The next one starts where it was.
     @Test func opensThePageThatWasOpenLast() async throws {
         let server = try #require(URL(string: "https://last.example"))
-        let first = SjelWebModel(server: server)
-        #expect(first.wanted == server)
-        let html = "<!doctype html><script>history.pushState({}, '', '/rooms')</script>"
-        for try await event in first.page.load(simulatedRequest: URLRequest(url: server), responseHTML: html) where event == .finished { break }
+        let first = SjelWebModel(server: server, start: .area(.rooms))
+        #expect(first.wanted.absoluteString == "https://last.example/rooms")
+        let html = "<!doctype html><script>history.pushState({}, '', '/rooms/north/2')</script>"
+        for try await event in first.page.load(simulatedRequest: URLRequest(url: first.wanted), responseHTML: html) where event == .finished { break }
         _ = try await first.page.callJavaScript("return location.pathname")
         first.remember()
-        let trip = SjelWebModel(server: server, startAt: ["trips", "north/east"])
+        let trip = SjelWebModel(server: server, start: .record(["trips", "north/east"]))
         #expect(trip.wanted.absoluteString == "https://last.example/trips/north%2Feast")
         trip.remember()
-        #expect(SjelWebModel(server: server).wanted.path() == "/rooms")
+        #expect(SjelWebModel(server: server, start: .area(.rooms)).wanted.path() == "/rooms/north/2")
+        #expect(SjelWebModel(server: server, start: .area(.wishlist)).wanted.path() == "/gear/wishlist", "each area remembers only its own page")
+    }
+
+    /// The web app looks for this name to leave out its menu.
+    @Test func saysThatItIsAScreen() async throws {
+        let model = SjelWebModel(server: Self.server, start: .area(.life))
+        for try await event in model.page.load(simulatedRequest: URLRequest(url: Self.server), responseHTML: "<!doctype html>") where event == .finished { break }
+        let agent = try await model.page.callJavaScript("return navigator.userAgent") as? String
+        #expect(agent?.contains(SjelWebModel.agent) == true)
+    }
+
+    @Test func everyAreaHasItsOwnPage() {
+        #expect(Set(SjelWebArea.allCases.map(\.path)).count == SjelWebArea.allCases.count)
+        #expect(SjelRoute(url: URL(string: "sjel://web")!) == nil, "the whole web app is no screen any more")
     }
 
     @Test func showsThatTheHomelabIsAway() async throws {
         // Nothing listens on port 9.
-        let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")))
+        let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")), start: .area(.life))
         await model.run()
         #expect(model.state == .problem(.away))
     }

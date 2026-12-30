@@ -27,7 +27,21 @@ enum SjelNavigationTests {
         #expect(Set(rows.map(\.name)).count == rows.count)
         #expect(Set(rows.map(\.route)).count == rows.count - 1, "only Settings shares the route of Today")
         #expect(SjelTool.systemPermissions.info.route == .today)
-        #expect(SjelTool.allCases.filter { $0.info.group == nil } == [.today, .web, .systemPermissions], "every other tool is in the sidebar")
+        #expect(SjelTool.allCases.filter { $0.info.group == nil } == [.today, .systemPermissions], "every other tool is in the sidebar")
+    }
+
+    /// A page of the web app sits beside its native neighbour, and its link opens it there.
+    @Test static func webPagesAreToolsOfTheirOwn() {
+        for area in SjelWebArea.allCases {
+            let place = SjelRoute.web(area).macPlace
+            if [.finance, .mac].contains(area) {
+                #expect(place.tool.webArea == nil, "the Mac has its own \(area)")
+            } else {
+                #expect(place.tool.webArea == area, "\(area)")
+            }
+        }
+        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.life.sidebarRow == .life)
+        #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 
     @Test static func settingsIsSearchableByContent() {

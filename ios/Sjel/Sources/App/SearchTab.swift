@@ -187,7 +187,6 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Calendar", symbol: "calendar", words: "events appointments today", place: SjelPlace(tab: .today, page: .todayList(.calendar))),
         SearchPlace(title: "Tasks", symbol: "checklist", words: "todo due projects", place: SjelPlace(tab: .today, page: .todayList(.tasks))),
         SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions nightly checks", place: SjelPlace(tab: .today, page: .todayList(.needs))),
-        SearchPlace(title: "Web", symbol: "globe", words: "website pages finance places rooms 3D splat Gaussian walkthrough map", place: SjelPlace(tab: .library, page: .library(.web))),
         SearchPlace(title: "Inbox", symbol: "tray.fill", words: "notes triage", place: SjelPlace(tab: .library, page: .library(.inbox))),
         SearchPlace(title: "Sleep", symbol: "bed.double.fill", words: "night alarm wake", place: SjelPlace(tab: .soundscape, page: .sleepPlan)),
         SearchPlace(title: "Journal and Study", symbol: "book.closed.fill", words: "reflect mood cards vocabulary insights", place: SjelPlace(tab: .library, page: .library(.reflect))),
@@ -207,7 +206,9 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Map", symbol: "point.3.connected.trianglepath.dotted", words: "project connections graph", place: SjelPlace(tab: .library, page: .library(.map(nil)))),
         SearchPlace(title: "Homelab", symbol: "server.rack", words: "nodes machines server services", place: SjelPlace(tab: .library, page: .library(.homelab))),
         SearchPlace(title: "Settings", symbol: "gearshape", words: "vault health appearance reminders", place: SjelPlace(sheet: .settings)),
-    ]
+    ] + SjelWebArea.allCases.filter { $0 != .places }.map { area in // Travel has its own places.
+        SearchPlace(title: area.title, symbol: area.symbol, words: area.words, place: SjelPlace(tab: .library, page: .library(.web(area))))
+    }
     /// What shows before the first letter.
     private static let first = 5
 

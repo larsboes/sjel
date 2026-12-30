@@ -11,10 +11,7 @@ struct LibraryTab: View {
             LibraryView(services: services, picking: $navigator.pickingVault, present: { navigator.sheet = $0 })
                 .navigationDestination(for: LibraryPage.self) { page in
                     switch page {
-                    case .web:
-                        // The web app brings its own menu at the bottom.
-                        SjelWebScreen(server: Vault.webApp).navigationTitle("Web").toolbarTitleDisplayMode(.inline)
-                            .toolbarVisibility(.hidden, for: .tabBar)
+                    case .web(let area): WebAreaPage(area: area)
                     case .inbox: InboxTriageView()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
@@ -54,8 +51,8 @@ private struct LibraryView: View {
         let contents = services.vaultContents
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
-            SjelGroup { row("Web", "globe", .web, detail: "Finance, places and 3D rooms") }
             SjelGroup("Personal") {
+                row(.life)
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
                 row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
                 HStack(spacing: SjelSpacing.s) {
@@ -68,6 +65,8 @@ private struct LibraryView: View {
                     .accessibilityIdentifier("sjel.library.gallery")
                 }
                 row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
+                row(.people)
+                row(.finance)
             }
             SjelGroup("Workshop") {
                 row("Projects", "folder.fill", .projects, value: services.projects.answer?.glance)
@@ -75,10 +74,12 @@ private struct LibraryView: View {
                 row("Packages", "shippingbox.fill", .packages)
                 row("GitHub", "star.fill", .repositories)
                 row("Map", "point.3.connected.trianglepath.dotted", .map(nil))
+                row(.atlas)
             }
             SjelGroup("System") {
                 row("Security", "shield.fill", .security, value: services.projects.answer?.security?.glance)
                 row("Homelab", "server.rack", .homelab, value: services.machines)
+                row(.mac)
             }
         }
         .navigationTitle("Library")
@@ -94,9 +95,20 @@ private struct LibraryView: View {
     private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
     private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
 
+    private func row(_ area: SjelWebArea) -> some View { row(area.title, area.symbol, .web(area)) }
+
     private func row(_ title: String, _ symbol: String, _ page: LibraryPage, detail: String? = nil, value: String? = nil) -> some View {
         NavigationLink(value: page) { SjelGroupRow(title, detail: detail, systemImage: symbol, value: value) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("sjel.library.\(page.id)")
+    }
+}
+
+/// One page of the web app as a page of this app. The tab bar stays, because the page has no menu of its own here.
+struct WebAreaPage: View {
+    let area: SjelWebArea
+
+    var body: some View {
+        SjelWebScreen(server: Vault.webApp, area: area).navigationTitle(area.title).toolbarTitleDisplayMode(.inline)
     }
 }

@@ -71,6 +71,12 @@ private struct VaultPage<Content: View>: View {
     SjelCard { SjelRow(title, detail: detail, systemImage: systemImage) { SjelChevron() } }
 }
 
+@MainActor private func webCard(_ area: SjelWebArea, detail: String) -> some View {
+    NavigationLink(value: LibraryPage.web(area)) { linkCard(area.title, detail: detail, systemImage: area.symbol) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sjel.vault.web-\(area.rawValue)")
+}
+
 /// The same screen as Photo & Scan in the Capture menu.
 @MainActor private func captureCard(_ detail: String, present: @escaping (AppSheet) -> Void) -> some View {
     Button { present(.capture) } label: {
@@ -95,6 +101,7 @@ struct RoomsPage: View {
                 }
                 .font(.subheadline)
             }
+            webCard(.rooms, detail: "Walk through a trained room and try a layout.")
             if contents.flats.isEmpty {
                 ContentUnavailableView(
                     "No Flats Found",
@@ -128,6 +135,7 @@ struct GearPage: View {
                 linkCard("All Gear", detail: "Search, filter, and set the room and shelf.", systemImage: "square.grid.2x2")
             }
             .buttonStyle(.plain)
+            webCard(.wishlist, detail: "Compare wishes and decide on each one.")
             SjelCard {
                 DisclosureGroup(isExpanded: $scanListExpanded) {
                     LazyVStack(alignment: .leading, spacing: 0) {

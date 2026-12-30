@@ -1,23 +1,29 @@
 import SwiftUI
 import WebKit
 
-/// The whole web app inside the Swift apps, with its own menu. A new page there needs no new version of the apps.
-/// `web/README.md#the-web-app-in-the-apps` owns the contract. For a page that must open without a connection, see `HomelabMapScreen`.
+/// One page of the web app as a screen of the Swift apps. The page leaves out the menu of the web app.
+/// `web/README.md#single-web-screens` owns the contract. For a page that must open without a connection, see `HomelabMapScreen`.
 public struct SjelWebScreen: View {
     /// The address of the web app. Nil in a test and on a device without the address.
     let server: URL?
 
-    private let startAt: [String]
+    private let start: SjelWebModel.Start
 
-    /// A link to a record always opens that path and leaves the main Web page where it was.
-    public init(server: URL?, startAt: [String] = []) {
+    /// An area. It opens again where the owner left it, until the app quits.
+    public init(server: URL?, area: SjelWebArea) {
         self.server = server
-        self.startAt = startAt
+        start = .area(area)
+    }
+
+    /// One record, such as a trip. It always opens that path.
+    public init(server: URL?, record path: [String]) {
+        self.server = server
+        start = .record(path)
     }
 
     public var body: some View {
         if let server {
-            SjelWebPage(server: server, startAt: startAt)
+            SjelWebPage(server: server, start: start)
         } else {
             ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
         }
@@ -30,8 +36,8 @@ private struct SjelWebPage: View {
     @State private var model: SjelWebModel
     @State private var attempt = 0
 
-    init(server: URL, startAt: [String]) {
-        _model = State(initialValue: SjelWebModel(server: server, startAt: startAt))
+    init(server: URL, start: SjelWebModel.Start) {
+        _model = State(initialValue: SjelWebModel(server: server, start: start))
     }
 
     var body: some View {
@@ -72,7 +78,7 @@ private struct SjelWebPage: View {
                 #endif
             }
             #if os(iOS)
-            // The menu of the page floats at the bottom edge. At the top the page would start below the bar and get no inset.
+            // The page runs below the tab bar. At the top it would start below the bar and get no inset.
             .ignoresSafeArea(edges: .bottom)
             #endif
             .accessibilityIdentifier("sjel.web")
@@ -133,17 +139,33 @@ private struct SjelWebPage: View {
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    /// The page that was open last, until the app quits. The view goes when the owner opens another part of the app.
+    enum Start { case area(SjelWebArea), record([String]) }
+
+    /// The web app leaves out its menu for this name in the user agent: `isScreen` in `web/src/lib/screens/embedded.ts`.
+    static let agent = "SjelScreen/1"
+
+    /// The page of each area that was open last, until the app quits. The view goes when the owner opens another part of the app.
     private static var last: [URL: URL] = [:]
 
-    private let remembersPage: Bool
+    /// The first page of an area. Nil for a record, which is not remembered.
+    @ObservationIgnored private let areaStart: URL?
 
-    init(server: URL, startAt: [String] = []) {
+    init(server: URL, start: Start) {
         self.server = server
-        remembersPage = startAt.isEmpty
-        wanted = startAt.isEmpty ? Self.last[server] ?? server : startAt.reduce(server) { $0.appending(component: $1) }
+        func address(_ path: [String]) -> URL { path.reduce(server) { $0.appending(component: $1) } }
+        switch start {
+        case .area(let area):
+            let first = address(area.path)
+            areaStart = first
+            wanted = Self.last[first] ?? first
+        case .record(let path):
+            areaStart = nil
+            wanted = address(path)
+        }
         let links = Links()
-        page = WebPage(navigationDecider: links)
+        var configuration = WebPage.Configuration()
+        configuration.applicationNameForUserAgent = Self.agent
+        page = WebPage(configuration: configuration, navigationDecider: links)
         links.model = self
         #if DEBUG
         page.isInspectable = true
@@ -195,7 +217,7 @@ private struct SjelWebPage: View {
     }
 
     func remember() {
-        if remembersPage { Self.last[server] = shownPage ?? wanted }
+        if let areaStart { Self.last[areaStart] = shownPage ?? wanted }
     }
 
     /// The list of WebKit reports no change when the page changes its address by itself. The address does.

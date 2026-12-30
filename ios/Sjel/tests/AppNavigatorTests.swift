@@ -22,7 +22,7 @@ final class AppNavigatorTests: XCTestCase {
             (.bike, SjelPlace(tab: .travel, page: .bike)),
             (.transit, SjelPlace(tab: .travel, page: .trips)),
             (.homelab, SjelPlace(sheet: .homelab)),
-            (.web, SjelPlace(tab: .library, page: .library(.web))),
+            (.web(.life), SjelPlace(tab: .library, page: .library(.web(.life)))),
             (.photos, nil),
             (.documents, nil),
             (.media(link: "https://example.com"), nil),
@@ -83,8 +83,8 @@ final class AppNavigatorTests: XCTestCase {
         XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
         XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
         XCTAssertEqual(SearchPlace.find("jour stu").map(\.title), ["Journal and Study"])
-        XCTAssertEqual(SearchPlace.find("3d rooms").first?.title, "Web")
-        XCTAssertEqual(SearchPlace.find("splat").first?.title, "Web")
+        XCTAssertEqual(SearchPlace.find("3d rooms").first?.title, "Rooms in 3D")
+        XCTAssertEqual(SearchPlace.find("splat").first?.title, "Rooms in 3D")
         XCTAssertEqual(SearchPlace.find("rooms").first?.title, "Rooms")
         XCTAssertTrue(SearchPlace.find("zzz").isEmpty)
         XCTAssertTrue(SearchPlace.find("?").isEmpty)
@@ -114,6 +114,7 @@ final class AppNavigatorTests: XCTestCase {
         XCTAssertEqual(LibraryPage.map("project:own/alpha").id, "map")
         XCTAssertEqual(LibraryPage.tool("uv").id, "tool")
         XCTAssertEqual(LibraryPage.homelab.id, "homelab")
+        XCTAssertEqual(LibraryPage.web(.life).id, "web-life")
     }
 
     func testLinksOpenAndClosePagesInsideATab() {

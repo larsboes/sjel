@@ -13,12 +13,12 @@ struct TodayListView: View {
             case .tasks: "Tasks"
             }
         }
-        /// The page of the web app that can change it. Tasks open in Obsidian.
-        var web: (title: String, path: String)? {
+        /// The page of the web app that shows more of it.
+        var web: SjelWebArea? {
             switch self {
-            case .calendar: ("Open the Week", "calendar")
-            case .needs: ("Open Security", "security")
-            case .tasks: nil
+            case .calendar: .calendar
+            case .needs: nil
+            case .tasks: .tasks
             }
         }
     }
@@ -47,8 +47,10 @@ struct TodayListView: View {
                     }
                 } footer: { Text("Shows every account in Calendar, also without a connection.") }
             }
-            if let web = page.web, let app = Vault.webApp {
-                Section { Button(web.title, systemImage: "safari") { openURL(app.appending(path: web.path)) } }
+            if let web = page.web {
+                Section { NavigationLink { WebAreaPage(area: web) } label: { Label(web.title, systemImage: web.symbol) } }
+            } else {
+                Section { Button("Security", systemImage: "shield") { openURL(SjelRoute.mac(.security).url) } }
             }
         }
         .animation(reduceMotion ? nil : .smooth, value: board.tasks)

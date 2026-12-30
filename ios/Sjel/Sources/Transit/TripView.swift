@@ -93,8 +93,7 @@ struct TripPage: View {
                 .sjelBackdrop(hour: TodayClock.hour)
                 .quickLookPreview($ticket)
             } else if trips.isLoaded {
-                SjelWebScreen(server: Vault.webApp, startAt: ["trips", id])
-                    .toolbarVisibility(.hidden, for: .tabBar)
+                SjelWebScreen(server: Vault.webApp, record: ["trips", id])
             } else {
                 ProgressView()
             }

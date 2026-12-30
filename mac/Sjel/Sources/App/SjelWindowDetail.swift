@@ -65,8 +65,10 @@ extension SjelWindow {
             CalendarReviewView().navigationTitle("Calendar Review")
         case .documents:
             DocumentReviewView().navigationTitle("Document Review")
-        case .web:
-            SjelWebScreen(server: SjelPaths.webApp).navigationTitle("Web")
+        case .week, .tasks, .investments, .life, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas:
+            if let area = tool?.webArea {
+                SjelWebScreen(server: SjelPaths.webApp, area: area).navigationTitle(area.title).id(area)
+            }
         case .finance:
             FinanceView().navigationTitle("Finance")
         case .trip:

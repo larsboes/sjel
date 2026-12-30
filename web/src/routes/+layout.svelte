@@ -16,7 +16,7 @@
 	const groups = $derived(groupsWith(data.trains));
 	const areas = $derived([...groups.flatMap((group) => group.areas), SETTINGS]);
 	let more = $state(false);
-	let search: Search;
+	let search = $state<Search>();
 	const skyNow = () => skyAt(localTime(Date.now(), ZONE).time);
 	let sky = $state(skyNow());
 	$effect(() => {
@@ -87,33 +87,35 @@
 {#snippet symbol(path: string)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>{/snippet}
 {#snippet loupe()}{@render symbol('M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20 20')}{/snippet}
 
-<div class="shell">
-	<header>
-		<a class="brand" href="/">Sjel</a>
-		<button type="button" class="find glass" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" onclick={() => search.open()}>
-			{@render loupe()}<span>Search</span><kbd aria-hidden="true">⌘K</kbd>
-		</button>
-		<nav class="glass" aria-label="Areas">
-			{#each groups as group (group.title)}
-				<p class="group" aria-hidden="true">{group.title}</p>
-				<ul>
-					{#each group.areas as { href, label, icon, phone } (href)}
-						<li class={{ wide: !phone }}>
-							<a {href} data-sveltekit-reload={href === '/explore'} aria-current={isIn(href) ? 'page' : undefined}>{@render symbol(icon)}{label}</a>
-						</li>
-					{/each}
-				</ul>
-			{/each}
-			<button type="button" aria-haspopup="dialog" class={['more', { here: areas.some(({ href, phone }) => !phone && isIn(href)) }]} onclick={() => (more = true)}>
-				{@render symbol('M4.500 7h15M4.500 12h15M4.500 17h15')}
-				More
+<div class={{ shell: true, screen: data.screen }}>
+	{#if !data.screen}
+		<header>
+			<a class="brand" href="/">Sjel</a>
+			<button type="button" class="find glass" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" onclick={() => search?.open()}>
+				{@render loupe()}<span>Search</span><kbd aria-hidden="true">⌘K</kbd>
 			</button>
-		</nav>
-		<div class="foot">
-			<a href={SETTINGS.href} aria-current={isIn(SETTINGS.href) ? 'page' : undefined}>{@render symbol(SETTINGS.icon)}{SETTINGS.label}</a>
-			<ThemeButton />
-		</div>
-	</header>
+			<nav class="glass" aria-label="Areas">
+				{#each groups as group (group.title)}
+					<p class="group" aria-hidden="true">{group.title}</p>
+					<ul>
+						{#each group.areas as { href, label, icon, phone } (href)}
+							<li class={{ wide: !phone }}>
+								<a {href} data-sveltekit-reload={href === '/explore'} aria-current={isIn(href) ? 'page' : undefined}>{@render symbol(icon)}{label}</a>
+							</li>
+						{/each}
+					</ul>
+				{/each}
+				<button type="button" aria-haspopup="dialog" class={['more', { here: areas.some(({ href, phone }) => !phone && isIn(href)) }]} onclick={() => (more = true)}>
+					{@render symbol('M4.500 7h15M4.500 12h15M4.500 17h15')}
+					More
+				</button>
+			</nav>
+			<div class="foot">
+				<a href={SETTINGS.href} aria-current={isIn(SETTINGS.href) ? 'page' : undefined}>{@render symbol(SETTINGS.icon)}{SETTINGS.label}</a>
+				<ThemeButton />
+			</div>
+		</header>
+	{/if}
 	<main id="content" tabindex="-1">
 		{#if connection.lostAt}
 			<p class="lost small" role="status">No connection. This page is from {formatClock(connection.lostAt)}.</p>
@@ -122,7 +124,7 @@
 	</main>
 </div>
 
-<Search bind:this={search} {areas} />
+{#if !data.screen}<Search bind:this={search} {areas} />{/if}
 {#if more}<MoreSheet {groups} {isIn} onclose={() => (more = false)} />{/if}
 
 <style>
@@ -207,6 +209,13 @@
 	}
 	main:focus {
 		outline: none;
+	}
+	/* One page inside the Swift apps: their bar floats over the page, and their title bar stands above it. */
+	:global(:root:has(.shell.screen)) {
+		--bar: env(safe-area-inset-bottom);
+	}
+	.screen main {
+		padding-bottom: calc(var(--bar) + 1.5rem);
 	}
 	.lost {
 		width: fit-content;
@@ -308,7 +317,7 @@
 		.more {
 			display: none;
 		}
-		.shell {
+		.shell:not(.screen) {
 			display: grid;
 			grid-template-columns: 15rem minmax(0, 1fr);
 			min-height: 100dvh;

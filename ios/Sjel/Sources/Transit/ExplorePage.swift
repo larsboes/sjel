@@ -105,6 +105,7 @@ struct ExplorePage: View {
                         if wantsPeople { hidePeople() } else { wantsPeople = true }
                     }
                     .disabled(copy == nil)
+                    NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
                     Button("My Location", systemImage: "location") { locating = true }
                         .disabled(locating || copy == nil)
                     Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }

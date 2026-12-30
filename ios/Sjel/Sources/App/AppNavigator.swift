@@ -10,8 +10,10 @@ enum SjelTab: Hashable {
 
 /// A page of the Library tab.
 enum LibraryPage: Hashable {
-    case web, inbox, reflect, gear, gallery, rooms, homelab, projects, security, tools, packages, repositories
+    case inbox, reflect, gear, gallery, rooms, homelab, projects, security, tools, packages, repositories
     case flat(String)
+    /// One page of the web app.
+    case web(SjelWebArea)
     /// By its name, such as `own/alpha`.
     case project(String)
     /// The list of tools with this one open.
@@ -26,7 +28,8 @@ enum LibraryPage: Hashable {
         case .project: "project"
         case .tool: "tool"
         case .map: "map"
-        case .web, .inbox, .reflect, .gear, .gallery, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
+        case .web(let area): "web-\(area.rawValue)"
+        case .inbox, .reflect, .gear, .gallery, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
         }
     }
 
@@ -78,7 +81,7 @@ extension SjelRoute {
         case .bike: SjelPlace(tab: .travel, page: .bike)
         case .transit: SjelPlace(tab: .travel, page: .trips)
         case .homelab: SjelPlace(sheet: .homelab)
-        case .web: SjelPlace(tab: .library, page: .library(.web))
+        case .web(let area): SjelPlace(tab: .library, page: .library(.web(area)))
         case .mac(.projects): SjelPlace(tab: .library, page: .library(.projects))
         case .project(let name): SjelPlace(tab: .library, page: .library(.project(name)))
         case .mac(.security), .securityTarget: SjelPlace(tab: .library, page: .library(.security))

@@ -91,6 +91,11 @@ struct TransitView: View {
                     }
                 }
                 if !trips.past.isEmpty { PastTrips(trips: trips.past) }
+                NavigationLink { WebAreaPage(area: .trips) } label: {
+                    SjelCard { SjelRow(SjelWebArea.trips.title, detail: "Plan a trip day by day.", systemImage: SjelWebArea.trips.symbol) { SjelChevron() } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sjel.travel.planner")
             }
             .padding(SjelSpacing.l)
         }

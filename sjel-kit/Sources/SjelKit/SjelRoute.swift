@@ -21,8 +21,8 @@ public enum SjelRoute: Hashable, Sendable {
     case gear
     /// `sjel://homelab`: the homelab nodes' status.
     case homelab
-    /// `sjel://web`: the whole web app.
-    case web
+    /// `sjel://web/<area>`: one page of the web app as a screen, such as `sjel://web/life`.
+    case web(SjelWebArea)
     /// `sjel://media?url=<link>`: a link for the Video tab, from a Share-menu Shortcut.
     case media(link: String?)
     case mac(MacSection)
@@ -82,7 +82,9 @@ public enum SjelRoute: Hashable, Sendable {
         case "rooms": self = .rooms
         case "gear": self = .gear
         case "homelab": self = .homelab
-        case "web": self = .web
+        case "web":
+            guard let area = path.first.flatMap(SjelWebArea.init) else { return nil }
+            self = .web(area)
         case "media":
             let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "url" }?.value
@@ -133,7 +135,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .rooms: components.host = "rooms"
         case .gear: components.host = "gear"
         case .homelab: components.host = "homelab"
-        case .web: components.host = "web"
+        case .web(let area): components.host = "web"; components.path = "/" + area.rawValue
         case .media(let link):
             components.host = "media"
             if let link { components.queryItems = [URLQueryItem(name: "url", value: link)] }
@@ -211,7 +213,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .rooms: "Rooms"
         case .gear: "Gear"
         case .homelab: "Homelab"
-        case .web: "Web"
+        case .web(let area): area.title
         case .media: "Media"
         case .mac(.needsYou): "Mac"
         case .mac(let section): section.title

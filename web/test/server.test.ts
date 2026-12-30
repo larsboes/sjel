@@ -245,6 +245,15 @@ test('a journey search reaches the search service only with its header and a sma
 	}
 });
 
+test('a page inside the Swift apps has no menu', async () => {
+	const menu = 'aria-label="Areas"';
+	const page = async (agent: string) => (await get('/life', { headers: { ...ME, 'User-Agent': agent } })).text();
+	expect(await page('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15')).toContain(menu);
+	const screen = await page('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 SjelScreen/1');
+	expect(screen).not.toContain(menu);
+	expect(screen).toContain('id="content"');
+});
+
 test('a page has a strict content security policy and is not stored', async () => {
 	const { headers } = await get('/', { headers: ME });
 	const policy = headers.get('content-security-policy')!;
