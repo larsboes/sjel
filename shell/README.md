@@ -55,6 +55,9 @@ Several sessions work on this Mac at the same time. These rules keep their build
   Normal releases reuse both light and Swift results. A failed repeat invalidates the matching pass.
   `verify-all --all` and `release --check` run everything. Changing either gate script invalidates every cached result.
 - **What a check reads.** `CHECKS` in [`affected`](affected) lists it for each check. A check without a list runs every time.
+  `EXCLUDE` removes paths from both the list and the sandbox. A page edit leaves the Python tests of `web/scripts` current.
+  An edit to a Python-only command such as `web/send-scans` leaves the web build and browser checks current.
+  Both checks use `web/smoke`, `web/load-trips` and the sample trips. Keep new commands in both lists until their uses are known.
   A check with a list runs in a sandbox that refuses all other files of the repository. So a gap in its list fails the check with `Operation not permitted`.
   `UNCONFINED` names the checks that cannot run in one. Only a complete run shows a gap in their list. A package that you change by hand in `node_modules` is not noticed.
 - **Not forever.** [`time-limit`](time-limit) ends a check that hangs, and the summary names it. It also ends the check when the command that started it is aborted or killed. The limits are `LIMIT` and `LIMITS` in `affected`.

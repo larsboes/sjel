@@ -233,6 +233,38 @@ class Remembered(unittest.TestCase):
         self.assertEqual(affected.differences(self.root, before, ["mac/Sjel"]), [])
         self.assertEqual(affected.differences(self.root, before, []), [path])
 
+    def test_web_checks_count_only_their_own_files_and_shared_inputs(self):
+        app = {"web", "web + smoke"}
+        scripts = {"web/scripts"}
+        shared = app | scripts
+        for path, want in {
+            "web/src/routes/+page.svelte": app,
+            "web/src/app.css": app,
+            "web/static/icon.png": app,
+            "web/test/flows-browser.js": app,
+            "web/test/server.test.ts": app,
+            "web/film_index.py": scripts,
+            "web/trips_api.py": scripts,
+            "web/send-films": scripts,
+            "web/test/test_new.py": scripts,
+            "web/load-trips": shared,
+            "web/smoke": shared,
+            "web/samples/trips-2027.json": shared,
+            "web/new-command": shared,
+            "web/src-other/data": shared,
+            "rail/service.py": shared,
+            "shell/affected": shared,
+        }.items():
+            before = {}
+            after = {path: "new"}
+            changed = {
+                name
+                for name in shared
+                if affected.mark(self.root, name, self.tools, before)
+                != affected.mark(self.root, name, self.tools, after)
+            }
+            self.assertEqual(changed, want, path)
+
     def test_a_failed_repeat_invalidates_a_recent_pass(self):
         affected.record(self.root, "rooms", ["true"])
         affected.record(self.root, "rooms", ["true", "--changed"])
@@ -332,6 +364,7 @@ class Lists(unittest.TestCase):
                 for path in paths:
                     self.assertTrue((ROOT / path).exists(), path)
         self.assertLessEqual(affected.UNCONFINED, set(affected.CHECKS))
+        self.assertLessEqual(set(affected.EXCLUDE), set(affected.CHECKS))
 
 
 @unittest.skipUnless(affected.can_confine(), "no sandbox-exec, or inside a sandbox")
@@ -369,6 +402,31 @@ class Confined(unittest.TestCase):
             self.assertEqual(self.reads(path), (True, True), path)
         for path in ("other/c", "rail/secret", ".gitignore", ".git/HEAD"):
             self.assertEqual(self.reads(path), (False, False), path)
+
+    def test_a_web_check_can_read_only_the_files_it_counts(self):
+        paths = [
+            "web/src/app.css",
+            "web/test/flows-browser.js",
+            "web/test/test_new.py",
+            "web/send-films",
+            "web/smoke",
+            "web/load-trips",
+        ]
+        for path in paths:
+            file = self.root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        with mock.patch.object(
+            affected, "CHECKS", {"web": ["web"], "web/scripts": ["web"]}
+        ):
+            for name in affected.CHECKS:
+                inputs = affected.suite_contents(self.root, name)
+                sandbox = affected.confinement(self.root, name)
+                for path in paths:
+                    run = subprocess.run(
+                        [*sandbox, "cat", path], cwd=self.root, capture_output=True
+                    )
+                    self.assertEqual(run.returncode == 0, path in inputs, (name, path))
 
     def test_a_linked_worktree_does_not_read_the_main_checkout(self):
         identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]

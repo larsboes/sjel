@@ -185,6 +185,19 @@ CHECKS = {
         "shell/hooks",
     ],
 }
+# Both the fingerprint and the sandbox exclude these paths. Keep the expressions in
+# the subset understood by both Python and sandbox-exec. Unknown inputs count for both.
+# web/smoke runs load-trips and uses the samples, so neither is Python-only.
+WEB_PYTHON = (
+    r"web/(check-live|export-life|export-trips|move-records|move-trips|pull-backup|"
+    r"push-snapshots|release|send-films|send-scans|unlock-node|film_index\.py|"
+    r"trips_api\.py|test/test[^/]*\.py)"
+)
+EXCLUDE = {
+    "web": WEB_PYTHON,
+    "web + smoke": WEB_PYTHON,
+    "web/scripts": r"web/((src|static)(/.*)?|test/[^/]+(-browser\.js|\.test\.ts))",
+}
 # These start a sandbox themselves, which macOS does not allow inside another one. Only a complete run shows a gap in
 # their list.
 UNCONFINED = {"web + smoke"}
@@ -348,11 +361,16 @@ def suite_contents(
 ) -> dict[str, str]:
     """A hash for each file that the suite is built from or reads, and for the gate. `files` is a snapshot to use."""
     watched = read_by(root, suite) | GATE
-    # Light checks include everything they declare, even files outside the Swift graph.
+    exclude = EXCLUDE.get(suite)
+    if files is None:
+        files = contents(root, watched)
+    # Light checks also include files outside the Swift graph.
     return {
         name: value
-        for name, value in (files or contents(root, watched)).items()
-        if within(name, watched) and (suite in CHECKS or build_input(name))
+        for name, value in files.items()
+        if within(name, watched)
+        and (suite in CHECKS or build_input(name))
+        and not (exclude and re.fullmatch(exclude, name))
     }
 
 
@@ -437,6 +455,9 @@ def confinement(root: Path, name: str) -> list[str]:
         for path in ignored
         if not GENERATED & set(Path(path).parts)
     ]
+    if pattern := EXCLUDE.get(name):
+        absolute = f"^{re.escape(str(root))}/{pattern}$"
+        hidden.append(f"(regex {json.dumps(absolute, ensure_ascii=False)})")
     profile = [
         "(version 1)(allow default)",
         f"(deny file-read-data {rule('subpath', main)} {rule('subpath', root)})",
@@ -489,7 +510,7 @@ def record(root: Path, names: str, command: list[str]) -> int:
                 (selection(file) if part else file).touch()
     if status and confined:
         print(
-            f"'Operation not permitted' for a file of this repository: add it to {names!r} in CHECKS, shell/affected."
+            f"'Operation not permitted' for a file of this repository: check CHECKS and EXCLUDE for {names!r} in shell/affected."
         )
     return status
 
