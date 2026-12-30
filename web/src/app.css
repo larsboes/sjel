@@ -112,6 +112,22 @@
 	background: radial-gradient(46rem 34rem at 4% -6%, var(--glow), transparent 72%), radial-gradient(44rem 40rem at 106% 18%, var(--far), transparent 70%),
 		radial-gradient(56rem 36rem at 40% 108%, var(--low), transparent 72%);
 }
+/* Safari on the iPhone shows only the page colour behind its own bars. So the sky fades into it there, without a hard edge. */
+@supports (-webkit-touch-callout: none) {
+	.sky::before,
+	.sky::after {
+		content: '';
+		position: fixed;
+		inset: 0 0 auto;
+		height: 7rem;
+		background: linear-gradient(var(--bg), transparent);
+	}
+	.sky::after {
+		inset: auto 0 0;
+		height: 11rem;
+		background: linear-gradient(transparent, var(--bg));
+	}
+}
 .sky[data-time='morning'] {
 	--glow: light-dark(#ffb98f, #6b3f2f);
 	--far: light-dark(#86d5e0, #11525d);
