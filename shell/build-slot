@@ -2,6 +2,7 @@
 """Run one heavy command, such as a build or a Swift test, when no other one runs on this Mac.
 
     shell/build-slot COMMAND [ARGUMENT...]
+    shell/build-slot --status    show active agents, the queue and estimated start times
 
 All sessions and worktrees share this slot. Short commands go first, and waiting raises a command's priority.
 Builds run at utility priority with at most JOBS compile jobs by default. macOS manages temperature.
@@ -98,28 +99,129 @@ def few_jobs(command: list[str]) -> list[str]:
     return [*command[:place], option, str(JOBS), *command[place:]]
 
 
-def commands_ahead(own: Path) -> int:
-    """How many waiting commands go first. The name of a ticket is ASKED_EXPECTED_PROCESS."""
+def rank(ticket: Path) -> tuple[float, str]:
+    # The current time adds the same offset to every score.
+    asked, expected, _ = ticket.name.split("_")
+    return float(expected) + AGING * float(asked), ticket.name
+
+
+def waiting(folder: Path, *, clean: bool = False) -> list[Path]:
     now = time.time()
-
-    def rank(ticket: Path) -> tuple[float, str]:
-        asked, expected, _ = ticket.name.split("_")
-        return float(expected) - AGING * (now - float(asked)), ticket.name
-
-    ahead = 0
-    for ticket in own.parent.glob("*_*_*"):
+    active = []
+    for ticket in folder.glob("*_*_*"):
         try:
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?_[0-9]+_[1-9][0-9]*", ticket.name):
+                continue
             os.kill(int(ticket.name.split("_")[2]), 0)
             if now - ticket.stat().st_mtime < TICKET_SECONDS:
-                ahead += rank(ticket) < rank(own)
-        except (
-            ProcessLookupError,
-            PermissionError,
-        ):  # Ended, or another user's process.
-            ticket.unlink(missing_ok=True)
-        except FileNotFoundError:
-            continue  # Its command has just started.
-    return ahead
+                active.append(ticket)
+        except (ProcessLookupError, PermissionError):
+            if clean:
+                ticket.unlink(missing_ok=True)
+        except (FileNotFoundError, ValueError, OverflowError):
+            continue
+    return sorted(active, key=rank)
+
+
+def commands_ahead(own: Path) -> int:
+    """The name of a ticket is ASKED_EXPECTED_PROCESS."""
+    return sum(rank(other) < rank(own) for other in waiting(own.parent, clean=True))
+
+
+def job_kind(command: list[str]) -> str:
+    """Display only known tool names. Arguments can include private paths."""
+    for arg in command:
+        if Path(arg).name in {
+            "verify-all",
+            "swift",
+            "xcodebuild",
+            "bun",
+            "deploy.py",
+            "build.py",
+            "room_capture.py",
+        }:
+            return Path(arg).name
+    return "job"
+
+
+def agents() -> list[str]:
+    """Report only the agents working in this repository and its other worktrees."""
+    try:
+        trees = subprocess.run(
+            ["git", "worktree", "list", "--porcelain"],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=3,
+        )
+        roots = {
+            line.removeprefix("worktree ")
+            for line in trees.stdout.splitlines()
+            if line.startswith("worktree ")
+        }
+        inventory = subprocess.run(
+            ["agent-sessions", "--json", "--minutes", "5"],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=5,
+        )
+        result = []
+        for repo in json.loads(inventory.stdout):
+            if repo["repo"] not in roots:
+                continue
+            lane = Path(repo["repo"]).name
+            for name in sorted(set(repo["live"])):
+                count = repo["live"].count(name)
+                result.append(f"{lane} {name} × {count}")
+        return result
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        subprocess.SubprocessError,
+    ):
+        return ["inventory unavailable"]
+
+
+def status() -> None:
+    """A read-only estimate assuming no new arrivals."""
+    wait = 0
+    if slot_busy():
+        try:
+            holder = (STATE / "slot").read_text()
+            info = json.loads((STATE / "slot.json").read_text())
+            if not holder.rstrip().endswith(f"(process {info['pid']})"):
+                raise ValueError
+            kind = job_kind([info["kind"]])
+            elapsed = max(0, round(time.time() - info["started"]))
+            wait = info["expected"] - elapsed
+            left = f"~{wait}s left" if wait > 0 else "past estimate"
+            print(f"Running {kind} for {elapsed}s, {left}")
+            if wait <= 0:
+                wait = None
+        except (OSError, KeyError, TypeError, ValueError, OverflowError):
+            print("Build slot busy, remaining time unknown")
+            wait = None
+    else:
+        print("Build slot free")
+    for number, ticket in enumerate(waiting(STATE / "waiting"), 1):
+        try:
+            kind = job_kind([ticket.read_text().strip()])
+        except OSError:
+            continue
+        asked, duration, pid = ticket.name.split("_")
+        elapsed = max(0, round(time.time() - float(asked)))
+        estimate = "unknown" if wait is None else f"~{wait}s"
+        print(
+            f"{number}. {kind} (pid {pid}), waited {elapsed}s, starts in {estimate}, duration ~{duration}s"
+        )
+        if wait is not None:
+            wait += int(duration)
+    print("Agent processes: " + (", ".join(agents()) or "none detected"))
 
 
 def slot_busy() -> bool:
@@ -136,7 +238,7 @@ def slot_busy() -> bool:
     return False
 
 
-def lock_light(fd: int) -> int:
+def lock_light(fd: int, owner: str = "verify-all") -> int:
     """The gate keeps the same open file after this helper exits."""
     gate = int(os.environ["SJEL_GATE_PROCESS"])
     notice = 0.0
@@ -158,27 +260,29 @@ def lock_light(fd: int) -> int:
                 time.sleep(0.2)
                 continue
             lock.seek(0)
-            lock.write(f"verify-all in {os.getcwd()} (process {gate})\n")
+            lock.write(f"{owner} in {os.getcwd()} (process {gate})\n")
             lock.truncate()
             return 0
     return 1  # The waiting gate ended.
 
 
-def wait_for_slot(lock, command: list[str]) -> None:
+def wait_for_slot(lock, command: list[str]) -> int:
     # The lock alone keeps commands apart. The tickets only decide who tries it, so an older copy of this script
     # without tickets can wait at the same lock.
-    name = f"{time.time():.3f}_{expected_seconds(command):.0f}_{os.getpid()}"
+    expected = round(expected_seconds(command))
+    name = f"{time.time():.3f}_{expected}_{os.getpid()}"
     ticket = STATE / "waiting" / name
     ticket.parent.mkdir(exist_ok=True)
     waited = 0
     try:
+        ticket.write_text(job_kind(command))
         while True:
             ticket.touch()
             ahead = commands_ahead(ticket)
             if not ahead:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    return
+                    return expected
                 except BlockingIOError:
                     pass
             if waited % NOTICE_SECONDS == 0:
@@ -201,6 +305,7 @@ def log(command: list[str], waited: float, ran: float, status: int) -> None:
         "command": " ".join(command),
         "folder": os.getcwd(),
         "waited": round(waited),
+        "nested": bool(os.environ.get(HELD)),
         "ran": round(ran),
         # Only processes that ended below the command. A simulator or a shared build service is not in it.
         "cpu": round(used.ru_utime + used.ru_stime),
@@ -252,8 +357,13 @@ def main(command: list[str]) -> int:
         return 2
     if command == ["--busy"]:
         return 0 if slot_busy() else 1
+    if command == ["--status"]:
+        status()
+        return 0
     if command[0] == "--lock-light":
         return lock_light(int(command[1]))
+    if command[0] == "--lock-flows":
+        return lock_light(int(command[1]), "iPhone UI flows")
     fast = os.environ.get("SJEL_FAST") == "1"
     testing = None
     if not fast and command[0] == "xcodebuild":
@@ -267,11 +377,24 @@ def main(command: list[str]) -> int:
     # The kernel frees the lock when this process ends, also after a crash.
     with (STATE / "slot").open("a+") as lock:
         asked = time.monotonic()
-        wait_for_slot(lock, command)
+        expected = wait_for_slot(lock, ["xcodebuild", testing] if testing else command)
         lock.truncate(0)
         name = "Xcode tests" if testing else " ".join(command)
         lock.write(f"{name} in {os.getcwd()} (process {os.getpid()})\n")
         lock.flush()
+        try:
+            (STATE / "slot.json").write_text(
+                json.dumps(
+                    {
+                        "kind": job_kind(command),
+                        "pid": os.getpid(),
+                        "expected": expected,
+                        "started": time.time(),
+                    }
+                )
+            )
+        except OSError:
+            pass  # An estimate must never block a build.
         return run_in_slot(command, testing, asked, fast)
 
 

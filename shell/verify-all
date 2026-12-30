@@ -10,10 +10,41 @@
 # No shared build layer: every tool runs in its own directory with its own toolchain.
 set -uo pipefail
 
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root" || exit 1
+
+# Use a commit already on the node. Never stream a checkout or work in a running service's folder.
+if [[ "${1:-}" == --on-node ]]; then
+    if [[ $# != 3 || ! "$2" =~ ^[[:alnum:]][[:alnum:]._-]*$ || ! "$3" =~ ^--portable-(python|web)$ ]]; then
+        echo "Usage: verify-all --on-node SSH_ALIAS --portable-python|--portable-web" >&2
+        exit 2
+    fi
+    revision="$(git rev-parse --verify HEAD)" || exit 1
+    dirty="$(git --no-optional-locks status --porcelain)" || exit 1
+    if [[ -n "$dirty" ]]; then
+        echo "The node checks committed files only. Use --quick for local edits." >&2
+        exit 1
+    fi
+    exec ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "$2" \
+        bash -s -- "$revision" "$3" <<'NODE'
+set -euo pipefail
+repo="$HOME/Developer/sjel"
+git -C "$repo" cat-file -e "$1^{commit}"
+temp="$(mktemp -d)"
+trap 'rm -rf "$temp"' EXIT
+git clone --quiet --shared --no-checkout "$repo" "$temp/repo"
+cd "$temp/repo"
+git checkout --quiet --detach "$1"
+printf 'Checking %s on the node\n' "$1"
+if [[ "$2" == --portable-web ]]; then (cd web && bun install --frozen-lockfile); fi
+bash shell/verify-all "$2" </dev/null
+NODE
+fi
+
 case "$*" in
-"" | --changed | --release | --plan | --all) ;;
+"" | --changed | --release | --plan | --all | --quick | "--quick --plan" | --portable-python | --portable-web) ;;
 *)
-    echo "Usage: verify-all [--changed | --release | --plan | --all]" >&2
+    echo "Usage: verify-all [--quick [--plan] | --changed | --release | --plan | --all | --portable-python | --portable-web]" >&2
     exit 2
     ;;
 esac
@@ -26,13 +57,25 @@ if [[ "$mode" == --plan ]]; then
     plan=1
     mode=--release
     unset SJEL_GATE_RESULTS
+elif [[ "${2:-}" == --plan ]]; then
+    plan=1
+    unset SJEL_GATE_RESULTS
 fi
-root="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$root" || exit 1
 
 swift_suites=""
 swift=""
-[[ -z "$mode" ]] || swift=1
+focus=""
+portable=""
+case "$mode" in
+    --portable-*) portable=1 ;;
+    --quick)
+        focus="$(shell/affected --quick-light)" || exit 1
+        swift=1
+        printf 'Focused feedback only. Run --changed before merging.\n' >&2
+        ;;
+    "") ;;
+    *) swift=1 ;;
+esac
 if [[ -n "$swift" ]]; then
     swift_suites="$(shell/affected "$mode")" || exit 1
 fi
@@ -46,13 +89,22 @@ rows=()
 # The Swift suites run in a second process, inside the build slot. It continues with the results of the first.
 results="${SJEL_GATE_RESULTS:-}"
 unset SJEL_GATE_RESULTS
+save_rows() {
+    printf '%s %s %s\n' "$pass" "$fail" "$skip" >"$results/counts" || exit 1
+    printf '%s\n' ${rows[@]+"${rows[@]}"} >"$results/rows" || exit 1
+}
+load_rows() {
+    rows=()
+    read -r pass fail skip <"$results/counts" || exit 1
+    while IFS= read -r row; do rows+=("$row"); done <"$results/rows" || exit 1
+}
 second_part=""
 if [[ -n "$results" ]]; then
     second_part=1
-    read -r pass fail skip <"$results/counts" || exit 1
-    while IFS= read -r row; do rows+=("$row"); done <"$results/rows"
+    load_rows
 else
-    results="$(mktemp -d)"
+    results="$(mktemp -d)" || exit 1
+    touch "$results/checks" || exit 1
 fi
 trap 'rm -rf "$results"' EXIT
 count=0
@@ -80,6 +132,28 @@ skip_check() {
 
 in_list() { [[ $'\n'"$2"$'\n' == *$'\n'"$1"$'\n'* ]]; }
 
+# The same commands on hosted runners and in a Linux checkout. Never issue Mac passes.
+portable_check() {
+    local name="$1"
+    shift
+    case "$mode/$name" in
+        --portable-python/drive-publish) set -- uv run --no-project --python 3.13 python "${@:2}" ;;
+        --portable-python/security | --portable-python/rail | --portable-python/rail/model | \
+        --portable-python/mail-triage | --portable-python/finance | --portable-python/feed-triage | \
+        --portable-python/reels | --portable-python/music | --portable-python/travel | \
+        --portable-python/discord | --portable-python/item-records | --portable-python/records-export | \
+        --portable-python/people-contacts | --portable-python/shell/lane | --portable-web/web) ;;
+        *) return 0 ;;
+    esac
+    printf 'Checking %s\n' "$name"
+    if "$@"; then
+        pass=$((pass + 1))
+    else
+        printf 'Failed %s\n' "$name" >&2
+        fail=$((fail + 1))
+    fi
+}
+
 # A build can start after the snapshot. Probe only when another check would exceed the busy limit.
 wait_for_room() {
     local running limit=$max_jobs
@@ -97,6 +171,11 @@ wait_for_room() {
 }
 
 run_check() {
+    if [[ -n "$portable" ]]; then
+        portable_check "$@"
+        return
+    fi
+    if [[ "$mode" == --quick && -n "$light_phase" ]] && ! in_list "$1" "$focus"; then return 0; fi
     if [[ -n "$plan" ]]; then
         local action=RUN
         if in_list "$1" "$same"; then action=SAME; fi
@@ -185,7 +264,7 @@ check_unchanged() {
 # Prints the summary and ends the gate.
 finish_gate() {
     printf '\nSjel verify summary:\n'
-    printf '%s\n' "${rows[@]}"
+    printf '%s\n' ${rows[@]+"${rows[@]}"}
     # The record must not decide about the result.
     shell/gate-log --add "$results" "${mode:-light}" || true
     printf '\nTotal: %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
@@ -193,7 +272,9 @@ finish_gate() {
     exit
 }
 
+light_phase=1
 if [[ -z "$second_part" ]]; then # The light checks, up to `finish_checks`. They run beside a build of another session.
+if [[ -z "$portable" ]]; then
 # Never wait for light checks while holding the slot. A check could need that slot.
 if [[ -n "$plan" || -n "${SJEL_BUILD_SLOT:-}" ]]; then
     max_jobs=$busy_jobs
@@ -207,6 +288,7 @@ fi
 shell/affected --snapshot "$results/snapshot" 9>&- || exit 1
 if [[ "$mode" != --all ]]; then
     same="$(shell/affected --same "$results/snapshot" 9>&-)" || exit 1
+fi
 fi
 
 # Python tools
@@ -249,6 +331,7 @@ run_check "shell/check-personal" python3 -m unittest shell/test_check_personal.p
 check_tool() {
     local name="$1" tool="$2"
     shift 2
+    if [[ "$mode" == --quick ]] && ! in_list "$name" "$focus"; then return 0; fi
     if command -v "$tool" >/dev/null 2>&1; then
         run_check "$name" "$@"
     else
@@ -259,21 +342,29 @@ check_tool "ruff"       uvx        uvx ruff check -q .
 check_tool "ruff format" uvx       uvx ruff format --check -q .
 check_tool "typos"      typos      typos
 check_tool "shellcheck" shellcheck bash -c 'fd -e sh -E node_modules -E .build -0 . | xargs -0 shellcheck shell/verify-all'
+if [[ "$mode" == --quick ]]; then check_tool "actionlint" actionlint actionlint; fi
 check_tool "doc links"  lychee     bash -c 'git ls-files -z "*.md" | xargs -0 lychee --offline --no-progress --include-fragments --root-dir /'
 run_check "readme index" shell/check-readme-index
 
 # The agent settings and the notes have their own check: ~/Developer/sjel-private/check.
 
 # Gatherings (npm workspaces; needs `npm install` in gatherings/)
-if [[ -d "$dependencies/gatherings/node_modules" ]]; then
+if [[ "$mode" == --quick ]] && ! in_list gatherings "$focus"; then
+    :
+elif [[ -d "$dependencies/gatherings/node_modules" ]]; then
     run_check "gatherings" npm --prefix gatherings test
 else
     skip_check "gatherings" "run npm install in gatherings/"
 fi
 
 # Web app (needs `bun install` in web/)
-if command -v bun >/dev/null 2>&1 && [[ -d "$dependencies/web/node_modules" ]]; then
-    if command -v playwright-cli >/dev/null 2>&1; then
+if [[ "$mode" == --quick ]] && ! in_list web "$focus" && ! in_list web/quick "$focus" && ! in_list web/scripts "$focus"; then
+    :
+elif command -v bun >/dev/null 2>&1 && [[ -d "$dependencies/web/node_modules" ]]; then
+    if [[ "$mode" == --quick || -n "$portable" ]]; then
+        run_check "web/quick" bash -c 'cd web && bun run check && bun test src'
+        run_check "web" bash -c 'cd web && bun run check && bun run test'
+    elif command -v playwright-cli >/dev/null 2>&1; then
         # The tests make the build that the browser check opens. A browser does not start inside the sandbox of a check,
         # so only the first part gets one. It shows a gap in the list that both parts share.
         run_check "web + smoke" bash -c \
@@ -285,6 +376,15 @@ if command -v bun >/dev/null 2>&1 && [[ -d "$dependencies/web/node_modules" ]]; 
     run_check "web/scripts" python3 -m unittest discover -s web/test
 else
     skip_check "web" "run bun install in web/"
+    if [[ "$mode" == --quick && -z "$plan" ]]; then
+        echo "Focused web checks need Bun and web/node_modules." >&2
+        fail=$((fail + 1))
+    fi
+fi
+if [[ -n "$portable" ]]; then
+    printf 'Portable checks: %d passed, %d failed.\n' "$pass" "$fail"
+    ((pass > 0 && fail == 0))
+    exit
 fi
 
 # Rust
@@ -299,6 +399,11 @@ fi
 
 if [[ -z "$plan" ]]; then
     finish_checks 9>&-
+    if [[ "$mode" == --quick && -z "$focus$swift_suites" ]]; then
+        echo "No direct check found. Use --changed for the merge gate." >&2
+        fail=$((fail + 1))
+        rows+=("  No focused checks")
+    fi
     check_unchanged 9>&-
 fi
 if [[ -n "$light_lock" ]]; then
@@ -306,6 +411,7 @@ if [[ -n "$light_lock" ]]; then
     light_lock=""
 fi
 fi
+light_phase=""
 [[ -n "$swift" ]] || finish_gate
 
 suites=()
@@ -328,13 +434,19 @@ fi
 # A miss in any one of these packages runs their shared test bundle.
 packages=(photo-review learning rooms vault-intake sjel-kit homelab)
 if [[ -n "$plan" ]]; then
-    for suite in "${packages[@]}"; do
-        if in_list "$suite" "$pending"; then
-            pending+=$(printf '\n%s' "${packages[@]}")
-            break
-        fi
-    done
+    if [[ "$mode" == --quick && -z "$focus$swift_suites" ]]; then
+        printf 'No direct checks found. Use --changed for the merge gate.\n' >&2
+    fi
+    if [[ "$mode" != --quick ]]; then
+        for suite in "${packages[@]}"; do
+            if in_list "$suite" "$pending"; then
+                pending+=$(printf '\n%s' "${packages[@]}")
+                break
+            fi
+        done
+    fi
     for suite in "${suites[@]}"; do
+        [[ -n "$suite" ]] || continue
         if [[ "$suite" == record-contract && -n "$no_contract" ]]; then
             skip_check "$suite" "$no_contract"
         elif in_list "$suite" "$pending"; then
@@ -345,15 +457,9 @@ if [[ -n "$plan" ]]; then
     done
     exit 0
 fi
-if [[ -n "$pending" && -z "${SJEL_BUILD_SLOT:-}" ]]; then
-    printf '%s %s %s\n' "$pass" "$fail" "$skip" >"$results/counts"
-    printf '%s\n' "${rows[@]}" >"$results/rows"
-    printf 'The light checks passed. The Swift suites wait for the build slot.\n' >&2
-    SJEL_GATE_RESULTS="$results" exec shell/build-slot "$root/shell/verify-all" "$@"
-fi
-
 # True if this suite must run. Otherwise it records why not.
 must_run() {
+    if [[ "$mode" == --quick ]] && ! in_list "$1" "$swift_suites"; then return 1; fi
     local reason="  SKIP  %-20s (the change does not reach it)"
     if ((fail)); then
         reason="  SKIP  %-20s (another check failed)"
@@ -375,30 +481,65 @@ swift_check() {
     if must_run "$1"; then run_check "$@"; fi
 }
 
-max_jobs=2
-# From build-slot.
-jobs=()
-[[ -z "${SJEL_JOBS:-}" ]] || jobs=(-j "$SJEL_JOBS")
-# Optimized, because the tests render sound. `-c release` would drop the guard for real user state.
-swift_check "soundscape"       swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store -Xswiftc -O --package-path soundscape --scratch-path soundscape/.build/optimized
-# Six packages share the root Package.swift so sjel-kit compiles once into one .build/ folder.
-umbrella=()
-for suite in "${packages[@]}"; do
-    if must_run "$suite"; then umbrella+=("$suite"); fi
-done
-if ((${#umbrella[@]})); then
-    umbrella_cmd=(swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store --package-path "$root")
-    umbrella_csv="$(IFS=,; printf '%s' "${umbrella[*]}")"
-    run_check "swift-packages" shell/affected --record "$umbrella_csv" "${umbrella_cmd[@]}"
+run_swift() {
+    max_jobs=1
+    # From build-slot.
+    jobs=()
+    [[ -z "${SJEL_JOBS:-}" ]] || jobs=(-j "$SJEL_JOBS")
+    # Optimized, because the tests render sound. `-c release` would drop the guard for real user state.
+    swift_check "soundscape"       swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store -Xswiftc -O --package-path soundscape --scratch-path soundscape/.build/optimized
+    finish_checks
+    # Six packages share the root Package.swift so sjel-kit compiles once into one .build/ folder.
+    umbrella=()
+    for suite in "${packages[@]}"; do
+        if must_run "$suite"; then
+            if [[ "$mode" == --quick ]]; then
+                run_check "$suite" shell/affected --standalone "$suite" swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store --package-path "$suite"
+                finish_checks
+            else
+                umbrella+=("$suite")
+            fi
+        fi
+    done
+    if ((${#umbrella[@]})); then
+        umbrella_cmd=(swift test ${jobs[@]+"${jobs[@]}"} --disable-index-store --package-path "$root")
+        # This command runs every package in the root manifest, including unchanged ones.
+        umbrella_csv="$(IFS=,; printf '%s' "${packages[*]}")"
+        run_check "swift-packages" shell/affected --record "$umbrella_csv" "${umbrella_cmd[@]}"
+    fi
+    finish_checks
+    swift_check "record-contract"  shell/record-contract
+    finish_checks
+    # Each Xcode build uses every core, so they take turns.
+    swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app
+    finish_checks
+    swift_check "ios/Sjel"         bash ios/Sjel/deploy.sh --test
+    finish_checks
+}
+
+# Keep the outer gate alive only when it has to resume outside the slot.
+# deploy.sh takes the slot separately for the build and each UI group.
+if [[ -n "$pending" && "$pending" != ios/flows && -z "${SJEL_BUILD_SLOT:-}" ]]; then
+    save_rows
+    printf 'The light checks passed. The Swift suites wait for the build slot.\n' >&2
+    if ! in_list ios/flows "$pending"; then
+        SJEL_GATE_RESULTS="$results" exec shell/build-slot "$root/shell/verify-all" "$@"
+    fi
+    SJEL_GATE_RESULTS="$results" SJEL_RETURN_FLOWS=1 shell/build-slot "$root/shell/verify-all" "$@" || exit $?
+    load_rows
+    read -r SJEL_BUILD_WAITED <"$results/waited" || exit 1
+    export SJEL_BUILD_WAITED
+    pending="$(cat "$results/pending")" || exit 1
+else
+    run_swift
+    if [[ -n "$second_part" && -n "${SJEL_RETURN_FLOWS:-}" ]]; then
+        save_rows
+        printf '%s\n' "${SJEL_BUILD_WAITED:-0}" >"$results/waited" || exit 1
+        printf '%s\n' "$pending" >"$results/pending" || exit 1
+        trap - EXIT
+        exit 0
+    fi
 fi
-finish_checks
-swift_check "record-contract"  shell/record-contract
-finish_checks
-# Each Xcode build uses every core, so they take turns.
-swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app
-finish_checks
-swift_check "ios/Sjel"         bash ios/Sjel/deploy.sh --test
-finish_checks
 # --release runs the flows of the pages that changed since the last release (or a short set for shared code).
 # --all (and the nightly run) runs every flow again. --changed runs none.
 flows=()

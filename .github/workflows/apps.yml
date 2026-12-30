@@ -61,7 +61,11 @@ jobs:
             echo "packages=$(reaches soundscape photo-review learning rooms vault-intake sjel-kit homelab)"
             echo "mac=$(reaches mac/Sjel)"
             echo "iphone=$(reaches ios/Sjel)"
-            echo "web=$(has '^web/|workflows/apps\.yml$')"
+            if [[ "$(has '^shell/(verify-all|affected)$')" == true ]]; then
+              echo "web=true"
+            else
+              echo "web=$(reaches web)"
+            fi
           } >>"$GITHUB_OUTPUT"
 
   web:
@@ -86,12 +90,8 @@ jobs:
           echo "$RUNNER_TEMP/bun-linux-x64" >>"$GITHUB_PATH"
       - run: bun install --frozen-lockfile
         working-directory: web
-      - run: bun run check
-        working-directory: web
-      - run: bun run build
-        working-directory: web
-      - run: bun run test
-        working-directory: web
+      # The server tests already build the production app.
+      - run: bash shell/verify-all --portable-web
 
   packages:
     name: Swift packages
@@ -129,16 +129,7 @@ jobs:
       - run: brew install xcodegen
       # The app looks for its tools in the folders of Homebrew only.
       - run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
-      # The runner has this simulator once for each iOS version, and simctl cannot tell them apart by name.
-      # The list has the newest version last.
-      - name: Keep the newest iPhone simulator
-        if: startsWith(env.SCRIPT, 'ios/')
-        run: |
-          name="$(sed -n 's/^SIMULATOR_NAME = "\(.*\)"$/\1/p' ios/Sjel/deploy.py)"
-          xcrun simctl list devices available | sed -nE "s/^ +$name \(([0-9A-F-]{36})\).*/\1/p" >"$RUNNER_TEMP/simulators"
-          cat "$RUNNER_TEMP/simulators"
-          sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
-          xcrun simctl bootstatus "$(tail -n 1 "$RUNNER_TEMP/simulators")" -b
+      # deploy.py selects the installed runtime and pins the destination by UDID.
       - run: bash "$SCRIPT" "$SUITE"
     env:
       SCRIPT: mac/Sjel/build.sh
