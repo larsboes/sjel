@@ -581,6 +581,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.locator('#funding h3').filter({ hasText: /850,00/ }).waitFor();
 			await tab.getByRole('checkbox', { name: /Print my own poster/ }).uncheck();
 			await tab.locator('#funding h3').filter({ hasText: /1\.000,00/ }).waitFor();
+			await tab.getByLabel('Scenario name').fill('Without poster');
+			await tab.getByRole('button', { name: 'Save a copy' }).tap();
+			await tab.getByText('A · Without poster', { exact: true }).waitFor();
+			await tab.locator('#funding').getByRole('checkbox', { name: /Print my own poster/ }).check();
+			await tab.getByLabel('Scenario name').fill('With poster');
+			await tab.getByRole('button', { name: 'Save a copy' }).tap();
+			await tab.getByText('A · With poster', { exact: true }).waitFor();
+			await tab.reload();
+			await tab.locator('#funding [role="status"]').filter({ hasText: /A minus B\s+−150,00/ }).waitFor();
+			await tab.getByText(/Only in A · Print my own poster/).waitFor();
+			await tab.getByRole('button', { name: 'Archive A', exact: true }).tap();
+			await tab.getByText('Archived scenarios (1)').tap();
+			await tab.getByRole('button', { name: /Restore With poster/ }).tap();
+			await tab.getByText('A · With poster', { exact: true }).waitFor();
 		},
 		async 'work on a goal'(tab) {
 			await tab.goto(`${origin}/life`);

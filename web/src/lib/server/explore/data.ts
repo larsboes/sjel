@@ -171,6 +171,12 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		.all())
 		imported.push(['trip:' + id, links]);
 	const items = readItems(db);
+	for (const row of db.query<Pick<Row, 'id' | 'name' | 'fields'>, []>('select id, name, fields from outfits order by name collate nocase').all()) {
+		const fields = JSON.parse(row.fields) as Fields;
+		const outfit = add('outfit', row.id, row.name, asText(fields.occasion), { start: asText(fields.planned) || undefined });
+		for (const piece of Array.isArray(fields.pieces) ? fields.pieces : [])
+			link(outfit, 'gear:' + asText(piece), 'pieces', relations.pieces.label);
+	}
 	const locations = new Places(items);
 	for (const item of items) {
 		const room = locations.room(item);

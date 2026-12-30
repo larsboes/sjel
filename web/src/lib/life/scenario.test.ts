@@ -28,7 +28,7 @@ test('policy money is due before its month, Life money at year-end', () => {
 	expect(deadline(goal, today)).toBe(start);
 	expect(deadline(goal, today, true)).toBe(start + 11);
 	expect(deadline({ ...goal, source: 'life' }, today, true)).toBe(start + 12);
-	for (const values of [{ due: null }, { due: '2030-12-01' }, { amount: null }])
+	for (const values of [{ due: null }, { due: '2030-12-01' }, { due: '2030-13-01' }, { due: '2031-02-29' }, { amount: null }])
 		expect(deadline({ ...goal, ...values }, today)).toBeNull();
 });
 

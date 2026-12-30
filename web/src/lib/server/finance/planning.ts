@@ -3,6 +3,7 @@ import { toNumber } from '#lib/finance-format.js';
 import { ZONE } from '#lib/overview-time.js';
 import { localTime } from '#lib/trips/time.js';
 import { goalsOf } from '../life/views.js';
+import { hashOf } from '../records/import.js';
 import type { FinanceSnapshot } from '../overview/finance.js';
 import type { Freshness } from '../overview/views.js';
 
@@ -42,10 +43,12 @@ export function planning(db: Database, finance: FinanceSnapshot | null, age: Fre
 		const after = toNumber(c.securities_after_eur);
 		return after !== null && after >= 0 ? [{ fall: c.fall_pct, after }] : [];
 	});
-	return {
+	const inputs = {
 		today, targets, problem, day, value, crashes, riskDay: risk?.as_of,
+		scope: !problem && broker ? hashOf(broker.accounts.toSorted()) : null,
 		monthly: policy?.ready && age.state === 'ok' && policy.decided && policy.decided.review_by >= today ? toNumber(policy.decided.monthly_eur) : null
 	};
+	return { ...inputs, revision: hashOf(inputs) };
 }
 
 export type Planning = ReturnType<typeof planning>;

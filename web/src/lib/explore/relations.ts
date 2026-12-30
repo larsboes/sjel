@@ -7,6 +7,8 @@ export const connections = [
 	{ from: 'film', to: 'place', relation: 'film', label: 'Filmed here' },
 	{ from: 'trip', to: 'place', relation: 'savedPlace', label: 'Saved for trip' },
 	{ from: 'trip', to: 'place', relation: 'visit', label: 'Visited' },
+	{ from: 'event', to: 'place', relation: 'venue', label: 'Held at' },
+	{ from: 'event', to: 'trip', relation: 'considered', label: 'Considered for trip' },
 	{ from: 'room', to: 'scan', relation: 'scan', label: 'Room in scan' }
 ] as const;
 
@@ -18,6 +20,7 @@ export const relations = {
 	alternative: { label: 'Alternative', from: ['trip'], to: ['place'], source: 'record' },
 	saved: { label: 'Saved for trip', from: ['trip'], to: ['place'], source: 'record' },
 	packing: { label: 'Packing list', from: ['trip'], to: ['gear'], source: 'record' },
+	pieces: { label: 'Includes item', from: ['outfit'], to: ['gear'], source: 'record', fields: ['outfits.pieces'] },
 	goal: { label: 'Step towards', from: ['task'], to: ['goal'], source: 'record', fields: ['tasks.goal'] },
 	funding: { label: 'Has a funding target', from: ['goal'], to: ['funding'], source: 'record', fields: ['goals.target_eur', 'goals.status'] },
 	project: { label: 'Part of', from: ['task'], to: ['project'], source: 'record', fields: ['tasks.project'] },

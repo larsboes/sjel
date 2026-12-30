@@ -10,6 +10,7 @@ import { connections } from '#lib/explore/relations.js';
 import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
 import { life, technology } from '../explore/data.js';
+import { linkable } from '../life/views.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
@@ -94,9 +95,25 @@ test('the model has every kind and link that Explore shows, and every kind and f
 			expect([field, Object.hasOwn(FIELDS[kind], name)]).toEqual([field, true]);
 		}
 	}
-	expect(links.find((l) => l.relation === 'pieces')).toMatchObject({ from: ['outfit'], to: ['gear'], explore: false });
+	expect(links.find((l) => l.relation === 'pieces')).toMatchObject({ from: ['outfit'], to: ['gear'], fields: ['outfits.pieces'], explore: true });
+	expect(life(db, snapshots).links).toContainEqual(expect.objectContaining({ from: 'outfit:' + id(5), to: 'gear:' + id(4), relation: 'pieces' }));
+	expect(links.filter((l) => l.from.includes('scenario')).map((l) => l.explore)).toEqual([false, false]);
 	expect(byId.get('task')!.actions).toEqual(['create', 'change', 'finish', 'reopen', 'make-task', 'undo']);
 	expect(byId.get('film')!.actions).toEqual(['connect', 'disconnect']);
+});
+
+test('a goal can reference an event, its venue and gear without implying attendance', () => {
+	const paths = [`/events/${id(2)}`, `/places/${id(3)}`, `/gear/${id(4)}`];
+	const links = linkable(db, []).flatMap((g) => g.pages.map((p) => p.href));
+	for (const path of paths) expect(links).toContain(path);
+	createRecord(db, 'goals', ME, { id: id(7), name: 'Go outside', values: { links: paths }, text: '' });
+	for (const [relation, to] of [['venue', 'place:' + id(3)], ['considered', 'trip:' + trip]] as const) {
+		run('connect', { id: 'event:' + id(2), revision: 0, values: { relation, to } });
+	}
+	const graph = life(db, snapshots);
+	expect(graph.links.filter((e) => e.from === 'goal:' + id(7) && e.relation === 'reference')).toHaveLength(3);
+	expect(graph.links.filter((e) => e.from === 'event:' + id(2)).map((e) => e.relation).sort()).toEqual(['considered', 'venue']);
+	expect(graph.nodes.some((n) => n.kind === 'person')).toBe(false);
 });
 
 /** One case for each action, on the records above. */

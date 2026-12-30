@@ -14,6 +14,11 @@ type About = {
  * here. A test fails when a table is missing.
  */
 export const ABOUT: Record<string, Record<string, About>> = {
+	Finance: {
+		securities_days: { title: 'Broker values', summary: 'The value and cost of the portfolio on each valuation date.' },
+		finance_scenarios: { title: 'Funding scenarios', summary: 'A dated copy of selected goals, assumptions and monthly results.' },
+		finance_scenario_events: { title: 'Scenario history', summary: 'Each time a saved comparison was archived or restored.' }
+	},
 	Trips: {
 		trip_plans: { title: 'Trip plan', summary: 'The whole plan as one document. Each change adds a revision.', links: { trip_id: ['trips'] } },
 		trip_packing: { title: 'Packing line', summary: 'One thing to pack, with its count and tick.', links: { trip_id: ['trips'], item_id: ['items'] } },

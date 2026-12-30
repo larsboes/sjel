@@ -10,7 +10,7 @@
 		back: model.links.filter((l) => l.to.includes(kind.id) && !l.from.includes(kind.id)).map((l) => ({ ...l, ends: l.from }))
 	});
 	const actions = $derived(model.actions.filter((a) => kind.actions.includes(a.name)));
-	const sources = { record: '', found: 'worked out', inventory: 'from an inventory', confirmed: 'you confirm it' };
+	const sources = { record: 'stored', found: 'inferred', inventory: 'snapshot', confirmed: 'you confirm it' };
 </script>
 
 {#snippet ends(name: string, list: ((typeof links)['out'][number])[])}
@@ -19,8 +19,9 @@
 		<ul role="list" data-sveltekit-reset="false">
 			{#each list as l (l.relation + l.source + l.ends.join())}
 				<li>
-					<span class="muted small">{l.label}{sources[l.source] && `, ${sources[l.source]}`}</span><br />
+					<span class="muted small">{l.label} · {sources[l.source]}{l.explore ? '' : ' · outside Explore'}</span><br />
 					{#each l.ends as end, i (end)}{i ? ', ' : ''}<a href="/atlas/data?kind={end}">{titles.get(end)}</a>{/each}
+					{#if l.fields.length}<p class="small muted">{l.fields.join(' · ')}</p>{/if}
 				</li>
 			{/each}
 		</ul>

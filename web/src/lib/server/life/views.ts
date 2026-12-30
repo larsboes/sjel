@@ -72,6 +72,11 @@ export function areasOf(goals: Goal[], pins: Pin[]) {
 /** A goal can point at these pages of the app. */
 export const linkable = (db: Database, notes: Note[]) => [
 	{ title: 'Trips', pages: listTrips(db).map(({ id, title }) => ({ href: `/trips/${encodeURIComponent(id)}`, label: title })) },
+	...(['events', 'places', 'items'] as const).map((kind) => ({
+		title: { events: 'Events', places: 'Places', items: 'Gear' }[kind],
+		pages: db.query<{ id: string; name: string }, []>(`select id, name from ${kind} order by name collate nocase`).all()
+			.map(({ id, name }) => ({ href: '/' + (kind === 'items' ? 'gear' : kind) + '/' + encodeURIComponent(id), label: name }))
+	})),
 	{ title: 'Projects', pages: notes.map(({ id }) => ({ href: notePage(id), label: id.split('/').at(-1)! })) },
 	{ title: 'Rooms', pages: [...new Map(listScans(db).map(({ flat, stamp }) => [flat, { href: `/rooms/${encodeURIComponent(flat)}/${encodeURIComponent(stamp)}`, label: flat }])).values()] }
 ];

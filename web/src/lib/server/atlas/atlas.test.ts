@@ -7,6 +7,7 @@ import { answers } from '../answers/migrations.js';
 import { projects } from '../projects/migrations.js';
 import { migrate, openDatabase } from '../database.js';
 import { gear } from '../gear/migrations.js';
+import { finance } from '../finance/migrations.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { records } from '../records/migrations.js';
 import { rooms } from '../rooms/migrations.js';
@@ -32,7 +33,7 @@ test('an atlas with a mistake never replaces the last one', () => {
 
 test('the data view describes every table of the app and invents none', () => {
 	const db = openDatabase(join(folder, 'sjel.sqlite'));
-	migrate(db, [records, trips, gear, rooms, settings, answers, projects]);
+	migrate(db, [records, trips, gear, rooms, settings, answers, projects, finance]);
 	const real = db.query<{ name: string }, []>("select name from sqlite_schema where type = 'table' and name <> 'migrations'").all();
 	expect(Object.values(ABOUT).flatMap((t) => Object.keys(t)).sort()).toEqual(real.map((r) => r.name).sort());
 
@@ -44,6 +45,7 @@ test('the data view describes every table of the app and invents none', () => {
 		expect([link, names.has(link.to), link.via.split(', ').every((f) => fields.has(f))]).toEqual([link, true, true]);
 	}
 	expect(model.links).toContainEqual({ from: 'trip_stops', to: 'trip_days', via: 'trip_id, day_position', enforced: true });
+	expect(model.links).toContainEqual({ from: 'finance_scenario_events', to: 'finance_scenarios', via: 'scenario', enforced: true });
 	expect([...around(model, 'places').near].sort()).toEqual(['record_changes', 'trip_stops']);
 	expect(model.tables.find((t) => t.id === 'items')).toMatchObject({ owner: 'vault', rows: 0 });
 	db.close();

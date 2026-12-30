@@ -1,23 +1,24 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { formatDay, formatEur, formatMonth } from '#lib/finance-format.js';
-	import { deadline, monthIndex, monthName, project } from '#lib/life/scenario.js';
+	import { deadline, evaluate, monthIndex, monthName, wholeCents, type Choices } from '#lib/life/scenario.js';
 	import Picture from '#lib/life/Picture.svelte';
+	import { sameGoal } from '#lib/life/comparison.js';
 	import type { Planning } from '#lib/server/finance/planning.js';
 	import ScenarioChart from './ScenarioChart.svelte';
+	import ScenarioHistory from './ScenarioHistory.svelte';
+	import type { SavedScenario } from '#lib/server/finance/scenarios.js';
 
-	let { plan }: { plan: Planning } = $props();
+	let { plan, saved }: { plan: Planning; saved: SavedScenario[] } = $props();
 	const start = $derived(monthIndex(plan.today));
 	const year = $derived(Math.floor(start / 12));
 	const targets = $derived(plan.targets.map((t) => ({ ...t, month: deadline(t, plan.today) })));
 	const eligible = $derived(targets.filter((t) => t.month !== null));
 	let selected = $derived(eligible.filter((t) => t.source === 'life').map((t) => t.id));
 	let later = $state<string[]>([]);
-	const withdrawals = $derived(eligible.filter((t) => selected.includes(t.id)).map((t) => ({
-		month: deadline(t, plan.today, later.includes(t.id))!, amount: t.amount!, name: t.name
-	})));
-	const lastYear = $derived(Math.max(year + 1, ...withdrawals.map((w) => Math.floor(w.month / 12))));
+	const lastYear = $derived(Math.max(year + 1, ...eligible.filter((t) => selected.includes(t.id))
+		.map((t) => Math.floor(deadline(t, plan.today, later.includes(t.id))! / 12))));
 	let horizon = $state<number | undefined>(undefined);
 	const until = $derived(horizon ?? Math.max(year + 5, lastYear));
 	let custom = $derived(!!plan.problem);
@@ -27,23 +28,42 @@
 	let shock = $state('');
 	const initial = $derived(custom ? cash : plan.value);
 	const fall = $derived(custom ? undefined : plan.crashes.find((c) => c.fall === shock));
-	const result = $derived.by(() => {
-		if (initial == null || monthly == null || annual == null || !Number.isInteger(until) || until < lastYear || until > year + 99) return null;
-		const assumptions = { start, end: until * 12 + 11, initial, monthly, annual, withdrawals };
-		const scenario = project(assumptions);
-		const flat = project({ ...assumptions, annual: 0 });
-		const stress = fall ? project({ ...assumptions, initial: fall.after }) : null;
-		return scenario && flat && (!fall || stress) ? { scenario, flat, stress, annual } : null;
+	const choices: Choices | null = $derived(initial == null || monthly == null || annual == null ? null : {
+		cash: custom ? initial : null, monthly, annual, until, shock: fall?.fall ?? '',
+		selected, later: later.filter((id) => selected.includes(id))
 	});
+	const result = $derived(choices && evaluate(plan, choices));
+	const withdrawals = $derived(result?.assumptions.withdrawals ?? []);
 	const dates = $derived(Map.groupBy(withdrawals, (w) => w.month));
 	const title = $derived(eligible.length ? 'Plan for your goals' : 'Plan ahead');
-	let expanded = $derived(eligible.length > 0 || (browser && page.url.hash === '#funding'));
+	let expanded = $derived(saved.length > 0 || eligible.length > 0 || (browser && page.url.hash === '#funding'));
+
+	function reuse(s: SavedScenario): string {
+		custom = !s.broker || !!plan.problem;
+		cash = custom ? s.initial : undefined;
+		monthly = s.monthly;
+		annual = s.annual;
+		horizon = Math.max(year + 1, Math.floor(s.end / 12));
+		shock = !custom && plan.crashes.some((c) => c.fall === s.stress?.fall) ? s.stress?.fall ?? '' : '';
+		const same = s.withdrawals.filter((cost) => eligible.some((t) => sameGoal(cost, t)));
+		selected = same.map((w) => w.id);
+		later = same.filter((w) => w.delayed).map((w) => w.id);
+		const skipped = s.withdrawals.length - same.length;
+		return [
+			'Review current goal amounts and dates above.',
+			custom ? 'Using the saved amount as a manual starting value.' : 'Using the current portfolio.',
+			!custom && s.broker && s.broker.scope !== plan.scope ? 'The current portfolio covers different accounts.' : '',
+			skipped ? skipped + ' goals could not be matched.' : '',
+			s.stress && !shock ? 'The saved stress test is unavailable.' : '',
+			horizon * 12 + 11 !== s.end ? 'The end year moved to next year.' : ''
+		].filter(Boolean).join(' ');
+	}
 </script>
 
 <details id="funding" class="panel" bind:open={expanded}>
 	<summary><strong>{title}</strong> <span class="muted small">Compare scenarios</span></summary>
 	<div class="block">
-		<p class="small muted">What if you set money aside each month? Assumptions stay on this page. No orders or policy changes.</p>
+		<p class="small muted">Only saved scenarios persist. Comparing them changes no orders or policies.</p>
 		{#if targets.length}
 			<fieldset>
 				<legend>Which goals draw from this money?</legend>
@@ -147,6 +167,7 @@
 					<p role="status">
 						{#if initial == null || initial < 0}Enter a starting amount of zero or more.
 						{:else if monthly == null || monthly < 0}Enter a monthly contribution. Use zero for a one-off investment.
+						{:else if (custom && !wholeCents(initial)) || !wholeCents(monthly)}Use at most two decimal places for euro amounts.
 						{:else if annual == null || annual <= -100}Enter an assumed return above −100%.
 						{:else if lastYear > year + 99}Deselect deadlines after {year + 99} to compare the others.
 						{:else if !Number.isInteger(until) || until < lastYear || until > year + 99}Choose a year from {lastYear} to {year + 99}. Include all selected deadlines.
@@ -155,6 +176,7 @@
 				{/if}
 			</div>
 		</div>
+		<ScenarioHistory {plan} {saved} {reuse} choices={result ? choices : null} />
 		<details>
 			<summary>How the comparison works</summary>
 			<p class="small muted">The return is an assumption. Each month uses the same growth factor. Contributions arrive at month-end, starting next month. Life costs come out at year-end. Policy costs come out before their month starts, or now if due this month. A missed cost stays short. Later savings remain available for later goals. The model omits taxes, fees and inflation.</p>

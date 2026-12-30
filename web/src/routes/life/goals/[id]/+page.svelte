@@ -44,6 +44,14 @@
 		return set({ pins, ...(removing && goal.cover === id ? { cover: '' } : {}) }, 'Saved.');
 	}
 	const hrefs = $derived(data.links.map(({ href }) => href));
+	let search = $state('');
+	const groups = $derived.by(() => {
+		const query = search.trim().toLowerCase();
+		const chosen = new Set(hrefs);
+		return [{ title: 'Chosen', pages: data.links }, ...data.groups.map(({ title, pages }) => ({
+			title, pages: pages.filter((p) => !chosen.has(p.href) && (title + ' ' + p.label).toLowerCase().includes(query))
+		}))];
+	});
 	const toggleLink = (href: string) => set({ links: hrefs.includes(href) ? hrefs.filter((one) => one !== href) : [...hrefs, href] }, 'Saved.');
 	async function addAddress(event: SubmitEvent) {
 		event.preventDefault();
@@ -150,16 +158,22 @@
 		</div>
 	</Sheet>
 {:else if sheet === 'links'}
-	<Sheet title="Belongs to" onclose={() => (sheet = '')}>
+	<Sheet title="Belongs to" onclose={() => { sheet = ''; search = ''; }}>
+		<div class="field">
+			<label for="goal-link-search">Find a record</label>
+			<input id="goal-link-search" class="input" type="search" autocomplete="off" bind:value={search} />
+		</div>
 		<form class="add" onsubmit={addAddress}>
 			<input class="input" type="url" aria-label="Web address" placeholder="https://" required bind:value={address} />
 			<button class="button" disabled={saved.busy}>Add</button>
 		</form>
 		{#if saved.message && !saved.batch}<p class="notice" role="alert">{saved.message}</p>{/if}
-		{#each [{ title: 'Chosen', pages: data.links }, ...data.groups.map((group) => ({ ...group, pages: group.pages.filter(({ href }) => !hrefs.includes(href)) }))] as { title, pages } (title)}
+		{#each groups as { title, pages } (title)}
 			{#if pages.length}
-				<h3>{title}</h3>
-				<ul class="choices" role="list">{#each pages as { href, label } (href)}<li><label><input type="checkbox" checked={hrefs.includes(href)} disabled={saved.busy} onchange={() => toggleLink(href)} />{label}</label></li>{/each}</ul>
+				<details open={title === 'Chosen' || !!search.trim() || pages.length <= 8}>
+					<summary>{title} ({pages.length})</summary>
+					<ul class="choices" role="list">{#each pages as { href, label } (href)}<li><label><input type="checkbox" checked={hrefs.includes(href)} disabled={saved.busy} onchange={() => toggleLink(href)} />{label}</label></li>{/each}</ul>
+				</details>
 			{/if}
 		{/each}
 	</Sheet>
@@ -350,10 +364,11 @@
 	.grid label:has(:checked) .mark {
 		display: grid;
 	}
-	h3 {
-		margin: 1.25rem 0 0.25rem;
+	summary {
+		cursor: pointer;
+		line-height: 3rem;
 		color: var(--muted);
-		font-size: 0.8125rem;
+		font-weight: 600;
 	}
 	.choices label,
 	.other {

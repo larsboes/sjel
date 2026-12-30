@@ -168,8 +168,10 @@
 			pointer-events: none;
 		}
 		.diagram {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			gap: 3rem;
+			grid-auto-flow: column;
+			grid-auto-columns: minmax(0, 1fr);
+			grid-template-columns: none;
+			gap: 1.75rem;
 			padding-left: 1.5rem;
 		}
 		ul {

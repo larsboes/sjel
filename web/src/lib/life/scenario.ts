@@ -1,4 +1,4 @@
-import type { Target } from '#lib/server/finance/planning.js';
+import type { Planning, Target } from '#lib/server/finance/planning.js';
 
 export function monthIndex(day: string): number {
 	return Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
@@ -12,6 +12,8 @@ export function monthName(month: number): string {
 export function deadline(target: Target, today: string, delayed = false) {
 	const { amount, due } = target;
 	if (amount === null || amount <= 0 || !due || due < today || !/^\d{4}-\d\d-\d\d$/.test(due)) return null;
+	const date = new Date(due);
+	if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== due) return null;
 	return Math.max(monthIndex(today), monthIndex(due) + (delayed ? 12 : 0) - (target.source === 'life' ? 0 : 1));
 }
 
@@ -51,3 +53,47 @@ export function project({ start, end, initial, monthly, annual, withdrawals }: S
 }
 
 export type Projection = NonNullable<ReturnType<typeof project>>;
+
+export function wholeCents(euros: number) {
+	const cents = Math.round(euros * 100);
+	return Number.isSafeInteger(cents) && cents / 100 === euros;
+}
+
+export type Choices = {
+	cash: number | null;
+	monthly: number;
+	annual: number;
+	until: number;
+	shock: string;
+	selected: string[];
+	later: string[];
+};
+
+/** Rebuild the same comparison on save. Only the server supplies broker values, stress tests and goals. */
+export function evaluate(plan: Planning, input: Choices) {
+	const { cash, monthly, annual, until, shock, selected, later } = input;
+	const start = monthIndex(plan.today);
+	const year = Math.floor(start / 12);
+	const initial = cash ?? (plan.problem ? null : plan.value);
+	if ((cash !== null && !wholeCents(cash)) || !wholeCents(monthly)) return null;
+	const fall = cash === null && shock ? plan.crashes.find((c) => c.fall === shock) : null;
+	if (initial === null || (shock && !fall) || until <= year || until > year + 99 || !Number.isInteger(until)) return null;
+	const targets = new Map(plan.targets.map((t) => [t.id, t]));
+	const ids = new Set(selected);
+	if (ids.size !== selected.length || later.some((id) => !ids.has(id))) return null;
+	const delayed = new Set(later);
+	const withdrawals = [];
+	for (const id of ids) {
+		const target = targets.get(id);
+		if (!target || target.amount === null) return null;
+		const month = deadline(target, plan.today, delayed.has(id));
+		if (month === null) return null;
+		withdrawals.push({ id, name: target.name, source: target.source, due: target.due, amount: target.amount, month, delayed: delayed.has(id) });
+	}
+	const assumptions = { start, end: until * 12 + 11, initial, monthly, annual, withdrawals };
+	const scenario = project(assumptions);
+	const flat = annual === 0 ? scenario : project({ ...assumptions, annual: 0 });
+	const stress = fall ? project({ ...assumptions, initial: fall.after }) : null;
+	if (!scenario || !flat || (fall && !stress)) return null;
+	return { scenario, flat, stress, annual, assumptions, fall };
+}

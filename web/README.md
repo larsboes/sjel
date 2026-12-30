@@ -92,7 +92,20 @@ If the total is unusable, enter a starting amount. Only a complete, matching ris
 The [calculation](src/lib/life/scenario.ts) applies a constant assumed annual return as equal monthly factors.
 Contributions start next month. Life costs come out at year-end and policy costs before their due month.
 A cost due this month comes out now. Later contributions cannot erase earlier gaps.
-The comparison excludes taxes, fees and inflation. Leaving the page discards the assumptions.
+The comparison excludes taxes, fees and inflation. Leaving the page discards unsaved edits.
+
+**Save a copy** keeps the assumptions, goal amounts and dates, starting value and monthly projections in the app database.
+Reusing a name adds a dated version. Choose A and B in **Scenario history**.
+Move the slider across their shared calendar months to compare projected balances. The list shows input changes from B to A.
+These balances are projections. The broker history above tracks observations separately.
+**Use assumptions** starts a draft with current goals and a fresh portfolio when available.
+Review skipped goals and any change of accounts before saving. Archiving hides a version until you restore it.
+
+- `GET /api/finance/scenarios` exports every version, including archived ones. Only `balances[]` uses cents. Other money fields use euros.
+- `POST` takes a request UUID, name, note, planning revision and [choices](src/lib/life/scenario.ts).
+  The server recalculates before saving. Repeat the same request ID and inputs to retry safely.
+- `PATCH` takes the version ID, its current revision and `archived`. Both writes require JSON and `X-Sjel: 1`.
+  A stale revision returns 409. Reload and review the changes.
 
 **Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
 This part of the snapshot carries only class weights, differences, coverage and cost totals.
@@ -576,6 +589,9 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 
 An agent or a script can change records through named actions. [model.ts](src/lib/server/records/model.ts) derives the kinds, links and actions
 from the fields, the links of Explore and [actions.ts](src/lib/server/records/actions.ts). `/atlas/data` shows them.
+Each link names its source and whether Explore draws it. The model describes saved scenarios, goals and valuations by type.
+Scenario names, balances and notes stay in Finance. Explore reads outfit pieces from Gear references.
+Confirm an event venue or a possible trip in Explore. Neither implies a visit.
 
 | Request | Body or answer |
 |---|---|
@@ -629,12 +645,12 @@ A goal, and a pin on the board, is a [record](#records) that the app owns. Life 
 |---|---|
 | `/life` | Goals in focus and later goals. **Plan by year** edits dates and optional euro targets together, with one undo. |
 | `/life/board` | Add a picture, line or link. **Choose** links pins to a new or existing goal. **Find a goal** frames its pins and shows the next step. |
-| `/life/goals/<id>` | One goal: steps, why, done when, year, pins, and the trips, projects and rooms it belongs to. |
+| `/life/goals/<id>` | Steps, why, done when, year, pins and searchable links to trips, events, places, gear, projects and rooms. |
 | `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. December counts as the end (`yearsAt`). |
 
 An open goal with a positive `target_eur` connects to **Goal funding** in Explore.
 `/api/model` describes this relation. The graph omits amounts. Investments needs a year to include the cost.
-Closing a goal removes it from the comparison and keeps its target for review.
+Closing a goal removes it from new plans. Earlier saved scenarios retain its original cost and date.
 
 - **Moving pins:** with a finger, a drag moves the view, and pins move only after **Arrange**. With a mouse, a pin always moves. Arrow keys move a chosen pin,
   and the details of a pin have buttons for it.
