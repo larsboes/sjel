@@ -1,0 +1,43 @@
+import { layers, usual, type LayerId } from './layers.js';
+
+/** The part of the page that its address keeps, so a reload and a shared link show the same map. */
+export type Camera = { lat: number; lon: number; zoom: number };
+export type View = { camera?: Camera; on: Set<LayerId>; at: string; year: string };
+
+/** Layers that load only after a tap. The address never names them, a person or a circle. */
+const asked = new Set(layers.filter((layer) => layer.source === 'people').map((layer) => layer.id));
+export const isPrivate = (id: string) => /^(person|circle):/.test(id);
+const NONE = 'none';
+
+export function readView(query: Pick<URLSearchParams, 'get'>): View {
+	const numbers = (query.get('c') ?? '').split(',').map((part) => (part.trim() ? Number(part) : NaN));
+	const [lat, lon, zoom] = numbers as [number, number, number];
+	const valid = numbers.length === 3 && numbers.every(Number.isFinite) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180 && zoom >= 0 && zoom <= 22;
+	const names = query.get('layers');
+	const at = query.get('at') ?? '';
+	const year = query.get('year') ?? '';
+	return {
+		camera: valid ? { lat, lon, zoom } : undefined,
+		on: names === null ? usual() : new Set(layers.map((layer) => layer.id).filter((id) => !asked.has(id) && names.split(',').includes(id))),
+		at: isPrivate(at) ? '' : at,
+		year: /^\d{4}$/.test(year) ? year : ''
+	};
+}
+
+/** A wide view needs few digits to be found again. */
+const digits = (zoom: number) => Math.max(1, Math.min(5, Math.round(zoom / 3)));
+export function writeView({ camera, on, at, year }: View): string {
+	const query = new URLSearchParams();
+	if (camera) {
+		const n = digits(camera.zoom);
+		query.set('c', [camera.lat.toFixed(n), camera.lon.toFixed(n), camera.zoom.toFixed(1)].join(','));
+	}
+	const shown = layers.map((layer) => layer.id).filter((id) => on.has(id) && !asked.has(id));
+	const normal = usual();
+	if (shown.length !== normal.size || shown.some((id) => !normal.has(id))) query.set('layers', shown.join(',') || NONE);
+	if (at && !isPrivate(at)) query.set('at', at);
+	if (year) query.set('year', year);
+	return query.size ? '?' + query.toString().replaceAll('%2C', ',').replaceAll('%3A', ':') : '';
+}
+/** The map with one record chosen. */
+export const mapHref = (at = '') => '/explore/map' + writeView({ on: usual(), at, year: '' });

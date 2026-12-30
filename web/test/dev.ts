@@ -3,7 +3,8 @@
  *
  *   bun run demo [port]
  *
- * `SJEL_DEMO_LARGE=1300` adds that many invented packages to the technology graph.
+ * `SJEL_DEMO_LARGE=1300` adds that many invented packages and 550 records of life to the graph.
+ * `SJEL_MAPS_DIR=<folder>` gives the map page its base maps. Without them it draws outlines.
  * The records are in a temporary folder that goes away at the end, so nothing real is read or changed.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -21,7 +22,7 @@ if (filled.exitCode) process.exit(filled.exitCode);
 const app = Bun.spawn([process.execPath, '--bun', 'vite', 'dev', '--port', port], {
 	cwd: web,
 	// No setting of this shell reaches the app, so it cannot find real data.
-	env: { PATH: process.env.PATH, HOME: folder, SJEL_DATA_DIR: data, SJEL_DEV_LOGIN: login, SJEL_ADMINS: login },
+	env: { PATH: process.env.PATH, HOME: folder, SJEL_DATA_DIR: data, SJEL_DEV_LOGIN: login, SJEL_ADMINS: login, SJEL_MAPS_DIR: process.env.SJEL_MAPS_DIR },
 	stdio: ['inherit', 'inherit', 'inherit']
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => app.kill(signal));

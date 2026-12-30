@@ -1,16 +1,33 @@
+import { redirect } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app.js';
+import { bridge } from '#lib/server/explore/bridge.js';
+import { mapHref } from '#lib/explore/map/view.js';
 import { life, technology } from '#lib/server/explore/data.js';
+import type { Scope } from '#lib/explore/ontology.js';
 import type { PageServerLoad } from './$types.js';
 
+/** `?tools=1` is the address of the technology from before both graphs were one. */
+const scopes: Record<string, Scope> = { life: 'Life', technology: 'Technology', all: 'All' };
 export const load: PageServerLoad = ({ url }) => {
 	const { db, snapshots } = getApp();
-	const tools = url.searchParams.get('tools') === '1';
-	const dataset = tools ? technology(snapshots) : life(db, snapshots);
+	const asked = url.searchParams.get('at') ?? '';
+	const dataset = life(db, snapshots);
+	const inventory = technology(snapshots, { keep: asked });
+	const both = bridge(dataset, inventory, snapshots);
+	const at = both.same[asked] ?? asked;
+	const has = (nodes: { id: string }[]) => nodes.some((n) => n.id === at);
+	const wanted = scopes[url.searchParams.get('scope') ?? ''] ?? (url.searchParams.get('tools') === '1' ? 'Technology' : 'Life');
+	const inLife = has(dataset.nodes) || has(both.nodes) || Object.values(both.same).includes(at);
+	const inTools = has(inventory.nodes);
+	// A record outside of the scope opens the graph that has both.
+	const scope: Scope = !at || wanted === 'All' || (wanted === 'Life' ? inLife : inTools) || !(inLife || inTools) ? wanted : 'All';
 	const view = url.searchParams.get('view');
-	const at = url.searchParams.get('at') ?? '';
+	// Saved links to the old map open the new one.
+	if (view === 'map' && scope !== 'Technology') redirect(307, mapHref(at));
 	return {
-		tools, dataset, at: dataset.nodes.some(n => n.id === at) ? at : '',
-		version: tools && at.startsWith('package:') ? url.searchParams.get('version') : null,
-		view: view === 'space' ? 'Space' : view === 'map' && !tools ? 'Map' : 'Graph'
+		dataset, technology: inventory, bridge: both, scope, at: inLife || inTools ? at : '',
+		version: at.startsWith('package:') ? url.searchParams.get('version') : null,
+		view: view === 'outlines' && scope !== 'Technology' ? 'Map' : view === 'list' ? 'List' : 'Graph',
+		flat: view !== 'space'
 	};
 };

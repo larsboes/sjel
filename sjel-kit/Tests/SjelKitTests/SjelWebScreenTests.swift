@@ -51,6 +51,12 @@ import WebKit
         #expect(SjelRoute(url: URL(string: "sjel://web")!) == nil, "the whole web app is no screen any more")
     }
 
+    @Test func theMapOpensWithARecordAndNeverWithAPersonInItsAddress() {
+        func address(_ record: String?) -> String { SjelWebModel(server: Self.server, start: .area(.world, record: record)).wanted.absoluteString }
+        #expect(address("event:42").hasSuffix("/explore/map?at=event:42"))
+        for hidden in [nil, "person:7", "circle:7"] { #expect(address(hidden).hasSuffix("/explore/map")) }
+    }
+
     @Test func showsThatTheHomelabIsAway() async throws {
         // Nothing listens on port 9.
         let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")), start: .area(.life))

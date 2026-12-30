@@ -63,6 +63,8 @@ struct SettingsView: View {
                             .navigationTitle("Today").navigationBarTitleDisplayMode(.inline)
                     }
                     .accessibilityIdentifier("sjel.settings.adaptivity")
+                    NavigationLink("Screens") { MoreScreensPage(inSettings: true) }
+                        .accessibilityIdentifier("sjel.settings.screens")
                 }
                 Section {
                     if let summary = soundscape.healthSummary {

@@ -11,6 +11,8 @@ struct ExplorePage: View {
     let tracker: TripTracker
     /// The record that a link or another page named.
     @Binding var chosen: String?
+    /// Leads back to the map of the web app. Nil where there is none.
+    var openFullMap: (() -> Void)?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var height
@@ -83,11 +85,12 @@ struct ExplorePage: View {
             }
         }
         .sjelBackdrop(hour: TodayClock.hour)
-        .navigationTitle("Explore")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .navigationTitle("Map")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
+                    .accessibilityIdentifier("sjel.map.graph")
                 Button(list ? "Show Map" : "Show List", systemImage: list ? "map" : "list.bullet") {
                     searching = false
                     listOnly = !list
@@ -95,6 +98,7 @@ struct ExplorePage: View {
                 .accessibilityIdentifier("sjel.explore.view")
                 .disabled(reviewing && path.isEmpty)
                 Menu("Map Options", systemImage: "ellipsis") {
+                    if let openFullMap { Button("Open the Full Map", systemImage: "map", action: openFullMap) }
                     if !wantsPeople, let copy, !copy.isOld(), model.problem == nil, !copy.suggestions.isEmpty {
                         let count = copy.suggestions.count
                         Button("Review Film Links (\(count))", systemImage: "film") {
@@ -104,7 +108,6 @@ struct ExplorePage: View {
                             reviewing = true
                         }
                     }
-                    NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
                     Button("My Location", systemImage: "location") { locating = true }
                         .disabled(locating || copy == nil)
                     Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }

@@ -1,0 +1,58 @@
+/* Calm colours beside the one accent. They name a kind and never a state, and a name beside them says the same.
+   All have about the same lightness, so no kind looks more important. */
+.hues [data-area] {
+	--hue: light-dark(#5c7b7d, #b2cecf);
+}
+.hues [data-area='Trips'] {
+	--hue: light-dark(#008686, #6fdcdb);
+}
+.hues [data-area='Places'] {
+	--hue: light-dark(#27885a, #7fdda6);
+}
+.hues [data-area='People'] {
+	--hue: light-dark(#b14f6a, #ffa3b8);
+}
+.hues [data-area='Films'] {
+	--hue: light-dark(#7e61b6, #c6adff);
+}
+.hues [data-area='Film locations'] {
+	--hue: light-dark(#7d6b93, #cbb9e6);
+}
+.hues [data-area='Rooms'] {
+	--hue: light-dark(#9a6839, #efb782);
+}
+.hues [data-area='Gear'] {
+	--hue: light-dark(#3579b4, #8cc6ff);
+}
+.hues [data-area='Goals'] {
+	--hue: light-dark(#966c00, #efc069);
+}
+.hues [data-area='Tasks'] {
+	--hue: light-dark(#697f27, #b9d57a);
+}
+.hues [data-area='Events'] {
+	--hue: light-dark(#9f5596, #f6a4e8);
+}
+.hues [data-area='Projects'] {
+	--hue: light-dark(#0c819f, #70d3f5);
+}
+.hues [data-area='Devices'] {
+	--hue: light-dark(#687686, #bbc9d8);
+}
+.hues [data-area='Technologies'] {
+	--hue: light-dark(#616bbf, #adb9ff);
+}
+.hues [data-area='Packages'] {
+	--hue: light-dark(#537994, #9fc9e9);
+}
+.hues [data-area='Findings'] {
+	--hue: light-dark(#b84f3c, #ffa391);
+}
+.hues i[data-area] {
+	display: inline-block;
+	flex: none;
+	width: 0.625rem;
+	height: 0.625rem;
+	border-radius: 50%;
+	background: radial-gradient(circle at 34% 30%, color-mix(in oklab, var(--hue), white 55%), var(--hue) 62%);
+}

@@ -69,7 +69,7 @@
 
 <div class="head">
 	<h1>Trips</h1>
-	<a class="button" data-sveltekit-reload href="/explore?view=map">Travel map</a>
+	<a class="button" data-sveltekit-reload href="/explore/map">Travel map</a>
 	<a class="trains" href="/journeys">{data.trains ? 'Trains' : 'Add a train'}</a>
 	<div class="actions">
 		{#if known.length > 1}<a class="button" href="/trips/compare">Compare</a>{/if}

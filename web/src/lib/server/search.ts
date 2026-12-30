@@ -17,7 +17,7 @@ function actions(db: Database): Entry[] {
 	const room = latestSplat(db);
 	const make = (title: string, href: string): Entry => ({ kind: 'action', title, detail: '', href, more: 'create add' });
 	return [
-		{ kind: 'action', title: 'Explore the travel map', detail: 'Places, trips and films', href: '/explore?view=map', more: 'geography journeys world' },
+		{ kind: 'action', title: 'Explore the travel map', detail: 'Places, trips and films', href: '/explore/map', more: 'geography journeys world' },
 		{ kind: 'action', title: 'Technology graph', detail: 'Trace tools and packages', href: '/explore?tools=1', more: 'knowledge graph dependencies versions' },
 		...(trip && current.today ? [{ kind: 'action' as const, title: 'Open today’s plan', detail: trip.title, href: `${trip.href}?view=plan`, more: 'trip day now' }] : []),
 		...(trip ? [{ kind: 'action' as const, title: 'Pack for the trip', detail: trip.title, href: `${trip.href}?view=packing`, more: 'packing list bags' }] : []),

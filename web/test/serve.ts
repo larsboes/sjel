@@ -60,6 +60,7 @@ const app = Bun.spawn([process.execPath, join(import.meta.dir, '../build/index.j
 		SJEL_DATA_DIR: resolve(data),
 		SJEL_ADMINS: login,
 		SJEL_DEVICES: device,
+		SJEL_MAPS_DIR: process.env.SJEL_MAPS_DIR ?? join(resolve(data), 'maps'),
 		SJEL_STATUS_DIR: process.env.SJEL_STATUS_DIR,
 		SJEL_CALENDAR_SOCKET: process.env.SJEL_DEMO_CALENDAR ? calendar : undefined,
 		SJEL_RAIL_SOCKET: process.env.SJEL_RAIL_SOCKET,

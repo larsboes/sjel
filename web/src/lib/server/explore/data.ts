@@ -4,8 +4,9 @@ import { connections, relations, type Relation } from '#lib/explore/relations.js
 import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
 import { fundingTarget } from '../life/funding.js';
 import { asText, linkTarget, readItems, type Fields } from '../gear/items.js';
-import { graph } from '../map/map.js';
+import { graph, nodeId, placeId } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
+import { finding } from '../overview/copies.js';
 import { notePage } from '../overview/notes.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
@@ -21,26 +22,53 @@ const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 const url = encodeURIComponent;
 export const HOSTS: Record<string, string> = { yes: 'I can stay there', ask: 'Ask to stay there' };
 export const VERDICTS: Record<string, string> = { go: 'Go', maybe: 'Maybe', not: 'Not' };
+/** The kinds of a place to sleep. The kind is a free word of the owner. */
+const STAY = /\b(hotel|hostel|hut|cabin|campsite|camping|guest ?house|apartment|bnb|stay|accommodation|unterkunft|pension)\b/i;
 /** The position of a record, or nothing. */
 function pointOf(row: Row): { lat?: number; lon?: number } {
 	const { lat, lon } = placeOf(row);
 	return lat === null || lon === null ? {} : { lat, lon };
 }
 
-/** Same technology inventory as /map. Keep the existing detail page as the authority for version findings. */
-export function technology(snapshots: SnapshotStore) {
+/**
+ * Same technology inventory as /map. Keep the existing detail page as the authority for version findings.
+ * Without `every`, only packages with a finding are in it, and the one that `keep` names. There are hundreds of others.
+ */
+export function technology(snapshots: SnapshotStore, { every = false, keep = '' } = {}) {
 	const sources = loadAll(snapshots);
-	const { nodes, edges } = graph(sources);
+	const inventory = graph(sources);
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
+	const nodes = new Map<string, ExploreNode>();
+	for (const n of inventory.nodes)
+		if (every || n.kind !== 'package' || n.findings || n.id === keep)
+			nodes.set(n.id, { ...n, href: '/map?at=' + url(n.id), status: n.kind === 'technology' ? verdicts.get(n.label) : undefined });
+	const links: ExploreLink[] = inventory.edges
+		.filter((e) => nodes.has(e.from) && nodes.has(e.to))
+		.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) }));
+	// One advisory is one record, however many places it was found in.
+	for (const t of sources.stack?.technologies ?? []) {
+		const technology = nodeId('technology', t.name);
+		const packages = Map.groupBy((sources.stars?.packages ?? []).filter((p) => p.technology === t.name), (p) => p.name);
+		for (const raw of t.findings) {
+			const { place, package: name, version, severity, vuln, url: page, urgent } = finding(raw);
+			const id = 'finding:' + vuln;
+			const known = nodes.get(id);
+			nodes.set(id, { id, kind: 'finding', label: vuln, detail: join(severity, name), href: page || known?.href, status: severity, urgent: urgent || known?.urgent });
+			const same = packages.get(name) ?? [];
+			const to = same.length === 1 ? nodeId('package', same[0]!.id) : '';
+			const add = (target: string, relation: 'affects' | 'foundIn') => {
+				if (nodes.has(target) && !links.some((l) => l.from === id && l.to === target))
+					links.push({ from: id, to: target, relation, source: 'Inventory', label: join(relations[relation].label, version) });
+			};
+			add(nodes.has(to) ? to : technology, 'affects');
+			add(placeId(place), 'foundIn');
+		}
+	}
 	return {
 		schema: 1,
 		saved_at: Date.now(),
-		nodes: nodes.map((n) => ({
-			...n,
-			href: '/map?at=' + url(n.id),
-			status: n.kind === 'technology' ? verdicts.get(n.label) : undefined
-		})),
-		links: edges.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) })),
+		nodes: [...nodes.values()],
+		links,
 		ages: [sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter(
 			(a) => a.state !== 'ok'
 		)
@@ -111,7 +139,8 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				if (area) link(id, area, 'city', 'In city');
 				if (country)
 					link(area || id, add('country', country.toLowerCase(), country, 'Saved places'), 'country', 'In country');
-				Object.assign(nodes.get(id)!, pointOf(row));
+				const word = asText(f.kind);
+				Object.assign(nodes.get(id)!, pointOf(row), { use: /^home$/i.test(word) ? 'home' : STAY.test(word) ? 'stay' : undefined });
 			}
 			if (table === 'people' || table === 'places') {
 				targets.set(row.id, id);
@@ -158,6 +187,8 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			for (const item of day.items) {
 				if (!item.place_id) continue;
 				const date = { day: day.date ?? undefined };
+				const place = nodes.get('place:' + item.place_id);
+				if (item.kind === 'stay' && place) place.use ??= 'stay';
 				if (item.alternative_to) link(id, 'place:' + item.place_id, 'alternative', 'Alternative', date);
 				else link(id, 'place:' + item.place_id, 'stop', 'Stop ' + ++order, { ...date, order });
 			}

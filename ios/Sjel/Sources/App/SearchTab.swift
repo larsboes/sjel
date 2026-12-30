@@ -185,34 +185,15 @@ struct SearchPlace: Identifiable {
 
     static let all = [
         SearchPlace(title: "Calendar", symbol: "calendar", words: "events appointments today", place: SjelPlace(tab: .today, page: .todayList(.calendar))),
-        SearchPlace(title: "Tasks", symbol: "checkmark.circle", words: "todo due projects ideas", place: SjelPlace(tab: .today, page: .todayList(.tasks))),
         SearchPlace(title: "Needs You", symbol: "bell.badge", words: "decisions nightly checks", place: SjelPlace(tab: .today, page: .todayList(.needs))),
-        SearchPlace(title: "Events", symbol: "ticket", words: "concert festival go maybe link", place: SjelPlace(tab: .library, page: .library(.events))),
-        SearchPlace(title: "Week Review", symbol: "calendar.badge.checkmark", words: "done late ideas free time", place: SjelPlace(tab: .library, page: .library(.week))),
-        SearchPlace(title: "Capture", symbol: "plus.circle", words: "new task idea add", place: SjelPlace(sheet: .quick)),
-        SearchPlace(title: "Inbox", symbol: "tray.fill", words: "notes triage", place: SjelPlace(tab: .library, page: .library(.inbox))),
+        SearchPlace(title: "Map", symbol: "map", words: "explore travel places journeys trips films events people stay", place: SjelPlace(tab: .map)),
         SearchPlace(title: "Sleep", symbol: "bed.double.fill", words: "night alarm wake", place: SjelPlace(tab: .soundscape, page: .sleepPlan)),
-        SearchPlace(title: "Journal and Study", symbol: "book.closed.fill", words: "reflect mood cards vocabulary insights", place: SjelPlace(tab: .library, page: .library(.reflect))),
+        SearchPlace(title: "Capture", symbol: "plus.circle", words: "new task idea add", place: SjelPlace(sheet: .quick)),
         SearchPlace(title: "Check-in", symbol: "sun.horizon", words: "mood reflect", place: SjelPlace(tab: .library, page: .library(.reflect), sheet: .checkIn(nil))),
-        SearchPlace(title: "Travel", symbol: "tram.fill", words: "trip train ticket route", place: SjelPlace(tab: .travel, page: .trips)),
-        SearchPlace(title: "Explore", symbol: "map", words: "travel map places journeys trips films events people stay", place: SjelPlace(tab: .travel, page: .explore)),
-        SearchPlace(title: "Bike", symbol: "bicycle", words: "vanmoof", place: SjelPlace(tab: .travel, page: .bike)),
         SearchPlace(title: "Headphone Alarm", symbol: "headphones", words: "timer arrival", place: SjelPlace(tab: .soundscape, sheet: .headphoneAlarm)),
-        SearchPlace(title: "Gear", symbol: "backpack.fill", words: "items", place: SjelPlace(tab: .library, page: .library(.gear))),
-        SearchPlace(title: "Gear Gallery", symbol: "square.grid.2x2", words: "all gear photos packing wishlist", place: SjelPlace(tab: .library, page: .library(.gallery))),
-        SearchPlace(title: "Outfits", symbol: "tshirt", words: "clothes wear today wardrobe", place: SjelPlace(tab: .library, page: .library(.outfits))),
-        SearchPlace(title: "Goals", symbol: "scope", words: "life year focus next step plan", place: SjelPlace(tab: .library, page: .library(.goals))),
-        SearchPlace(title: "Rooms", symbol: "square.split.bottomrightquarter.fill", words: "flat floor plan scan", place: SjelPlace(tab: .library, page: .library(.rooms))),
-        SearchPlace(title: "Projects", symbol: "folder.fill", words: "repositories updates tasks", place: SjelPlace(tab: .library, page: .library(.projects))),
-        SearchPlace(title: "Security", symbol: "shield.fill", words: "findings decisions vulnerabilities", place: SjelPlace(tab: .library, page: .library(.security))),
-        SearchPlace(title: "Tools", symbol: "wrench.and.screwdriver.fill", words: "technologies stack radar", place: SjelPlace(tab: .library, page: .library(.tools))),
-        SearchPlace(title: "Packages", symbol: "shippingbox.fill", words: "dependencies libraries npm pypi brew", place: SjelPlace(tab: .library, page: .library(.packages))),
-        SearchPlace(title: "GitHub", symbol: "star.fill", words: "repositories stars", place: SjelPlace(tab: .library, page: .library(.repositories))),
-        SearchPlace(title: "Map", symbol: "point.3.connected.trianglepath.dotted", words: "project connections graph", place: SjelPlace(tab: .library, page: .library(.map(nil)))),
-        SearchPlace(title: "Homelab", symbol: "server.rack", words: "nodes machines server services", place: SjelPlace(tab: .library, page: .library(.homelab))),
-        SearchPlace(title: "Settings", symbol: "gearshape", words: "vault health appearance reminders", place: SjelPlace(sheet: .settings)),
-    ] + SjelWebArea.allCases.filter { $0 != .places }.map { area in // Travel has its own places.
-        SearchPlace(title: area.title, symbol: area.symbol, words: area.words, place: SjelPlace(tab: .library, page: .library(.web(area))))
+        SearchPlace(title: "Settings", symbol: "gearshape", words: "vault health appearance reminders screens", place: SjelPlace(sheet: .settings)),
+    ] + LibraryScreen.all.map {
+        SearchPlace(title: $0.title, symbol: $0.symbol, words: $0.words, place: SjelPlace(tab: .library, page: .library($0.page)))
     }
     /// What shows before the first letter.
     private static let first = 5

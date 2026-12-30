@@ -39,12 +39,13 @@ The web pages have a strong sky and clear cards, so the colour shows through. A 
 - **Content sits on translucent cards** with a fine bright edge. Text keeps its contrast on every background colour.
 - **Navigation floats.** On a wide screen it is a glass panel beside the page, on a phone a glass bar in reach of the thumb.
 - **Large groups first.** A page with many entries starts with a few groups that open in place, never with a cloud of small names.
-- **Explore keeps the selection across Graph, Space, Map and List.** Graph stays the default. Show the reason for each link. Keep a scheduled stop, a visit and an approximate filming area distinct. People appear on request.
+- **Explore keeps the selection, the search and the filter across Graph, Map and List.** Graph is the default: every record on one plane, with a soft area for each kind and names that change with the zoom. Links stay faint until a record is selected. 3D is a switch inside Graph. Show the reason for each link. Keep a scheduled stop, a visit and an approximate filming area distinct. People appear on request.
 - **Tools and Security share an interactive graph.** Follow a package to its versions, the projects that use them and the findings the scan reports there.
 - **A room looks like a room.** The 3D view has light, shadows, a wood floor and furniture, and its controls float on it.
   A trained room opens inside the Gaussian splat. Switch to the measured outlines, model or plan without losing the layout.
 - **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.
+- **On the map and in Space** each kind of record has one hue in both views. Solid means certain, dashed means open, found or approximate.
 - **Dark mode is designed, not inverted:** deep colours behind the glass, not flat grey.
 
 Glass and motion (private notes) names the technique, the fallback and the limits for each effect, with a checklist.
@@ -63,7 +64,13 @@ Glass and motion (private notes) names the technique, the fallback and the limit
 
 ## Both devices
 
-The iPhone and the Mac have the same areas, names, order and actions. The iPhone shows one thing at a time. The Mac uses its width to show the list and
+The iPhone and the Mac have the same areas, names, order and actions. On top are Today, the Map and, on the iPhone, Sound. The rest stands in three groups: Plan, Home and Workshop.
+
+- **A few strong screens.** A new screen waits under More Screens, or off in the settings of the Mac, until daily use earns it a place. A test limits the number of rows.
+- **Hidden, not gone.** The owner turns a screen on or off for each device. The search, ⌘K and links find every screen.
+- **One map and one graph** hold all sources. A new kind of place becomes a layer there, not a page of its own.
+
+The iPhone shows one thing at a time. The Mac uses its width to show the list and
 the detail together, with the keyboard, not larger phone screens.
 
 ## Before a screen is done

@@ -1,6 +1,7 @@
-/** What the 3D graph shows and lights up, without the drawing. */
+/** What the graph shows and lights up, without the drawing. */
 import { next, type Direction } from '../../../routes/map/scene.js';
 import { categoryOf } from '../graph.js';
+import { SOURCES, sourceOf } from '../relations.js';
 import type { ExploreLink, ExploreNode } from '../types.js';
 import type { Body, Pairs } from './layout.js';
 
@@ -12,12 +13,16 @@ export type Web = {
 	pairs: Pairs;
 	/** A line of links that are only a guess, or that say what something replaces. */
 	loose: Uint8Array;
+	/** What each line stands for, such as two stops of a trip at one place. */
+	links: ExploreLink[][];
+	/** How each line is known: one bit for each of the `SOURCES`. */
+	sources: Uint8Array;
 	/** The neighbours of each record, and the line that leads there. */
 	around: { node: number; line: number }[][];
 };
 export function weave(nodes: ExploreNode[], links: ExploreLink[]): Web {
 	const index = new Map(nodes.map((n, i) => [n.id, i]));
-	const lines = new Map<number, { a: number; b: number; loose: boolean }>();
+	const lines = new Map<number, { a: number; b: number; loose: boolean; links: ExploreLink[] }>();
 	for (const link of links) {
 		const [a, b] = [index.get(link.from), index.get(link.to)];
 		if (a === undefined || b === undefined || a === b) continue;
@@ -25,8 +30,10 @@ export function weave(nodes: ExploreNode[], links: ExploreLink[]): Web {
 		const loose = Boolean(link.inferred) || link.relation === 'instead';
 		const known = lines.get(key);
 		// One link that somebody stated is enough.
-		if (known) known.loose &&= loose;
-		else lines.set(key, { a, b, loose });
+		if (known) {
+			known.loose &&= loose;
+			known.links.push(link);
+		} else lines.set(key, { a, b, loose, links: [link] });
 	}
 	const around: Web['around'] = nodes.map(() => []);
 	const pairs = new Uint32Array(lines.size * 2);
@@ -35,32 +42,49 @@ export function weave(nodes: ExploreNode[], links: ExploreLink[]): Web {
 		around[a]!.push({ node: b, line });
 		around[b]!.push({ node: a, line });
 	});
-	return { nodes, index, areas: nodes.map((n) => categoryOf(n.kind)), pairs, loose: Uint8Array.from([...lines.values()], (l) => Number(l.loose)), around };
+	const all = [...lines.values()];
+	return {
+		nodes, index, areas: nodes.map((n) => categoryOf(n.kind)), pairs, around,
+		loose: Uint8Array.from(all, (l) => Number(l.loose)),
+		links: all.map((l) => l.links),
+		sources: Uint8Array.from(all, (l) => l.links.reduce((bits, link) => bits | (1 << SOURCES.indexOf(sourceOf(link))), 0))
+	};
 }
 export const bodiesOf = ({ nodes, areas }: Web): Body[] => nodes.map((n, i) => ({ id: n.id, area: areas[i]!, group: n.group ?? '' }));
 
-/** `AWAY` recedes, `LIT` leads. */
-export const [AWAY, PLAIN, LIT] = [0, 1, 2];
-export type Look = { selected: string; path: string[]; hidden: ReadonlySet<string>; linkedOnly: boolean };
+/** `AWAY` recedes, `LIT` leads. The line under the mouse is `HELD`. */
+export const [AWAY, PLAIN, LIT, HELD] = [0, 1, 2, 3];
+export type Look = {
+	selected: string;
+	path: string[];
+	/** The records that the filters let through. All of them without a set. */
+	shown?: ReadonlySet<string>;
+	/** The bits of the `SOURCES` whose links count. */
+	sources: number;
+	/** What the search or a drawn area found. The rest recedes in its place. */
+	found?: ReadonlySet<string>;
+};
 export type Light = { shown: Uint8Array; nodes: Uint8Array; lines: Uint8Array; focus: number[] };
 
-/** What a selection, a path and the filters do to each record and each line. */
-export function light(web: Web, { selected, path, hidden, linkedOnly }: Look): Light {
+/** What a selection, a path, a search and the filters do to each record and each line. */
+export function light(web: Web, { selected, path, shown: allowed, sources, found }: Look): Light {
 	const count = web.nodes.length;
 	const at = web.index.get(selected) ?? -1;
 	const way = path.length > 1 ? path.map((id) => web.index.get(id) ?? -1) : [];
 	const traced = way.length > 1 && !way.includes(-1);
-	const allowed = web.areas.map((area) => !hidden.has(area));
-	const shown = Uint8Array.from(web.nodes, (_, i) => Number(allowed[i]! && (!linkedOnly || web.around[i]!.some(({ node }) => allowed[node]))));
+	const counts = (line: number) => (web.sources[line]! & sources) !== 0;
+	const shown = Uint8Array.from(web.nodes, (n) => Number(!allowed || allowed.has(n.id)));
 	// What leads stays, whatever the filter says.
 	for (const i of traced ? way : at < 0 ? [] : [at]) shown[i] = 1;
 
-	const focus = traced ? way : at < 0 ? [] : [at, ...web.around[at]!.map((n) => n.node).filter((n) => shown[n])];
-	const nodes = new Uint8Array(count).fill(focus.length ? AWAY : PLAIN);
-	const lines = new Uint8Array(web.loose.length).fill(focus.length ? AWAY : PLAIN);
+	const near = at < 0 ? [] : web.around[at]!.filter(({ node, line }) => shown[node] && counts(line));
+	const focus = found ? [] : traced ? way : at < 0 ? [] : [at, ...near.map((n) => n.node)];
+	const nodes = new Uint8Array(count).fill(focus.length || found ? AWAY : PLAIN);
+	const lines = Uint8Array.from(web.loose, (_, line) => (focus.length || found || !counts(line) ? AWAY : PLAIN));
 	for (const i of focus) nodes[i] = LIT;
-	if (traced) for (const [i, from] of way.slice(0, -1).entries()) lines[web.around[from]!.find((n) => n.node === way[i + 1])?.line ?? 0] = LIT;
-	else if (at >= 0) for (const { line } of web.around[at]!) lines[line] = LIT;
+	if (found) web.nodes.forEach((n, i) => found.has(n.id) && (nodes[i] = PLAIN));
+	else if (traced) for (const [i, from] of way.slice(0, -1).entries()) lines[web.around[from]!.find((n) => n.node === way[i + 1])?.line ?? 0] = LIT;
+	else for (const { line } of near) lines[line] = LIT;
 	return { shown, nodes, lines, focus };
 }
 
@@ -95,6 +119,32 @@ export function hit(light: Light, spots: (Spot | null)[], x: number, y: number, 
 	return best;
 }
 
+/** The lit line under a point, or -1. */
+export function lineAt(web: Web, light: Light, spots: (Spot | null)[], x: number, y: number, slack: number): number {
+	let [best, least] = [-1, slack];
+	for (let line = 0; line < light.lines.length; line++) {
+		if (light.lines[line] !== LIT) continue;
+		const [a, b] = [spots[web.pairs[line * 2]!], spots[web.pairs[line * 2 + 1]!]];
+		if (!a || !b) continue;
+		const [dx, dy] = [b.x - a.x, b.y - a.y];
+		const along = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+		const far = Math.hypot(a.x + dx * along - x, a.y + dy * along - y);
+		if (far < least) [best, least] = [line, far];
+	}
+	return best;
+}
+
+export type Point = { x: number; y: number };
+/** True inside of a drawn shape, which may cross itself. */
+export function inside(shape: Point[], { x, y }: Point): boolean {
+	let within = false;
+	for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
+		const [a, b] = [shape[i]!, shape[j]!];
+		if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) within = !within;
+	}
+	return within;
+}
+
 export type Label = {
 	key: string;
 	x: number;
@@ -104,14 +154,15 @@ export type Label = {
 	/** It may cover what is taken, such as the name of the selection. */
 	leads?: boolean;
 };
-/** Keeps the labels that have room beside each other and beside what is `taken`. The first ones are the most important. */
+/** Keeps the labels that have room beside each other and beside what is `taken`. The first ones are the most important.
+ *  A label can come with more than one place. It gets the first one with room. */
 export function fit<T extends Label>(labels: T[], most: number, space: { left: number; right: number; bottom: number }, taken: Label[] = []): T[] {
 	const apart = (a: Label, b: Label) => Math.abs(a.x - b.x) * 2 >= a.w + b.w + 6 || a.y >= b.y + b.h + 1 || b.y >= a.y + a.h + 1;
 	const kept: T[] = [];
 	for (const label of labels) {
 		if (kept.length >= most) break;
 		if (label.x - label.w / 2 < space.left + 4 || label.x + label.w / 2 > space.right - 4 || label.y < 4 || label.y + label.h > space.bottom) continue;
-		if (kept.every((k) => apart(k, label)) && (label.leads || taken.every((t) => t.key === label.key || apart(t, label)))) kept.push(label);
+		if (kept.every((k) => k.key !== label.key && apart(k, label)) && (label.leads || taken.every((t) => t.key === label.key || apart(t, label)))) kept.push(label);
 	}
 	return kept;
 }

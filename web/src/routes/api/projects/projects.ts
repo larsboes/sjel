@@ -19,7 +19,7 @@ type Task = { title: string; url: string; due: string | null; doing: boolean };
 const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** The repository of a project folder in the vault. Null when none or more than one has its name, because a guess could mix two projects. */
-function repository(folder: string, names: string[]): string | null {
+export function repository(folder: string, names: string[]): string | null {
 	if (names.includes(folder)) return folder;
 	const same = names.filter((name) => key(name.split('/').at(-1)!) === key(folder));
 	return same.length === 1 ? same[0]! : null;

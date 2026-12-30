@@ -35,6 +35,7 @@ The best fit decides, for each screen. Use as much native as makes sense.
 - **One page at a time.** The apps show a web page as a screen [beside its native neighbour](web/README.md#single-web-screens), without the menu of the web app. Do not add an entry for the whole web app again.
 - **A web page stays until its native screen is really good enough.** That holds for every page. Compare both side by side: looks, functions, speed, offline. Port what the web page does better first. Then the owner decides.
 - **A native screen also stays** until the owner asks for its removal.
+- **A new screen starts hidden.** It gets a row in `LibraryScreen` (iPhone) and `SjelTool` (Mac), off by default. The owner decides which screens show. [Design](docs/Design.md#both-devices) has the structure.
 - **Say why a page is web** in the table of [Single web screens](web/README.md#single-web-screens). A page without a reason is the next one to port.
 - Share the server and the records. A rule about the records lives on the server.
 - The browser keeps the whole web app with its menu, for prototypes and other computers.

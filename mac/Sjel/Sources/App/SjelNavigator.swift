@@ -72,6 +72,7 @@ extension SjelRoute {
         case .mac(.inventory): MacPlace(tool: .appsInventory, tab: nil)
         case .mac(.services): MacPlace(tool: .services)
         case .homelab: MacPlace(tool: .homelab)
+        case .web(.world): MacPlace(tool: .worldMap)
         case .web(.finance): MacPlace(tool: .finance)
         case .web(.mac): MacPlace(tool: .services)
         case .web(.security): MacPlace(tool: .appsInventory, tab: .security)

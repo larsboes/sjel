@@ -392,14 +392,17 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 ## Explore
 
-Open `/explore` from Search. Select a record and switch between Graph, Space, Map and List. **Find a path** follows up to four links.
-Open `/explore?view=map` for locations, `/explore?view=space` for the graph in 3D or `/explore?tools=1` for the technology graph. The [grouped technology map](#map) still has versions and findings.
+Open `/explore` from Search. Select a record and switch between Graph, Map and List. Map leads to the map with the same record. **Find a path** follows up to four links.
+Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
 
-- On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
+- **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
+  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
+  Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
+- The earlier map with plain outlines is at `/explore?view=outlines` until the owner has compared both. There, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
 - Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
   The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
-- `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
+- `GET /api/explore` and the export omit people. `?technology=all` gives the technology inventory with every package instead. **Show people** loads a separate view from `/api/records/people/explore`.
   A person stands at `coordinates`, or near the centre of `home_base` when only one city has that name. **Where I can stay** shows
   the people with `can_host`. Only an explicit meeting says that you met there. A shared company, interest or skill connects people through a group.
   POST a link change to the same endpoint as the view that showed both records.
@@ -409,17 +412,56 @@ Open `/explore?view=map` for locations, `/explore?view=space` for the graph in 3
   The interactive graph stays on the web so both apps can use the same graph layout and path search.
   Use the native iPhone map for travel, offline viewing and reviewing links.
 
-### Space
+### The map
 
-Space shows every record at once and groups them by kind. Graph shows one record and its neighbours, and stays the default.
+`/explore/map` shows trips, visits, films, places, events, stays, people and home on one full screen map. `/explore?view=map` leads there.
 
-- **Move:** drag to turn, scroll or pinch to zoom, drag with Shift or with two fingers to shift the picture. **Fit** shows everything again.
+- **Layers** answer a question, such as Where can I sleep. Each one is an entry in [layers.ts](src/lib/explore/map/layers.ts) with its records, look and count.
+  The panel, the drawing and the address read it from there. A record without a position is in the list of its layer.
+- **Solid is certain, dashed is open:** a dashed mark is a plan, an event to decide or an approximate area. A dashed line was found or suggested,
+  or skips a stop without a position. The details name the reason and the source of each link.
+- **People** load only when you switch on their layer, through `/api/records/people/explore`. They go away when you hide or leave the page.
+  The address never holds a person, and it stays as it is while people are on the map.
+- **Address:** `c=<latitude>,<longitude>,<zoom>`, `layers`, `at=<record>` and `year`. The years filter only what has a date.
+- **Keyboard:** the arrow keys move the map, plus and minus zoom, N and P go from record to record, and Escape closes the details.
+- [Inspector.svelte](src/lib/explore/map/Inspector.svelte) shows the details here and in Explore.
+
+**Base map.** [MapLibre GL](https://github.com/maplibre/maplibre-gl-js) draws vector tiles from [PMTiles](https://github.com/protomaps/PMTiles) files. Both have the BSD 3-Clause licence.
+The tiles are [Protomaps](https://docs.protomaps.com/basemaps/downloads) builds of OpenStreetMap data under the ODbL, so the page names © OpenStreetMap.
+The style is [our own](src/lib/explore/map/basemap.ts). The names use the font of the system and the marks are drawn in the browser, so there are no font or sprite files.
+The browser asks only this server, at `/api/maps/<name>` with byte ranges and behind the login.
+
+| File in `SJEL_MAPS_DIR` | Area | Size in December 2026 |
+|---|---|---|
+| `world.pmtiles` | World, zoom 0 to 6 | 45 MB |
+| `europe.pmtiles` | Europe, zoom 0 to 11 | 2.8 GB |
+
+Each file is optional, and the page finds every `.pmtiles` file in the folder. Where a detailed one ends, the next one goes on. Without any, the page draws the
+Natural Earth outlines and says so. The files are public and can be downloaded again, so they are outside the data folder and its backup.
+On the node, put them in `/var/lib/sjel-web/maps` with the folder at mode 755 and the files at 644. No restart is needed:
+
+```sh
+rsync --chmod=D755,F644 world.pmtiles europe.pmtiles <node>:/var/lib/sjel-web/maps/
+```
+
+To see it with the sample records: `SJEL_MAPS_DIR=<folder> bun run demo`.
+
+### Graph
+
+Graph shows every record at once, on a plane with a soft area for each kind. **3D** shows the same records in space.
+Closer in, the names of the areas give way to groups and then to records.
+
+- **Move:** drag, scroll or pinch to zoom at the pointer, double click to go closer. **Fit** shows everything again. In 3D a drag turns the picture.
+- **Links** are faint until you point at a record, select one or find a path. Point at a link to see its reason, day and source.
+- **Draw around records**, or drag with Shift, to list what is inside.
+- **Search** dims the rest in place. Enter goes to the next match.
+- **Filter** holds the kinds, the sources of the links and **Only linked records**. It applies to Graph, Map and List.
+  A broken ring is a finding, a ring with a dot is an urgent one. The rings of the overview are faint and get clear with the zoom.
 - **Keyboard:** the arrow keys go to the next record, along a link where there is one. Enter selects it and Escape goes back.
   List has the same records and links for a screen reader.
-- **Kinds** hides kinds, and can leave out records without a link. A broken ring is a finding, a ring with a dot is an urgent one.
 - [layout.ts](src/lib/explore/space/layout.ts) works out the places in a worker. The same records always get the same places.
-- [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows Graph and says why.
-- `SJEL_DEMO_LARGE=1300 bun run demo` fills the technology graph with that many invented packages.
+- [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows a record with its neighbours and says why.
+- `SJEL_DEMO_LARGE=1300 bun run demo` adds that many invented packages and 550 records of life.
 
 ### Film index on the Mac
 
@@ -504,21 +546,24 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 
 | Page | iPhone | Mac | Why web |
 |---|---|---|---|
-| Life | Library | Sidebar | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
-| Calendar | Today → Calendar | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
-| Tasks | Today → Tasks | Sidebar | Create, steps, search and filters. Native only lists and ticks |
-| Trips | Travel | Trip → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
-| Explore | Travel → Explore | Trip → Graph | Graph, 3D space and path search. The map is native |
-| Places | Travel → Saved Places | Trip → Places | Create and edit |
+| Life | More Screens | Goals → Board | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
+| Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
+| Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
+| Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
+| [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |
+| Explore | Library, Map → Graph | Sidebar → Graph | Graph in 2D and 3D, and path search |
+| Places | More Screens → Places | Travel → Places | Create and edit |
 | People | Library | Sidebar | No native screen yet |
-| Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
-| Wishlist | Library → Gear | Gear → Wishlist | Decide on one wish after the other |
+| Rooms | More Screens | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
+| Wishlist | More Screens | Gear → Wishlist | Decide on one wish after the other |
 | Finance, Investments | Library | Finance → Investments | Compare goal deadlines and portfolio scenarios interactively. The Mac owns the financial records |
 | Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
-| Map | Library → Map | Atlas → Technology Map | Groups with counts that open in place |
-| Atlas | Library | Sidebar | Own drawing, rarely used |
+| Technology map | Project Links | Atlas → Technology Map | Groups with counts that open in place |
+| Atlas | More Screens | Atlas | Own drawing, rarely used |
 | Security, Packages | Button on the native page | Native | The iPhone lacks finding details and all places of a package |
-| Mac | Library | Native | The iPhone has no other view of ports, packages and storage |
+| Mac | More Screens | Native | The iPhone has no other view of ports, packages and storage |
+
+A page that is off by default on the Mac waits in Settings → Screens. More Screens is the last row of the Library on the iPhone.
 
 Not shown in the apps, because native is as good or better: Home, Tools, Repositories, Gear.
 
@@ -841,6 +886,7 @@ To restore for real, use a new private folder:
 | `SJEL_DATA_DIR` | The data folder. It must exist, so that nothing is written beside storage that is not mounted. |
 | `SJEL_ADMINS` | The Tailscale logins that may open the app, separated by commas. When empty, every login is refused. |
 | `SJEL_DEVICES` | The Tailscale addresses of the devices that may open the app, IPv4 and IPv6, separated by commas. When empty, every device is refused. |
+| `SJEL_MAPS_DIR` | The folder with the [base maps](#the-map). Default: `/var/lib/sjel-web/maps`, and `maps` in the data folder for `bun run dev`. |
 | `SJEL_STATUS_DIR` | The folder with the node's `status.json` and the backup markers. Without it Home shows no machine. |
 | `SJEL_RAIL_SOCKET` | The socket of the train search. Without it `/journeys` has no search. |
 | `SJEL_GOOGLE_MAP_ID` | The map ID for the pins. Default: Google's `DEMO_MAP_ID`, which is for testing. |

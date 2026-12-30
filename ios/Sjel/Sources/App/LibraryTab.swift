@@ -1,7 +1,7 @@
 import SjelKit
 import SwiftUI
 
-/// The fourth tab: everything that is kept, as one calm list. Each row opens a page.
+/// The fourth tab: a short, calm list. Each row opens a page. `LibraryScreen` says which pages it lists.
 struct LibraryTab: View {
     let services: AppServices
     @Bindable var navigator: AppNavigator
@@ -12,6 +12,11 @@ struct LibraryTab: View {
                 .navigationDestination(for: LibraryPage.self) { page in
                     switch page {
                     case .web(let area): WebAreaPage(area: area)
+                    case .more: MoreScreensPage()
+                    case .travel: TravelPage(services: services, navigator: navigator)
+                    case .savedMap: SavedMapPage(services: services)
+                    case .bike: VanMoofView(bike: services.bike, audioInUse: audioInUse)
+                    case .places: PlacesPage(store: Vault.records).webPage(.places)
                     case .inbox: InboxTriageView()
                     case .tasks: PlanTasksPage()
                     case .events: PlanEventsPage()
@@ -37,6 +42,12 @@ struct LibraryTab: View {
         }
     }
 
+    private var audioInUse: Bool {
+        let soundscape = services.soundscape, night = services.sleep.phase
+        return soundscape.isPlaying || soundscape.wakeChimeActive || soundscape.headphoneAlarmTargetDate != nil
+            || (night != .idle && night != .morning)
+    }
+
     private func startBreathing() {
         let soundscape = services.soundscape
         soundscape.mode = .meditate
@@ -56,38 +67,18 @@ private struct LibraryView: View {
         let contents = services.vaultContents
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
-            SjelGroup("Personal") {
-                row("Goals", "scope", .goals, value: count(LifeGoals(services.plan.goals.records, tasks: []).focus.count).map { "\($0) in focus" })
-                row("Tasks", "checkmark.circle.fill", .tasks, value: count(TaskLists(services.plan.tasks.records, now: TodayClock.now()).now.count))
-                row("Events", "ticket.fill", .events, value: undecided)
-                row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
-                row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
-                HStack(spacing: SjelSpacing.s) {
-                    row("Gear", "backpack.fill", .gear, value: count(vault.gear.items.count))
-                    Divider().frame(height: 24)
-                    NavigationLink(value: LibraryPage.gallery) {
-                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44).contentShape(.rect)
+            ForEach(LibraryScreen.Group.allCases, id: \.self) { group in
+                let screens = LibraryScreen.all.filter { $0.group == group && $0.isShown }
+                if !screens.isEmpty {
+                    SjelGroup(group.rawValue) {
+                        ForEach(screens) { LibraryRow(screen: $0, value: value($0.page)) }
                     }
-                    .accessibilityLabel("Gear Gallery")
-                    .accessibilityIdentifier("sjel.library.gallery")
                 }
-                row("Outfits", "tshirt.fill", .outfits)
-                row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
-                row(.people)
-                row(.finance)
             }
-            SjelGroup("Workshop") {
-                row("Projects", "folder.fill", .projects, value: services.projects.answer?.glance)
-                row("Tools", "wrench.and.screwdriver.fill", .tools)
-                row("Packages", "shippingbox.fill", .packages)
-                row("GitHub", "star.fill", .repositories)
-                row("Map", "point.3.connected.trianglepath.dotted", .map(nil))
-                row(.atlas)
-            }
-            SjelGroup("System") {
-                row("Security", "shield.fill", .security, value: services.projects.answer?.security?.glance)
-                row("Homelab", "server.rack", .homelab, value: services.machines)
-                row(.mac)
+            SjelGroup {
+                NavigationLink(value: LibraryPage.more) { SjelGroupRow("More Screens", systemImage: "ellipsis.circle.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sjel.library.more")
             }
         }
         .navigationTitle("Library")
@@ -100,6 +91,24 @@ private struct LibraryView: View {
         .task { await services.refreshLibraryIfOld() }
     }
 
+    /// What waits on a page, beside its name.
+    private func value(_ page: LibraryPage) -> String? {
+        let contents = services.vaultContents
+        return switch page {
+        case .goals: count(LifeGoals(services.plan.goals.records, tasks: []).focus.count).map { "\($0) in focus" }
+        case .tasks: count(TaskLists(services.plan.tasks.records, now: TodayClock.now()).now.count)
+        case .events: undecided
+        case .inbox: contents.inboxCount.flatMap(count)
+        case .reflect: due(services.reflect.dueVocabCount)
+        case .gear: count(vault.gear.items.count)
+        case .rooms: count(contents.flats.count)
+        case .projects: services.projects.answer?.glance
+        case .security: services.projects.answer?.security?.glance
+        case .homelab: services.machines
+        default: nil
+        }
+    }
+
     /// The events that wait for a verdict.
     private var undecided: String? {
         let open = services.plan.events.records.map { PlanEvent($0) }.count { $0.verdict == nil && !$0.isOver(TodayClock.now()) }
@@ -107,14 +116,6 @@ private struct LibraryView: View {
     }
     private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
     private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
-
-    private func row(_ area: SjelWebArea) -> some View { row(area.title, area.symbol, .web(area)).symbolVariant(.fill) }
-
-    private func row(_ title: String, _ symbol: String, _ page: LibraryPage, detail: String? = nil, value: String? = nil) -> some View {
-        NavigationLink(value: page) { SjelGroupRow(title, detail: detail, systemImage: symbol, value: value) }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sjel.library.\(page.id)")
-    }
 }
 
 extension View {

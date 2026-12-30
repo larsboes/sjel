@@ -1,5 +1,5 @@
 /**
- * Finds a place in space for each record. Linked records attract each other, all others keep their distance, and each
+ * Finds a place in space, or in a plane, for each record. Linked records attract each other, all others keep their distance, and each
  * kind stays together. It uses no clock and no random number, so the same records always give the same picture.
  */
 export type Body = {
@@ -19,7 +19,7 @@ const LINK = 13;
 const LEAST_GROUP = 4;
 /** Above this ratio of size to distance, a crowd counts as one body. */
 const THETA = 0.95;
-/** Screens are wider than high, so the picture is too. */
+/** Screens are wider than high, so the picture in space is too. The plane fills a phone as well. */
 const FLAT = 0.72;
 
 /** A number between 0 and 1 from a text. The next call for the same text gives another one. */
@@ -33,26 +33,28 @@ function dice(text: string): () => number {
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
 }
-/** A place inside a ball with the radius 1. */
-function inBall(roll: () => number): [number, number, number] {
+/** A place inside a ball with the radius 1, or inside a disc. */
+function inBall(roll: () => number, flat: boolean): [number, number, number] {
 	for (;;) {
-		const [x, y, z] = [roll() * 2 - 1, roll() * 2 - 1, roll() * 2 - 1];
+		const [x, y, z] = [roll() * 2 - 1, roll() * 2 - 1, flat ? 0 : roll() * 2 - 1];
 		if (x * x + y * y + z * z <= 1) return [x, y, z];
 	}
 }
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The middle of each group. Groups with many links between them come next to each other. */
-function centres(names: string[], areas: string[], sizes: number[], between: Map<number, number>): Float64Array {
+function centres(names: string[], areas: string[], sizes: number[], between: Map<number, number>, flat: boolean): Float64Array {
 	const count = names.length;
 	const at = new Float64Array(count * 3);
-	const radius = sizes.map((n) => LINK * 1.2 * Math.cbrt(n) + LINK * 0.5);
-	const reach = radius.reduce((sum, r) => Math.max(sum, r), 0) + LINK * Math.cbrt(sizes.reduce((a, b) => a + b, 0));
+	// A crowd fills a ball in space and a disc in the plane.
+	const root = flat ? Math.sqrt : Math.cbrt;
+	const radius = sizes.map((n) => LINK * (flat ? 0.62 : 1.2) * root(n) + LINK * (flat ? 0.9 : 0.5));
+	const reach = radius.reduce((sum, r) => Math.max(sum, r), 0) + LINK * (flat ? 0.5 : 1) * root(sizes.reduce((a, b) => a + b, 0));
 	for (let i = 0; i < count; i++) {
 		// The area sets the direction, so its groups start side by side.
-		const [x, y, z] = inBall(dice(areas[i]!));
-		const [dx, dy, dz] = inBall(dice(names[i]!));
-		at.set([(x + dx * 0.35) * reach, (y + dy * 0.35) * reach * FLAT, (z + dz * 0.35) * reach], i * 3);
+		const [x, y, z] = inBall(dice(areas[i]!), flat);
+		const [dx, dy, dz] = inBall(dice(names[i]!), flat);
+		at.set([(x + dx * 0.35) * reach, (y + dy * 0.35) * reach * (flat ? 1 : FLAT), (z + dz * 0.35) * reach], i * 3);
 	}
 	for (let tick = 0; tick < 400; tick++) {
 		const heat = 1 - tick / 400;
@@ -60,7 +62,7 @@ function centres(names: string[], areas: string[], sizes: number[], between: Map
 			for (let b = a + 1; b < count; b++) {
 				const [dx, dy, dz] = [at[b * 3]! - at[a * 3]!, at[b * 3 + 1]! - at[a * 3 + 1]!, at[b * 3 + 2]! - at[a * 3 + 2]!];
 				const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-				const room = (radius[a]! + radius[b]!) * 1.08;
+				const room = (radius[a]! + radius[b]!) * (flat ? 1.2 : 1.08);
 				const links = between.get(a * count + b) ?? 0;
 				const pull = areas[a] === areas[b] ? 0.12 : links ? 0.02 + 0.06 * (links / (links + 12)) : 0.004;
 				const push = (d < room ? 0.42 : pull * heat) * ((d - room) / d) * 0.5;
@@ -70,7 +72,7 @@ function centres(names: string[], areas: string[], sizes: number[], between: Map
 					at[b * 3 + k]! -= v * push * theirs * 2;
 				}
 			}
-		for (let i = 0; i < count; i++) at[i * 3 + 1]! *= 1 - 0.012 * heat;
+		for (let i = 0; i < count; i++) at[i * 3 + 1]! *= 1 - (flat ? 0.001 : 0.012) * heat;
 	}
 	return at;
 }
@@ -199,8 +201,11 @@ class Crowd {
 	}
 }
 
-/** Three numbers for each body, around zero. The order of the bodies and of the links does not change a place. */
-export function settle(bodies: Body[], pairs: Pairs): Float32Array {
+/**
+ * Three numbers for each body, around zero. In the plane the third one is 0.
+ * The order of the bodies and of the links does not change a place.
+ */
+export function settle(bodies: Body[], pairs: Pairs, flat = false): Float32Array {
 	const count = bodies.length;
 	const order = bodies.map((_, i) => i).sort((a, b) => compare(bodies[a]!.id, bodies[b]!.id));
 	const rank = new Uint32Array(count);
@@ -231,14 +236,18 @@ export function settle(bodies: Body[], pairs: Pairs): Float32Array {
 		const [p, q] = [cluster[a]!, cluster[b]!];
 		if (p !== q) between.set(Math.min(p, q) * names.length + Math.max(p, q), (between.get(Math.min(p, q) * names.length + Math.max(p, q)) ?? 0) + 1);
 	}
-	const middle = centres(names, names.map((n) => n.split('\n')[0]!), sizes, between);
+	const middle = centres(names, names.map((n) => n.split('\n')[0]!), sizes, between, flat);
 
 	const at = new Float64Array(count * 3);
 	const speed = new Float64Array(count * 3);
+	/** How strongly each record wants to the middle of its group. In the plane it differs, so a group is dense inside and thin at its edge. */
+	const home = new Float64Array(count).fill(0.14);
 	for (let i = 0; i < count; i++) {
 		const c = cluster[i]!;
-		const [x, y, z] = inBall(dice(bodies[order[i]!]!.id));
-		const reach = LINK * 0.8 * Math.cbrt(sizes[c]!);
+		const roll = dice(bodies[order[i]!]!.id);
+		const [x, y, z] = inBall(roll, flat);
+		if (flat) home[i] = 0.09 + 0.26 * roll() ** 2;
+		const reach = LINK * (flat ? 0.55 * Math.sqrt(sizes[c]!) : 0.8 * Math.cbrt(sizes[c]!));
 		at.set([middle[c * 3]! + x * reach, middle[c * 3 + 1]! + y * reach, middle[c * 3 + 2]! + z * reach], i * 3);
 	}
 	const tree = new Crowd(at);
@@ -249,7 +258,7 @@ export function settle(bodies: Body[], pairs: Pairs): Float32Array {
 			const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
 			// A link to another group shows where it leads. It does not tear the groups apart.
 			const same = cluster[a] === cluster[b];
-			const pull = ((d - LINK) / d) * heat * (same ? 0.7 : 0.05) / Math.min(degree[a]!, degree[b]!);
+			const pull = ((d - LINK) / d) * heat * (same ? 0.7 : flat ? 0.065 : 0.05) / Math.min(degree[a]!, degree[b]!);
 			const share = degree[a]! / (degree[a]! + degree[b]!);
 			for (let k = 0; k < 3; k++) {
 				const v = (k === 0 ? dx : k === 1 ? dy : dz) * pull;
@@ -258,11 +267,11 @@ export function settle(bodies: Body[], pairs: Pairs): Float32Array {
 			}
 		}
 		tree.build();
-		for (let i = 0; i < count; i++) tree.push(i, 7 * heat, speed);
+		for (let i = 0; i < count; i++) tree.push(i, (flat ? 4.5 : 7) * heat, speed);
 		for (let i = 0; i < count; i++) {
 			const c = cluster[i]!;
 			for (let k = 0; k < 3; k++) {
-				speed[i * 3 + k]! += (middle[c * 3 + k]! - at[i * 3 + k]!) * 0.14 * heat;
+				speed[i * 3 + k]! += (middle[c * 3 + k]! - at[i * 3 + k]!) * home[i]! * heat;
 				speed[i * 3 + k]! *= 0.55;
 				at[i * 3 + k]! += speed[i * 3 + k]!;
 			}

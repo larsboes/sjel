@@ -54,7 +54,7 @@
 	<div class="page-head">
 		<h1>{data.title}</h1>
 		{#if data.kind === 'places' || data.kind === 'people'}
-			<a class="button" data-sveltekit-reload href={data.kind === 'places' ? '/explore?view=map' : '/explore'}>Explore</a>
+			<a class="button" data-sveltekit-reload href={data.kind === 'places' ? '/explore/map' : '/explore'}>Explore</a>
 		{/if}
 		{#if data.editable}<button type="button" class="button primary" onclick={() => sheet?.open()}>New {data.one}</button>{/if}
 	</div>

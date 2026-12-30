@@ -72,7 +72,16 @@ EXAMPLES = {
     "/atlas/data": ["/atlas/data?at=trip_stops", "/atlas/data?kind=task"],
     "/events": ["/events?sort=recent"],
     "/events/[id]": ["/events/77777777-0000-4000-8000-000000000000"],
-    "/explore": ["/explore?view=space", "/explore?tools=1&view=space"],
+    "/explore": [
+        "/explore?scope=all",
+        "/explore?view=space",
+        "/explore?tools=1",
+        "/explore?view=list",
+    ],
+    "/explore/map": [
+        "/explore/map?at=trip:{trip}",
+        "/explore/map?c=46.2,13.9,7.5&layers=places,stays",
+    ],
     "/gear": ["/gear?view=grid&state=all"],
     "/gear/[id]": ["/gear/g-jacket"],
     "/people": ["/people?sort=recent"],

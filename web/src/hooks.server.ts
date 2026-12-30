@@ -5,6 +5,7 @@ import { getApp, startApp } from '#lib/server/app.js';
 import { compress } from '#lib/server/compress.js';
 import { trains } from '#lib/server/journeys/rail.js';
 import { PICTURE_ROUTE } from '#lib/server/life/pictures.js';
+import { MAP_FILE_ROUTE } from '#lib/server/maps/files.js';
 import { ROOM_ROUTE, roomPolicy } from '#lib/server/rooms/policy.js';
 import { mapSettings } from '#lib/server/settings/map.js';
 import { MAP_ROUTE, mapPolicy } from '#lib/server/trips/google.js';
@@ -51,13 +52,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value);
 	// The ID is the hash of the picture, so the browser can keep it.
 	if (event.route.id === PICTURE_ROUTE && response.status === 200 && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+	if (event.route.id === MAP_FILE_ROUTE && response.ok) response.headers.set('Cache-Control', event.url.searchParams.has('v') ? 'private, max-age=31536000, immutable' : 'private, no-cache');
 	if (event.route.id === MAP_ROUTE && response.ok && mapSettings(getApp().db)) {
 		const policy = response.headers.get('Content-Security-Policy');
 		if (policy) response.headers.set('Content-Security-Policy', mapPolicy(policy));
 		// Google checks the address of the site, and gets only that, never the path with the ID of the trip.
 		response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	}
-	if (event.route.id === '/explore') {
+	// A local copy of a film plays in the details of a record.
+	if (event.route.id === '/explore' || event.route.id === '/explore/map') {
 		const policy = response.headers.get('Content-Security-Policy');
 		if (policy) response.headers.set('Content-Security-Policy', policy + '; media-src blob:');
 	}

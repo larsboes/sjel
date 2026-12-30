@@ -13,15 +13,16 @@ extension Notification.Name {
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
     case today
-    case plan, weekReview, tasks, events, mail, photoReview, calendarReview, week, projects, documents, finance, investments
-    case goals, life, people, soundscape, sonyHeadphones, trip, worldMap, planner, graph, places, rooms, roomsWeb, gear, outfits, wishlist, media
-    case appsInventory, services, homelab, atlas, techMap, agents
+    case worldMap, graph
+    case trip, planner, plan, weekReview, tasks, calendarReview, week, goals, life, events, mail
+    case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
+    case projects, appsInventory, homelab, services, atlas, techMap, agents
     /// Opens the Settings window.
     case systemPermissions
 
     /// A section of the sidebar and of the menu-bar popover.
     enum Group: String, CaseIterable {
-        case review = "Review", home = "Home", system = "System"
+        case plan = "Plan", home = "Home", workshop = "Workshop"
 
         var tools: [SjelTool] { SjelTool.allCases.filter { $0.info.group == self } }
     }
@@ -34,37 +35,37 @@ enum SjelTool: String, Hashable, CaseIterable {
             SjelToolInfo(name: "today", title: "Today", symbol: "sparkles.rectangle.stack", group: nil, shortcut: SjelShortcut("0"), route: .today,
                          palette: .init(title: "Today Dashboard", subtitle: "Workspace overview"))
         case .plan:
-            SjelToolInfo(name: "tasks", title: "Tasks", symbol: "checkmark.circle", group: .review, shortcut: SjelShortcut("9"), route: .tasks,
+            SjelToolInfo(name: "tasks", title: "Tasks", symbol: "checkmark.circle", group: .plan, shortcut: SjelShortcut("9"), route: .tasks,
                          palette: .init(subtitle: "Now, next, later and ideas"))
         case .weekReview:
-            SjelToolInfo(name: "week-review", title: "Week Review", symbol: "calendar.badge.checkmark", group: .review, route: .week,
+            SjelToolInfo(name: "week-review", title: "Week Review", symbol: "calendar.badge.checkmark", group: .plan, route: .week,
                          palette: .init(subtitle: "Done, late, ideas, open events and free time"))
         case .events:
-            SjelToolInfo(name: "events", title: "Events", symbol: "ticket", group: .review, route: .events,
+            SjelToolInfo(name: "events", title: "Events", symbol: "ticket", group: .plan, route: .events,
                          palette: .init(subtitle: "Read an event link and say go, maybe or not"))
         case .goals:
-            SjelToolInfo(name: "goals", title: "Goals", symbol: "scope", group: .home, shortcut: SjelShortcut("8"), route: .goals,
+            SjelToolInfo(name: "goals", title: "Goals", symbol: "scope", group: .plan, shortcut: SjelShortcut("8"), route: .goals,
                          palette: .init(subtitle: "Up to three in focus, their next step and the look back"))
         case .worldMap:
-            SjelToolInfo(name: "map", title: "Map", symbol: "map", group: .home, route: .map(record: nil),
+            SjelToolInfo(name: "map", title: "Map", symbol: "map", group: nil, route: .map(record: nil),
                          palette: .init(subtitle: "Places, trips, films, events and people to stay with"))
         case .outfits:
             SjelToolInfo(name: "outfits", title: "Outfits", symbol: "hanger", group: .home, route: .outfits,
                          palette: .init(subtitle: "An idea for today and saved sets from your gear"))
         case .mail:
-            SjelToolInfo(name: "mail", title: "Mail", symbol: "envelope", group: .review, route: .mail,
+            SjelToolInfo(name: "mail", title: "Mail", symbol: "envelope", group: .plan, route: .mail,
                          palette: .init(title: "Mail Review", subtitle: "Gmail inbox: save a mail as task, event, gear or note, then archive it"))
         case .photoReview:
-            SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .review, shortcut: SjelShortcut("1"), route: .photos,
+            SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .home, shortcut: SjelShortcut("1"), route: .photos,
                          handoff: .photos, palette: .init(id: "nav.photo", subtitle: "Review Photos or build a trip journal"))
         case .calendarReview:
-            SjelToolInfo(name: "calendar", title: "Calendar", symbol: "calendar", group: .review, shortcut: SjelShortcut("2"), route: .calendar,
+            SjelToolInfo(name: "calendar", title: "Calendar", symbol: "calendar", group: .plan, shortcut: SjelShortcut("2"), route: .calendar,
                          handoff: .calendar, palette: .init(subtitle: "Duplicates & Obsidian event preview"))
         case .documents:
-            SjelToolInfo(name: "documents", title: "Documents", symbol: "doc.text.viewfinder", group: .review, shortcut: SjelShortcut("3"), route: .documents,
+            SjelToolInfo(name: "documents", title: "Documents", symbol: "doc.text.viewfinder", group: .home, shortcut: SjelShortcut("3"), route: .documents,
                          palette: .init(subtitle: "Read scans and review PDF splits locally"))
         case .finance:
-            SjelToolInfo(name: "finance", title: "Finance", symbol: "eurosign.circle", group: .review, route: .mac(.finance),
+            SjelToolInfo(name: "finance", title: "Finance", symbol: "eurosign.circle", group: .home, route: .mac(.finance),
                          palette: .init(subtitle: "Net worth, accounts, portfolio, sale plan and spending"))
         case .soundscape:
             SjelToolInfo(name: "soundscape", title: "Soundscape", symbol: "waveform", group: .home, shortcut: SjelShortcut("4"), route: .soundscape,
@@ -73,7 +74,7 @@ enum SjelTool: String, Hashable, CaseIterable {
             SjelToolInfo(name: "sony", title: "Headphones", symbol: "headphones", group: .home, route: .headphones,
                          palette: .init(subtitle: "Sony ANC & Ambient Sound controls (Global ⌃⌥A)"))
         case .trip:
-            SjelToolInfo(name: "trip", title: "Trip", symbol: "suitcase", group: .home, route: .transit, handoff: .transit,
+            SjelToolInfo(name: "trip", title: "Travel", symbol: "suitcase", group: .plan, route: .transit, handoff: .transit,
                          palette: .init(subtitle: "Days, stops and map of the current or last trip"))
         case .rooms:
             SjelToolInfo(name: "rooms", title: "Rooms", symbol: "cube", group: .home, shortcut: SjelShortcut("5"), route: .rooms, handoff: .rooms,
@@ -86,32 +87,32 @@ enum SjelTool: String, Hashable, CaseIterable {
                          palette: .init(subtitle: "Download or tag audio & video"))
         case .appsInventory:
             // `SjelRoute.page(tool:tab:)` picks the route of the open tab.
-            SjelToolInfo(name: "apps", title: "Apps & Security", symbol: "desktopcomputer", group: .system, shortcut: SjelShortcut("7"), route: .mac(.needsYou),
+            SjelToolInfo(name: "apps", title: "Apps & Security", symbol: "desktopcomputer", group: .workshop, shortcut: SjelShortcut("7"), route: .mac(.needsYou),
                          help: "Needs You, Projects, Security and Inventory",
                          palette: .init(subtitle: "Action Queue, Homebrew, Projects & Security", symbol: "checkmark.shield"))
         case .services:
-            SjelToolInfo(name: "services", title: "Ports & Services", symbol: "network", group: .system, route: .mac(.services),
+            SjelToolInfo(name: "services", title: "Ports & Services", symbol: "network", group: .workshop, route: .mac(.services),
                          palette: .init(subtitle: "Live listening ports, Sjel agents, and safe stop controls"))
         case .homelab:
-            SjelToolInfo(name: "homelab", title: "Homelab", symbol: "server.rack", group: .system, route: .homelab,
+            SjelToolInfo(name: "homelab", title: "Homelab", symbol: "server.rack", group: .workshop, route: .homelab,
                          help: "The machines of the homelab and Minecraft, loaded when you open it",
                          palette: .init(subtitle: "Machines and Minecraft"))
         case .agents:
-            SjelToolInfo(name: "agents", title: "AI Agents", symbol: "terminal", group: .system, route: .mac(.agents),
+            SjelToolInfo(name: "agents", title: "AI Agents", symbol: "terminal", group: .workshop, route: .mac(.agents),
                          palette: .init(subtitle: "Prompt drift and skills per coding agent"))
-        case .week: page(.calendar, .review)
-        case .tasks: page(.tasks, .review)
-        case .investments: page(.investments, .review)
-        case .life: page(.life, .home)
+        case .week: page(.calendar, .plan)
+        case .tasks: page(.tasks, .plan)
+        case .investments: page(.investments, .home)
+        case .life: page(.life, .plan)
         case .people: page(.people, .home)
-        case .planner: page(.trips, .home)
-        case .graph: page(.explore, .home)
+        case .planner: page(.trips, .plan)
+        case .graph: page(.explore, nil)
         case .places: page(.places, .home)
         case .roomsWeb: page(.rooms, .home)
         case .wishlist: page(.wishlist, .home)
-        case .projects: page(.projects, .review)
-        case .atlas: page(.atlas, .system)
-        case .techMap: page(.map, .system)
+        case .projects: page(.projects, .workshop)
+        case .atlas: page(.atlas, .workshop)
+        case .techMap: page(.map, .workshop)
         case .systemPermissions:
             // The Sjel menu already has Settings.
             SjelToolInfo(name: "permissions", title: "Settings", symbol: "gearshape", group: nil, shortcut: SjelShortcut(","), route: .today,
@@ -120,7 +121,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     }
 
     /// A tool that is one page of the web app. The popover holds only native tools.
-    private func page(_ area: SjelWebArea, _ group: Group, shortcut: SjelShortcut? = nil) -> SjelToolInfo {
+    private func page(_ area: SjelWebArea, _ group: Group?, shortcut: SjelShortcut? = nil) -> SjelToolInfo {
         SjelToolInfo(name: "web-\(area.rawValue)", title: area.title, symbol: area.symbol, group: group, shortcut: shortcut, route: .web(area),
                      palette: .init(subtitle: area.words), leftOut: [.popover])
     }
@@ -128,10 +129,22 @@ enum SjelTool: String, Hashable, CaseIterable {
     /// The page of the web app that this tool shows.
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
+    /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
+    private static let quiet: Set<SjelTool> = [.planner, .tasks, .week, .life, .sonyHeadphones, .wishlist, .roomsWeb, .places, .investments, .documents,
+                                               .projects, .homelab, .services, .atlas, .techMap, .agents]
+
+    var isShownByDefault: Bool { !Self.quiet.contains(self) }
+
+    /// The sidebar, the tabs of a row and the popover list it.
+    @MainActor var isShown: Bool { ScreenChoice.shared.isShown(info.name, byDefault: isShownByDefault) }
+
     /// The tool for what the iPhone showed. A place without its own tool opens Today.
     static func tool(for destination: SjelHandoff.Destination?) -> SjelTool {
-        // The Mac shows no vault. Its rooms are the closest place.
-        destination == .vault ? .rooms : allCases.first { $0.info.handoff == destination } ?? .today
+        switch destination {
+        case .vault, .rooms: .rooms // The Mac shows no vault. Its rooms are the closest place.
+        case .transit: .trip
+        default: allCases.first { $0.info.handoff == destination } ?? .today
+        }
     }
 
     /// Sidebar rows that hold several tools, as tabs in the window toolbar. The row's own tool
@@ -140,8 +153,7 @@ enum SjelTool: String, Hashable, CaseIterable {
         .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
         .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week)],
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],
-        .trip: [SjelRowTab(title: "Trip", tool: .trip), SjelRowTab(title: "Map", tool: .worldMap), SjelRowTab(title: "Planner", tool: .planner),
-                SjelRowTab(title: "Graph", tool: .graph), SjelRowTab(title: "Places", tool: .places)],
+        .trip: [SjelRowTab(title: "Travel", tool: .trip), SjelRowTab(title: "Planner", tool: .planner), SjelRowTab(title: "Places", tool: .places)],
         .rooms: [SjelRowTab(title: "Scans", tool: .rooms), SjelRowTab(title: "3D", tool: .roomsWeb)],
         .goals: [SjelRowTab(title: "Goals", tool: .goals), SjelRowTab(title: "Board", tool: .life)],
         .gear: [SjelRowTab(title: "Gear", tool: .gear), SjelRowTab(title: "Outfits", tool: .outfits), SjelRowTab(title: "Wishlist", tool: .wishlist)],
@@ -149,6 +161,12 @@ enum SjelTool: String, Hashable, CaseIterable {
         .soundscape: [SjelRowTab(title: "Soundscape", tool: .soundscape), SjelRowTab(title: "Headphones", tool: .sonyHeadphones)],
         .appsInventory: AppInventoryView.TopSection.allCases.map { SjelRowTab(title: $0.rawValue, tool: .appsInventory, section: $0) },
     ]
+
+    /// The tabs of this row that show, with the open one. One alone needs no tab bar.
+    @MainActor func shownTabs(open: SjelTool?) -> [SjelRowTab] {
+        let tabs = (Self.rowTabs[self] ?? []).filter { $0.tool == self || $0.tool == open || $0.tool.isShown }
+        return tabs.count > 1 ? tabs : []
+    }
 
     /// The sidebar row that shows this tool.
     var sidebarRow: SjelTool { Self.rowTabs.first { $0.value.contains { $0.tool == self } }?.key ?? self }
@@ -166,7 +184,7 @@ struct SjelToolInfo {
     let name: String
     let title: String
     let symbol: String
-    /// Nil for Today, which stands above the groups, and for Settings.
+    /// Nil for Today, Map and Graph, which stand above the groups, and for Settings.
     let group: SjelTool.Group?
     var shortcut: SjelShortcut?
     let route: SjelRoute

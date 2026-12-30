@@ -27,11 +27,13 @@ import { changePacking, changeTrip, createTrip, readTrip } from '../src/lib/serv
 import { blankItem, type ItemChanges, type Operation } from '../src/lib/trips/model.js';
 import { addDays, localTime } from '../src/lib/trips/time.js';
 import { decisions, scan, stack as smallStack, stars as smallStars } from './fixtures.js';
-import { large } from './large.js';
+import { addJourneys } from './journeys.js';
+import { large, largeLife } from './large.js';
 
-/** `SJEL_DEMO_LARGE=1500` fills the technology graph with that many invented packages. */
+/** `SJEL_DEMO_LARGE=1300` fills the technology graph with that many invented packages, and adds 550 records of a life. */
 const size = Number(process.env.SJEL_DEMO_LARGE);
 const { stack, stars } = size ? large(size) : { stack: smallStack, stars: smallStars };
+const more = size ? largeLife(550, [...new Set(stars.packages.flatMap((p) => p.uses.map((u) => u.by)))]) : null;
 const folder = process.argv[2];
 if (!folder) throw new Error('Usage: bun test/demo.ts <new data folder>');
 const file = join(folder, 'sjel.sqlite');
@@ -167,6 +169,7 @@ sample.people.push(
 	record('People', 'h-ada', 'Ada Example', { relation: 'Friend', role: 'Engineer', company: 'Example Works', last_contact: '2026-05-01', interests: ['Maps', 'Boats'], linkedin: 'https://people.example/ada', summary: 'Invented person.' }),
 	record('People', 'h-ben', 'Ben Sample', { role: 'Baker', can_host: 'yes', coordinates: ['38.78', '-9.35'] })
 );
+if (more) for (const kind of ['places', 'items', 'trips'] as const) sample[kind].push(...more[kind]);
 importBundle(db, parseBundle(sample), () => {});
 // The trip of the vault stays read-only. The other kinds belong to the app.
 db.run("update record_owners set owner = 'app' where kind <> 'trips'");
@@ -176,7 +179,7 @@ const start = addDays(today, -1);
 const id = createTrip(db, { title: 'Six days on the Salt Coast', start, end: addDays(start, 5), timezone: 'Europe/Lisbon', currency: 'EUR' });
 snapshots.put('films', Buffer.from(JSON.stringify({
 	schema_version: 1, generated: new Date().toISOString(),
-	films: [{ id: 'salt', title: 'Salt air', month: start.slice(0,7), status: 'Delivered', points: [{ lat: 38.7, lon: -9.4 }] }]
+	films: [{ id: 'salt', title: 'Salt air', month: start.slice(0,7), status: 'Delivered', points: [{ lat: 38.7, lon: -9.4 }] }, ...addJourneys(db, today), ...(more?.films ?? [])]
 })));
 db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('film:salt','trip:'+id,'film',today);
 const { plan } = readTrip(db, id);
@@ -250,6 +253,7 @@ event(0, 'Lantern concert', { verdict: 'go', day: addDays(today, 3), time: '20:0
 event(1, 'Harbour design fair', { verdict: 'maybe', day: addDays(today, 20), end_day: addDays(today, 22), venue: 'Dock 4', city: 'Salt Coast', coordinates: '38.68, -9.38', url: 'https://events.example/fair' });
 event(2, 'Early run', { verdict: 'not', day: addDays(today, 9), time: '06:30', coordinates: '38.75, -9.5', reason: 'Too early.' });
 event(3, 'Night of open studios', { day: addDays(today, 30), url: 'https://events.example/studios' });
+for (const kind of ['goals', 'tasks', 'events'] as const) for (const one of more?.[kind] ?? []) createRecord(db, kind, 'demo', { ...one, text: '' });
 createRecord(db, 'outfits', 'demo', { id: idOf(8, 0), name: 'Rain in the city', values: { pieces: ['g-shirt', 'g-jacket', 'g-boots'], occasion: 'city', worn: [addDays(today, -4)] }, text: '' });
 // Invented broker days, with a deposit and one day without a run.
 for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {

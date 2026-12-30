@@ -15,6 +15,8 @@ export type ExploreNode = {
 	findings?: number;
 	urgent?: boolean;
 	group?: string;
+	/** What a place is for: somewhere to sleep, or the own home. The map gives these their own layer. */
+	use?: 'stay' | 'home';
 };
 export type ExploreLink = {
 	from: string;

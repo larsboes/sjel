@@ -3,11 +3,12 @@ import Foundation
 /// A page of the web app that the apps show as a screen of their own, beside its native neighbours and without the menu of the web app.
 /// A row goes when its native screen is better. `web/README.md#single-web-screens` says why each one is still a web page.
 public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
-    case life, calendar, tasks, trips, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
+    case life, calendar, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
 
     /// The parts of its address below the web app.
     public var path: [String] {
         switch self {
+        case .world: ["explore", "map"]
         case .wishlist: ["gear", "wishlist"]
         case .investments: ["finance", "investments"]
         case .packages: ["tools", "packages"]
@@ -15,12 +16,16 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// The page draws to every edge and has its own bar, so the bar of the app leaves while it shows.
+    var fillsScreen: Bool { self == .world }
+
     public var title: String {
         switch self {
         case .life: "Life"
         case .calendar: "Week"
         case .tasks: "All Tasks"
         case .trips: "Trip Planner"
+        case .world: "Map"
         case .explore: "Graph"
         case .people: "People"
         case .places: "Places"
@@ -43,6 +48,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .calendar: "calendar"
         case .tasks: "checklist"
         case .trips: "suitcase"
+        case .world: "map"
         case .explore: "point.3.filled.connected.trianglepath.dotted"
         case .people: "person.2"
         case .places: "mappin.and.ellipse"
@@ -66,7 +72,8 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .calendar: "calendar week events free time"
         case .tasks: "todo steps projects due"
         case .trips: "plan days ideas packing costs"
-        case .explore: "connections path films places people trips"
+        case .world: "places trips films events people hotels sleep layers world"
+        case .explore: "connections path knowledge records technology"
         case .people: "contacts friends circles"
         case .places: "saved spots cities"
         case .rooms: "splat Gaussian walkthrough layout furniture 3D rooms"
