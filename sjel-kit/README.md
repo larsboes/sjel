@@ -74,6 +74,11 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 - **`RecordBook`** holds the records of one kind for a screen. Each change says what it did, and the bar offers **Undo**. **`PlanBooks`** holds one book for each kind.
 - **`PlanCapture`** reads a day, a time, a reminder and a link from the words of a capture field. The owner sees the result as chips before saving.
 - **`EventPageReader`** loads an event page on the device, without cookies or scripts. It reads the schema.org data, else the title.
+- **`EventAdvice`** gives an open event a hint: Go, Maybe or Not, with its reasons. It uses fixed rules, on the device. `Points` holds the weights.
+  - **`EventFacts`** is what it knows: the calendar of the next `days` days, the running or next trip, and the saved places of the kind `home`. None of it goes to the server.
+  - **A hint needs a ground:** similar events with a verdict (the same venue, kind or words of the title), a clash, or a limit. Without one the line says "Too little to judge".
+  - **Go also needs a free calendar.** One similar event is never enough for it. The distance is a straight line, not a travel time.
+  - **The reason of a Not counts:** "too far", "too expensive" or "no time" says nothing about the taste. The first two set a limit for later events. `Obstacle` lists the words.
 - **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
 - **`ReminderImport`** copies lists of Apple Reminders once. It never changes Reminders.
 

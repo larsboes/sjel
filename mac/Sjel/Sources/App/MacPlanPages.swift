@@ -41,11 +41,21 @@ struct MacTasksPage: View {
 
 struct MacEventsPage: View {
     @Environment(\.openURL) private var openURL
+    @State private var calendarEvents: [TodayFeed.Event]?
     private let books = MacPlan.books
+    private let trips = TripModel.shared
     var body: some View {
         @Bindable var books = books
-        EventsPage(books.events, hour: MacPlan.hour, chosen: $books.chosenEvent) { openURL(SjelRoute.map(record: "event:\($0.id)").url) }
+        EventsPage(books.events, hour: MacPlan.hour, chosen: $books.chosenEvent, facts: EventFacts(calendar: calendarEvents, trip: trips.trip?.plan, places: books.places.records)) {
+            openURL(SjelRoute.map(record: "event:\($0.id)").url)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
+        .task { readCalendar() }
+        .task { await books.places.open() }
+        .task { if !trips.isLoaded { await trips.load() } }
     }
+
+    private func readCalendar() { calendarEvents = DeviceCalendar.shared.events(days: EventFacts.days) }
 }
 
 struct MacGoalsPage: View {

@@ -7,21 +7,30 @@ public struct EventsPage: View {
     @State private var draft: Draft?
     @State private var adding: PlanEvent?
     @State private var opened: Set<String> = []
+    @State private var advice: [String: EventAdvice] = [:]
+    /// The event that got a verdict a moment ago. The bar asks for a short reason.
+    @State private var judged: String?
     let book: RecordBook
     let hour: Int
     @Binding var chosen: String?
     let reader: EventPageReader
+    /// What the device knows for the hints under the events.
+    let facts: EventFacts
     /// Shows a place on the map of the app. Nil hides the command.
     let showOnMap: ((PlanEvent) -> Void)?
 
+    private struct Known: Equatable {
+        let records: [SharedRecord]
+        let facts: EventFacts
+    }
     private struct Draft: Identifiable {
         let id = UUID()
         let draft: RecordDraft
     }
-    static let first = ["verdict", "day", "time", "end_time", "venue", "city", "price", "url", "reason"]
+    static let first = ["verdict", "reason", "day", "time", "end_time", "venue", "city", "price", "url"]
 
-    public init(_ book: RecordBook, hour: Int, chosen: Binding<String?> = .constant(nil), reader: EventPageReader = EventPageReader(), showOnMap: ((PlanEvent) -> Void)? = nil) {
-        (self.book, self.hour, _chosen, self.reader, self.showOnMap) = (book, hour, chosen, reader, showOnMap)
+    public init(_ book: RecordBook, hour: Int, chosen: Binding<String?> = .constant(nil), reader: EventPageReader = EventPageReader(), facts: EventFacts = EventFacts(), showOnMap: ((PlanEvent) -> Void)? = nil) {
+        (self.book, self.hour, _chosen, self.reader, self.facts, self.showOnMap) = (book, hour, chosen, reader, facts, showOnMap)
     }
 
     public var body: some View {
@@ -43,7 +52,9 @@ public struct EventsPage: View {
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: SjelSpacing.xs) {
                 RecordBookBar(book)
-                if book.isEditable { linkBar }
+                if let judged = judged.flatMap(book.record).map({ PlanEvent($0) }), let verdict = judged.verdict, book.isEditable {
+                    EventReasonBar(verdict: verdict, reason: judged.reason) { keep($0, for: judged) } close: { self.judged = nil }.id(judged.id + verdict.rawValue)
+                } else if book.isEditable { linkBar }
             }
             .frame(maxWidth: 720)
         }
@@ -57,6 +68,7 @@ public struct EventsPage: View {
         .sheet(item: $adding) { EventCalendarSheet(event: $0, book: book, hour: hour) }
         #endif
         .task { await book.open() }
+        .task(id: Known(records: book.records, facts: facts)) { advice = EventAdvice.open(book.records.map { PlanEvent($0) }, facts: facts, now: .now) }
         .onChange(of: chosen, initial: true) { openChosen() }
         .onChange(of: book.records) { openChosen() }
         .navigationTitle("Events")
@@ -128,7 +140,7 @@ public struct EventsPage: View {
 
     private func rows(_ events: [PlanEvent], _ now: Date) -> some View {
         ForEach(events) { event in
-            EventRow(event: event, now: now, canEdit: book.isEditable && !book.saving.contains(event.id), judge: { judge(event, $0) }, open: { draft = Draft(draft: RecordDraft(.events, record: event.record)) })
+            EventRow(event: event, advice: advice[event.id], now: now, canEdit: book.isEditable && !book.saving.contains(event.id), judge: { judge(event, $0) }, open: { draft = Draft(draft: RecordDraft(.events, record: event.record)) })
                 .contextMenu {
                     if event.verdict != .not, event.day != nil, !event.isOver(now) { Button("Add to Calendar…", systemImage: "calendar.badge.plus") { adding = event } }
                     if event.position != nil, let showOnMap { Button("Show on Map", systemImage: "map") { showOnMap(event) } }
@@ -141,31 +153,103 @@ public struct EventsPage: View {
     private func judge(_ event: PlanEvent, _ verdict: PlanEvent.Verdict) {
         // A second tap takes the answer back.
         let new = event.verdict == verdict ? "" : verdict.rawValue
-        Task { await book.save(event.record, values: ["verdict": .text(new)], done: "\(new.isEmpty ? "Open again" : verdict.title): \(event.title)") }
+        Task {
+            let isSaved = await book.save(event.record, values: ["verdict": .text(new)], done: "\(new.isEmpty ? "Open again" : verdict.title): \(event.title)")
+            judged = isSaved && !new.isEmpty ? event.id : nil
+        }
+    }
+
+    /// The verdict is saved already, so a reason is one more change with its own way back.
+    private func keep(_ reason: String, for event: PlanEvent) {
+        judged = nil
+        Task { await book.save(event.record, values: ["reason": .text(reason)], done: reason.isEmpty ? "Reason removed: \(event.title)" : "Reason saved: \(event.title)") }
     }
 }
 
 struct EventRow: View {
     let event: PlanEvent
+    let advice: EventAdvice?
     let now: Date
     let canEdit: Bool
     let judge: (PlanEvent.Verdict) -> Void
     let open: () -> Void
 
     var body: some View {
-        HStack(spacing: SjelSpacing.m) {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary)
-                    if !event.detail(now).isEmpty { Text(event.detail(now)).font(.subheadline).foregroundStyle(SjelText.secondary) }
-                    if !event.reason.isEmpty { Text(event.reason).font(.footnote).foregroundStyle(SjelText.secondary).lineLimit(2) }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: SjelSpacing.m) {
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                        if !event.detail(now).isEmpty { Text(event.detail(now)).font(.subheadline).foregroundStyle(SjelText.secondary) }
+                        if !event.reason.isEmpty { Text(event.reason).font(.footnote).foregroundStyle(SjelText.secondary).lineLimit(2) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                .buttonStyle(.plain)
+                VerdictButtons(event: event, judge: judge).disabled(!canEdit)
             }
-            .buttonStyle(.plain)
-            VerdictButtons(event: event, judge: judge).disabled(!canEdit)
+            if let advice { EventAdviceLine(advice: advice) }
         }
     }
+}
+
+/// `Go? Free that evening · About 12 km from home`. A hint, so it has no button and no colour of its own.
+struct EventAdviceLine: View {
+    let advice: EventAdvice
+
+    var body: some View {
+        Group {
+            if let verdict = advice.verdict { Text("\(Text("\(verdict.title)?").fontWeight(.semibold).foregroundStyle(.primary)) \(advice.text)") } else { Text(advice.text) }
+        }
+        .font(.footnote).foregroundStyle(SjelText.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel(advice.verdict.map { "Suggestion: \($0.title). \(advice.text)" } ?? advice.text)
+        .accessibilityIdentifier("sjel.events.advice")
+    }
+}
+
+/// Takes the place of the link field for a moment after a verdict. The reason is optional, so the bar goes by itself.
+struct EventReasonBar: View {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var text: String
+    @FocusState private var isTyping: Bool
+    let verdict: PlanEvent.Verdict
+    let reason: String
+    let save: (String) -> Void
+    let close: () -> Void
+
+    init(verdict: PlanEvent.Verdict, reason: String, save: @escaping (String) -> Void, close: @escaping () -> Void) {
+        _text = State(initialValue: reason)
+        (self.verdict, self.reason, self.save, self.close) = (verdict, reason, save, close)
+    }
+
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        HStack(spacing: SjelSpacing.m) {
+            Image(systemName: "text.bubble").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            TextField("Why \(verdict.title)? Optional", text: $text).textFieldStyle(.plain).focused($isTyping).onSubmit(finish).submitLabel(.done).accessibilityIdentifier("sjel.events.why")
+            if words != reason {
+                Button("Save Reason", systemImage: "arrow.up.circle.fill", action: finish).labelStyle(.iconOnly).font(.title2).buttonStyle(SjelPress()).foregroundStyle(Color.accentColor)
+                    .accessibilityIdentifier("sjel.events.why.save")
+            } else {
+                Button("No Reason", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(SjelPress()).foregroundStyle(SjelText.secondary)
+                    .accessibilityIdentifier("sjel.events.why.close")
+            }
+        }
+        .padding(.horizontal, SjelSpacing.l)
+        .padding(.vertical, SjelSpacing.m)
+        .sjelBarGlass()
+        .padding(.horizontal, SjelSpacing.l)
+        .padding(.bottom, SjelSpacing.s)
+        .task(id: isTyping) {
+            guard !isTyping, !voiceOver else { return }
+            try? await Task.sleep(for: SjelUndoBar.duration)
+            if !Task.isCancelled, words == reason { close() }
+        }
+    }
+
+    private func finish() { if words == reason { close() } else { save(words) } }
 }
 
 /// Three small circles. The chosen one is filled.
@@ -207,9 +291,7 @@ struct EventCalendarSheet: View {
     let hour: Int
 
     private var slot: DateInterval? {
-        guard let day = event.day else { return nil }
-        if let start = event.start { return DateInterval(start: start, end: max(event.end ?? start.addingTimeInterval(2 * 3600), start)) }
-        return DateInterval(start: day, end: max(event.lastDay ?? day, day))
+        event.slot ?? event.day.map { DateInterval(start: $0, end: max(event.lastDay ?? $0, $0)) }
     }
 
     var body: some View {

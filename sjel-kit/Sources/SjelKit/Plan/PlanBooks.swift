@@ -7,7 +7,7 @@ import Synchronization
 /// The records about time and choices, one book for each kind, for all screens of an app.
 @MainActor @Observable
 public final class PlanBooks {
-    public let tasks, events, goals, pins, outfits, items: RecordBook
+    public let tasks, events, goals, pins, outfits, items, places: RecordBook
     /// The record that a link names. Its page opens it once.
     public var chosenTask: String?
     public var chosenEvent: String?
@@ -32,7 +32,7 @@ public final class PlanBooks {
     public init(_ store: RecordStore?) {
         self.store = store
         func book(_ kind: RecordKind) -> RecordBook { RecordBook(kind, store: store) }
-        (tasks, events, goals, pins, outfits, items) = (book(.tasks), book(.events), book(.goals), book(.pins), book(.outfits), book(.items))
+        (tasks, events, goals, pins, outfits, items, places) = (book(.tasks), book(.events), book(.goals), book(.pins), book(.outfits), book(.items), book(.places))
     }
 
     /// Sends what waits and loads what the first screens need.

@@ -19,7 +19,9 @@ public struct PlanEvent: Identifiable, Equatable, Sendable {
     public let verdict: Verdict?
     public let day, start, lastDay: Date?
     public let end: Date?
-    public let venue, city, price, reason: String
+    public let kind, venue, city, price: String
+    /// Why the owner judged it so, in their own words. Often empty.
+    public let reason: String
     public let link: URL?
     public let position: (lat: Double, lon: Double)?
     public var id: String { record.id }
@@ -37,11 +39,13 @@ public struct PlanEvent: Identifiable, Equatable, Sendable {
             // A concert that ends at 01:00 ends on the next day.
             end = calendar.date(byAdding: .day, value: 1, to: ends)
         } else { end = ends }
-        (venue, city, price, reason) = (text("venue"), text("city"), text("price"), text("reason"))
+        (kind, venue, city, price, reason) = (text("kind"), text("venue"), text("city"), text("price"), text("reason"))
         link = URL(string: text("url")).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
-        let point = record.fields["coordinates"]?.words.compactMap(Double.init) ?? []
-        position = point.count == 2 && abs(point[0]) <= 90 && abs(point[1]) <= 180 ? (point[0], point[1]) : nil
+        position = record.point.map { ($0.latitude, $0.longitude) }
     }
+
+    /// The time that the event takes. Without an end it is 2 hours. Nil without a start.
+    var slot: DateInterval? { start.map { DateInterval(start: $0, end: max(end ?? $0.addingTimeInterval(2 * 3600), $0)) } }
 
     public func isOver(_ now: Date, _ calendar: Calendar = .current) -> Bool { (end ?? lastDay ?? day).map { max($0, calendar.startOfDay(for: lastDay ?? day ?? $0) + 86_399) < now } ?? false }
 
@@ -52,4 +56,12 @@ public struct PlanEvent: Identifiable, Equatable, Sendable {
     }
 
     public static func == (a: Self, b: Self) -> Bool { a.record == b.record }
+}
+
+extension SharedRecord {
+    /// The position of a place, a person or an event.
+    var point: RoutePoint? {
+        let point = fields["coordinates"]?.words.compactMap(Double.init) ?? []
+        return point.count == 2 && abs(point[0]) <= 90 && abs(point[1]) <= 180 ? RoutePoint(name: name, latitude: point[0], longitude: point[1]) : nil
+    }
 }

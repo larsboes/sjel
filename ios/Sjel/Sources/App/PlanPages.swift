@@ -30,13 +30,21 @@ struct PlanEventsPage: View {
     /// The map does not offer itself.
     var showsMap = true
     @Environment(\.openURL) private var openURL
+    @Environment(TripModel.self) private var trips
+    @State private var calendarEvents: [TodayFeed.Event]?
 
     var body: some View {
         @Bindable var plan = plan
         EventsPage(plan.events, hour: TodayClock.hour, chosen: $plan.chosenEvent,
+                   facts: EventFacts(calendar: calendarEvents, trip: trips.trip?.plan, places: plan.places.records),
                    showOnMap: showsMap ? { openURL(SjelRoute.map(record: "event:\($0.id)").url) } : nil).toolbarTitleDisplayMode(.inline)
             .onAppear { if let opens { plan.chosenEvent = opens } }
+            .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
+            .task { readCalendar() }
+            .task { await plan.places.open() }
     }
+
+    private func readCalendar() { calendarEvents = DeviceCalendar.shared.events(days: EventFacts.days) }
 }
 
 struct PlanGoalsPage: View {

@@ -49,19 +49,48 @@ import Testing
         try await picture("week", scheme, size: CGSize(width: 420, height: 1000)) { NavigationStack { WeekReviewPage(tasks: tasks, events: events, calendarEvents: busy, hour: 17) } }
     }
 
+    /// Each kind of hint under the open events, and the bar that asks for a reason.
+    @Test(arguments: [ColorScheme.light, .dark]) func eventHints(_ scheme: ColorScheme) async throws {
+        func day(_ offset: Int) -> RecordValue { .text(PlanDate.text(day: .now.addingTimeInterval(Double(offset) * 86_400))) }
+        func event(_ name: String, _ fields: [String: RecordValue]) -> SharedRecord { SharedRecord(id: name, name: name, revision: "1", fields: fields) }
+        let hall: [String: RecordValue] = ["venue": "Pier Hall", "city": "Lumen Bay", "kind": "music", "coordinates": .words(["40.1", "-8.0"])]
+        func gig(_ name: String, _ fields: [String: RecordValue]) -> SharedRecord { event(name, hall.merging(fields) { $1 }) }
+        let server = SampleRecordServer(
+            gig("Tide & Salt", ["day": day(3), "time": "20:00", "price": "€24.50"]),
+            event("Night of open studios", ["day": day(5), "time": "18:00", "city": "Lumen Bay", "coordinates": .words(["40.03", "-8.0"])]),
+            event("Glass fair", ["day": day(9), "time": "10:00", "venue": "Dock 4", "kind": "exhibition"]),
+            gig("Foam and brass", ["day": day(12), "time": "21:00", "verdict": "maybe", "reason": "Only when the ferry runs"]),
+            gig("Harbour strings", ["day": day(-40), "verdict": "go"]), gig("Low water", ["day": day(-80), "verdict": "go", "reason": "Small room, good sound"]))
+        let book = RecordBook(.events, store: server.store())
+        await book.open()
+        let start = Calendar.current.date(bySettingHour: 9, minute: 30, second: 0, of: .now.addingTimeInterval(9 * 86_400))!
+        let home = SharedRecord(id: "home", name: "Flat", revision: "1", fields: ["kind": "home", "coordinates": .words(["40.0", "-8.0"])])
+        let facts = EventFacts(calendar: [.init(title: "Dentist", start: start, end: start.addingTimeInterval(3600))], places: [home])
+        try await picture("event-hints", scheme, size: CGSize(width: 420, height: 760)) { NavigationStack { EventsPage(book, hour: 17, facts: facts) } }
+        try await picture("event-reason", scheme, size: CGSize(width: 420, height: 180)) {
+            VStack(spacing: 0) {
+                EventReasonBar(verdict: .not, reason: "") { _ in } close: {}
+                EventReasonBar(verdict: .go, reason: "Small room, good sound") { _ in } close: {}
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(SjelSurface.canvas)
+        }
+    }
+
     /// Hosts the view in a window that is not on the screen, because lists do not draw in an `ImageRenderer`.
+    /// Live glass would leave the whole picture empty, so the bars show their plain surface.
     func picture(_ name: String, _ scheme: ColorScheme, size: CGSize, @ViewBuilder _ view: () -> some View) async throws {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: view().environment(\.colorScheme, scheme).frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: view().environment(\.colorScheme, scheme).environment(\.sjelDrawsGlass, false).frame(width: size.width, height: size.height))
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(400))
         host.layoutSubtreeIfNeeded()
         let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: image)
-        #expect(image.pixelsHigh > 100)
+        let colors = Set((0..<40).flatMap { x in (0..<40).compactMap { y in image.colorAt(x: x * image.pixelsWide / 40, y: y * image.pixelsHigh / 40)?.description } })
+        #expect(colors.count > 8, "\(name) is empty")
         guard let folder = ProcessInfo.processInfo.environment["SJEL_PICTURES"] else { return }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try image.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name)-\(scheme == .dark ? "dark" : "light").png"))
