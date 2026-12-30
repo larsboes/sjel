@@ -168,10 +168,13 @@ def meter() -> str | None:
 
 
 def wait_for_a_cool_start(command: list[str]) -> bool:
-    if command[0] != "xcodebuild" or not {"test", "test-without-building"}.intersection(
-        command
+    simulator = command == ["--before-simulator"]
+    if not simulator and (
+        command[0] != "xcodebuild"
+        or not {"test", "test-without-building"}.intersection(command)
     ):
         return True
+    limit = START_DEGREES if simulator else MAX_START_DEGREES
     if not (tool := meter()):
         return False
     end = time.monotonic() + START_SECONDS
@@ -194,7 +197,7 @@ def wait_for_a_cool_start(command: list[str]) -> bool:
             return False
         needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
         steady = cooling.is_steady(warmth, time.monotonic(), needed)
-        if warmth <= RESUME_DEGREES or (steady and warmth <= MAX_START_DEGREES):
+        if warmth <= RESUME_DEGREES or (steady and warmth <= limit):
             return True
         time.sleep(1)
     return False
@@ -532,6 +535,16 @@ def main(command: list[str]) -> int:
     if command[0] == "--lock-light":
         return lock_light(int(command[1]))
     fast = os.environ.get("SJEL_FAST") == "1"
+    if command == ["--before-simulator"]:
+        if fast or os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+            return 0
+        if wait_for_a_cool_start(command):
+            return 0
+        print(
+            f"Simulator deferred. Check macmon and let the chip cool to {START_DEGREES} °C or less.",
+            file=sys.stderr,
+        )
+        return 1
     testing = (
         not fast
         and command[0] == "xcodebuild"

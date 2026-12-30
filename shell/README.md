@@ -47,7 +47,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Cooling.** [The slot](build-slot) pauses compilers at `PAUSE_DEGREES`. A steady warm chip allows `FEW` compilers to resume.
   App test builds limit both Xcode jobs and Swift driver jobs. The Mac runs one test bundle at a time.
-  The iPhone tests build before simulator startup. Both apps check for cooling again before running tests.
+  The iPhone tests build first. `--before-simulator` waits for `START_DEGREES` or less before boot.
+  Both apps check for cooling again before running tests.
   Local Xcode tests need a live `macmon` reading. A steady reading above `MAX_START_DEGREES` cannot start a test.
   At `STOP_TEST_DEGREES` the slot ends that Xcode test or test build and reports failure.
   Let the Mac cool and repeat the same command. An interrupted test does not count as a pass.

@@ -248,6 +248,8 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
 
 def boot_simulator(*, unit: bool = False) -> bool:
     """Return whether this command started the simulator."""
+    if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
+        raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
     # Keep wallpaper previews and system widget refreshes out of unit tests for this boot only.
     jobs = ("com.apple.PosterBoard", "com.apple.chronod") if unit else ()
     # This fails when the simulator is on. Any other problem shows up in the test run.

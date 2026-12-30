@@ -382,6 +382,24 @@ done
             )
             self.assertEqual(len(asked), 3)
 
+    def test_simulator_needs_more_headroom_than_a_running_test(self):
+        with (
+            mock.patch.object(build_slot, "meter", return_value="macmon"),
+            mock.patch.object(build_slot.subprocess, "run") as read,
+            mock.patch.object(build_slot.time, "sleep"),
+            mock.patch.object(
+                build_slot.time, "monotonic", side_effect=[0, 0, 0, 22, 22, 23, 23]
+            ),
+        ):
+            warm = json.dumps({"temp": {"cpu_temp_avg": build_slot.MAX_START_DEGREES}})
+            cool = json.dumps({"temp": {"cpu_temp_avg": build_slot.RESUME_DEGREES}})
+            read.side_effect = [
+                subprocess.CompletedProcess([], 0, stdout=line)
+                for line in (warm, warm, cool)
+            ]
+            self.assertTrue(build_slot.wait_for_a_cool_start(["--before-simulator"]))
+            self.assertEqual(read.call_count, 3)
+
     def seconds_until_a_cool_start(self, warmth):
         """How long a test run waits when the chip has warmth(second)."""
         clock = [0]
