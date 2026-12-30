@@ -644,6 +644,11 @@ especially under beams or sloping ceilings.
 `web/send-scans --write` sends new scans from the vault. It skips empty scans left by interrupted recordings. Photos and 3D models stay in the vault.
 It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy, and so does another start.
 
+To preview one scan, run `web/send-scans --flat "<name>" --stamp <stamp>`. Use the folder names from the vault.
+The command requires the plan, measured furniture file and trained splat for that scan.
+Add `--write` to send only that scan and its compressed splat. If the app refuses the plan, the command stops.
+If the app already has the same splat and starting view, the command skips compression and the splat upload.
+
 | View | Shows |
 |---|---|
 | Splat | The trained Gaussian splat. This view opens first when available. From outside, it is cut at the walls and below the ceiling. |

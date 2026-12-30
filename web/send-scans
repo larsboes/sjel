@@ -4,12 +4,14 @@
 # ///
 """Send the room scans of the vault to the Sjel web app.
 
-Usage: web/send-scans [<url>] [--write]
+Usage: web/send-scans [<url>] [--flat <name> --stamp <stamp>] [--write]
 
-It takes the walls and the measured furniture of each scan in Areas/Housing/<flat>/Scans/<stamp>. Photos and 3D models
-stay in the vault. A scan with a trained splat (room-capture/README.md) also gets its photoreal view: a compressed copy
-of splat.ply. The photos of the capture never leave this Mac. A new training replaces the copy in the app. Without --write it only says what it found and sends nothing. It prints totals and dates, no
-name of a flat. A scan that the app has already stays as it is, so the command can run again after each new scan.
+The command reads each plan and its measured furniture from Areas/Housing/<flat>/Scans/<stamp>.
+It sends a compressed copy of each trained splat.ply (room-capture/README.md).
+Photos and 3D models stay in the vault. Capture photos stay on this Mac.
+The app keeps existing plans. A new training or starting view replaces the compressed copy.
+Use --flat and --stamp together to select one scan. This requires both a plan and a trained splat.
+Without --write the command previews the selection and sends nothing. It never prints flat names.
 Without <url> it reads the address from ~/.config/sjel/web-url. SJEL_VAULT selects another vault,
 and SJEL_CAPTURES another folder of captures.
 """
@@ -25,6 +27,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
@@ -199,6 +202,17 @@ def find_start(capture: Path, plan: dict | None = None) -> str:
         return ""
 
 
+def upload_splat(url: str, splat: Path, flat: str, plan: dict | None, old: dict) -> str:
+    with splat.open("rb") as file:
+        source = hashlib.file_digest(file, "sha256").hexdigest()
+    start = find_start(splat.parent, plan)
+    if (old.get("source"), old.get("start")) == (source, start):
+        return "the app has it already"
+    path = f"{SPLATS}/{quote(flat, safe='')}/{splat.parent.name}?source={source}&start={start}"
+    sent = call(url, path, compress(splat), "PUT")["bytes"]
+    return f"stored with {sent / 1e6:.1f} MB"
+
+
 def send_splats(url: str, vault: Path, captures: Path, write: bool) -> int:
     """Sends each splat that the app does not have, or has from an older training or with another start.
 
@@ -215,24 +229,79 @@ def send_splats(url: str, vault: Path, captures: Path, write: bool) -> int:
         flat, stamp = splat.parent.parent.name, splat.parent.name
         text = f"photoreal view, {splat.stat().st_size / 1e6:.0f} MB trained"
         if write:
-            with splat.open("rb") as file:
-                source = hashlib.file_digest(file, "sha256").hexdigest()
             try:
                 upload, _ = load(vault / "Areas/Housing" / flat / "Scans" / stamp)
-                start = find_start(splat.parent, upload and upload["plan"])
-                old = known.get((flat, stamp), {})
-                if (old.get("source"), old.get("start")) == (source, start):
-                    text += ", the app has it already"
-                else:
-                    path = f"{SPLATS}/{quote(flat, safe='')}/{stamp}?source={source}"
-                    path += f"&start={start}"
-                    sent = call(url, path, compress(splat), "PUT")["bytes"]
-                    text += f", stored with {sent / 1e6:.1f} MB"
+                text += ", " + upload_splat(
+                    url,
+                    splat,
+                    flat,
+                    upload and upload["plan"],
+                    known.get((flat, stamp), {}),
+                )
             except Failed as error:
                 failed += 1
                 text += f". {error}"
         print(f"{stamp}: {text}")
     return failed
+
+
+def send_selected(
+    url: str, vault: Path, captures: Path, write: bool, flat: str, stamp: str
+) -> int:
+    """Match discovered folders, never construct a path from the command line."""
+
+    target = unicodedata.normalize("NFC", flat)
+
+    def matches(name: str, date: str) -> bool:
+        return date == stamp and unicodedata.normalize("NFC", name) == target
+
+    folders = [p for p in find(vault) if matches(p.parent.parent.name, p.name)]
+    if len(folders) != 1:
+        raise Failed(
+            "Cannot identify one scan. Check the flat and scan date in the vault."
+        )
+    folder = folders[0]
+    splats = [
+        p for p in find_splats(captures) if matches(p.parent.parent.name, p.parent.name)
+    ]
+    if len(splats) != 1 or not splats[0].is_file() or not splats[0].stat().st_size:
+        raise Failed(
+            "Cannot find one trained splat for this scan. Check the capture on the Mac."
+        )
+    splat = splats[0]
+    for path, root in ((folder, vault), (splat, captures)):
+        if path.resolve() != root.resolve() / path.relative_to(root):
+            raise Failed("Check the selected scan and capture for symbolic links.")
+    if any(
+        (folder / name).is_symlink()
+        for name in ("room.json", "structure.json", "objects.json")
+    ):
+        raise Failed("Check the scan files for symbolic links.")
+    scan, text = load(folder)
+    if not scan:
+        raise Failed(
+            f"Cannot send the selected plan ({text}). Check the scan files in the vault."
+        )
+    if not isinstance(scan["plan"], dict):
+        raise Failed(
+            "The plan file must contain a JSON object. Check the scan in the vault."
+        )
+    print(f"{stamp}: {text}, trained splat")
+    if not write:
+        print("Add --write to send this scan and splat.")
+        return 0
+    known = [
+        row for row in call(url, SPLATS)["splats"] if matches(row["flat"], row["stamp"])
+    ]
+    if len(known) > 1:
+        raise Failed("The app has multiple matching views. Check the scans in Rooms.")
+    # SQLite distinguishes Unicode spellings. Keep the existing spelling for both writes.
+    old = known[0] if known else {}
+    scan["flat"] = old.get("flat", scan["flat"])
+    call(url, SCANS, scan, "PUT")
+    result = upload_splat(url, splat, scan["flat"], scan["plan"], old)
+    print(f"{stamp}: photoreal view, {result}")
+    return 0
 
 
 def run(url: str, vault: Path, captures: Path, write: bool) -> int:
@@ -259,11 +328,20 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--flat", help="select one flat by its folder name")
+    parser.add_argument("--stamp", help="select one scan by its folder date and time")
     parser.add_argument("--write", action="store_true", help="send the scans")
     args = parser.parse_args(argv)
     try:
+        if (args.flat is None) != (args.stamp is None):
+            raise Failed("Supply both --flat and --stamp to select a scan.")
         vault = Path(os.environ.get("SJEL_VAULT") or VAULT).expanduser()
         captures = Path(os.environ.get("SJEL_CAPTURES") or CAPTURES).expanduser()
+        if args.flat is not None:
+            url = choose_url(args.url) if args.write else ""
+            return send_selected(
+                url, vault, captures, args.write, args.flat, args.stamp
+            )
         return run(choose_url(args.url), vault, captures, args.write)
     except Failed as error:
         print(error, file=sys.stderr)

@@ -14,6 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 WEB = Path(__file__).resolve().parent.parent
@@ -331,18 +332,28 @@ class ScanTests(unittest.TestCase):
         self.scans = load("send-scans")
         self.sent = []
 
-    def scan(self, stamp, **files):
-        folder = self.vault / "Areas/Housing/Invented flat/Scans" / stamp
+    def scan(self, stamp, flat="Invented flat", **files):
+        folder = self.vault / "Areas/Housing" / flat / "Scans" / stamp
         folder.mkdir(parents=True)
         for name, value in files.items():
             (folder / f"{name}.json").write_text(json.dumps(value))
 
-    def run_main(self, *args, fail=False):
-        def call(url, path, body, method):
+    def splat(self, flat, stamp):
+        folder = self.vault / "captures/Rooms" / flat / stamp
+        folder.mkdir(parents=True)
+        (folder / "photo.jpg").write_bytes(b"private")
+        path = folder / "splat.ply"
+        path.write_bytes(b"trained")
+        return path
+
+    def run_main(self, *args, fail=False, known=None):
+        def call(url, path, body=None, method="GET"):
+            self.sent.append((method, path, body))
+            if path == self.scans.SPLATS:
+                return {"splats": known or []}
             if fail:
                 raise self.scans.Failed("The app answered 422: No.")
-            self.sent.append((method, path, body))
-            return {"stored": True}
+            return {"stored": True, "bytes": 4}
 
         with (
             mock.patch.object(self.scans, "call", call),
@@ -358,7 +369,91 @@ class ScanTests(unittest.TestCase):
         ):
             code = self.scans.main([URL, *args])
         self.assertNotIn("Invented", out.getvalue() + err.getvalue())
+        self.error = err.getvalue()
         return code, out.getvalue()
+
+    def test_selected_scan_and_splat_share_the_vault_name(self):
+        flat, stamp = "Invented Café", "2030-01-02_1234"
+        decomposed = "Invented Cafe\u0301"
+        for name, date in ((decomposed, stamp), (flat, "2030-01-03"), ("Other", stamp)):
+            self.scan(date, name, objects={"objects": []}, room={"walls": [{}]})
+        selected = self.splat(flat, stamp)
+        self.splat(flat, "2030-01-03")
+        self.splat("Other", stamp)
+        args = ["--flat", flat, "--stamp", stamp]
+        with mock.patch.object(
+            self.scans, "compress", return_value=b"tiny"
+        ) as compress:
+            self.assertEqual(self.run_main(*args)[0], 0)
+            self.assertEqual(self.sent, [])
+            compress.assert_not_called()
+            self.assertEqual(self.run_main(*args, "--write")[0], 0)
+            compress.assert_called_once_with(selected)
+        listed, plan, splat = self.sent
+        self.assertEqual(listed, ("GET", self.scans.SPLATS, None))
+        self.assertEqual(plan[:2], ("PUT", self.scans.SCANS))
+        self.assertEqual(plan[2]["stamp"], stamp)
+        self.assertEqual(plan[2]["plan"], {"walls": [{}]})
+        source = hashlib.sha256(b"trained").hexdigest()
+        url = (
+            f"/api/rooms/splats/{quote(plan[2]['flat'])}/{stamp}?source={source}&start="
+        )
+        self.assertEqual(splat, ("PUT", url, b"tiny"))
+        self.assertNotIn("private", str(self.sent))
+
+        # A previous upload used the other spelling. Keep its exact key.
+        self.sent.clear()
+        known = [{"flat": flat, "stamp": stamp, "source": source, "start": ""}]
+        with mock.patch.object(self.scans, "compress") as compress:
+            code, text = self.run_main(
+                "--flat", decomposed, "--stamp", stamp, "--write", known=known
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("already", text)
+            compress.assert_not_called()
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(self.sent[1][2]["flat"], flat)
+
+    def test_missing_or_incomplete_selection_sends_nothing(self):
+        flat, stamp = "Invented flat", "2030-01-01"
+        self.scan(stamp, objects={"objects": []}, room={"walls": [{}]})
+        self.scan("2030-01-02", objects={"objects": []})
+        self.splat(flat, "2030-01-02")
+        for args in (
+            ["--flat", flat],
+            ["--stamp", stamp],
+            ["--flat", flat, "--stamp", stamp],
+            ["--flat", flat, "--stamp", "2030-01-02"],
+            ["--flat", "../Other", "--stamp", stamp],
+            ["--flat", "*", "--stamp", stamp],
+        ):
+            self.assertNotEqual(self.run_main(*args, "--write")[0], 0)
+            self.assertTrue(self.error)
+        self.assertEqual(self.sent, [])
+
+    def test_selected_splat_cannot_point_to_another_capture(self):
+        flat, stamp = "Invented flat", "2030-01-01"
+        self.scan(stamp, objects={"objects": []}, room={"walls": [{}]})
+        other = self.splat("Other", stamp)
+        folder = other.parent.parent.parent / flat / stamp
+        folder.mkdir(parents=True)
+        (folder / "splat.ply").symlink_to(other)
+        code, _ = self.run_main("--flat", flat, "--stamp", stamp, "--write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("symbolic links", self.error)
+        self.assertEqual(self.sent, [])
+
+    def test_a_refused_selected_plan_stops_the_splat(self):
+        flat, stamp = "Invented flat", "2030-01-01"
+        self.scan(stamp, objects={"objects": []}, room={"walls": [{}]})
+        self.splat(flat, stamp)
+        with mock.patch.object(self.scans, "compress") as compress:
+            code, _ = self.run_main(
+                "--flat", flat, "--stamp", stamp, "--write", fail=True
+            )
+            self.assertNotEqual(code, 0)
+            self.assertIn("422", self.error)
+            compress.assert_not_called()
 
     def test_empty_scan_does_not_block_a_structure_with_walls_in_rooms(self):
         objects = {"objects": []}
