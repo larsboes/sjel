@@ -24,7 +24,6 @@ env:
   NEEDS_VISION: PhotoReviewKitTests|PDFIntakeTests
   # Each runner has one job, so nothing waits for a build slot.
   SJEL_BUILD_SLOT: "1"
-  # build.py and deploy.py give this folder to Xcode.
 
 jobs:
   changes:
