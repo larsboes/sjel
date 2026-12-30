@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Run the complete test suites of both apps on GitHub before a merge, so that this Mac does not have to.
+
+    shell/github-check    push this commit, wait, and print one line for each job
+
+The commit must be clean and contain the present `main`. It goes to a `check/` branch of the public repository, so read
+the diff first. The branch goes away when the run ends. Exit code 0 means that every job passed.
+
+A suite that passed there counts as passed here: `shell/verify-all --changed` and `shell/release` show SAME for it while its
+files stay the same. That needs the same Xcode on both sides. The tests that need this Mac (NEEDS_VISION in apps.yml)
+are in the Swift packages, which always run here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = {"Apps", "Check"}
+# The job in apps.yml, and the suite of shell/affected that runs the same command.
+SUITES = {"Mac app": "mac/Sjel", "iPhone app": "ios/Sjel"}
+PASSED = {"success", "skipped"}
+POLL_SECONDS = 20
+# The longest job may take 45 minutes. The rest is for the queue.
+LIMIT_SECONDS = 75 * 60
+
+
+class CheckError(Exception):
+    """A failure with a message for the user. `main` prints it and exits 1."""
+
+
+def run(*command: str) -> str:
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if done.returncode:
+        raise CheckError(f"{' '.join(command[:3])}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def commit_to_check() -> str:
+    if dirty := run("git", "status", "--porcelain"):
+        raise CheckError(f"Commit these files first:\n{dirty}")
+    run("git", "fetch", "--quiet", "origin", "main")
+    commit = run("git", "rev-parse", "HEAD")
+    behind = run("git", "rev-list", "--count", "HEAD..origin/main")
+    if behind != "0":
+        raise CheckError("main has newer commits. Rebase on origin/main first.")
+    if commit == run("git", "rev-parse", "origin/main"):
+        raise CheckError("This commit is on main already. GitHub has checked it there.")
+    return commit
+
+
+def same_xcode() -> bool:
+    """The version in the path of the workflow, against the one of this Mac."""
+    workflow = (ROOT / ".github/workflows/apps.yml").read_text()
+    there = re.search(r"Xcode_([0-9.]+)\.app", workflow)
+    here = re.match(r"Xcode ([0-9.]+)", run("xcodebuild", "-version"))
+    return bool(there and here and there[1] == here[1])
+
+
+def marks() -> dict[str, Path]:
+    """The file that remembers a pass of each suite with the present content."""
+    return {
+        job: Path(run("shell/affected", "--mark", suite))
+        for job, suite in SUITES.items()
+    }
+
+
+def runs_of(commit: str, branch: str) -> list[dict]:
+    fields = "databaseId,workflowName,status,url"
+    listing = run(
+        *("gh", "run", "list", "--commit", commit, "--branch", branch, "--json", fields)
+    )
+    return [r for r in json.loads(listing) if r["workflowName"] in WORKFLOWS]
+
+
+def wait_for(commit: str, branch: str) -> list[dict]:
+    end = time.monotonic() + LIMIT_SECONDS
+    while time.monotonic() < end:
+        try:
+            runs = runs_of(commit, branch)
+        except CheckError as error:
+            # The network can fail for a moment during a long wait.
+            print(error, file=sys.stderr)
+            runs = []
+        if {r["workflowName"] for r in runs} == WORKFLOWS and all(
+            r["status"] == "completed" for r in runs
+        ):
+            return runs
+        time.sleep(POLL_SECONDS)
+    raise CheckError(f"No result after {LIMIT_SECONDS // 60} minutes.")
+
+
+def report(runs: list[dict], remember: dict[str, Path]) -> bool:
+    good = True
+    for one in runs:
+        jobs = json.loads(
+            run("gh", "run", "view", str(one["databaseId"]), "--json", "jobs")
+        )["jobs"]
+        # A run that ends before its first job has none.
+        good = good and bool(jobs)
+        for job in jobs:
+            result = job["conclusion"]
+            print(f"  {result.upper():9} {job['name']}")
+            if result == "success" and job["name"] in remember:
+                file = remember[job["name"]]
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+            if result not in PASSED:
+                good = False
+                print(f"            gh run view {one['databaseId']} --log-failed")
+    return good
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.parse_args(argv)
+    try:
+        commit = commit_to_check()
+        branch = f"check/{commit[:9]}"
+        remember = marks() if same_xcode() else {}
+        if not remember:
+            print("Another Xcode is on this Mac, so the results do not count here.")
+        run("git", "push", "--quiet", "origin", f"{commit}:refs/heads/{branch}")
+        print(f"GitHub checks {branch}.", flush=True)
+        try:
+            return 0 if report(wait_for(commit, branch), remember) else 1
+        finally:
+            run("git", "push", "--quiet", "origin", "--delete", branch)
+    except CheckError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

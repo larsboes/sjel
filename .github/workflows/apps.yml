@@ -2,7 +2,8 @@
 name: Apps
 on:
   push:
-    branches: [main]
+    # shell/github-check pushes a finished batch to check/... and waits for the result.
+    branches: [main, "check/**"]
   pull_request:
     branches: [main]
   schedule:
@@ -23,6 +24,8 @@ env:
   NEEDS_VISION: PhotoReviewKitTests|PDFIntakeTests
   # Each runner has one job, so nothing waits for a build slot.
   SJEL_BUILD_SLOT: "1"
+  # build.py and deploy.py give this folder to Xcode.
+  SJEL_COMPILE_CACHE: /Users/runner/compiled
 
 jobs:
   changes:
@@ -43,6 +46,8 @@ jobs:
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          # A check branch is new, so it has no earlier commit. Its change starts at main.
+          if [[ "$GITHUB_REF" == refs/heads/check/* ]]; then BEFORE="$(git merge-base origin/main HEAD)"; fi
           # Without a known base (a first push, the nightly run, a run by hand) everything runs.
           if [[ -n "$BEFORE" ]] && files="$(git diff --name-only "$BEFORE" HEAD 2>/dev/null)"; then
             echo "$files"
@@ -126,6 +131,13 @@ jobs:
         with:
           enable-cache: false
       - run: sudo xcode-select --switch "$XCODE"
+      # Compiled code by its content, so files that did not change are not compiled again.
+      - id: compiled
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SJEL_COMPILE_CACHE }}
+          key: compiled-${{ env.CACHE }}-${{ env.XCODE }}-${{ github.sha }}
+          restore-keys: compiled-${{ env.CACHE }}-${{ env.XCODE }}-
       - run: brew install xcodegen
       # The app looks for its tools in the folders of Homebrew only.
       - run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
@@ -138,11 +150,19 @@ jobs:
           xcrun simctl list devices available | sed -nE "s/^ +$name \(([0-9A-F-]{36})\).*/\1/p" >"$RUNNER_TEMP/simulators"
           cat "$RUNNER_TEMP/simulators"
           sed '$d' "$RUNNER_TEMP/simulators" | xargs -n 1 xcrun simctl delete
-          xcrun simctl bootstatus "$(tail -n 1 "$RUNNER_TEMP/simulators")" -b
+          # It starts while the app compiles. deploy.py waits until it is ready.
+          xcrun simctl boot "$(tail -n 1 "$RUNNER_TEMP/simulators")"
       - run: bash "$SCRIPT" "$SUITE"
+      # Every branch can read what main saves. A failed test has compiled too.
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.compiled.outputs.cache-hit != 'true' && env.SUITE != '--ui-test' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SJEL_COMPILE_CACHE }}
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
     env:
       SCRIPT: mac/Sjel/build.sh
       SUITE: --test-app
+      CACHE: mac
 
   iphone:
     name: iPhone app
@@ -153,6 +173,7 @@ jobs:
     steps: *app
     env:
       SCRIPT: ios/Sjel/deploy.sh
+      CACHE: iphone
       SUITE: --test
 
   flows:
@@ -163,4 +184,5 @@ jobs:
     steps: *app
     env:
       SCRIPT: ios/Sjel/deploy.sh
+      CACHE: iphone
       SUITE: --ui-test

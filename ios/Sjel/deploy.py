@@ -232,6 +232,12 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     extra = ["COMPILER_INDEX_STORE_ENABLE=NO"]
     if jobs := os.environ.get("SJEL_JOBS"):  # From build-slot.
         extra += ["-jobs", jobs]
+    if cache := os.environ.get("SJEL_COMPILE_CACHE"):
+        # Only for a checkout that nobody edits (.github/workflows/apps.yml). It makes the next edit slower.
+        extra += [
+            "COMPILATION_CACHE_ENABLE_CACHING=YES",
+            f"COMPILATION_CACHE_CAS_PATH={cache}",
+        ]
     full = [*(before or []), "xcodebuild", *extra, *args]
     if not (sys.stderr.isatty() and shutil.which("xcbeautify")):
         return subprocess.run([*full, "-quiet"], stdout=sys.stderr).returncode

@@ -238,6 +238,7 @@ run_check "shell/record-contract" python3 -m unittest shell/test_record_contract
 run_check "shell/build-slot" python3 -m unittest shell/test_build_slot.py
 run_check "shell/time-limit" python3 -m unittest shell/test_time_limit.py
 run_check "shell/lane"       python3 -m unittest shell/test_lane.py
+run_check "shell/github-check" python3 -m unittest shell/test_github_check.py
 run_check "shell/clear-builds" python3 -m unittest shell/test_clear_builds.py
 run_check "shell/background" python3 -m unittest shell/test_background.py
 run_check "shell/keys"       python3 -m unittest shell/test_keys.py
