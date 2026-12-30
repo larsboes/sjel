@@ -10,7 +10,8 @@
 		"dev": "bun --bun vite dev",
 		"demo": "bun test/dev.ts",
 		"build": "NODE_ENV=production bun --bun vite build",
-		"check": "bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p src/service-worker",
+		"unused": "knip --no-progress",
+		"check": "bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p src/service-worker && bun run unused",
 		"test": "bun test src test"
 	},
 	"devDependencies": {
@@ -19,8 +20,10 @@
 		"@sveltejs/kit": "^3.6.0",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@types/bun": "^1.5.0",
+		"@types/geojson": "^7946.0.16",
 		"@types/three": "^0.188.0",
 		"@xyflow/svelte": "2.1.0",
+		"knip": "6.59.0",
 		"maplibre-gl": "^6.23.1",
 		"pmtiles": "^4.5.0",
 		"svelte": "^5.63.0",

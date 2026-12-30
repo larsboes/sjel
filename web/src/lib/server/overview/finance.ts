@@ -358,11 +358,8 @@ export type FinanceSnapshot = Of<typeof finance>;
 export type FinanceNetWorth = Of<typeof netWorth>;
 export type FinanceRisk = Of<typeof risk>;
 export type FinanceGuide = Of<typeof guide>;
-export type FinanceTaxYear = Of<typeof taxYear>;
 export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
-export type FinancePlan = Of<typeof plan>;
 export type FinancePolicy = Of<typeof policy>;
-export type FinanceOverview = Of<typeof overview>;
 export type GuidePosition = FinanceGuide['positions'][number];
 export type NetWorthPosition = FinanceNetWorth['positions'][number];
 

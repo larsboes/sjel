@@ -102,7 +102,7 @@ const events = (world: World, ...verdicts: string[]) => kind(world, 'event').fil
 const started = (trip: ExploreNode, world: World) => Boolean(trip.start) && trip.start! <= world.today;
 
 /** In the order of the panel. A place in several layers shows once, in the layer that comes first in `BEFORE`. */
-export const LAYERS = [
+const LAYERS = [
 	{
 		id: 'trips', group: 'been', label: 'Trips', icon: ICONS.trip, colour: HUES.trip, look: 'filled', route: true, minzoom: 0, source: 'records', on: true,
 		records: (world) => kind(world, 'trip').filter((trip) => started(trip, world) && !isOver(trip)), marks: tripMarks, days: span

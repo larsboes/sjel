@@ -1,0 +1,11 @@
+{
+	"$schema": "./node_modules/knip/schema-jsonc.json",
+	// An export that only its own file uses is fine.
+	"ignoreExportsUsedInFile": true,
+	"entry": [
+		"src/lib/**/*.worker.ts",
+		// web/smoke, web/load-trips and shell/record-contract start these.
+		"test/*.{ts,js}"
+	],
+	"project": ["src/**/*.{ts,js,svelte}", "test/**/*.{ts,js}"]
+}

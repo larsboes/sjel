@@ -80,4 +80,3 @@ export const storage = object({
 });
 
 export type MachineSnapshot = Of<typeof machine>;
-export type StorageSnapshot = Of<typeof storage>;

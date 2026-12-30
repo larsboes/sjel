@@ -8,7 +8,7 @@ import { projectList, type Project } from '#lib/projects.js';
 import { technologyList, type Technology } from '#lib/technologies.js';
 import { count, matcher, options } from '#lib/ui/filter.js';
 
-export { matcher, type Option } from '#lib/ui/filter.js';
+export { matcher } from '#lib/ui/filter.js';
 
 // --- Age of the data -------------------------------------------------------------------------------
 
