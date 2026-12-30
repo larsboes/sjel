@@ -19,6 +19,7 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`build-slot`](build-slot) | Runs one heavy command at a time on this Mac ([build load](#build-load)). | `python3 -m unittest shell/test_build_slot.py` |
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
+| [`github-check`](github-check) | [Runs the full app suites of a finished batch on GitHub](#build-load) before the merge. | `python3 -m unittest shell/test_github_check.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
 | [`release`](release) | Checks the pushed `main`, tags it and [installs native changes](../AGENTS.md#release-the-apps) on the Mac, iPhone and Watch. `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
 | [`background`](background) | Runs a long command apart from the session that starts it ([background tasks](#background-tasks)). | `python3 -m unittest shell/test_background.py` |
@@ -44,6 +45,11 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **Build load.** macOS manages temperature. The build slot uses utility priority and limits compilation to `JOBS` processes.
   App test builds limit both Xcode jobs and Swift driver jobs. The Mac runs one test bundle at a time.
   `SJEL_FAST=1` skips the priority and job limits. Commands still wait for the slot.
+- **The full app suites run on GitHub.** [`github-check`](github-check) pushes the commit to a `check/` branch, waits for
+  [Apps](../.github/workflows/apps.yml) and Check, prints one line for each job and removes the branch. A suite that passed there counts as passed
+  here for a day, so `verify-all --changed` and `release` show `SAME` for it. Both sides need the same Xcode. The Swift packages always run here too,
+  because Apple's image analysis fails on a virtual Mac.
+  GitHub keeps the compiled code of the last run on `main` (`SJEL_COMPILE_CACHE`). Do not set that variable on this Mac: the cache makes the next edit slower.
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
   The outer run includes the individual Xcode phases. Do not add their durations.

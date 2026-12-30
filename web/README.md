@@ -13,7 +13,7 @@ cd web
 bun install
 bun run demo                                                           # the app with invented records. A saved change shows at once
 SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=me@example.com bun run dev   # http://127.0.0.1:5180, data in web/.data
-bun run check                                                          # types
+bun run check                                                          # types, and unused code with knip (knip.jsonc)
 bun run test                                                           # tests, and a production build on a real socket
 python3 -m unittest discover -s test                                   # the Python scripts
 bun run build && ./smoke                                               # opens every page in a browser and works in the app
