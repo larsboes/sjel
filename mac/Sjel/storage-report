@@ -3,7 +3,7 @@
 set -euo pipefail
 invocation_dir="$PWD"
 cd "$(dirname "$0")"
-sources=(Sources/AppInventory/StorageScanner.swift Sources/AppInventory/StorageHistory.swift Sources/App/Subprocess.swift Tools/StorageReport/Main.swift)
+sources=(Sources/AppInventory/StorageScanner.swift Sources/AppInventory/StorageCleanup.swift Sources/AppInventory/StorageHistory.swift Sources/App/Subprocess.swift Tools/StorageReport/Main.swift)
 cache="$PWD/.build"
 binary="$cache/sjel-storage-report"
 mkdir -p "$cache"

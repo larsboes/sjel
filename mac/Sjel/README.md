@@ -779,7 +779,7 @@ the home volume and ranks selected locations by allocated bytes: installed app b
 OrbStack’s backing disk, Xcode storage, caches, pictures, local tool state and Trash. Each row
 names the owner. Its inspector explains what you would lose, and offers **Reveal** or the app or documentation
 that owns cleanup. Review app data, personal files and retained copies separately from
-rebuildable caches. The scan never deletes anything.
+rebuildable caches. The scan never deletes anything. Only [Clean Up](#clean-up-storage) moves something, and only to the Trash.
 
 **Map and List.** The map opens first, because it answers two questions at once: which locations are large, and what comes back
 by itself. The list ranks the same locations and explains the changes. Sjel remembers your last choice.
@@ -833,8 +833,34 @@ change. `./storage-report` prints the largest rows; `--limit 0` prints all of th
 prints every row with its kind, guidance and scan gaps, for agents. `--days 7` compares with last week, and `--save` saves the scan.
 Use `--config FILE` to try a different location list without editing the shared one.
 
+`./storage-report --clean-up` prints the [clean-up lists](#clean-up-storage), also with `--json`. It moves nothing.
+`--minimum-mb` sets the smallest duplicate.
+
 For cleanup, [preview Sjel builds](../../shell/README.md#build-cleanup) separately.
 Use the owning tool for everything else. A local Photos original does not prove or disprove an iCloud upload.
+
+### Clean Up Storage
+
+**Storage → Clean Up** lists what you may no longer need. Pick rows, choose **Move to Trash…** and confirm. Nothing is picked for you.
+**Undo** moves the last items back while they are in the Trash. The space becomes free when you empty the Trash.
+
+| List | What is in it |
+|---|---|
+| Apps not opened for months | Apps whose last use in Spotlight is older than `StorageCleanupRules.unusedDays`. An app without a date is counted below the lists, because unknown does not mean unused. |
+| Old installers | Disk images, installer packages, zip and xip files that lie directly in Downloads or on the Desktop. They arrived, and were last opened, more than `installerDays` ago. A zip file can hold your own files. |
+| Duplicates | Files of at least `minimumDuplicateBytes` with the same content. One copy always stays. |
+
+**Left out:** Apple apps, running apps, apps with **Keep**, `~/Library`, hidden folders, files that are only in the cloud, private folders,
+Git repositories, vaults, everything inside an app or a library, names with "backup", and every location in [storage.json](storage.json).
+To protect another folder, add it there. If Sjel cannot read that list, it shows no items.
+Homebrew has to remove its own apps, so Sjel only counts them and links to **Cleanup**.
+
+**Sizes** are what the removal of that one file frees. APFS says how much of a file no clone shares (`StorageScanner.ownBytes`).
+A clone or a hard link frees nothing, so it is not offered. On a volume that does not say this, the row has "may share its space with another file".
+
+**The scan** reads files only when they have the same size and the same first and last part. It runs at background priority on one thread and does not
+download anything. **Stop** ends it, and it goes on while you look at another page. Before a move, Sjel checks each item again.
+What changed since the scan, runs now or has no other copy left stays where it is.
 
 ## Agents
 

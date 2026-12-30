@@ -3,11 +3,12 @@ import Charts
 import SjelKit
 import SwiftUI
 
-/// The Storage tab: a map or a list of the largest locations. Sjel deletes nothing here.
+/// The Storage tab: a map or a list of the largest locations, and the clean-up lists (`StorageCleanupView.swift`).
 extension AppInventoryView {
     enum StorageMode: String, CaseIterable, Identifiable {
         case map = "Map"
         case list = "List"
+        case cleanup = "Clean Up"
         var id: String { rawValue }
     }
 
@@ -32,22 +33,29 @@ extension AppInventoryView {
                 #if DEBUG
                 if isSnapshot { return }
                 #endif
+                // Clean Up is a visit. The page opens with the map or the list again.
+                if mode == .cleanup { return }
                 UserDefaults.standard.set(mode.rawValue, forKey: Self.storageModeDefaultsKey)
             }
-            Button(storageLoading ? "Scanning…" : "Scan Storage") {
-                Task {
-                    storageLoading = true
-                    storageReport = await StorageScanner.scan(configuration: SjelPaths.macProject.appending(path: "storage.json"))
-                    storageMap = StorageMapState()
-                    storageLoading = false
-                }
-            }
-            .buttonStyle(.glassProminent)
-            .disabled(storageLoading)
+            if storageMode == .cleanup { storageCleanupControls } else { scanButton }
         }
     }
 
+    private var scanButton: some View {
+        Button(storageLoading ? "Scanning…" : "Scan Storage") {
+            Task {
+                storageLoading = true
+                storageReport = await StorageScanner.scan(configuration: SjelPaths.macProject.appending(path: "storage.json"))
+                storageMap = StorageMapState()
+                storageLoading = false
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .disabled(storageLoading)
+    }
+
     private var storageSummary: String {
+        if storageMode == .cleanup { return storageCleanupSummary }
         guard let report = storageReport, let free = report.volumeFree, let capacity = report.volumeCapacity else {
             return "Measure apps, developer storage, caches and retained data. Nothing is deleted."
         }
@@ -68,6 +76,11 @@ extension AppInventoryView {
 
     @ViewBuilder
     var storageContent: some View {
+        if storageMode == .cleanup { storageCleanupContent } else { storageMeasured }
+    }
+
+    @ViewBuilder
+    private var storageMeasured: some View {
         if let report = storageReport, !showsStorageMap { storageNotices(report) }
         if storageLoading {
             loadingList("Measuring allocated disk space…")
@@ -101,7 +114,8 @@ extension AppInventoryView {
     }
 
     func isStorageShown(_ id: String) -> Bool {
-        showsStorageMap ? storageMap.isOpen(id) || storageMapItems.contains { $0.id == id } : shownStorageItems.contains { $0.id == id }
+        if storageMode == .cleanup { return false }
+        return showsStorageMap ? storageMap.isOpen(id) || storageMapItems.contains { $0.id == id } : shownStorageItems.contains { $0.id == id }
     }
 
     /// A location of the report, or a folder that the map opened.

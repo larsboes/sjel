@@ -105,7 +105,7 @@ struct StorageReport: Sendable {
 }
 
 enum StorageScanner {
-    /// Metadata only. Never reads file contents, fetches cloud files, or performs cleanup.
+    /// Metadata only. Never reads file contents, fetches cloud files, or removes anything.
     static func scan(configuration: URL) async -> StorageReport {
         await Task.detached(priority: .utility) {
             var report = scanOnDisk(home: FileManager.default.homeDirectoryForCurrentUser, configuration: configuration)
@@ -129,8 +129,8 @@ enum StorageScanner {
         let kind: StorageKind
     }
 
-    /// Only add measurement roots. The cleanup command never consumes this list.
-    private static func configuredLocations(_ file: URL, home: URL) throws -> [StorageLocation] {
+    /// Only adds measurement roots. The clean-up lists leave these folders out.
+    static func configuredLocations(_ file: URL, home: URL) throws -> [StorageLocation] {
         let rows = try JSONDecoder().decode([ConfiguredLocation].self, from: Data(contentsOf: file))
         var paths = Set<String>()
         return try rows.map { row in
@@ -431,7 +431,7 @@ enum StorageScanner {
         return all
     }
 
-    private static func collectApplications(in root: URL, locations: inout [StorageLocation], gaps: inout [String]) {
+    static func collectApplications(in root: URL, locations: inout [StorageLocation], gaps: inout [String]) {
         do {
             let bundles = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension.lowercased() == "app" }
@@ -451,7 +451,7 @@ enum StorageScanner {
         }
     }
 
-    private struct FileID: Hashable, Sendable {
+    struct FileID: Hashable, Sendable {
         let device: dev_t
         let inode: ino_t
 
@@ -616,13 +616,13 @@ enum StorageScanner {
     }
 
     /// Listing such a folder would ask the cloud for its contents. It uses no space here.
-    private static func isOnlyInCloud(_ info: stat) -> Bool {
+    static func isOnlyInCloud(_ info: stat) -> Bool {
         fileType(info) == S_IFDIR && info.st_flags & UInt32(SF_DATALESS) != 0
     }
 
-    private static func fileType(_ info: stat) -> mode_t { info.st_mode & S_IFMT }
+    static func fileType(_ info: stat) -> mode_t { info.st_mode & S_IFMT }
 
-    private static func metadata(_ url: URL) -> Result<stat, POSIXError> {
+    static func metadata(_ url: URL) -> Result<stat, POSIXError> {
         var info = stat()
         return url.withUnsafeFileSystemRepresentation { path in
             guard let path else { return .failure(POSIXError(.EINVAL)) }

@@ -141,6 +141,7 @@ struct AppInventoryView: View {
     @State var storageLoading = false
     @State var storageMode: StorageMode = .map
     @State var storageMap = StorageMapState()
+    @State var storageCleanup = StorageCleanupModel.shared
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State var loading = false
     @State var search = ""
@@ -708,6 +709,7 @@ struct AppInventoryFixture {
     var storage: StorageReport?
     var storageMode: AppInventoryView.StorageMode = .map
     var storageMap = StorageMapState()
+    var storageCleanup: StorageCleanupModel?
     var manager: AppInventoryView.GlobalManagerFilter = .homebrew
     var projects: ProjectsOverviewSnapshot?
     var autopilot: AutopilotStatus?
@@ -730,6 +732,7 @@ extension AppInventoryView {
         _storageReport = State(initialValue: fixture.storage)
         _storageMode = State(initialValue: fixture.storageMode)
         _storageMap = State(initialValue: fixture.storageMap)
+        _storageCleanup = State(initialValue: fixture.storageCleanup ?? StorageCleanupModel())
         _globalManagerFilter = State(initialValue: fixture.manager)
         _projectsOverview = State(initialValue: fixture.projects)
         _autopilot = State(initialValue: fixture.autopilot)

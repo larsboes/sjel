@@ -6,8 +6,7 @@ import Security
 enum AppInventoryScanner {
     static let updatePinsURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".local/state/sjel/security/update-pins.json")
-    static let keepItemsURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".local/state/sjel/security/keep-items.json")
+    static let keepItemsURL = StorageCleanupRules.keepItemsFile
     static let radarMarkdownURL = securityFolder.appending(path: "Tooling-Radar.md")
 
     static func loadUpdatePins(url: URL = updatePinsURL) -> [UpdatePinItem] {
@@ -178,14 +177,6 @@ enum AppInventoryScanner {
 
     // MARK: - Applications
 
-    static func appLastUsedDate(at url: URL) -> Date? {
-        guard let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, url as CFURL),
-              let raw = MDItemCopyAttribute(mdItem, kMDItemLastUsedDate) else {
-            return nil
-        }
-        return raw as? Date
-    }
-
     static func scanApplications(
         roots: [URL] = [
             URL(fileURLWithPath: "/Applications"),
@@ -219,7 +210,7 @@ enum AppInventoryScanner {
                 let buildVer = (plist["CFBundleVersion"] as? String) ?? ""
                 let version = shortVer.isEmpty ? buildVer : (buildVer.isEmpty || buildVer == shortVer ? shortVer : "\(shortVer) (\(buildVer))")
                 let sig = inspectCodeSignature(appURL: url)
-                let lastUsed = appLastUsedDate(at: url)
+                let lastUsed = StorageScanner.lastUsed(url)
                 let usage = AppUsageStatus.from(lastUsed: lastUsed)
                 let isKept = keptAppNames.contains(name.lowercased()) || keptAppNames.contains(bundleID.lowercased())
                 results.append(InstalledAppItem(
