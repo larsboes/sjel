@@ -246,11 +246,20 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     return build.wait()
 
 
-def boot_simulator() -> bool:
+def boot_simulator(*, unit: bool = False) -> bool:
     """Return whether this command started the simulator."""
+    # Keep wallpaper previews and system widget refreshes out of unit tests for this boot only.
+    jobs = ("com.apple.PosterBoard", "com.apple.chronod") if unit else ()
     # This fails when the simulator is on. Any other problem shows up in the test run.
     boot = subprocess.run(
-        ["xcrun", "simctl", "boot", SIMULATOR_NAME], capture_output=True
+        [
+            "xcrun",
+            "simctl",
+            "boot",
+            SIMULATOR_NAME,
+            *(f"--disabledJob={job}" for job in jobs),
+        ],
+        capture_output=True,
     )
     # The start warms the chip as much as the tests do, so it ends before they begin.
     subprocess.run(
@@ -501,7 +510,7 @@ def unit_tests(classes: list[str]) -> int:
         [*options, "-only-testing:SjelTests", "build-for-testing"], slot
     ):
         return status
-    started = boot_simulator()
+    started = boot_simulator(unit=True)
     try:
         calm_simulator()
         status = run_tests(

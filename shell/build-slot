@@ -186,6 +186,12 @@ def wait_for_a_cool_start(command: list[str]) -> bool:
         warmth = degrees(line)
         if warmth is None:
             return False
+        if warmth >= STOP_TEST_DEGREES:
+            print(
+                f"Test setup reached {warmth:.1f} °C. Stopping before Xcode starts.",
+                file=sys.stderr,
+            )
+            return False
         needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
         steady = cooling.is_steady(warmth, time.monotonic(), needed)
         if warmth <= RESUME_DEGREES or (steady and warmth <= MAX_START_DEGREES):

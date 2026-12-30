@@ -412,11 +412,21 @@ done
         self.assertEqual(wait(lambda _: warm), build_slot.SETTLED_SECONDS)
         # One degree less every 10 seconds still helps, up to the longest wait.
         self.assertEqual(
-            wait(lambda now: warm + 20 - now // 10), build_slot.START_SECONDS
+            wait(lambda now: build_slot.STOP_TEST_DEGREES - 1 - now // 10),
+            build_slot.START_SECONDS,
         )
 
     def test_a_hot_plateau_or_failed_meter_does_not_start_xcode_tests(self):
         test = ["xcodebuild", "test-without-building"]
+        with (
+            mock.patch.object(build_slot, "meter", return_value="macmon"),
+            mock.patch.object(build_slot.subprocess, "run") as read,
+        ):
+            read.return_value.stdout = json.dumps(
+                {"temp": {"cpu_temp_avg": build_slot.STOP_TEST_DEGREES}}
+            )
+            self.assertFalse(build_slot.wait_for_a_cool_start(test))
+            read.assert_called_once()
         with (
             mock.patch.object(build_slot, "meter", return_value="macmon"),
             mock.patch.object(build_slot, "START_SECONDS", 0),

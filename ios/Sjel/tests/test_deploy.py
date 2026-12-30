@@ -115,6 +115,22 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(deploy.unit_tests([]), 0)
             self.assertIn("-only-testing:SjelTests", run.call_args.args[1])
 
+    def test_only_unit_boot_skips_wallpaper_and_widget_refreshes(self):
+        with patch.object(deploy.subprocess, "run") as call:
+            call.return_value.returncode = 0
+            self.assertTrue(deploy.boot_simulator(unit=True))
+            self.assertTrue(deploy.boot_simulator())
+        boot = ["xcrun", "simctl", "boot", deploy.SIMULATOR_NAME]
+        self.assertEqual(
+            call.call_args_list[0].args[0],
+            [
+                *boot,
+                "--disabledJob=com.apple.PosterBoard",
+                "--disabledJob=com.apple.chronod",
+            ],
+        )
+        self.assertEqual(call.call_args_list[2].args[0], boot)
+
     def test_unit_build_failure_never_boots_and_only_our_simulator_stops(self):
         with (
             patch.object(deploy, "xcodegen"),
@@ -127,6 +143,7 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(deploy.unit_tests([]), 65)
             boot.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
+            boot.assert_called_once_with(unit=True)
             call.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
             call.assert_called_once_with(
