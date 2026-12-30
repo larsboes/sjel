@@ -47,7 +47,7 @@ from scalable import cmd_scalable
 from scalable_fetch import cmd_scalable_fetch
 from sources import cmd_sources
 from summary import cmd_summary, summarize_vault_ledger
-from targets import cmd_targets
+from targets import cmd_targets, instrument_classes
 from tax_review import cmd_tax_review
 from tax_returns import cmd_tax_returns
 from tax_year import cmd_tax_year
@@ -316,8 +316,13 @@ def cmd_allocate(args: argparse.Namespace) -> int:
     current_by_bucket: dict[str, Decimal] = defaultdict(Decimal)
     holdings = read_holdings(args.holdings)
     position_check = check_positions(holdings, args.check_positions)
+    beside = Path(args.policy).expanduser().with_name("accounts.toml")
+    accounts = Path(args.accounts).expanduser() if args.accounts else beside
+    # The same source as `targets`. The class in the holdings file counts only without one.
+    named = {} if args.by_isin else instrument_classes(accounts)
     for h in holdings:
-        key = h.isin.lower() if args.by_isin else h.asset_class.lower()
+        asset_class = named.get(h.isin.upper(), h.asset_class)
+        key = h.isin.lower() if args.by_isin else asset_class.lower()
         current_by_bucket[key] += h.market_value
 
     plan = compute_contribution_plan(policy, current_by_bucket)
@@ -898,6 +903,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_alloc.add_argument(
         "--ledger-dir", help="Yearly CSV directory for the budget check"
+    )
+    p_alloc.add_argument(
+        "--accounts",
+        help="Accounts file with the class of each security (default: accounts.toml beside the policy)",
     )
     p_alloc.add_argument(
         "--by-isin",

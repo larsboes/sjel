@@ -57,6 +57,16 @@ class PolicyGate(TemporaryLedger):
             *[e for e in extra if e != "unchecked"],
         )
 
+    def test_the_class_of_the_accounts_file_wins(self):
+        # The policy gives `equity` 80 and `bond` 20. The holding of 500 EUR is `equity` in its own file.
+        before = self.allocate()[1]
+        account = '[[accounts]]\nid = "g"\nname = "G"\nkind = "cash"\nvalue_eur = 10\nas_of = 2026-01-31\n'
+        instrument = '[[instruments]]\nisin = "TEST"\nclass = "bond"\n'
+        self.policy.with_name("accounts.toml").write_text(account + instrument)
+        after = self.allocate()[1]
+        self.assertEqual(before["before_drift_pct"], "20.00")
+        self.assertEqual(after["before_drift_pct"], "80.00")
+
     def test_complete_policy_is_ready(self):
         rc, data = self.check(COMPLETE)
         self.assertEqual((rc, data["ready"], data["blockers"]), (0, True, []))

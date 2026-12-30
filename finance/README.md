@@ -442,6 +442,8 @@ For a complete policy, `--json` also gives the decisions under `decided`. `amoun
 Otherwise it lists `blockers`, leaves out the order scenarios and exits 1. `--illustrate` prints example orders anyway and exits 0.
 With blockers, `decision_ready` is false, even with `--illustrate`. A ready result means the inputs agree. It is not investment advice.
 
+The class of a security comes from `[[instruments]]` in the [accounts file](#net-worth) beside the policy, or in `--accounts`. Without an entry there, `asset_class` of the holdings file counts.
+
 Include every holding class, even a class with zero target weight. Use `--by-isin` to target instruments instead. Weights must total 100 percent or 1. Keep the cash reserve separate from the portfolio. Sjel first sets aside cash for upcoming expenses and the spending buffer.
 
 Compare cash, purchases in target proportions, purchases to close shortfalls and an optional existing savings plan. Drift measures half the sum of absolute differences from target weights, in percentage points. It excludes cash outside the portfolio.
@@ -693,7 +695,7 @@ as_of = 2026-12-22
 
 [`targets`](targets.py) compares the securities with the target weights of the [policy](#investment-scenarios). It shows the actual share, the target and the difference in percentage points for each class. It never writes and never names an amount to buy.
 
-- The target weights are `[targets]` in `policy.toml`. The class of each security is under `[[instruments]]` in the [accounts file](#net-worth). [`allocate`](#investment-scenarios) still reads the class from its holdings file.
+- The target weights are `[targets]` in `policy.toml`. The class of each security is under `[[instruments]]` in the [accounts file](#net-worth). [`allocate`](#investment-scenarios) uses the same classes.
 - A security without a class is listed by name. Until each one has a class, there is no total difference, because every class can be larger than shown.
 - The other figures are the currency split, the running cost and the largest company. Each names the share of the securities that it covers. The largest company counts with its [exposure](#risk).
 - `policy.missing` lists the decisions that the policy lacks, in the order to make them.

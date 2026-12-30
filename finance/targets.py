@@ -66,6 +66,15 @@ def load_instruments(entries):
     return found
 
 
+def instrument_classes(accounts_path):
+    """Return the class that the owner gave each ISIN. An accounts file that does not exist names none."""
+    if not accounts_path.is_file():
+        return {}
+    config, _ = accounts_file.load(accounts_path)
+    known = load_instruments(config.get("instruments", []))
+    return {isin: entry["class"] for isin, entry in known.items() if "class" in entry}
+
+
 def _points(value):
     return f"{value.quantize(Decimal('0.1')) + ZERO:.1f}"
 
