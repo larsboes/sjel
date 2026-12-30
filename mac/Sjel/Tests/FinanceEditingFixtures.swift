@@ -6,23 +6,33 @@ actor FinanceEditScript {
     private(set) var applied: [Data] = []
     private(set) var intakes: [Data] = []
     private(set) var undone: [String] = []
+    private(set) var decided: [String] = []
     private(set) var loads: [String: Int] = [:]
     private var applyResults: [Result<FinanceEditResult, FinanceCLIError>]
     private var inboxResults: [Result<FinanceInbox, FinanceCLIError>]
     private var undoResults: [Result<FinanceUndo, FinanceCLIError>]
     private var paymentResults: [Result<FinancePayments, FinanceCLIError>]
+    private var proposalResults: [Result<FinanceProposals, FinanceCLIError>]
 
     init(apply: [Result<FinanceEditResult, FinanceCLIError>] = [], inbox: [Result<FinanceInbox, FinanceCLIError>] = [],
-         undo: [Result<FinanceUndo, FinanceCLIError>] = [], payments: [Result<FinancePayments, FinanceCLIError>] = []) {
+         undo: [Result<FinanceUndo, FinanceCLIError>] = [], payments: [Result<FinancePayments, FinanceCLIError>] = [], proposals: [Result<FinanceProposals, FinanceCLIError>] = []) {
         applyResults = apply
         inboxResults = inbox
         undoResults = undo
         paymentResults = payments
+        proposalResults = proposals
     }
 
     func apply(_ input: Data) -> Result<FinanceEditResult, FinanceCLIError> { applied.append(input); return applyResults.removeFirst() }
     func inbox(_ input: Data) -> Result<FinanceInbox, FinanceCLIError> { intakes.append(input); return inboxResults.removeFirst() }
     func undo(_ id: String) -> Result<FinanceUndo, FinanceCLIError> { undone.append(id); return undoResults.removeFirst() }
+    func accept(_ id: String, _ seen: String) -> Result<FinanceEditResult, FinanceCLIError> { decided.append("accept \(id) \(seen)"); return applyResults.removeFirst() }
+    func reject(_ id: String) -> Result<FinanceRejection, FinanceCLIError> { decided.append("reject \(id)"); return .success(.init(changeId: "r1")) }
+    /// The last answer stays.
+    func proposals() -> Result<FinanceProposals, FinanceCLIError> {
+        count("proposals")
+        return proposalResults.count > 1 ? proposalResults.removeFirst() : proposalResults.first ?? .success(.init(proposals: []))
+    }
     func count(_ name: String) { loads[name, default: 0] += 1 }
     func payments(_ fallback: FinancePayments) -> Result<FinancePayments, FinanceCLIError> {
         count("payments")
@@ -105,16 +115,20 @@ extension FinanceFixtures {
             },
             values: { await script.count("values"); return .success(values) },
             history: { await script.count("history"); return .success(history) },
-            apply: { await script.apply($0) }, inbox: { await script.inbox($0) }, undo: { await script.undo($0) }
+            apply: { await script.apply($0) }, inbox: { await script.inbox($0) }, undo: { await script.undo($0) },
+            proposals: { await script.proposals() }, accept: { await script.accept($0, $1) }, reject: { await script.reject($0) }
         ))
     }
 
     /// A store whose feeds count their runs in the script.
     static func store(_ script: FinanceEditScript, editor: FinanceEditor) throws -> FinanceStore {
         let overview = try overview, netWorth = try netWorth, tax = try tax, risk = try risk, plan = try plan, salePlan = try salePlan, guide = try guide, flows = try flows
+        let targets = try targets, worthHistory = try worthHistory, sources = try sources
         return FinanceStore(overview: .init { await script.count("overview"); return .success(overview) }, netWorth: .init { await script.count("netWorth"); return .success(netWorth) },
                             taxYear: .init { await script.count("tax"); return .success(tax) }, risk: .init { await script.count("risk"); return .success(risk) },
                             plan: .init { await script.count("plan"); return .success(plan) }, guide: .init { await script.count("guide"); return .success(guide) },
-                            flows: .init { await script.count("flows"); return .success(flows) }, loadPlan: { _ in .success(salePlan) }, editor: editor)
+                            flows: .init { await script.count("flows"); return .success(flows) },
+                            targets: .init { await script.count("targets"); return .success(targets) }, worthHistory: .init { await script.count("worthHistory"); return .success(worthHistory) },
+                            sources: .init { await script.count("sources"); return .success(sources) }, loadPlan: { _ in .success(salePlan) }, editor: editor)
     }
 }

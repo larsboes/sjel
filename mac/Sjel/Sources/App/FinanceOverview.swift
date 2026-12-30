@@ -223,6 +223,11 @@ final class FinanceFeed<Value: Sendable> {
     }
 }
 
+extension FinanceFeed {
+    /// For a store that does not need this feed, as in a test. It never starts a process.
+    static var unavailable: FinanceFeed { FinanceFeed { .failure(.failed("Not available.")) } }
+}
+
 /// `finance overview --json`, shared by Today and the Finance page.
 typealias FinanceOverviewStore = FinanceFeed<FinanceOverview>
 

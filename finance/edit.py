@@ -1,4 +1,5 @@
-"""Correct finance data by hand: categories, investment rules, planned steps and typed account values.
+"""Correct finance data by hand: categories, investment rules, planned steps, typed account values,
+the class of a security and the target weights.
 
 `edit apply` checks every change in memory first. Then it writes all files as one change with an undo entry.
 """
@@ -21,8 +22,11 @@ from guide import STEP_STATES, _load_positions
 from importers import BankRow
 from ledger_store import load_vault_ledger, replace_files, save_years
 from networth import _read_account
+from planning import target_weights
+from policy import FILE as POLICY_FILE
 from rules import ClassificationRule, RulesConfig, classify_row, load_rules_config
 from sale_plan import _fields, _number
+from targets import class_name, currency, load_instruments, ter
 
 ZERO = Decimal(0)
 CATEGORY = re.compile(
@@ -31,9 +35,10 @@ CATEGORY = re.compile(
 # Two words name a merchant. The third only separates merchants that share two words.
 KEY_SIZES = (2, 3)
 ONLY_THIS = "Change only this payment instead."
+ISIN = re.compile(r"[A-Z0-9][A-Z0-9.-]{0,19}")
 HEADER = re.compile(r"\s*(\[\[?)([^\[\]]+)\]\]?\s*(?:#.*)?")
 VALUE = re.compile(
-    r"""(\s*([A-Za-z0-9_-]+)\s*=\s*)("[^"\\]*"|'[^']*'|[^\s#"'\[{]+)(\s*)(#.*)?"""
+    r"""(\s*([A-Za-z0-9_-]+|"[^"\\]*")\s*=\s*)("[^"\\]*"|'[^']*'|[^\s#"'\[{]+)(\s*)(#.*)?"""
 )
 
 
@@ -83,6 +88,11 @@ def _literal(value):
         return _plain(value.to_integral_value() if value == value.to_integral_value() else value)  # fmt: skip
     # JSON escapes are valid TOML. Only DEL needs an escape in TOML but not in JSON.
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def _key(name):
+    """A key as TOML writes it. A name with a space needs quotes."""
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else _literal(name)
 
 
 class TomlFile:
@@ -163,13 +173,16 @@ class TomlFile:
 
     def set(self, values, expected, *where):
         """Set keys of one table. A key that already has the value keeps its spelling."""
-        lines = self._ended(self._lines())
+        self._commit(self._set(self._lines(), values, *where), expected)
+
+    def _set(self, lines, values, *where):
+        lines = self._ended(lines)
         for key, value in values.items():
             _, start, end = self._find(lines, *where) if where else self._sections(lines)[0]  # fmt: skip
             for number in range(start + 1, end):
                 body = lines[number].rstrip("\r\n")
                 found = VALUE.fullmatch(body)
-                if not found or found[2] != key:
+                if not found or found[2] != _key(key):
                     continue
                 if self._parse(f"x = {found[3]}")["x"] != value:
                     new, gap = _literal(value), found[4]
@@ -180,8 +193,28 @@ class TomlFile:
                     )  # fmt: skip
                 break
             else:
-                lines.insert(end, f"{key} = {_literal(value)}{self.newline}")
-        self._commit(lines, expected)
+                lines.insert(end, f"{_key(key)} = {_literal(value)}{self.newline}")
+        return lines
+
+    def replace_table(self, name, values):
+        """Make one table hold exactly these keys. Add the table when the file has none."""
+        expected = deepcopy(self.data)
+        old = expected.get(name, {})
+        expected[name] = values
+        lines = self._ended(self._lines())
+        if name not in self.data:
+            if lines and lines[-1].strip():
+                lines.append(self.newline)
+            lines.append(f"[{name}]{self.newline}")
+        gone = {_key(key) for key in old.keys() - values.keys()}
+        _, start, end = self._find(lines, name)
+        lines[start + 1 : end] = [
+            line
+            for line in lines[start + 1 : end]
+            if not (found := VALUE.fullmatch(line.rstrip("\r\n")))
+            or found[2] not in gone
+        ]
+        self._commit(self._set(lines, values, name), expected)
 
     def append(self, name, entry):
         """Add an entry to an array of tables, after its last one."""
@@ -329,8 +362,10 @@ class Payments:
         members = [number]
         if scope == "merchant":
             members = self._merchant_scope(number, category)
+        old = self.rows[number]
         for n in members:
             self.rows[n] = replace(self.rows[n], category=category)
+        return old, [self.rows[n] for n in members]
 
     def _merchant_scope(self, number, category):
         if category.endswith(":uncategorized"):
@@ -486,8 +521,11 @@ class Batch:
     def __init__(self, ledger_dir, accounts_path, guide_path, today):
         self.ledger_dir, self.today = ledger_dir, today
         self.accounts_path, self.guide_path = accounts_path, guide_path
-        self._payments = self._guide = self._accounts = None
+        self.policy_path = accounts_path.parent / POLICY_FILE
+        self._payments = self._guide = self._accounts = self._policy = None
         self.labels = []
+        # What each change does, in the words of the owner: {label, before, after, unit}.
+        self.preview = []
 
     @property
     def payments(self):
@@ -501,6 +539,19 @@ class Batch:
             _check_guide(self._guide.data)
         return self._guide
 
+    @property
+    def accounts(self):
+        if self._accounts is None:
+            self._accounts = TomlFile(self.accounts_path)
+            accounts_file.load(self.accounts_path)
+        return self._accounts
+
+    def show(self, label, before, after, unit="text", **more):
+        """`before` and `after` are text, or None when there is no value."""
+        self.preview.append(
+            {"label": label, "before": before, "after": after, "unit": unit, **more}
+        )
+
     def category(self, op):
         _fields(op, {"op", "id", "category", "scope"}, {"id", "category", "scope"}, "category")  # fmt: skip
         name = op["category"]
@@ -508,7 +559,15 @@ class Batch:
             raise ValueError("Write the category like expenses:food:groceries. It starts with expenses, income, transfers or equity.")  # fmt: skip
         if op["scope"] not in ("one", "merchant"):
             raise ValueError("scope must be one or merchant.")
-        self.payments.categorize(text(op["id"], "id"), name, op["scope"])
+        old, rows = self.payments.categorize(text(op["id"], "id"), name, op["scope"])
+        self.show(
+            old.description,
+            old.category,
+            name,
+            "category",
+            count=len(rows),
+            total_eur=_eur(sum((row.amount for row in rows), ZERO)),
+        )
 
     def rules(self, op):
         keys = {"limit_pct", "reserve_eur", "keep_eur"}
@@ -520,6 +579,8 @@ class Batch:
             if limit > 100:
                 raise ValueError("limit_pct must not exceed 100.")
             expected = deepcopy(self.guide.data)
+            old = expected.get("limit_pct")
+            self.show("Limit per company", None if old is None else _plain(Decimal(old)), _plain(limit), "pct")  # fmt: skip
             expected["limit_pct"] = limit
             self.guide.set({"limit_pct": limit}, expected)
         for name in ("reserve", "keep"):
@@ -529,6 +590,8 @@ class Batch:
             expected = deepcopy(self.guide.data)
             if name not in expected:
                 raise ValueError(f"{self.guide_path.name} has no [{name}] with an account. Add it by hand first.")  # fmt: skip
+            label = {"reserve": "Emergency reserve", "keep": "Kept for card bills"}[name]  # fmt: skip
+            self.show(label, _eur(expected[name]["eur"]), _eur(value), "eur")
             expected[name]["eur"] = value
             self.guide.set({"eur": value}, expected, name)
         self.labels.append("Change the rules")
@@ -540,6 +603,7 @@ class Batch:
             raise ValueError("name must be one line of at most 100 characters.")
         entry = {"name": name, "eur": _amount(op["amount_eur"], "amount_eur")}
         self.guide.append("pending", entry)
+        self.show(name, None, _eur(entry["eur"]), "eur")
         self.labels.append("Add a pending charge")
 
     def pending_remove(self, op):
@@ -549,6 +613,7 @@ class Batch:
         if entry["name"] != op["name"]:
             raise ValueError("The list of pending charges changed. Reload it and try again.")  # fmt: skip
         self.guide.remove("pending", index)
+        self.show(entry["name"], _eur(entry["eur"]), None, "eur")
         self.labels.append("Remove a pending charge")
 
     def step(self, op):
@@ -574,16 +639,23 @@ class Batch:
             if op["state"] not in STEP_STATES:
                 raise ValueError(f"state must be one of {', '.join(STEP_STATES)}.")
             new["state"] = op["state"]
+        labels = {"price_eur": "price", "quantity": "quantity", "state": "state"}
+        for key, value in new.items():
+            old, money = step.get(key, "proposed" if key == "state" else None), key == "price_eur"  # fmt: skip
+            write = _eur if money else str if key == "state" else _plain
+            self.show(
+                f"{position['name'].strip()}, step {numbers[1] + 1}: {labels[key]}",
+                None if old is None else write(old if key == "state" else Decimal(old)),
+                write(value),
+                "eur" if money else "text",
+            )
         step.update(new)
         self.guide.set(new, expected, "positions", numbers[0], "positions.steps", numbers[1])  # fmt: skip
         self.labels.append("Change a planned step")
 
     def account_value(self, op):
         _fields(op, {"op", "id", "value_eur", "as_of"}, {"id", "value_eur", "as_of"}, "account_value")  # fmt: skip
-        if self._accounts is None:
-            self._accounts = TomlFile(self.accounts_path)
-            accounts_file.load(self.accounts_path)
-        expected = deepcopy(self._accounts.data)
+        expected = deepcopy(self.accounts.data)
         index, entry = next(
             ((n, e) for n, e in enumerate(expected["accounts"]) if e["id"] == op["id"]),
             (None, None),
@@ -599,37 +671,129 @@ class Batch:
             "value_eur": _amount(op["value_eur"], "value_eur", positive=False),
             "as_of": day,
         }
+        self.show(entry["name"], _eur(entry["value_eur"]), _eur(new["value_eur"]), "eur")  # fmt: skip
         entry.update(new)
         # networth owns the sign rule for debts.
         _read_account(entry, "value_eur", None, None, None)
         self._accounts.set(new, expected, "accounts", index)
         self.labels.append("Update an account value")
 
-    def write(self):
-        rows, years = self._payments.changed() if self._payments else (0, {})
+    def instrument(self, op):
+        """What a security is: its class, its yearly cost and its currency."""
+        keys = {"class", "ter_pct", "currency"}
+        _fields(op, {"op", "isin"} | keys, {"isin"}, "instrument")
+        isin = op["isin"]
+        if not isinstance(isin, str) or not ISIN.fullmatch(isin):
+            raise ValueError("isin must be the ISIN of a holding, in capital letters.")
+        if not keys & set(op):
+            raise ValueError("instrument: supply at least one value.")
+        new = {}
+        if "class" in op:
+            new["class"] = class_name(op["class"])
+        if "ter_pct" in op:
+            new["ter_pct"] = ter(_amount(op["ter_pct"], "ter_pct", places=3, positive=False))  # fmt: skip
+        if "currency" in op:
+            new["currency"] = currency(op["currency"])
+        entries = self.accounts.data.get("instruments", [])
+        load_instruments(entries)
+        index = next(
+            (n for n, e in enumerate(entries) if e["isin"].strip().upper() == isin),
+            None,
+        )
+        old = {} if index is None else entries[index]
+        for key, label in (("class", "Class"), ("ter_pct", "Yearly cost"), ("currency", "Currency")):  # fmt: skip
+            if key not in new:
+                continue
+            before, unit = old.get(key), "pct" if key == "ter_pct" else "text"
+            write = str if key != "ter_pct" else lambda value: _plain(Decimal(value))
+            self.show(label, None if before is None else write(before), write(new[key]), unit, isin=isin)  # fmt: skip
+        if index is None:
+            self.accounts.append("instruments", {"isin": isin, **new})
+        else:
+            expected = deepcopy(self.accounts.data)
+            expected["instruments"][index].update(new)
+            self.accounts.set(new, expected, "instruments", index)
+        self.labels.append("Describe a security")
+
+    def targets(self, op):
+        """The whole split of the plan. The weights are percent and add up to 100."""
+        _fields(op, {"op", "targets"}, {"targets"}, "targets")
+        given = op["targets"]
+        if not isinstance(given, dict):
+            raise ValueError("targets must map each class to its percent.")
+        if self._policy is None:
+            self._policy = TomlFile(self.policy_path, create=True)
+        old = self._policy.data.get("targets", {})
+        if not isinstance(old, dict):
+            raise self._policy.refuse()
+        # A class keeps the spelling that the file has.
+        spelling = {name.strip().lower(): name for name in old}
+        new = {}
+        for name, value in given.items():
+            name = class_name(name, "Each class")
+            name = spelling.get(name, name)
+            if name in new:
+                raise ValueError("targets: a class appears twice.")
+            new[name] = _amount(value, name, positive=False)
+        if sum(new.values()) != 100:
+            raise ValueError("The target weights must add up to 100.")
+        target_weights(new)
+        # A file may write the weights as parts of 1.
+        scale = 100 if old and sum(old.values()) == 1 else 1
+        for name in [*new, *(key for key in old if key not in new)]:
+            before, after = old.get(name), new.get(name)
+            self.show(
+                f"Target for {name}",
+                None if before is None else _plain((Decimal(before) * scale).normalize() + 0),
+                None if after is None else _plain(after),
+                "pct",
+            )  # fmt: skip
+        self._policy.replace_table("targets", new)
+        self.labels.append("Change the target weights")
+
+    def touched(self):
+        """Every path that `write` would change."""
+        _, years = self._payments.changed() if self._payments else (0, {})
+        paths = [self.ledger_dir / f"{year:04d}.csv" for year in years]
+        return paths + [file.path for file in self._changed_files()]
+
+    def _changed_files(self):
         rules_file = self._payments and self._payments.rules_file
-        files = [
+        return [
             file
-            for file in (rules_file, self._guide, self._accounts)
+            for file in (rules_file, self._guide, self._accounts, self._policy)
             if file and file.after != (file.before or b"")
         ]
+
+    def summary(self):
+        """One line for the list of changes."""
+        rows = self._payments.changed()[0] if self._payments else 0
+        labels = list(dict.fromkeys(self.labels))
+        if rows:
+            labels.insert(0, f"Categorize {rows} payment{'s' if rows > 1 else ''}")
+        elif self._payments and self._payments.rules_file:
+            labels.insert(0, "Add a merchant rule")
+        rest = [label[:1].lower() + label[1:] for label in labels[1:]]
+        return ", ".join(labels[:1] + rest)
+
+    def write(self, kind="edit", done=None):
+        """Save everything as one change. `done` is a file that the change uses up."""
+        rows, years = self._payments.changed() if self._payments else (0, {})
+        rules_file = self._payments and self._payments.rules_file
+        files = self._changed_files()
         added = 0
         if rules_file:
             old = rules_file._parse((rules_file.before or b"").decode("utf-8"))
             added = len(rules_file.data["rules"]) - len(old.get("rules", []))
-        labels = list(dict.fromkeys(self.labels))
-        if rows:
-            labels.insert(0, f"Categorize {rows} payment{'s' if rows > 1 else ''}")
-        elif added:
-            labels.insert(0, "Add a merchant rule")
-        paths = [self.ledger_dir / f"{year:04d}.csv" for year in years]
-        paths += [file.path for file in files]
+        paths = self.touched() + ([done] if done else [])
         change_id = None
         if paths:
-            with changes.recorded("edit", ", ".join(labels), paths) as change:
+            with changes.recorded(kind, self.summary(), paths) as change:
                 if years:
                     save_years(self.ledger_dir, self._payments.original, years)
                 replace_files({file.path: (file.before, file.after) for file in files})
+                if done:
+                    done.unlink()
             change_id = change["id"]
         return {"change_id": change_id, "changed_rows": rows, "added_rules": added}
 
@@ -641,12 +805,13 @@ OPS = {
     "pending_remove": Batch.pending_remove,
     "step": Batch.step,
     "account_value": Batch.account_value,
+    "instrument": Batch.instrument,
+    "targets": Batch.targets,
 }
 
 
-def apply(request, ledger_dir, accounts_path, guide_path, today):
-    _fields(request, {"changes"}, {"changes"}, "Input")
-    ops = request["changes"]
+def prepare(ops, ledger_dir, accounts_path, guide_path, today):
+    """Check every change in memory. Nothing is saved until `write`."""
     if not isinstance(ops, list) or not ops:
         raise ValueError("changes must be a list with at least one change.")
     batch = Batch(ledger_dir, accounts_path, guide_path, today)
@@ -660,7 +825,19 @@ def apply(request, ledger_dir, accounts_path, guide_path, today):
             if len(ops) == 1:
                 raise
             raise ValueError(f"Change {number}: {exc} Nothing was saved.") from exc
-    return batch.write()
+    return batch
+
+
+def apply(request, ledger_dir, accounts_path, guide_path, today):
+    _fields(request, {"changes"}, {"changes"}, "Input")
+    return prepare(
+        request["changes"], ledger_dir, accounts_path, guide_path, today
+    ).write()
+
+
+def guide_file(args, accounts):
+    guide = Path(args.guide).expanduser() if args.guide else accounts.parent / "guide.toml"  # fmt: skip
+    return guide.resolve()
 
 
 # --- Command -------------------------------------------------------------------------------
@@ -669,7 +846,7 @@ def apply(request, ledger_dir, accounts_path, guide_path, today):
 def add_parser(sub, parents):
     parser = sub.add_parser(
         "edit",
-        help="Correct categories, rules, planned steps and typed account values, with undo",
+        help="Correct categories, rules, planned steps, account values, classes and target weights, with undo",
     )
     actions = parser.add_subparsers(dest="edit_command", required=True)
     p_pay = actions.add_parser(
@@ -712,8 +889,7 @@ def _run(args):
         args.accounts = None
         return payments(*accounts_file.paths(args), every=args.all)
     ledger_dir, accounts = accounts_file.paths(args)
-    guide = Path(args.guide).expanduser() if args.guide else accounts.parent / "guide.toml"  # fmt: skip
-    guide = guide.resolve()
+    guide = guide_file(args, accounts)
     if args.edit_command == "values":
         return values(guide, accounts)
     try:

@@ -363,3 +363,49 @@ class EditTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    # --- Classes and target weights ---
+
+    def test_an_instrument_is_added_changed_and_undone(self):
+        isin = "XX0000000001"
+        before = self.files()
+        first = self.apply({"op": "instrument", "isin": isin, "class": "Real Estate"})
+        added = '\n[[instruments]]\nisin = "XX0000000001"\nclass = "real estate"\n'
+        self.assertEqual(self.read("accounts.toml"), ACCOUNTS + added)
+        second = self.apply({"op": "instrument", "isin": isin, "ter_pct": "0.20", "currency": "USD"})  # fmt: skip
+        self.assertEqual(
+            tomllib.loads(self.read("accounts.toml"))["instruments"],
+            [{"isin": isin, "class": "real estate", "ter_pct": 0.2, "currency": "USD"}],
+        )
+        self.cli("undo", second["change_id"])
+        self.cli("undo", first["change_id"])
+        self.assertEqual(self.files(), before)
+
+    def test_target_weights_keep_the_rest_of_the_policy(self):
+        policy = "cash_reserve = 100   # now\n\n[targets]\n# mine\nEquity = 70   # world\nbonds = 30\n\n[savings_plan]\nEquity = 50\n"
+        self.write("policy.toml", policy)
+        split = {"equity": "60", "real estate": "40"}
+        self.apply({"op": "targets", "targets": split})
+        self.assertEqual(
+            self.read("policy.toml"),
+            policy.replace("70 ", "60 ").replace("bonds = 30", '"real estate" = 40'),
+        )
+        self.apply({"op": "targets", "targets": {"equity": "100"}})
+        self.assertEqual(
+            tomllib.loads(self.read("policy.toml"))["targets"], {"Equity": 100}
+        )
+
+    def test_bad_classes_and_weights_are_refused(self):
+        for message, op in [
+            ("capital letters", {"op": "instrument", "isin": "xx1", "class": "a"}),
+            ("at least one value", {"op": "instrument", "isin": "XX1"}),
+            ("must name a class", {"op": "instrument", "isin": "XX1", "class": "unclassified"}),
+            ("from 0 to 100", {"op": "instrument", "isin": "XX1", "ter_pct": "-1"}),
+            ("code such as", {"op": "instrument", "isin": "XX1", "currency": "eur"}),
+            ("add up to 100", {"op": "targets", "targets": {"equity": "99"}}),
+            ("nonnegative", {"op": "targets", "targets": {"a": "101", "b": "-1"}}),
+            ("appears twice", {"op": "targets", "targets": {"A": "50", "a": "50"}}),
+            ("map each class", {"op": "targets", "targets": []}),
+        ]:  # fmt: skip
+            with self.subTest(message):
+                self.refused(message, op)

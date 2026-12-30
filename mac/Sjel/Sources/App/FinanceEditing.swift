@@ -107,11 +107,13 @@ enum FinanceChange: Encodable, Equatable, Sendable {
     /// The name and the direction let the command refuse a list that changed.
     case step(FinanceValues.Step, priceEur: String? = nil, quantity: String? = nil, state: FinanceGuide.Step.State? = nil)
     case accountValue(id: String, valueEur: String, asOf: String)
+    /// What a security is. Nil leaves the value as it is.
+    case instrument(isin: String, class: String? = nil, terPct: String? = nil, currency: String? = nil)
 
     private enum Key: String, CodingKey {
-        case op, id, category, scope, name, index, position, step, when, quantity, state
+        case op, id, category, scope, name, index, position, step, when, quantity, state, isin, `class`, currency
         case limitPct = "limit_pct", reserveEur = "reserve_eur", keepEur = "keep_eur", amountEur = "amount_eur"
-        case priceEur = "price_eur", valueEur = "value_eur", asOf = "as_of"
+        case priceEur = "price_eur", valueEur = "value_eur", asOf = "as_of", terPct = "ter_pct"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -149,6 +151,12 @@ enum FinanceChange: Encodable, Equatable, Sendable {
             try c.encode(id, forKey: .id)
             try c.encode(value, forKey: .valueEur)
             try c.encode(day, forKey: .asOf)
+        case .instrument(let isin, let name, let cost, let currency):
+            try c.encode("instrument", forKey: .op)
+            try c.encode(isin, forKey: .isin)
+            try c.encodeIfPresent(name, forKey: .class)
+            try c.encodeIfPresent(cost, forKey: .terPct)
+            try c.encodeIfPresent(currency, forKey: .currency)
         }
     }
 
@@ -196,6 +204,13 @@ struct FinanceUndo: Decodable, Equatable, Sendable {
     static func decode(_ data: Data) throws -> FinanceUndo { try FinanceCLI.decoder.decode(FinanceUndo.self, from: data) }
 }
 
+/// `finance proposals reject ID --json`.
+struct FinanceRejection: Decodable, Equatable, Sendable {
+    let changeId: String?
+
+    static func decode(_ data: Data) throws -> FinanceRejection { try FinanceCLI.decoder.decode(FinanceRejection.self, from: data) }
+}
+
 /// Categories as the owner reads and types them. The ledger writes `expenses:food:groceries`.
 enum FinanceCategory {
     private static let roots = ["expenses", "income", "transfers", "equity"]
@@ -241,7 +256,7 @@ enum FinanceDay {
 }
 
 /// The figures that a change can move.
-enum FinanceEffect: Sendable { case payments, rules, accounts, everything }
+enum FinanceEffect: Sendable { case payments, rules, accounts, instruments, everything }
 
 /// The one form or list in front of the Finance page.
 enum FinanceSheet: Identifiable, Equatable {
@@ -250,6 +265,7 @@ enum FinanceSheet: Identifiable, Equatable {
     case rules(FinanceValues.Rules)
     case step(FinanceValues.Step)
     case account(FinanceValues.Account, isDebt: Bool)
+    case instrument(FinanceTargets.Holding, classes: [String])
 
     var id: String {
         switch self {
@@ -260,6 +276,7 @@ enum FinanceSheet: Identifiable, Equatable {
         case .rules: "rules"
         case .step(let step): "step-\(step.position)-\(step.step)"
         case .account(let account, _): "account-\(account.id)"
+        case .instrument(let holding, _): "instrument-\(holding.isin)"
         }
     }
 }
@@ -275,6 +292,10 @@ final class FinanceEditor {
         var apply: @Sendable (_ input: Data) async -> Answer<FinanceEditResult>
         var inbox: @Sendable (_ input: Data) async -> Answer<FinanceInbox>
         var undo: @Sendable (_ id: String) async -> Answer<FinanceUndo>
+        var proposals: @Sendable () async -> Answer<FinanceProposals>
+        /// `seen` names the content that the owner saw, so another one is refused.
+        var accept: @Sendable (_ id: String, _ seen: String) async -> Answer<FinanceEditResult>
+        var reject: @Sendable (_ id: String) async -> Answer<FinanceRejection>
 
         static let live = Client(
             payments: { all in await FinanceCLI.load(["edit", "payments", "--json"] + (all ? ["--all"] : []), decode: FinancePayments.decode) },
@@ -282,14 +303,18 @@ final class FinanceEditor {
             history: { await FinanceCLI.load(["edit", "history", "--json"], decode: FinanceHistory.decode) },
             apply: { await FinanceCLI.load(["edit", "apply", "--json"], input: $0, decode: FinanceEditResult.decode) },
             inbox: { await FinanceCLI.load(["inbox", "--apply", "--json"], input: $0, decode: FinanceInbox.decode) },
-            undo: { await FinanceCLI.load(["edit", "undo", $0, "--json"], decode: FinanceUndo.decode) }
+            undo: { await FinanceCLI.load(["edit", "undo", $0, "--json"], decode: FinanceUndo.decode) },
+            proposals: { await FinanceCLI.load(["proposals", "list", "--json"], decode: FinanceProposals.decode) },
+            accept: { await FinanceCLI.load(["proposals", "accept", $0, "--seen", $1, "--json"], decode: FinanceEditResult.decode) },
+            reject: { await FinanceCLI.load(["proposals", "reject", $0, "--json"], decode: FinanceRejection.decode) }
         )
 
         /// For a store that only reads, as in a test. It never starts a process.
         static let unavailable: Client = {
             let failure = FinanceCLIError.failed("Editing is not available.")
             return Client(payments: { _ in .failure(failure) }, values: { .failure(failure) }, history: { .failure(failure) },
-                          apply: { _ in .failure(failure) }, inbox: { _ in .failure(failure) }, undo: { _ in .failure(failure) })
+                          apply: { _ in .failure(failure) }, inbox: { _ in .failure(failure) }, undo: { _ in .failure(failure) },
+                          proposals: { .success(FinanceProposals(proposals: [])) }, accept: { _, _ in .failure(failure) }, reject: { _ in .failure(failure) })
         }()
     }
 
@@ -305,6 +330,8 @@ final class FinanceEditor {
     let allPayments: FinanceFeed<FinancePayments>
     let values: FinanceFeed<FinanceValues>
     let history: FinanceFeed<FinanceHistory>
+    /// What agents propose.
+    let proposals: FinanceFeed<FinanceProposals>
 
     var sheet: FinanceSheet?
     var isChoosingFiles = false
@@ -325,6 +352,7 @@ final class FinanceEditor {
         allPayments = FinanceFeed { await client.payments(true) }
         values = FinanceFeed { await client.values() }
         history = FinanceFeed { await client.history() }
+        proposals = FinanceFeed { await client.proposals() }
     }
 
     /// Loads what the controls of a tab need.
@@ -332,7 +360,8 @@ final class FinanceEditor {
         switch tab {
         case .spending: await openPayments.refresh(ifOlderThan: maxAge)
         case .accounts, .investments, .plan: await values.refresh(ifOlderThan: maxAge)
-        case .overview, .taxes: break
+        case .overview: await proposals.refresh(ifOlderThan: maxAge)
+        case .taxes: break
         }
     }
 
@@ -360,6 +389,32 @@ final class FinanceEditor {
         if let error = await save([.removePending(index: bill.index, name: bill.name)], effect: .rules, notice: { _ in "Removed “\(bill.name)” from the pending bills." }) {
             notice = Notice(text: error, isError: true)
         }
+    }
+
+    /// Saves the change of a proposal. Undo brings the files and the proposal back.
+    func accept(_ proposal: FinanceProposals.Proposal) async {
+        await decide(proposal, "Accepted: \(proposal.title)", effect: .everything) { await $0.accept(proposal.id, proposal.seen).map(\.changeId) }
+    }
+
+    func reject(_ proposal: FinanceProposals.Proposal) async {
+        await decide(proposal, "Rejected: \(proposal.title)", effect: nil) { await $0.reject(proposal.id).map(\.changeId) }
+    }
+
+    /// `effect` is nil when no figure can move.
+    private func decide(_ proposal: FinanceProposals.Proposal, _ text: String, effect: FinanceEffect?, _ run: (Client) async -> Client.Answer<String?>) async {
+        guard !isWriting else { return }
+        isWriting = true
+        defer { isWriting = false }
+        switch await run(client) {
+        case .failure(let error): notice = Notice(text: error.message, isError: true)
+        case .success(let id):
+            if let id { effects[id] = effect ?? .everything }
+            notice = Notice(text: text, undoID: id)
+        }
+        // Also after a refusal, because the card can be out of date.
+        proposals.markOutdated()
+        await proposals.refresh()
+        if notice?.isError == false, let effect { await refresh(effect) }
     }
 
     func undo(_ id: String) async {
@@ -442,6 +497,8 @@ final class FinanceEditor {
             await all
         }
         if effect != .payments { await reload(values) }
+        // A proposal fits only the files that its agent read.
+        await reload(proposals)
     }
 
     private static let busy = "Sjel still saves another change."

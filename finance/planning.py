@@ -5,6 +5,32 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from finance_io import CENT, eur_amount
 
 ZERO = Decimal(0)
+REQUIRED = (
+    "cash_reserve",
+    "monthly_living_expenses",
+    "target_reserve_months",
+    "upcoming_expenses",
+    "monthly_contribution",
+    "targets",
+)
+
+
+def target_weights(raw):
+    """Return each target class with its share of 1."""
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("Supply the target weights in [targets].")
+    weights = {k.strip().lower(): Decimal(str(v)) for k, v in raw.items()}
+    if (
+        len(weights) != len(raw)
+        or "" in weights
+        or "unclassified" in weights
+        or any(not v.is_finite() or v < 0 for v in weights.values())
+    ):
+        raise ValueError("Use distinct, named targets with nonnegative weights.")
+    total = sum(weights.values())
+    if total not in (1, 100):
+        raise ValueError("Target weights must sum to 1 or 100.")
+    return {k: v / total for k, v in weights.items()}
 
 
 def _drift(values, targets):
@@ -47,15 +73,7 @@ def compute_contribution_plan(policy, current_by_bucket):
         raise ValueError(
             "Convert the policy and holdings to EUR before comparing scenarios."
         )
-    required = (
-        "cash_reserve",
-        "monthly_living_expenses",
-        "target_reserve_months",
-        "upcoming_expenses",
-        "monthly_contribution",
-        "targets",
-    )
-    missing = [k for k in required if k not in policy]
+    missing = [k for k in REQUIRED if k not in policy]
     if missing:
         raise ValueError("Missing policy fields: " + ", ".join(missing))
     reserve = eur_amount(policy["cash_reserve"], "Cash reserve")
@@ -70,21 +88,7 @@ def compute_contribution_plan(policy, current_by_bucket):
     )
     contribution = eur_amount(policy["monthly_contribution"], "Contribution")
     minimum = eur_amount(policy.get("min_order_eur", 25), "Minimum order")
-    raw = policy["targets"]
-    if not isinstance(raw, dict) or not raw:
-        raise ValueError("Supply the target weights in [targets].")
-    weights = {k.strip().lower(): Decimal(str(v)) for k, v in raw.items()}
-    if (
-        len(weights) != len(raw)
-        or "" in weights
-        or "unclassified" in weights
-        or any(not v.is_finite() or v < 0 for v in weights.values())
-    ):
-        raise ValueError("Use distinct, named targets with nonnegative weights.")
-    total = sum(weights.values())
-    if total not in (1, 100):
-        raise ValueError("Target weights must sum to 1 or 100.")
-    targets = {k: v / total for k, v in weights.items()}
+    targets = target_weights(policy["targets"])
     if not current_by_bucket or current_by_bucket.keys() - targets.keys():
         raise ValueError(
             "Map every holding to a target. Use zero weight for an intentional exclusion."

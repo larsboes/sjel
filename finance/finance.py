@@ -17,6 +17,7 @@ from typing import Any, Sequence
 import categorize
 import edit
 import inbox
+import proposals
 from cash_checks import TRANSFER_WINDOW_DAYS
 from hledger import cmd_csv_review, cmd_subscriptions
 from holdings import (
@@ -42,10 +43,13 @@ from rules import RulesConfig, classify_row, load_rules_config
 from sale_plan import cmd_sale_plan
 from scalable import cmd_scalable
 from scalable_fetch import cmd_scalable_fetch
+from sources import cmd_sources
 from summary import cmd_summary, summarize_vault_ledger
+from targets import cmd_targets
 from tax_review import cmd_tax_review
 from tax_returns import cmd_tax_returns
 from tax_year import cmd_tax_year
+from worth_history import MONTHS, cmd_worth_history
 
 
 # ---------------------------------------------------------------------------
@@ -658,6 +662,7 @@ def build_parser() -> argparse.ArgumentParser:
     categorize.add_parser(sub, [sub_common])
     edit.add_parser(sub, [sub_common])
     inbox.add_parser(sub, [sub_common])
+    proposals.add_parser(sub, [sub_common])
 
     p_tax = sub.add_parser(
         "tax-review",
@@ -738,6 +743,27 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Show where money came from and where it went",
     )
+    p_targets = sub.add_parser(
+        "targets",
+        parents=[sub_common],
+        help="Compare the securities with the target weights of the policy. Prints holdings by name",
+    )
+    p_sources = sub.add_parser(
+        "sources",
+        parents=[sub_common],
+        help="List where each account gets its data, how old that is and the next step",
+    )
+    p_history = sub.add_parser(
+        "worth-history",
+        parents=[sub_common],
+        help="Show net worth over time from the recorded data, with its gaps",
+    )
+    p_history.add_argument(
+        "--months",
+        type=int,
+        default=MONTHS,
+        help=f"How far to look back (default: {MONTHS})",
+    )
     p_policy = sub.add_parser(
         "policy-check",
         parents=[sub_common],
@@ -750,6 +776,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     own_files = (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows, p_policy)
+    own_files += (p_targets, p_sources, p_history)
     for command in own_files:
         command.add_argument(
             "--ledger-dir",
@@ -934,6 +961,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "flows": cmd_flows,
         "edit": edit.cmd_edit,
         "inbox": inbox.cmd_inbox,
+        "propose": proposals.cmd_propose,
+        "proposals": proposals.cmd_proposals,
+        "targets": cmd_targets,
+        "sources": cmd_sources,
+        "worth-history": cmd_worth_history,
         "overview": cmd_overview,
     }
     try:

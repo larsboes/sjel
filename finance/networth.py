@@ -48,18 +48,20 @@ def _signed(value, label):
     return number
 
 
-def latest_snapshot(ledger_dir):
-    """Return the date and folder of the newest scalable-fetch snapshot, or None."""
+def snapshots(ledger_dir):
+    """Return the date and folder of each scalable-fetch snapshot, oldest first."""
     found = []
     for path in records_dir(ledger_dir).glob("[0-9]*/Statements/Scalable/*"):
         try:
             found.append((datetime.strptime(path.name, SNAPSHOT_NAME), path))
         except ValueError:
             continue
-    if not found:
-        return None
-    taken, path = max(found)
-    return taken.date(), path
+    return [(taken.date(), path) for taken, path in sorted(found)]
+
+
+def latest_snapshot(ledger_dir):
+    """Return the date and folder of the newest snapshot, or None."""
+    return next(reversed(snapshots(ledger_dir)), None)
 
 
 def _typed_positions(entries, label):

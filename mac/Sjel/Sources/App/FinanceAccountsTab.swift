@@ -2,7 +2,7 @@ import AppKit
 import SjelKit
 import SwiftUI
 
-/// The account map, every account by bank, and the imports.
+/// The account map, every account by bank, and the data sources.
 struct FinanceAccountsTab: View {
     @Environment(\.financeLayout) private var layout
     let store: FinanceStore
@@ -15,7 +15,10 @@ struct FinanceAccountsTab: View {
             FinanceTwoColumns {
                 FinanceCardFrame("Accounts", feed: store.netWorth, retry: store.refreshNetWorth) { FinanceAccountsSection(netWorth: $0, editor: store.editor) }
             } right: {
-                FinanceCardFrame("Imports", feed: store.overview, retry: store.overview.refresh) { FinanceImportsSection(overview: $0, editor: store.editor) }
+                FinanceCardFrame("Data sources", feed: store.sources, retry: store.sources.refresh) {
+                    FinanceSourcesSection(sources: $0, editor: store.editor)
+                    if let overview = store.overview.value { FinanceImportsSection(overview: overview) }
+                }
             }
         }
     }
@@ -77,27 +80,12 @@ struct FinanceAccountRow: View {
     }
 }
 
+/// What the ledger still needs besides new data.
 private struct FinanceImportsSection: View {
     let overview: FinanceOverview
-    let editor: FinanceEditor
     @State private var copied = false
 
     var body: some View {
-        if overview.isEmpty {
-            FinanceNote("Add a bank export to start the ledger.")
-        } else if overview.staleAccounts.isEmpty {
-            Label { Text("All \(sjelCount(overview.freshness.count, "account")) fresh") } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            }
-        }
-        ForEach(overview.staleAccounts, id: \.account) { account in
-            HStack {
-                Label { Text(account.account) } icon: { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
-                Spacer()
-                Text("last row \(sjelCount(account.daysSince, "day")) ago").foregroundStyle(SjelText.secondary)
-            }
-            .accessibilityElement(children: .combine)
-        }
         if let uncategorized = overview.uncategorized, uncategorized.count > 0 {
             HStack {
                 Text("Uncategorized")
@@ -106,8 +94,7 @@ private struct FinanceImportsSection: View {
             }
             .accessibilityElement(children: .combine)
         }
-        FinanceNote("Drop CSV or PDF files from your bank anywhere on this page. Sjel sorts them in.")
-        Button("Add Files…") { editor.isChoosingFiles = true }.disabled(editor.isWriting)
+        FinanceNote("Drop CSV or PDF files from your bank anywhere on this page. Sjel checks each one against its balance.")
         // Sjel does these two in the window. The others need the terminal.
         if let action = overview.nextActions.first(where: { !["import", "categorize"].contains($0.kind) }) {
             Divider()

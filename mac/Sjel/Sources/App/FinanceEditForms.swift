@@ -16,6 +16,7 @@ struct FinanceSheetView: View {
         case .rules(let rules): FinanceRulesForm(rules: rules, editor: editor)
         case .step(let step): FinanceStepForm(step: step, editor: editor)
         case .account(let account, let isDebt): FinanceAccountForm(account: account, isDebt: isDebt, editor: editor)
+        case .instrument(let holding, let classes): FinanceInstrumentForm(holding: holding, classes: classes, editor: editor)
         }
     }
 }

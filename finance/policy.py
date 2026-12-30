@@ -10,12 +10,25 @@ from pathlib import Path
 
 import accounts_file
 from finance_io import eur_amount
-from planning import compute_contribution_plan
+from planning import REQUIRED, compute_contribution_plan
 
 SNAPSHOT_MAX_DAYS = 35
 FILE = "policy.toml"
 # What the owner decides. The planner checks its own required fields.
 DECISIONS = ("goals", "tolerable_loss_eur", "custodians", "review_by")
+# Every missing decision in the words of the owner, in the order to decide.
+QUESTIONS = {
+    "tolerable_loss_eur": "How much loss you accept, in euros",
+    "goals": "What the money is for, and when you need it",
+    "targets": "How to split your securities between classes",
+    "monthly_contribution": "How much you invest each month",
+    "monthly_living_expenses": "What you spend in a month",
+    "target_reserve_months": "How many months of spending to keep as a reserve",
+    "cash_reserve": "How much reserve you have now",
+    "upcoming_expenses": "Which large expenses come soon",
+    "custodians": "Which institutions hold your assets",
+    "review_by": "When to look at the plan again",
+}
 PLANNER_KEYS = (
     "currency",
     "cash_reserve",
@@ -107,6 +120,12 @@ def policy_blockers(policy, day):
     return blockers + ([planner] if planner else [])
 
 
+def missing_decisions(policy):
+    """The decisions the policy does not hold yet, as {key, text}."""
+    open_keys = {k for k in DECISIONS + REQUIRED if k not in policy}
+    return [{"key": k, "text": t} for k, t in QUESTIONS.items() if k in open_keys]
+
+
 def _custodians(policy):
     names = policy.get("custodians")
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
@@ -172,15 +191,19 @@ def _decided(policy):
     }
 
 
+def policy_beside(accounts):
+    """The owner's policy. No file is the same as no decision yet."""
+    path = accounts.parent / FILE
+    return load_policy(path) if path.exists() else {}
+
+
 def cmd_policy_check(args: argparse.Namespace) -> int:
     """Exit 0 when the policy is complete, 1 when something blocks it."""
     if args.policy:
         policy = load_policy(args.policy)
     else:
         _, accounts = accounts_file.paths(args)
-        path = accounts.parent / FILE
-        # No file is the same as no decision yet.
-        policy = load_policy(path) if path.exists() else {}
+        policy = policy_beside(accounts)
     blockers = policy_blockers(policy, today())
     if args.json:
         report = {

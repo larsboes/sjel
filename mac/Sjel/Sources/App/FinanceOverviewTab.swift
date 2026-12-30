@@ -1,7 +1,7 @@
 import SjelKit
 import SwiftUI
 
-/// The summary of the other tabs. Each row and tile opens the tab that owns its fact.
+/// Left: where the owner stands. Right: what needs a decision. Each row and tile opens the tab that owns its fact.
 struct FinanceOverviewTab: View {
     let store: FinanceStore
     let open: (FinanceTab) -> Void
@@ -10,7 +10,9 @@ struct FinanceOverviewTab: View {
         VStack(spacing: SjelSpacing.l) {
             FinanceTwoColumns {
                 FinanceCardFrame("Net worth", feed: store.netWorth, retry: store.refreshNetWorth) { FinanceNetWorthSection(netWorth: $0) }
+                FinanceCardFrame("Over time", feed: store.worthHistory, retry: store.worthHistory.refresh) { FinanceWorthHistorySection(history: $0) }
             } right: {
+                FinanceProposalCards(editor: store.editor)
                 tiles
                 FinanceNextCard(store: store, open: open)
             }
@@ -36,7 +38,7 @@ struct FinanceOverviewTab: View {
     }
 }
 
-/// What needs the owner: reached price steps, card bills, open decisions by due date, then old or missing data.
+/// What needs the owner: reached price steps, card bills, open decisions by due date, old or missing data, then an unfinished plan.
 struct FinanceNext: Equatable {
     struct Row: Equatable {
         let text: String
@@ -48,7 +50,7 @@ struct FinanceNext: Equatable {
 
     let rows: [Row]
 
-    init(plan: FinancePlan?, netWorth: NetWorth?, tax: TaxYear?, guide: FinanceGuide? = nil) {
+    init(plan: FinancePlan?, netWorth: NetWorth?, tax: TaxYear?, guide: FinanceGuide? = nil, targets: FinanceTargets? = nil) {
         let decisions = (plan?.openDecisions ?? []).map {
             Row(text: $0.title, detail: $0.timeLeft, systemImage: $0.isOverdue ? "exclamationmark.triangle.fill" : "signpost.right",
                 isWarning: $0.isOverdue, tab: .plan)
@@ -63,7 +65,13 @@ struct FinanceNext: Equatable {
         let steps = (guide?.reachedSteps ?? []).map { Row(text: $0, detail: nil, systemImage: "bell.badge", isWarning: true, tab: .investments) }
         let bills = guide?.money?.billsExceedKeep == true
             ? [Row(text: "Open card bills are higher than the money kept for them.", detail: nil, systemImage: "creditcard.trianglebadge.exclamationmark", isWarning: true, tab: .plan)] : []
-        rows = steps + bills + decisions + over + accounts + taxes
+        var plan: [Row] = []
+        if let targets, !targets.holdings.isEmpty {
+            let open = targets.unmapped.count, missing = targets.policy.missing.count
+            if open > 0 { plan.append(Row(text: "\(sjelCount(open, "holding")) without a class", detail: nil, systemImage: "tag", isWarning: false, tab: .investments)) }
+            if missing > 0 { plan.append(Row(text: "Investment plan: \(sjelCount(missing, "decision")) missing", detail: nil, systemImage: "list.bullet.clipboard", isWarning: false, tab: .investments)) }
+        }
+        rows = steps + bills + decisions + over + accounts + taxes + plan
     }
 
     /// The known amounts together, and how many are unknown. The text is nil before the first result.
@@ -82,7 +90,8 @@ private struct FinanceNextCard: View {
     var body: some View {
         // The plan can be missing while the accounts still have something to show, so the error stands above the rows.
         FinanceCardFrame("Next") {
-            let rows = FinanceNext(plan: store.plan.value, netWorth: store.netWorth.value, tax: store.taxYear.value, guide: store.guide.value).rows
+            let rows = FinanceNext(plan: store.plan.value, netWorth: store.netWorth.value, tax: store.taxYear.value, guide: store.guide.value,
+                                   targets: store.targets.value).rows
             if let error = store.plan.error {
                 FinanceErrorLine(error: error, hasValue: store.plan.value != nil, title: "Decisions", isLoading: store.plan.isLoading, retry: store.plan.refresh)
             }

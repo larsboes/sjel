@@ -246,8 +246,10 @@ import Foundation
 
     static func store() throws -> FinanceStore {
         let overview = try overview, netWorth = try netWorth, tax = try tax, risk = try risk, plan = try plan, salePlan = try salePlan, guide = try guide, flows = try flows
+        let targets = try targets, worthHistory = try worthHistory, sources = try sources
         return FinanceStore(overview: .init { .success(overview) }, netWorth: .init { .success(netWorth) }, taxYear: .init { .success(tax) },
                             risk: .init { .success(risk) }, plan: .init { .success(plan) },
-                            guide: .init { .success(guide) }, flows: .init { .success(flows) }, loadPlan: { _ in .success(salePlan) })
+                            guide: .init { .success(guide) }, flows: .init { .success(flows) },
+                            targets: .init { .success(targets) }, worthHistory: .init { .success(worthHistory) }, sources: .init { .success(sources) }, loadPlan: { _ in .success(salePlan) })
     }
 }

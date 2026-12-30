@@ -10,6 +10,7 @@ struct FinanceInvestmentsTab: View {
 
     var body: some View {
         VStack(spacing: SjelSpacing.l) {
+            FinanceCardFrame("Target and actual", feed: store.targets, retry: store.targets.refresh) { FinanceTargetsSection(targets: $0, editor: store.editor) }
             FinanceCardFrame("Companies", feed: store.risk, retry: store.risk.refresh) { FinanceExposureSection(risk: $0) }
             if let guide = store.guide.value {
                 FinanceTwoColumns {

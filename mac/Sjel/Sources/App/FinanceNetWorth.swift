@@ -173,6 +173,9 @@ final class FinanceStore {
         plan: FinanceFeed { await FinanceCLI.load(["plan", "--json"], decode: FinancePlan.decode) },
         guide: FinanceFeed { await FinanceCLI.load(["guide", "--json"], decode: FinanceGuide.decode) },
         flows: FinanceFeed { await FinanceCLI.load(["flows", "--json"], decode: FinanceFlows.decode) },
+        targets: FinanceFeed { await FinanceCLI.load(["targets", "--json"], decode: FinanceTargets.decode) },
+        worthHistory: FinanceFeed { await FinanceCLI.load(["worth-history", "--json"], decode: FinanceWorthHistory.decode) },
+        sources: FinanceFeed { await FinanceCLI.load(["sources", "--json"], decode: FinanceSources.decode) },
         loadPlan: { path in await FinanceCLI.load(["sale-plan", path, "--json"], decode: SalePlan.decode) },
         editor: FinanceEditor(client: .live)
     )
@@ -186,6 +189,11 @@ final class FinanceStore {
     /// The rules with live prices.
     let guide: FinanceFeed<FinanceGuide>
     let flows: FinanceFeed<FinanceFlows>
+    /// The securities against the target weights.
+    let targets: FinanceFeed<FinanceTargets>
+    let worthHistory: FinanceFeed<FinanceWorthHistory>
+    /// How each account gets its data.
+    let sources: FinanceFeed<FinanceSources>
     /// Nil until net worth names a sale plan.
     private(set) var salePlan: FinanceFeed<SalePlan>?
     /// The changes of the owner and the file intake.
@@ -198,6 +206,8 @@ final class FinanceStore {
 
     init(overview: FinanceOverviewStore, netWorth: FinanceFeed<NetWorth>, taxYear: FinanceFeed<TaxYear>,
          risk: FinanceFeed<PortfolioRisk>, plan: FinanceFeed<FinancePlan>, guide: FinanceFeed<FinanceGuide>, flows: FinanceFeed<FinanceFlows>,
+         targets: FinanceFeed<FinanceTargets> = .unavailable, worthHistory: FinanceFeed<FinanceWorthHistory> = .unavailable,
+         sources: FinanceFeed<FinanceSources> = .unavailable,
          loadPlan: @escaping LoadPlan, editor: FinanceEditor = FinanceEditor(client: .unavailable)) {
         self.overview = overview
         self.netWorth = netWorth
@@ -206,6 +216,9 @@ final class FinanceStore {
         self.plan = plan
         self.guide = guide
         self.flows = flows
+        self.targets = targets
+        self.worthHistory = worthHistory
+        self.sources = sources
         self.loadPlan = loadPlan
         self.editor = editor
         editor.refreshStore = { [weak self] in await self?.refresh(after: $0) }
@@ -213,7 +226,7 @@ final class FinanceStore {
 
     var isLoading: Bool {
         overview.isLoading || netWorth.isLoading || taxYear.isLoading || risk.isLoading || plan.isLoading || guide.isLoading || flows.isLoading
-            || salePlan?.isLoading == true
+            || targets.isLoading || worthHistory.isLoading || sources.isLoading || salePlan?.isLoading == true
     }
 
     func refresh() async {
@@ -223,8 +236,11 @@ final class FinanceStore {
         async let decisions: Void = plan.refresh()
         async let rules: Void = guide.refresh()
         async let money: Void = flows.refresh()
+        async let split: Void = targets.refresh()
+        async let line: Void = worthHistory.refresh()
+        async let ages: Void = sources.refresh()
         await refreshNetWorth()
-        _ = await (spending, tax, risks, decisions, rules, money)
+        _ = await (spending, tax, risks, decisions, rules, money, split, line, ages)
     }
 
     /// Reads again only what a change affects.
@@ -241,16 +257,24 @@ final class FinanceStore {
         case .rules:
             guide.markOutdated()
             await guide.refresh()
+        case .instruments:
+            targets.markOutdated()
+            await targets.refresh()
         case .accounts:
             netWorth.markOutdated(); risk.markOutdated(); plan.markOutdated(); guide.markOutdated()
+            targets.markOutdated(); worthHistory.markOutdated(); sources.markOutdated()
+            async let split: Void = targets.refresh()
+            async let line: Void = worthHistory.refresh()
+            async let ages: Void = sources.refresh()
             async let risks: Void = risk.refresh()
             async let decisions: Void = plan.refresh()
             async let rules: Void = guide.refresh()
             await refreshNetWorth()
-            _ = await (risks, decisions, rules)
+            _ = await (risks, decisions, rules, split, line, ages)
         case .everything:
             overview.markOutdated(); netWorth.markOutdated(); taxYear.markOutdated(); risk.markOutdated()
             plan.markOutdated(); guide.markOutdated(); flows.markOutdated(); salePlan?.markOutdated()
+            targets.markOutdated(); worthHistory.markOutdated(); sources.markOutdated()
             await refresh()
         }
     }
@@ -264,8 +288,11 @@ final class FinanceStore {
         async let decisions: Void = plan.refresh(ifOlderThan: maxAge)
         async let rules: Void = guide.refresh(ifOlderThan: maxAge)
         async let money: Void = flows.refresh(ifOlderThan: maxAge)
+        async let split: Void = targets.refresh(ifOlderThan: maxAge)
+        async let line: Void = worthHistory.refresh(ifOlderThan: maxAge)
+        async let ages: Void = sources.refresh(ifOlderThan: maxAge)
         if netWorth.isOlder(than: maxAge) { await refreshNetWorth() }
-        _ = await (spending, tax, risks, decisions, rules, money)
+        _ = await (spending, tax, risks, decisions, rules, money, split, line, ages)
     }
 
     /// Refreshes only `overview` and the stale feeds shown by `tab`, avoiding a full 8-process burst on open.
@@ -279,16 +306,20 @@ final class FinanceStore {
             async let decisions: Void = plan.refresh(ifOlderThan: maxAge)
             async let rules: Void = guide.refresh(ifOlderThan: maxAge)
             async let worth: Void = refreshNetWorthIfOld(maxAge: maxAge, includeSalePlan: false)
-            _ = await (spending, tax, risks, decisions, rules, worth)
+            async let split: Void = targets.refresh(ifOlderThan: maxAge)
+            async let line: Void = worthHistory.refresh(ifOlderThan: maxAge)
+            _ = await (spending, tax, risks, decisions, rules, worth, split, line)
         case .accounts:
             async let decisions: Void = plan.refresh(ifOlderThan: maxAge)
             async let worth: Void = refreshNetWorthIfOld(maxAge: maxAge, includeSalePlan: false)
-            _ = await (spending, decisions, worth)
+            async let ages: Void = sources.refresh(ifOlderThan: maxAge)
+            _ = await (spending, decisions, worth, ages)
         case .investments:
             async let risks: Void = risk.refresh(ifOlderThan: maxAge)
             async let rules: Void = guide.refresh(ifOlderThan: maxAge)
             async let worth: Void = refreshNetWorthIfOld(maxAge: maxAge, includeSalePlan: false)
-            _ = await (spending, risks, rules, worth)
+            async let split: Void = targets.refresh(ifOlderThan: maxAge)
+            _ = await (spending, risks, rules, worth, split)
         case .taxes:
             async let tax: Void = taxYear.refresh(ifOlderThan: maxAge)
             async let worth: Void = refreshNetWorthIfOld(maxAge: maxAge, includeSalePlan: true)

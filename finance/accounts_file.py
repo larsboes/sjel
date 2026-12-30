@@ -20,6 +20,7 @@ TOP = {
     "closed_ledger_accounts",
     "tax",
     "derivatives",
+    "instruments",
 }
 KINDS = ("cash", "savings", "securities", "debt")
 SOURCES = {"ledger", "value_eur", "positions", "holdings", "scalable", "missing"}

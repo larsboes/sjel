@@ -214,13 +214,13 @@ open the tab, on **Refresh** and after a scan.
 
 Choose **Finance** in the sidebar, the Workspace menu or ⌘K, or click the Finance card on Today.
 Six tabs fill the window, in two columns when it is wide enough. Sjel remembers the last tab. You can
-correct data and add bank files here. Sjel never suggests or places an order. The [Finance CLI](../../finance/README.md) owns every figure and rule.
+correct data and add bank files here. Sjel never suggests or places an order and never moves money. The [Finance CLI](../../finance/README.md) owns every figure and rule.
 
 | Tab | Shows | Command |
 | --- | --- | --- |
-| Overview | Net worth and its split, income and spending per month, open decisions and old data | All below |
-| Accounts | Account map, accounts by bank, imports | [`plan`](../../finance/README.md#plan), [`networth --detail`](../../finance/README.md#net-worth), [`overview`](../../finance/README.md#overview) |
-| Investments | Companies with leverage, price charts with planned steps, gains, certificates, price falls | [`risk`](../../finance/README.md#risk), [`guide`](../../finance/README.md#guide), `networth --detail` |
+| Overview | Proposals that wait for you, net worth, its split and its line over time, income and spending per month, open decisions and old data | [`proposals`](../../finance/README.md#proposals), [`worth-history`](../../finance/README.md#net-worth-over-time), and all below |
+| Accounts | Account map, accounts by bank, data sources with their age and next step | [`plan`](../../finance/README.md#plan), [`networth --detail`](../../finance/README.md#net-worth), [`sources`](../../finance/README.md#sources), [`overview`](../../finance/README.md#overview) |
+| Investments | Target and actual share of each class, companies with leverage, price charts with planned steps, gains, certificates, price falls | [`targets`](../../finance/README.md#targets), [`risk`](../../finance/README.md#risk), [`guide`](../../finance/README.md#guide), `networth --detail` |
 | Taxes | Exemption orders, interest, losses, sale plan | [`tax-year`](../../finance/README.md#tax-year), [`sale-plan`](../../finance/README.md#sale-plan) if the accounts file names a plan |
 | Spending | Money flows, payments to sort, months, top categories, upcoming charges | [`flows`](../../finance/README.md#flows), [`edit payments`](../../finance/README.md#edit), `overview`, shared with Today |
 | Plan | Decisions with their options, investment rules, pending bills | `plan`, `guide`, [`edit values`](../../finance/README.md#edit) |
@@ -228,6 +228,9 @@ correct data and add bank files here. Sjel never suggests or places an order. Th
 - **Incomplete** means that an account is stale or missing. **Next** on Overview lists the reasons.
 - **Account map:** click a place to highlight its links and see its accounts. A dashed line ends, a dotted line is planned.
   **Show List** gives the same as text. Edit the map and the decisions in `plan.toml`.
+- **Target and actual:** the bar is the share that you hold, the mark is your target. Click a class for its holdings.
+  **Give a Class** sorts a holding in. The card names the decisions that your plan still lacks, and no amounts to buy.
+- **Over time** shows recorded data only. A dashed line goes on with an older value.
 - **Companies** are ranked by exposure, so a certificate counts with its leverage. The portfolio table uses market value.
 - The price falls are a simple model, not a forecast. The sale plan is an estimate.
 - Each command fails on its own: its card shows the error and **Retry**, and keeps the last good result.
@@ -241,6 +244,8 @@ correct data and add bank files here. Sjel never suggests or places an order. Th
 - **Sort payments**, on Spending, lists the payments without a category, largest first. **All payments** also lists the sorted ones.
   Choose a category or type a new one, such as `Food: Bakery`. If the merchant has more unsorted payments, you can sort all of them. The form shows how many and their total.
 - **Edit values:** the rules and pending bills on Plan, the pencil beside a planned step on Investments, and the pencil beside a hand-entered value on Accounts.
+- **Proposals:** an agent can propose a change. Its card on Overview shows the reason and each value before and after.
+  Nothing changes until you click **Accept**. Sjel refuses it when the data changed since the agent read it. Undo also works for **Accept** and **Reject**.
 - **Numbers** can use a comma or a dot for decimals. Sjel refuses `1.234`, because it has two readings.
 - **Undo:** the bar at the bottom takes back the last change. **Recent Changes**, in the toolbar, lists the earlier ones. Only the newest can be undone.
 

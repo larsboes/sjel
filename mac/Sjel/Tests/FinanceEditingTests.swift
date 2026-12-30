@@ -173,7 +173,8 @@ import Testing
         let gate = Gate()
         let editor = FinanceEditor(client: .init(payments: { _ in .failure(.toolMissing) }, values: { .failure(.toolMissing) }, history: { .failure(.toolMissing) },
                                                  apply: { _ in await gate.wait(); return .success(.init(changeId: nil, changedRows: 0, addedRules: 0)) },
-                                                 inbox: { _ in .failure(.toolMissing) }, undo: { _ in .failure(.toolMissing) }))
+                                                 inbox: { _ in .failure(.toolMissing) }, undo: { _ in .failure(.toolMissing) },
+                                                 proposals: { .failure(.toolMissing) }, accept: { _, _ in .failure(.toolMissing) }, reject: { _ in .failure(.toolMissing) }))
         let first = Task { await editor.save([.rules(limitPct: "1")], effect: .rules) { _ in "" } }
         while !editor.isWriting { await Task.yield() }
         #expect(await editor.save([.rules(limitPct: "2")], effect: .rules) { _ in "" } != nil)

@@ -558,6 +558,12 @@ institution = "Bank B"
 year = 2026
 missing = "Exemption order not checked"   # instead of the amounts and as_of
 
+[[instruments]]                 # optional, for targets: facts about a security
+isin = "XX0000000009"
+class = "equity"                # a name from [targets] in policy.toml
+ter_pct = 0.20                  # optional, running cost in percent a year
+currency = "mixed"              # optional, a code such as USD, or mixed
+
 [[derivatives]]                 # optional, for risk: long knock-out certificates
 isin = "XX0000000002"
 underlying_price_eur = 794.05
@@ -575,7 +581,43 @@ as_of = 2026-12-22
 - An overdrawn account counts as a debt, and a card credit as an asset. The totals by kind keep each account in its own kind.
 - An ISIN without a company entry is its own company. A company gain is unknown if one of its positions has no gain.
 - A derivative counts with its market value, not its leveraged exposure. [`risk`](#risk) shows the exposure.
-- `networth` checks only the names of the `tax`, `funds`, `derivatives` and `closed_ledger_accounts` keys. The command that uses an entry checks its content.
+- `networth` checks only the names of the `tax`, `funds`, `instruments`, `derivatives` and `closed_ledger_accounts` keys. The command that uses an entry checks its content.
+
+## Net worth over time
+
+```sh
+./finance/finance worth-history
+./finance/finance worth-history --months 12 --json
+```
+
+[`worth-history`](worth_history.py) shows net worth, securities and cash for each month end, from the data that exists. It never writes and it makes no forecast.
+
+- A ledger account has a value from its first row on. A typed value and a dated file give one day. Each [Scalable snapshot](#fetch-from-scalable) gives a day.
+- The total starts on the first day on which every account with data has a value. An account without any data is named and not counted.
+- An account without newer data keeps its last value. After `STALE_DAYS` days such a point counts as `carried`.
+
+## Targets
+
+```sh
+./finance/finance targets
+./finance/finance targets --json
+```
+
+[`targets`](targets.py) compares the securities with the target weights of the [policy](#investment-scenarios). It shows the actual share, the target and the difference in percentage points for each class. It never writes and never names an amount to buy.
+
+- The target weights are `[targets]` in `policy.toml`. The class of each security is under `[[instruments]]` in the [accounts file](#net-worth). [`allocate`](#investment-scenarios) still reads the class from its holdings file.
+- A security without a class is listed by name. Until each one has a class, there is no total difference, because every class can be larger than shown.
+- The other figures are the currency split, the running cost and the largest company. Each names the share of the securities that it covers. The largest company counts with its [exposure](#risk).
+- `policy.missing` lists the decisions that the policy lacks, in the order to make them.
+
+## Sources
+
+```sh
+./finance/finance sources
+./finance/finance sources --json
+```
+
+[`sources`](sources.py) lists how each account gets its data, how old that is and the next step. Accounts without data come first, then the oldest data. It never writes.
 
 ## Tax year
 
@@ -770,7 +812,9 @@ state = "proposed"              # proposed, decided or done
   {"op": "pending_add", "name": "Train tickets", "amount_eur": "120.00"},
   {"op": "pending_remove", "index": 0, "name": "Shoes"},
   {"op": "step", "position": 0, "step": 0, "state": "decided"},
-  {"op": "account_value", "id": "loan", "value_eur": "-4500.00", "as_of": "2026-04-30"}
+  {"op": "account_value", "id": "loan", "value_eur": "-4500.00", "as_of": "2026-04-30"},
+  {"op": "instrument", "isin": "XX0000000009", "class": "equity", "ter_pct": "0.20", "currency": "mixed"},
+  {"op": "targets", "targets": {"equity": "70", "bonds": "30"}}
 ]}
 ```
 
@@ -780,8 +824,46 @@ state = "proposed"              # proposed, decided or done
 - `same_merchant` in `payments` counts the rows that scope `merchant` would change. `merchant` is null when no safe rule exists.
 - Money is text such as `"12.34"`. Indices start at 0, as `values` prints them. Each change sees the result of the changes before it.
 - A `step` can also carry `name` and `when` from `values`. Then a list that changed in between is refused. Without them, only an index outside the list is refused.
+- `instrument` changes only the fields that it names. `targets` replaces all target weights, in percent. They must total 100. It creates `policy.toml` when there is none.
 - TOML edits keep comments and order. A layout that cannot be edited safely, such as an inline table, is refused.
 - `undo` takes back only the newest change, and only while its files are unchanged since. Copies stay in `~/Library/Application Support/Sjel/ledger-backups`. `SJEL_FINANCE_BACKUPS` sets another folder.
+
+## Proposals
+
+An agent can prepare a change. The owner decides on it, in the [Mac app](../mac/Sjel/README.md#finance) or in a terminal.
+
+```sh
+./finance/finance proposals versions --json
+./finance/finance propose --input proposal.json
+./finance/finance proposals list
+./finance/finance proposals accept <proposal-id>
+./finance/finance proposals reject <proposal-id>
+```
+
+```json
+{
+  "by": "Example agent",
+  "reason": "The fact sheet names this fund as an equity fund.",
+  "read": {"accounts.toml": "0123456789abcdef"},
+  "changes": [{"op": "instrument", "isin": "XX0000000009", "class": "equity"}]
+}
+```
+
+**Rules for an agent:**
+
+1. Run `proposals versions` before you read a file. Put the version of each file that you read into `read`.
+2. Write the change with `propose`. Do not run `edit apply`.
+3. Never run `proposals accept` or `proposals reject`. Only the owner decides.
+4. Never trade and never move money. No operation can do that.
+
+Rule 3 is an instruction, not a lock. A program that runs as the owner can run each command.
+
+- `changes` takes the operations of [`edit apply`](#edit). `propose` refuses a change that does not work, and it changes no finance file.
+- `accept` refuses when a file in `read`, or a file that the change writes, is different from its version. The list then shows the proposal as `outdated`.
+- `accept` shows the change and asks. Without a terminal it needs `--seen` with the value from `proposals list --json`, so it saves only the content that was shown.
+- Put all changes to one file into one proposal. Accepting it makes the other proposals for that file outdated.
+- `edit undo` takes back an accepted or rejected proposal. The proposal then waits again.
+- Proposals are in `proposals` beside the ledger. They hold private data.
 
 ## Long-term scenarios
 
@@ -904,12 +986,13 @@ uv run --offline --no-project python -B -m unittest discover -s finance
 | [summary.py](summary.py) | Cash-flow buckets and `summary` |
 | [inbox.py](inbox.py), [amex_pdf.py](amex_pdf.py) | `inbox` and the Amex statement reader |
 | [edit.py](edit.py), [changes.py](changes.py) | `edit`, and the copies and undo for every change |
+| [proposals.py](proposals.py) | `propose` and `proposals`: changes that wait for the owner |
 | [overview.py](overview.py), [categorize.py](categorize.py) | `overview` and `categorize-suggest` |
 | [hledger.py](hledger.py) | Legacy `csv-review` and `subscriptions` over hledger journals |
-| [accounts_file.py](accounts_file.py) | Location, keys and account checks of `accounts.toml` for `networth`, `tax-year`, `risk`, `plan`, `guide`, `flows` and `overview` |
+| [accounts_file.py](accounts_file.py) | Location, keys and account checks of `accounts.toml` for each command that reads it |
 | [finance_io.py](finance_io.py), [ledger_store.py](ledger_store.py) | Number, date and CSV parsing; yearly ledger files |
 | [fints_fetch.py](fints_fetch.py) | Separate uv script for the FinTS fetch |
 | [trade_republic_pdf.py](trade_republic_pdf.py) | Trade Republic statement PDF reader |
 | [scalable_fetch.py](scalable_fetch.py) | `scalable-fetch`: snapshots through the `sc` CLI |
 
-Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.
+Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.

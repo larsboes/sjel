@@ -149,13 +149,14 @@ def _fall(rows, percent):
     return loss, knocked_out
 
 
-def risk(accounts_path, ledger_dir, today):
+def risk(accounts_path, ledger_dir, today, worth=None):
+    """`worth` is the detailed report of `net_worth`, when the caller already has it."""
     config, _ = accounts_file.load(accounts_path)
     funds = {
         isin.upper() for isin in accounts_file.text_list(config.get("funds", []), "funds")
     }  # fmt: skip
     derivatives = _load_derivatives(config.get("derivatives", []), today)
-    worth = net_worth(accounts_path, ledger_dir, today, detail=True)
+    worth = worth or net_worth(accounts_path, ledger_dir, today, detail=True)
 
     held = _merge(worth["positions"], derivatives)
     companies = _group(held, _load_companies(config.get("companies", {})), funds)
