@@ -1,3 +1,5 @@
+import { ZONE } from '#lib/overview-time.js';
+import { localTime } from '#lib/trips/time.js';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Database } from 'bun:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -112,12 +114,13 @@ const cases = (): Record<Exclude<ActionName, 'undo'>, object> => ({
 });
 
 test('a preview saves nothing and says exactly what the run then changes, and undo takes the run back', () => {
+	const today = localTime(Date.now(), ZONE).date;
 	const wanted: Record<string, unknown[][]> = {
 		create: [['name', null, 'Sail once'], ['text', null, 'Soon'], ['area', null, 'travel']],
 		change: [['name', 'Invented hat', 'Invented cap'], ['color', null, 'Teal'], ['weight_g', null, 80]],
 		'make-task': [['status', 'idea', 'open']],
-		finish: [['status', 'idea', 'done']],
-		reopen: [['status', 'done', 'open']],
+		finish: [['status', 'idea', 'done'], ['closed_on', null, today]],
+		reopen: [['status', 'done', 'open'], ['closed_on', today, null]],
 		judge: [['verdict', null, 'maybe'], ['reason', null, 'Far away']],
 		'save-for-trip': [['saved_for_trips', null, [trip]]],
 		'mark-worn': [['worn', ['2030-01-01'], ['2030-02-03', '2030-01-01']]],

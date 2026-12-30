@@ -324,6 +324,8 @@ public struct SjelForm<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The translucent window of the Mac has its own background, so there the rows are cards.
+    @Environment(\.sjelCardOpacity) private var opacity
     let hour: Int
     let content: Content
 
@@ -334,13 +336,14 @@ public struct SjelForm<Content: View>: View {
 
     public var body: some View {
         let isPlain = reduceTransparency || contrast == .increased
-        Form {
-            Group { content }.listRowBackground(isPlain ? AnyView(Rectangle().fill(SjelSurface.card)) : AnyView(Color(SjelBackdrop.tile(scheme, isOpen: false))))
+        let isWindow = opacity < 1
+        let form = Form {
+            Group { content }.listRowBackground(isPlain ? AnyView(Rectangle().fill(SjelSurface.card)) : isWindow ? AnyView(Rectangle().fill(SjelSurface.card.opacity(opacity))) : AnyView(Color(SjelBackdrop.tile(scheme, isOpen: false))))
         }
         // On the Mac the default is columns without tiles.
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .sjelBackdrop(hour: hour)
+        if isWindow { form } else { form.sjelBackdrop(hour: hour) }
     }
 }
 

@@ -133,6 +133,9 @@ public final class RecordBook {
     }
 
     public func dismiss() { (last, problem) = (nil, nil) }
+    /// Says in the same bar what a screen did beside the records, such as a new event in a calendar.
+    public func report(_ text: String, undo: RecordUndo? = nil) { (last, problem) = (Done(text: text, undo: undo), nil) }
+    public func fail(_ text: String) { (last, problem) = (nil, text) }
     public func dismissRefused(_ id: UUID) async {
         try? await store?.dismissProblem(id)
         await read()

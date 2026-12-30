@@ -32,6 +32,23 @@ import Testing
         }
     }
 
+    @Test(arguments: [ColorScheme.light, .dark]) func eventsAndWeek(_ scheme: ColorScheme) async throws {
+        func day(_ offset: Int) -> RecordValue { .text(PlanDate.text(day: Date.now.addingTimeInterval(Double(offset) * 86_400))) }
+        func event(_ name: String, _ fields: [String: RecordValue]) -> SharedRecord { SharedRecord(id: name, name: name, revision: "1", fields: fields) }
+        let server = SampleRecordServer(
+            event("Tide & Salt", ["day": day(3), "time": "20:00", "venue": "Pier Hall", "city": "Lumen Bay", "price": "€24.50"]),
+            event("Lantern week", ["day": day(12), "end_day": day(15), "verdict": "maybe", "city": "Salt Coast", "reason": "Only when the ferry runs"]),
+            event("Harbour run", ["day": day(6), "time": "09:30", "verdict": "go", "city": "Lumen Bay"]), event("Glass fair", ["day": day(9), "verdict": "not"]))
+        let events = RecordBook(.events, store: server.store()), store = SampleRecordServer()
+        store.set { $0.records = Self.records() }
+        let tasks = RecordBook(.tasks, store: store.store())
+        await events.open()
+        await tasks.open()
+        try await picture("events", scheme, size: CGSize(width: 420, height: 760)) { NavigationStack { EventsPage(events, hour: 17) } }
+        let busy = (0..<7).map { TodayFeed.Event(title: "Work", start: Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(Double($0) * 86_400))!, end: Calendar.current.date(bySettingHour: 10 + $0, minute: 0, second: 0, of: .now.addingTimeInterval(Double($0) * 86_400))!) }
+        try await picture("week", scheme, size: CGSize(width: 420, height: 1000)) { NavigationStack { WeekReviewPage(tasks: tasks, events: events, calendarEvents: busy, hour: 17) } }
+    }
+
     /// Hosts the view in a window that is not on the screen, because lists do not draw in an `ImageRenderer`.
     func picture(_ name: String, _ scheme: ColorScheme, size: CGSize, @ViewBuilder _ view: () -> some View) async throws {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)

@@ -3,7 +3,8 @@ import EventKit
 import Foundation
 import SwiftUI
 
-/// The calendars of this device for Today and the widgets: every account in its Calendar app. Reads only.
+/// The calendars of this device for Today and the widgets: every account in its Calendar app.
+/// It adds an event only when the owner chose the slot, and never changes or deletes one.
 /// The homelab's calendar counts only while the owner has not given access.
 @MainActor
 public final class DeviceCalendar {
@@ -18,10 +19,10 @@ public final class DeviceCalendar {
 
     /// Today and tomorrow, so that a widget passes midnight without a new load. Nil without access. Never asks.
     /// Leaves out hidden calendars, cancelled events and the ones that the owner declined.
-    public func events(now: Date = .now, calendar: Calendar = .current) -> [TodayFeed.Event]? {
+    public func events(now: Date = .now, days: Int = 2, calendar: Calendar = .current) -> [TodayFeed.Event]? {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
         let start = calendar.startOfDay(for: now)
-        guard let end = calendar.date(byAdding: .day, value: 2, to: start) else { return nil }
+        guard let end = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
         let choice = CalendarChoice.load()
         let found = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)).filter(choice.shows)
         return TodayFeed.Event.inOrder(found.map { .init(title: $0.title ?? "Event", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay) })
@@ -36,6 +37,45 @@ public final class DeviceCalendar {
                            isOn: choice.shows($0.calendarIdentifier, isBirthdays: $0.type == .birthday))
         }
         .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
+    }
+
+    /// The calendars that take a new event. A shared one is marked, because others see the event.
+    public var writable: [CalendarOption] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+        let usual = store.defaultCalendarForNewEvents?.calendarIdentifier
+        return store.calendars(for: .event).filter(\.allowsContentModifications).map {
+            CalendarOption(id: $0.calendarIdentifier, name: $0.title, account: $0.source?.title ?? "", color: Color(cgColor: $0.cgColor), isOn: $0.calendarIdentifier == usual)
+        }
+        .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
+    }
+
+    public enum AddFailure: LocalizedError, Equatable {
+        case noAccess, noCalendar, taken(String)
+        public var errorDescription: String? {
+            switch self {
+            case .noAccess: "Sjel has no access to your calendars."
+            case .noCalendar: "This calendar takes no new events."
+            case .taken(let title): "“\(title)” is at that time now. Choose another time."
+            }
+        }
+    }
+
+    /// Adds one event. It reads the calendars again right before, so a new event of another device is not overlooked.
+    /// - Parameter force: adds it also beside another event, for something that has a fixed time.
+    /// - Returns: the way back, which removes only this event.
+    public func add(_ title: String, _ slot: DateInterval, allDay: Bool = false, place: String? = nil, link: URL? = nil, to id: String, force: Bool = false) throws -> @MainActor @Sendable () throws -> Void {
+        store.refreshSourcesIfNecessary()
+        guard let events = events(now: slot.start, days: 2) else { throw AddFailure.noAccess }
+        if !force, !allDay, let taken = FreeTime.conflict(slot, in: events) { throw AddFailure.taken(taken.title) }
+        guard let calendar = store.calendar(withIdentifier: id), calendar.allowsContentModifications else { throw AddFailure.noCalendar }
+        let event = EKEvent(eventStore: store)
+        (event.title, event.startDate, event.endDate, event.isAllDay, event.location, event.url, event.calendar) = (title, slot.start, slot.end, allDay, place, link, calendar)
+        try store.save(event, span: .thisEvent, commit: true)
+        let made = event.eventIdentifier
+        return { [store] in
+            guard let made, let event = store.event(withIdentifier: made) else { return }
+            try store.remove(event, span: .thisEvent, commit: true)
+        }
     }
 
     /// Today and the widgets then read again.
