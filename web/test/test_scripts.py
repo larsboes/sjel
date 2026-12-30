@@ -123,6 +123,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             (self.link("current"), self.link("previous")), ("releases/one", None)
         )
+        # The account of the service can read it.
+        file = self.app / "releases/one/index.js"
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode) & 0o444, 0o444)
+        self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode) & 0o555, 0o555)
+        # There is no older one to go back to.
+        self.assertEqual(self.run_release("--rollback")[0], 1)
+        self.assertEqual(self.link("current"), "releases/one")
         self.assertEqual(self.run_release(commit="two")[0], 0)
         self.assertEqual(
             (self.link("current"), self.link("previous")),
@@ -151,12 +158,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.link("current"), f"releases/{'c' * 40}")
         self.assertEqual(len(list((self.app / "releases").iterdir())), 3)
 
-    def test_the_service_account_can_read_a_release(self):
-        self.run_release(commit="one")
-        file = self.app / "releases/one/index.js"
-        self.assertEqual(stat.S_IMODE(file.stat().st_mode) & 0o444, 0o444)
-        self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode) & 0o555, 0o555)
-
     def test_a_release_that_does_not_answer_is_taken_back(self):
         self.run_release(commit="one")
         (self.build / "broken").touch()
@@ -170,11 +171,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.run_release(commit="one")[0], 1)
         self.assertIsNone(self.link("current"))
         self.assertNotIn("systemctl", self.log.read_text())
-
-    def test_rollback_without_an_older_release_fails(self):
-        self.run_release(commit="one")
-        self.assertEqual(self.run_release("--rollback")[0], 1)
-        self.assertEqual(self.link("current"), "releases/one")
 
     def test_uncommitted_changes_stop_a_release(self):
         self.changes = "?? web/x"

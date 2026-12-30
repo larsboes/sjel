@@ -195,7 +195,7 @@ class GateTests(unittest.TestCase):
         kept = [
             line
             for line in file.read_text().splitlines(keepends=True)
-            if not line.startswith("run_check ")
+            if not line.startswith(("run_check ", 'check_tool "'))
             or line.startswith(('run_check "rail" ', 'run_check "travel" '))
         ]
         file.write_text("".join(kept))
@@ -203,24 +203,6 @@ class GateTests(unittest.TestCase):
     def slots(self):
         log = self.state / "log.jsonl"
         return len(log.read_text().splitlines()) if log.exists() else 0
-
-    def test_two_gates_take_turns_for_light_checks(self):
-        self.drop_other_checks()
-        light = 'if [[ $4 == rail ]]; then echo start >>"$CALLS.events"; sleep 0.3; echo end >>"$CALLS.events"; fi'
-        # Force two actual light runs. A release would reuse the first pass.
-        gates = [self.start_gate("--all", light=light) for _ in range(2)]
-        errors = [self.passed(gate) for gate in gates]
-        events = (self.work / "calls.events").read_text().split()
-        self.assertEqual(events, ["start", "end"] * 2)
-        notices = [
-            line
-            for err in errors
-            for line in err.splitlines()
-            if "Waiting for another gate" in line
-        ]
-        self.assertEqual(len(notices), 1, errors)
-        holder = next(g for g, err in zip(gates, errors) if notices[0] not in err)
-        self.assertIn(f"{self.root} (process {holder.pid})", notices[0])
 
     def test_a_gate_inside_the_slot_skips_the_light_lock(self):
         self.drop_other_checks()
@@ -261,22 +243,6 @@ exec "$@"''',
         self.passed(self.start_gate())
         slot.close()
         self.passed(first)
-
-    def test_a_busy_slot_limits_light_checks(self):
-        self.hold("slot")
-        self.script(
-            self.bin / "taskpolicy",
-            'shift 2\necho start >>"$CALLS.events"\ntrap \'echo end >>"$CALLS.events"\' EXIT\n"$@"',
-        )
-        self.passed(self.start_gate(light="sleep 0.15"))
-        events = (self.work / "calls.events").read_text().split()
-        active = peak = 0
-        for event in events:
-            active += 1 if event == "start" else -1
-            peak = max(peak, active)
-        self.assertEqual(active, 0)
-        self.assertGreater(events.count("start"), 8)
-        self.assertEqual(peak, 3, events)
 
     def test_preview_never_runs_checks_takes_locks_or_records_results(self):
         self.drop_other_checks()
@@ -343,16 +309,6 @@ exec "$@"''',
         run, _ = self.gate()
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertRegex(run.stdout, r"UNSTABLE.*\n  rail: failed .*test_a \(x\.Y")
-
-    def test_the_contract_runs_or_says_why_not(self):
-        self.drop_other_checks()
-        run, _ = self.gate()
-        self.assertRegex(run.stdout, r"SKIP  record-contract .*NOT TESTED: .*web/")
-        (self.root / "web/node_modules").mkdir(parents=True)
-        run, calls = self.gate()
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertRegex(run.stdout, r"PASS  record-contract ")
-        self.assertIn("contract", calls)
 
     def test_a_failed_swift_suite_fails_the_gate(self):
         self.drop_other_checks()

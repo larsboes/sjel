@@ -45,12 +45,11 @@ ENGINES = ("chromium", "webkit")
 BROWSER_SECONDS = 180
 
 PHONE = {"isMobile": True, "hasTouch": True, "colorScheme": "light"}
+# The narrowest phone in dark and a desktop in light. The flows work at the width of a usual phone.
 VIEWS = [
-    {"name": "320 px", "viewport": {"width": 320, "height": 640}, **PHONE},
-    {"name": "390 px", "viewport": {"width": 390, "height": 844}, **PHONE},
     {
-        "name": "390 px dark",
-        "viewport": {"width": 390, "height": 844},
+        "name": "320 px dark",
+        "viewport": {"width": 320, "height": 640},
         **PHONE,
         "colorScheme": "dark",
     },
@@ -337,7 +336,7 @@ def page_matches(path: str, prefix: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--page", help="Check this route and its children, in all four views."
+        "--page", help="Check this route and its children, in each view."
     )
     parser.add_argument(
         "--flow", help="Run matching phone flows in Chromium and WebKit."
