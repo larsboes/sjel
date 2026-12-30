@@ -78,7 +78,7 @@ public struct EventsPage: View {
         }
         .padding(.horizontal, SjelSpacing.l)
         .padding(.vertical, SjelSpacing.m)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        .sjelBarGlass()
         .padding(.horizontal, SjelSpacing.l)
         .padding(.bottom, SjelSpacing.s)
     }

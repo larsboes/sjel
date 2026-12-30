@@ -380,6 +380,18 @@ public actor RecordStore {
 
     // MARK: Requests
 
+    /// A picture of the board. Its ID never names another picture, so one copy on the device is enough.
+    public func picture(_ id: String) async -> Data? {
+        guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        let pictures = folder.appending(path: "Pictures"), file = pictures.appending(path: id + ".jpg")
+        if let saved = try? Data(contentsOf: file) { return saved }
+        guard let (data, response) = try? await transport(URLRequest(url: server.appending(path: "api/life/pictures/\(id)"))),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+        return data
+    }
+
     private func address(_ path: String) -> URL { server.appending(path: "api/records/\(path)") }
 
     private func load(_ kind: RecordKind) async throws {

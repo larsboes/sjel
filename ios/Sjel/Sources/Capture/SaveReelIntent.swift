@@ -1,4 +1,6 @@
 import AppIntents
+import Foundation
+import SjelKit
 
 /// Share sheet → "Save Reel" (a Shortcut that passes its input as Link). Asks for the note with
 /// the keyboard already up, then writes the Reel note into the vault without opening any app.
@@ -20,6 +22,20 @@ struct SaveReelIntent: AppIntent {
     }
 }
 
+/// Share sheet → "Add Event" (a Shortcut that passes its input as Link). Reads the page on this iPhone and saves the event as an open question.
+struct AddEventIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add Event from Link"
+    static let description = IntentDescription("Reads an event page and saves it in Sjel, to answer Go, Maybe or Not later.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Link", requestValueDialog: IntentDialog("Which event page?"))
+    var link: URL
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: "\(try await PlanBooks.addEvent(link, store: Vault.records))")
+    }
+}
+
 struct SjelShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -27,6 +43,12 @@ struct SjelShortcuts: AppShortcutsProvider {
             phrases: ["Capture in \(.applicationName)", "New task in \(.applicationName)", "New idea in \(.applicationName)"],
             shortTitle: "Capture",
             systemImageName: "plus.circle"
+        )
+        AppShortcut(
+            intent: AddEventIntent(),
+            phrases: ["Add event in \(.applicationName)"],
+            shortTitle: "Add Event",
+            systemImageName: "ticket"
         )
         AppShortcut(
             intent: LogToJournalIntent(),

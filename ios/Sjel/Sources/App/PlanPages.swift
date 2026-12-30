@@ -1,3 +1,4 @@
+import RoomsUI
 import SjelKit
 import SwiftUI
 
@@ -24,10 +25,37 @@ struct PlanTasksPage: View {
 
 struct PlanEventsPage: View {
     @Environment(PlanBooks.self) private var plan
+    /// The event that the map showed.
+    var opens: String?
+    /// The map does not offer itself.
+    var showsMap = true
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         @Bindable var plan = plan
-        EventsPage(plan.events, hour: TodayClock.hour, chosen: $plan.chosenEvent).toolbarTitleDisplayMode(.inline)
+        EventsPage(plan.events, hour: TodayClock.hour, chosen: $plan.chosenEvent,
+                   showOnMap: showsMap ? { openURL(SjelRoute.map(record: "event:\($0.id)").url) } : nil).toolbarTitleDisplayMode(.inline)
+            .onAppear { if let opens { plan.chosenEvent = opens } }
+    }
+}
+
+struct PlanGoalsPage: View {
+    @Environment(PlanBooks.self) private var plan
+
+    var body: some View {
+        @Bindable var plan = plan
+        GoalsPage(plan, hour: TodayClock.hour, chosen: $plan.chosenGoal).webPage(.life).toolbarTitleDisplayMode(.inline)
+    }
+}
+
+struct PlanOutfitsPage: View {
+    @Environment(PlanBooks.self) private var plan
+    @Environment(Vault.self) private var vault
+
+    var body: some View {
+        OutfitsPage(gear: vault.gear, book: plan.outfits, hour: TodayClock.hour)
+            .environment(\.gearVaultAccess, vault.root)
+            .toolbarTitleDisplayMode(.inline)
     }
 }
 

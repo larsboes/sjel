@@ -131,12 +131,14 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   and `tests/CaptureIntentsTests.swift`.
 
 - **Travel → Explore** (the folded map) and **Search → Explore** open the same native map. Filter by year or search by name.
+  The chips over the map show or hide places, trips, films, events and people. Close pins become one circle with a number.
+  An event is green for Go and orange for Maybe. An event that is over, or that you said Not to, does not show without a year.
   Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.
   On a film, **Choose Movie in Files** previews a local or iCloud movie that you choose. It saves no copy or file link.
   In **Map Options → Review Film Links**, open a film for the suggested matches and their reasons. **Manage Links** on a trip,
   film or place also lets you search, add, remove and undo links while online. A place saved for a trip is not a recorded visit.
   Approximate destinations use a dashed circle. Links show their source. Only scheduled stops get route numbers.
-  **My Location** asks once per tap. **Show People** loads connections only while you explore. Hide them again with the people button.
+  **My Location** asks once per tap. The chip **People** loads them only while you explore. **Can stay** shows only people you can stay with. Leaving the page hides them.
   The phone saves the answer of `GET /api/explore` for offline use. People stay out of that copy. The list also works without map tiles.
 - **Trip plan:** the running or next trip comes from the [web app](../../web/README.md#offline-copy). Hold a stop to move it to another day. Sjel shows the copy on the iPhone
   at once and loads it again when the app opens or when you pull down in Travel. A line shows the age when the copy is old or the homelab
@@ -187,6 +189,7 @@ In **Library**, tap the grid beside **Gear** to open the gallery. Search also fi
 Tap the Gear row for capture, 3D scans and **All Gear**. Tap an item to view its 3D model or to scan it. **Select** sets the room and shelf of several
 items at once. **Undo** takes the move back. A move made offline has no undo. The Mac shows the same groups and chips ([RoomsUI](../../rooms/README.md)).
 
+- **Library → Outfits** suggests a set for today and keeps your own sets. **Use It** opens the picker with the idea. **Wear It** saves the day.
 - **Wishlist** starts with **Buy Next** in the order of `priority`. **Watching** has a shop or compare link. The rest follows by category.
   Chips show the wishes of one plan note. The menu of a wish opens its shop.
 - **Packing** shows the owned items that you can pack, by bag. Choose one or more kinds of trip. The ticks and the choice are the same on the Mac.
@@ -376,6 +379,9 @@ or create a shortcut with Sjel’s **Save Reel** action. In shortcut details, tu
 must point to the currently installed Sjel app, not an old Workbench bundle. Test the new
 shortcut from the iOS share sheet before replacing the old one; use **View More → Edit Actions**
 to favourite the working shortcut.
+
+For **Add Event**, create a shortcut with Sjel’s **Add Event from Link** action in the same way. It reads the page on the iPhone and saves
+the event under **Go or not?**. The same link is saved once.
 
 For **Save Quote**, import the text share-sheet export or add Sjel’s **Save Quote to Vault**
 action to a shortcut that receives **Text**. Set **Quote** to **Shortcut Input** and

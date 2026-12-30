@@ -67,6 +67,19 @@ The contract test needs the web app with sample data. In `web/`, run `bun run bu
 SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerTests
 ```
 
+## Plan
+
+[`Plan/`](Sources/SjelKit/Plan) holds the pages for tasks, events, goals and the week review, with their rules. Both apps show the same views.
+
+- **`RecordBook`** holds the records of one kind for a screen. Each change says what it did, and the bar offers **Undo**. **`PlanBooks`** holds one book for each kind.
+- **`PlanCapture`** reads a day, a time, a reminder and a link from the words of a capture field. The owner sees the result as chips before saving.
+- **`EventPageReader`** loads an event page on the device, without cookies or scripts. It reads the schema.org data, else the title.
+- **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
+- **`ReminderImport`** copies lists of Apple Reminders once. It never changes Reminders.
+
+[`Explore/`](Sources/SjelKit/Explore) holds the map: `ExploreSnapshot` reads the graph, `MapLayer` chooses what shows, and `ExploreClusters` joins pins that would cover each other.
+**People are private.** Only `withPeople` loads them, only after a tap, and no file keeps them.
+
 ## Trip
 
 `TripCopy` is the web app's [offline trip](../web/README.md#offline-copy).
@@ -139,6 +152,11 @@ Mac and keeps the current tab on the iPhone.
 | `sjel://bike` | The Bike page inside Travel (iPhone) |
 | `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
 | `sjel://web/<area>` | One page of the [web app](../web/README.md#single-web-screens), such as `sjel://web/life`. [`SjelWebArea`](Sources/SjelKit/SjelWebArea.swift) has the names. |
+| `sjel://tasks`, `sjel://task/<id>`, `sjel://capture`, `sjel://week` | Tasks, one task, the capture field and the week review |
+| `sjel://events`, `sjel://event/<id>` | Events, and one event |
+| `sjel://goals`, `sjel://goal/<id>` | Goals, and one goal |
+| `sjel://outfits` | Outfits |
+| `sjel://map?record=<kind>:<id>` | The map. The record is optional, such as `event:<id>`. |
 | `sjel://homelab` | Homelab: a sidebar tool on the Mac, a sheet on the iPhone ([HomelabKit](../homelab/README.md)) |
 | `sjel://media?url=<link>` | Media, with the link in the Video tab |
 | `sjel://mac/<section>` | `needs-you`, `projects`, `stack`, `security`, `inventory`, `services`, `agents` |

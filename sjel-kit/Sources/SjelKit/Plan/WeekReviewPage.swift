@@ -20,6 +20,14 @@ public struct WeekReviewPage: View {
         let review = WeekReview(tasks: tasks.records, events: events.records, calendarEvents: calendarEvents ?? [], now: now)
         SjelForm(hour: hour) {
             Section { headline(review) }
+            let focus = LifeGoals(goals, tasks: tasks.records, now: now).focus
+            if !focus.isEmpty {
+                Section("In focus") {
+                    ForEach(focus) { goal in
+                        if let next = goal.next { decision(next.title, goal.title) { Button("Done") { move(next, .done) } } } else { text(goal.title, "No next step yet") }
+                    }
+                }
+            }
             if !review.late.isEmpty {
                 Section("Late") {
                     ForEach(review.late) { task in

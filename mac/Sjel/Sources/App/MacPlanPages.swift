@@ -40,10 +40,19 @@ struct MacTasksPage: View {
 }
 
 struct MacEventsPage: View {
+    @Environment(\.openURL) private var openURL
     private let books = MacPlan.books
     var body: some View {
         @Bindable var books = books
-        EventsPage(books.events, hour: MacPlan.hour, chosen: $books.chosenEvent)
+        EventsPage(books.events, hour: MacPlan.hour, chosen: $books.chosenEvent) { openURL(SjelRoute.map(record: "event:\($0.id)").url) }
+    }
+}
+
+struct MacGoalsPage: View {
+    private let books = MacPlan.books
+    var body: some View {
+        @Bindable var books = books
+        GoalsPage(books, hour: MacPlan.hour, chosen: $books.chosenGoal)
     }
 }
 

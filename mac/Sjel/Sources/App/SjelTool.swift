@@ -14,7 +14,7 @@ extension Notification.Name {
 enum SjelTool: String, Hashable, CaseIterable {
     case today
     case plan, weekReview, tasks, events, photoReview, calendarReview, week, projects, documents, finance, investments
-    case life, people, soundscape, sonyHeadphones, trip, planner, graph, places, rooms, roomsWeb, gear, wishlist, media
+    case goals, life, people, soundscape, sonyHeadphones, trip, worldMap, planner, graph, places, rooms, roomsWeb, gear, outfits, wishlist, media
     case appsInventory, services, homelab, atlas, techMap, agents
     /// Opens the Settings window.
     case systemPermissions
@@ -42,6 +42,15 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .events:
             SjelToolInfo(name: "events", title: "Events", symbol: "ticket", group: .review, route: .events,
                          palette: .init(subtitle: "Read an event link and say go, maybe or not"))
+        case .goals:
+            SjelToolInfo(name: "goals", title: "Goals", symbol: "scope", group: .home, shortcut: SjelShortcut("8"), route: .goals,
+                         palette: .init(subtitle: "Up to three in focus, their next step and the look back"))
+        case .worldMap:
+            SjelToolInfo(name: "map", title: "Map", symbol: "map", group: .home, route: .map(record: nil),
+                         palette: .init(subtitle: "Places, trips, films, events and people to stay with"))
+        case .outfits:
+            SjelToolInfo(name: "outfits", title: "Outfits", symbol: "hanger", group: .home, route: .outfits,
+                         palette: .init(subtitle: "An idea for today and saved sets from your gear"))
         case .photoReview:
             SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .review, shortcut: SjelShortcut("1"), route: .photos,
                          handoff: .photos, palette: .init(id: "nav.photo", subtitle: "Review Photos or build a trip journal"))
@@ -90,7 +99,7 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .week: page(.calendar, .review)
         case .tasks: page(.tasks, .review)
         case .investments: page(.investments, .review)
-        case .life: page(.life, .home, shortcut: SjelShortcut("8"))
+        case .life: page(.life, .home)
         case .people: page(.people, .home)
         case .planner: page(.trips, .home)
         case .graph: page(.explore, .home)
@@ -128,10 +137,11 @@ enum SjelTool: String, Hashable, CaseIterable {
         .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
         .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week)],
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],
-        .trip: [SjelRowTab(title: "Trip", tool: .trip), SjelRowTab(title: "Planner", tool: .planner),
+        .trip: [SjelRowTab(title: "Trip", tool: .trip), SjelRowTab(title: "Map", tool: .worldMap), SjelRowTab(title: "Planner", tool: .planner),
                 SjelRowTab(title: "Graph", tool: .graph), SjelRowTab(title: "Places", tool: .places)],
         .rooms: [SjelRowTab(title: "Scans", tool: .rooms), SjelRowTab(title: "3D", tool: .roomsWeb)],
-        .gear: [SjelRowTab(title: "Gear", tool: .gear), SjelRowTab(title: "Wishlist", tool: .wishlist)],
+        .goals: [SjelRowTab(title: "Goals", tool: .goals), SjelRowTab(title: "Board", tool: .life)],
+        .gear: [SjelRowTab(title: "Gear", tool: .gear), SjelRowTab(title: "Outfits", tool: .outfits), SjelRowTab(title: "Wishlist", tool: .wishlist)],
         .atlas: [SjelRowTab(title: "Atlas", tool: .atlas), SjelRowTab(title: "Technology Map", tool: .techMap)],
         .soundscape: [SjelRowTab(title: "Soundscape", tool: .soundscape), SjelRowTab(title: "Headphones", tool: .sonyHeadphones)],
         .appsInventory: AppInventoryView.TopSection.allCases.map { SjelRowTab(title: $0.rawValue, tool: .appsInventory, section: $0) },

@@ -11,6 +11,7 @@ struct TodayView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(PlanBooks.self) private var plan
     let soundscape: SoundscapePlayer
     let sleep: SleepCycleController
     let reflect: ReflectStore
@@ -342,6 +343,11 @@ struct TodayView: View {
         }
     }
 
+    /// The next step of each goal in focus that the rows above do not show.
+    private func focusSteps(besides shown: [TodayFeed.Task]) -> [LifeGoal] {
+        LifeGoals(plan.goals.records, tasks: plan.tasks.records).focus.filter { goal in goal.next.map { step in !shown.contains { $0.record == step.id } } ?? false }
+    }
+
     private func tasksTile(_ board: TodayBoard) -> some View {
         let overdue = board.tasks.count { $0.due == .overdue }, today = board.tasks.count { $0.due == .today }
         let isKnown = board.tasksTrust.isKnown
@@ -353,6 +359,12 @@ struct TodayView: View {
                 TaskTickRow(task: row.task, ticks: ticks) {
                     TodayItem(title: row.task.title, detail: ([row.task.project] + (row.due == .today ? ["Today"] : [])).joined(separator: " · "),
                               warning: isOverdue ? "Overdue" : nil, action: row.task.url.map { url in { openURL(url) } })
+                }
+            }
+            ForEach(focusSteps(besides: board.tasks.prefix(3).map(\.task))) { goal in
+                if let step = goal.next {
+                    let task = TodayFeed.Task(title: step.title, project: goal.title, url: URL(string: "https://sjel.invalid/tasks/\(step.id)"))
+                    TaskTickRow(task: task, ticks: ticks) { TodayItem(title: step.title, detail: goal.title, action: { openURL(SjelRoute.task(step.id).url) }) }
                 }
             }
             TodayMore(title: board.tasksCount > 3 ? "All \(board.tasksCount) Tasks" : "Open Tasks", id: "sjel.today.tasks.all") { page = .tasks }

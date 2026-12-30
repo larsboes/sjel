@@ -479,11 +479,11 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 
 | Page | iPhone | Mac | Why web |
 |---|---|---|---|
-| Life | Library | Sidebar | The board is a free canvas (Svelte Flow). Goals and the review have no native screen yet |
+| Life | Library | Sidebar | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
 | Calendar | Today → Calendar | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | Tasks | Today → Tasks | Sidebar | Create, steps, search and filters. Native only lists and ticks |
 | Trips | Travel | Trip → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
-| Explore | Travel → Explore | Trip → Graph | Graph and path search |
+| Explore | Travel → Explore | Trip → Graph | Graph, 3D space and path search. The map is native |
 | Places | Travel → Saved Places | Trip → Places | Create and edit |
 | People | Library | Sidebar | No native screen yet |
 | Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |

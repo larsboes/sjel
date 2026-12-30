@@ -72,7 +72,7 @@ public struct CaptureBar: View {
         }
         .padding(.horizontal, SjelSpacing.l)
         .padding(.vertical, SjelSpacing.m)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+        .sjelBarGlass()
         .animation(SjelMotion.resolve(SjelMotion.state, reduceMotion: reduceMotion), value: capture.parts)
         .onAppear { if startsFocused { isFocused = true } }
     }

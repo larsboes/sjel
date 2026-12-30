@@ -30,7 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      swift: ${{ steps.find.outputs.swift }}
+      packages: ${{ steps.find.outputs.packages }}
+      mac: ${{ steps.find.outputs.mac }}
+      iphone: ${{ steps.find.outputs.iphone }}
       web: ${{ steps.find.outputs.web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,8 +50,17 @@ jobs:
             files=".github/workflows/apps.yml"
           fi
           has() { if grep -Eq "$1" <<<"$files"; then echo true; else echo false; fi; }
+          # The same graph as the gate on the owner's Mac: a suite runs when a file that it is built from changed.
+          reaches() {
+            for suite in "$@"; do
+              if ! found="$(shell/affected --files "$suite" "$BEFORE")" || [[ -n "$found" ]]; then echo true; return; fi
+            done
+            has 'workflows/apps\.yml$'
+          }
           {
-            echo "swift=$(has '\.(swift|entitlements|plist|xcstrings|xcassets/.*)$|(^|/)project\.yml$|^(mac|ios|soundscape|sjel-kit|rooms|learning|homelab|photo-review|vault-intake)/|today-v1\.json$|workflows/apps\.yml$')"
+            echo "packages=$(reaches soundscape photo-review learning rooms vault-intake sjel-kit homelab)"
+            echo "mac=$(reaches mac/Sjel)"
+            echo "iphone=$(reaches ios/Sjel)"
             echo "web=$(has '^web/|workflows/apps\.yml$')"
           } >>"$GITHUB_OUTPUT"
 
@@ -85,7 +96,7 @@ jobs:
   packages:
     name: Swift packages
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.packages == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -104,7 +115,7 @@ jobs:
   mac:
     name: Mac app
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     steps: &app
@@ -136,7 +147,7 @@ jobs:
   iphone:
     name: iPhone app
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.iphone == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     steps: *app

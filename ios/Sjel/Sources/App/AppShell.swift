@@ -24,11 +24,7 @@ struct AppShell: View {
     }
 
     private func open(_ route: SjelRoute) {
-        switch route {
-        case .task(let id): services.plan.chosenTask = id
-        case .event(let id): services.plan.chosenEvent = id
-        default: break
-        }
+        services.plan.choose(route)
         navigator.open(route, keepsBikePage: services.bike.progress != nil)
     }
 

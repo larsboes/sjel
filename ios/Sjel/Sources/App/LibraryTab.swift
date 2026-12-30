@@ -16,6 +16,8 @@ struct LibraryTab: View {
                     case .tasks: PlanTasksPage()
                     case .events: PlanEventsPage()
                     case .week: PlanWeekPage()
+                    case .goals: PlanGoalsPage()
+                    case .outfits: PlanOutfitsPage()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
                     case .gallery: GearGalleryView()
@@ -55,7 +57,7 @@ private struct LibraryView: View {
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
             SjelGroup("Personal") {
-                row(.life)
+                row("Goals", "scope", .goals, value: count(LifeGoals(services.plan.goals.records, tasks: []).focus.count).map { "\($0) in focus" })
                 row("Tasks", "checkmark.circle.fill", .tasks, value: count(TaskLists(services.plan.tasks.records, now: TodayClock.now()).now.count))
                 row("Events", "ticket.fill", .events, value: undecided)
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
@@ -69,6 +71,7 @@ private struct LibraryView: View {
                     .accessibilityLabel("Gear Gallery")
                     .accessibilityIdentifier("sjel.library.gallery")
                 }
+                row("Outfits", "tshirt.fill", .outfits)
                 row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
                 row(.people)
                 row(.finance)

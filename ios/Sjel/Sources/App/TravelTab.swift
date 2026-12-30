@@ -18,7 +18,7 @@ struct TravelTab: View {
                     VanMoofView(bike: services.bike, audioInUse: audioInUse)
                 }
                 .navigationDestination(isPresented: $navigator.showingExplore) {
-                    ExplorePage(model: services.explore, trips: services.trips, tracker: services.tripTracker)
+                    ExplorePage(model: services.explore, trips: services.trips, tracker: services.tripTracker, chosen: Bindable(services.plan).chosenOnMap)
                 }
                 .navigationDestination(isPresented: $showingPlaces) {
                     PlacesPage(store: Vault.records).webPage(.places)

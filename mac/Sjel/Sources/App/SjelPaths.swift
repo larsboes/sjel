@@ -70,6 +70,8 @@ enum SjelPaths {
     /// How projects, tools and packages connect. The copy names projects, so it stays in the app's own folder.
     static let map: SavedAnswer<HomelabMap>? = homelabAnswer()
     static let mapScreen: SavedAnswer<HomelabMapScreen>? = homelabAnswer()
+    /// Trips, places, films and events for the map. It never holds people.
+    static let explore: SavedAnswer<ExploreSnapshot>? = homelabAnswer()
     private static func homelabAnswer<Answer: HomelabAnswer>() -> SavedAnswer<Answer>? {
         webApp.map { app in
             SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))

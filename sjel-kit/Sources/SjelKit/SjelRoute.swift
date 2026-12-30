@@ -31,6 +31,13 @@ public enum SjelRoute: Hashable, Sendable {
     /// `sjel://events`: things to go to. `sjel://event/<id>` opens one.
     case events
     case event(String)
+    /// `sjel://goals`: what counts this year. `sjel://goal/<id>` opens one.
+    case goals
+    case goal(String)
+    /// `sjel://outfits`: saved sets of clothes.
+    case outfits
+    /// `sjel://map`: people, trips, films, events and places. `?record=event:<id>` chooses one.
+    case map(record: String?)
     /// `sjel://web/<area>`: one page of the web app as a screen, such as `sjel://web/life`.
     case web(SjelWebArea)
     /// `sjel://media?url=<link>`: a link for the Video tab, from a Share-menu Shortcut.
@@ -96,9 +103,13 @@ public enum SjelRoute: Hashable, Sendable {
         case "capture": self = .capture
         case "week": self = .week
         case "events": self = .events
-        case "task", "event":
-            guard let id = path.first, UUID(uuidString: id) != nil else { return nil }
-            self = host == "task" ? .task(id.lowercased()) : .event(id.lowercased())
+        case "goals": self = .goals
+        case "outfits": self = .outfits
+        case "map":
+            self = .map(record: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "record" }?.value)
+        case "task", "event", "goal":
+            guard let id = path.first?.lowercased(), UUID(uuidString: id) != nil else { return nil }
+            self = host == "task" ? .task(id) : host == "event" ? .event(id) : .goal(id)
         case "web":
             guard let area = path.first.flatMap(SjelWebArea.init) else { return nil }
             self = .web(area)
@@ -158,6 +169,12 @@ public enum SjelRoute: Hashable, Sendable {
         case .week: components.host = "week"
         case .events: components.host = "events"
         case .event(let id): components.host = "event"; components.path = "/" + id
+        case .goals: components.host = "goals"
+        case .goal(let id): components.host = "goal"; components.path = "/" + id
+        case .outfits: components.host = "outfits"
+        case .map(let record):
+            components.host = "map"
+            if let record { components.queryItems = [URLQueryItem(name: "record", value: record)] }
         case .web(let area): components.host = "web"; components.path = "/" + area.rawValue
         case .media(let link):
             components.host = "media"
@@ -185,6 +202,8 @@ public enum SjelRoute: Hashable, Sendable {
         case .decision: .mac(.needsYou)
         case .task, .capture, .week: .tasks
         case .event: .events
+        case .goal: .goals
+        case .outfits: .gear
         case .mac(let section) where section != .needsYou: .mac(.needsYou)
         default: .today
         }
@@ -202,6 +221,8 @@ public enum SjelRoute: Hashable, Sendable {
         case .reflectCheckIn: .reflect
         case .task, .capture: .tasks
         case .event: .events
+        case .goal: .goals
+        case .map: .map(record: nil)
         // The Mac shows the sleep plan inside Soundscape.
         case .sleep: .soundscape
         default: self
@@ -211,7 +232,7 @@ public enum SjelRoute: Hashable, Sendable {
     /// True for one item on a page, such as a package, a project, a technology or a decision.
     public var isDetail: Bool {
         switch self {
-        case .package, .project, .technology, .securityTarget, .decision, .task, .event: true
+        case .package, .project, .technology, .securityTarget, .decision, .task, .event, .goal: true
         default: false
         }
     }
@@ -246,6 +267,10 @@ public enum SjelRoute: Hashable, Sendable {
         case .week: "Week Review"
         case .events: "Events"
         case .event: "Event"
+        case .goals: "Goals"
+        case .goal: "Goal"
+        case .outfits: "Outfits"
+        case .map: "Map"
         case .web(let area): area.title
         case .media: "Media"
         case .mac(.needsYou): "Mac"

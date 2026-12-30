@@ -1,5 +1,6 @@
 import HomelabKit
 import RoomsKit
+import RoomsUI
 import SjelKit
 import SoundscapeKit
 import SoundscapeUI
@@ -65,6 +66,12 @@ extension SjelWindow {
             MacWeekPage { showWeeklySweep = true }
         case .events:
             MacEventsPage()
+        case .goals:
+            MacGoalsPage()
+        case .outfits:
+            OutfitsPage(gear: RoomsCache.gear, book: MacPlan.books.outfits, hour: MacPlan.hour)
+        case .worldMap:
+            MacMapPage().navigationTitle("Map")
         case .photoReview:
             PhotoWorkspace().navigationTitle("Photo Review")
         case .calendarReview:

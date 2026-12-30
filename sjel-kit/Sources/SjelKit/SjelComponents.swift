@@ -315,8 +315,19 @@ extension View {
         modifier(PageBackdrop(hour: hour, minute: minute, date: date))
     }
 
+    /// A field over a list. The tint keeps the words behind the glass from mixing with the words in it.
+    public func sjelBarGlass() -> some View { modifier(BarGlass()) }
+
     /// The surface of a tile that sits on `SjelBackdropView`. An open tile shows its content in place.
     public func sjelTileSurface(isOpen: Bool = false) -> some View { modifier(SjelSurfaceModifier(kind: .tile(isOpen: isOpen))) }
+}
+
+private struct BarGlass: ViewModifier {
+    @Environment(\.self) private var environment
+
+    func body(content: Content) -> some View {
+        content.glassEffect(.regular.tint(Color(SjelSurface.card.resolve(in: environment)).opacity(0.72)).interactive(), in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
+    }
 }
 
 /// A form or a plain list on the backdrop, with the rows of a tile. A row with its own background keeps it.

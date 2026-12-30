@@ -23,6 +23,11 @@ the copy stays and a line shows its age. **Open in Web App** opens the page wher
 Without it, the plan comes from the trip notes in the vault. Trip, Today, Ask Sjel and the Next Trip widget read the same `TripModel`.
 Routes and live trains come from [Transitous](https://transitous.org/api/), which receives the coordinates of the stops.
 
+## Map
+
+**Trip → Map** fills the window with one map of places, trips, films, events and people. The list on the left searches and filters it. A click on a pin or a row
+opens its card with **Open**, **Directions** and its links. The copy on this Mac also works offline. **People** loads them for this visit only and keeps no file.
+
 ## Soundscape
 
 Click the waveform in the menu bar for quick controls. Click the sound name there, in
@@ -77,10 +82,11 @@ current macOS status for Photos, Calendars, Bluetooth and bedtime notifications.
 **Request Access** for the system prompt or **Open Settings** to change an existing choice.
 For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 
-The sidebar groups the tools by job: **Review** (Photos ⌘1, Calendar ⌘2, All Tasks, Project Plans, Documents ⌘3, Finance),
-**Home** (Life ⌘8, People, Soundscape ⌘4, Trip, Rooms ⌘5, Gear, Media ⌘6) and **System** (Apps & Security ⌘7, Ports & Services,
-Homelab, Atlas, AI Agents). **Today** is ⌘0. Tabs in the toolbar hold what belongs together: Calendar has Review and Week, Trip has Trip, Planner, Graph and Places,
-Finance has Investments, Rooms has 3D, Gear has Wishlist, Atlas has the Technology Map, and Soundscape has Headphones. Some of them are [single web screens](../../web/README.md#single-web-screens).
+The sidebar groups the tools by job: **Review** (Tasks ⌘9, Events, Photos ⌘1, Calendar ⌘2, Projects, Documents ⌘3, Finance),
+**Home** (Goals ⌘8, People, Soundscape ⌘4, Trip, Rooms ⌘5, Gear, Media ⌘6) and **System** (Apps & Security ⌘7, Ports & Services,
+Homelab, Atlas, AI Agents). **Today** is ⌘0. Tabs in the toolbar hold what belongs together: Calendar has Review and Week, Trip has Trip, Map, Planner, Graph and Places,
+Tasks has Week Review and All Tasks, Goals has the Board,
+Finance has Investments, Rooms has 3D, Gear has Outfits and Wishlist, Atlas has the Technology Map, and Soundscape has Headphones. Some of them are [single web screens](../../web/README.md#single-web-screens).
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.

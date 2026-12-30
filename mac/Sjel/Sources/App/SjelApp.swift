@@ -320,9 +320,7 @@ private let captureSceneID = "capture"
         switch route {
         case .media(let link): media.sharedLink = link
         case .capture: return openCapture()
-        case .task(let id): MacPlan.books.chosenTask = id
-        case .event(let id): MacPlan.books.chosenEvent = id
-        default: break
+        default: MacPlan.books.choose(route)
         }
         navigator.open(route)
         NSApp.setActivationPolicy(.regular)

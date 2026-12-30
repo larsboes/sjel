@@ -1,4 +1,5 @@
 #if DEBUG
+import RoomsKit
 import SjelKit
 import UIKit
 
@@ -27,9 +28,11 @@ enum CaptureFixture {
             "status": "owned", "category": "home", "packable": "compact", "pack_location": "carry-on", "weight_g": 250,
             "trip_types": ["city"], "width_cm": 24, "depth_cm": 24, "height_cm": 48,
         ]))
+        // Only the outfit pictures use them. The gear tests count one item.
+        if ProcessInfo.processInfo.arguments.contains("--clothes") { items.set { $0.records += OutfitSample.clothes() } }
         let places = SampleRecordServer(SharedRecord(id: "pier", name: "Salt Pier", revision: "1",
                                                       fields: ["kind": "landmark", "summary": "Along the boardwalk"]))
-        let plan = PlanSample.send([.tasks: PlanSample.tasks(), .events: PlanSample.events()])
+        let plan = PlanSample.send([.tasks: PlanSample.tasks(), .events: PlanSample.events(), .goals: PlanSample.goals()])
         return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString)) { request in
             let parts = request.url?.pathComponents ?? []
             if parts.contains("places") { return try await places.send(request) }

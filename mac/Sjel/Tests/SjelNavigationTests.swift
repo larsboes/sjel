@@ -40,7 +40,7 @@ enum SjelNavigationTests {
                 #expect(place.tool.webArea == area, "\(area)")
             }
         }
-        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.life.sidebarRow == .life)
+        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.life.sidebarRow == .goals)
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 

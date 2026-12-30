@@ -14,6 +14,9 @@ details form of the Gear screen. Both use [SjelKit](../sjel-kit/README.md#record
 | `GearModel` in `RoomsUI` | Loads the items and makes every change to them. A move changes all chosen items or none, and can be undone unless it was made offline. |
 | `GearDetails`, `GearDraft` | The packing and wish fields of an item. A save writes only the changed ones. |
 | `PackingList`, `PackingStore` | The kinds of trip and the ticks, in `Packing.json` in Sjel's iCloud folder. Both devices use it. |
+| `Outfit`, `OutfitLayer` | A saved set of clothes. The layer of a piece, such as trousers, comes from the words of its name, because gear has only the category. |
+| `OutfitAdvisor` | Suggests a set for cold, mild or warm days and rain. Fixed rules, no model and no network. It gives its reasons and rests what was worn in the last week. |
+| `OutfitsPage` in `RoomsUI` | Today's idea, the planned and the saved sets, and the picker with one row of pictures for each layer. |
 | `NewItem` | The values and the text of a new item. |
 | `ItemDuplicateMatcher` | Finds the items that a photographed item could already have, by code and name. It only suggests. |
 | `RoomObjectMatcher` | Suggests owned items for a scanned piece of furniture by size and name. It never links one. |

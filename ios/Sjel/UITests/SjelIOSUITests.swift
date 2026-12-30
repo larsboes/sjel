@@ -457,14 +457,14 @@ final class SjelIOSUITests: XCTestCase {
         film.tap()
         XCTAssertTrue(app.buttons["Choose Movie in Files"].appears(within: 5))
         capture("Explore film")
-        app.buttons["Previous Record"].tap()
-        app.buttons["sjel.explore.options"].tap()
-        app.buttons["Show People"].firstMatch.tap()
+        app.buttons["Close Record"].tap()
+        app.buttons["sjel.map.layer.people"].tap()
         let person = app.buttons["sjel.explore.person"].firstMatch
         XCTAssertTrue(person.appears(within: 5))
         person.tap()
         XCTAssertEqual(title.label, "Avery")
-        app.buttons["Hide People"].firstMatch.tap()
+        app.buttons["Close Record"].tap()
+        app.buttons["sjel.map.layer.people"].tap()
         XCTAssertTrue(person.disappears(within: 5))
         XCTAssertFalse(title.exists)
     }

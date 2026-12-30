@@ -9,6 +9,8 @@ struct ExplorePage: View {
     let model: SavedAnswerModel<ExploreSnapshot>
     let trips: TripModel
     let tracker: TripTracker
+    /// The record that a link or another page named.
+    @Binding var chosen: String?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var height
@@ -16,7 +18,9 @@ struct ExplorePage: View {
     @State private var editing: ExploreSnapshot.Node?
     @State private var reviewing = false
     @State private var privateCopy: ExploreSnapshot?
-    @State private var wantsPeople = false
+    @State private var layers = MapLayer.standard
+    @State private var onlyHosts = false
+    private var wantsPeople: Bool { layers.contains(.people) }
     @State private var peopleProblem: String?
     @State private var listOnly: Bool?
     @State private var year: Int?
@@ -40,7 +44,7 @@ struct ExplorePage: View {
                 controls(copy)
                 if let peopleProblem { warning(peopleProblem) }
                 if let locationProblem { warning(locationProblem) }
-                let matches = copy.results(year: year, search: search)
+                let matches = reviewing ? copy.results(year: year, search: search) : copy.results(year: year, search: search, layers: layers, onlyHosts: onlyHosts)
                 let films = Set(model.problem == nil && !copy.isOld() ? copy.suggestions.map(\.from) : [])
                 let results = reviewing ? matches.filter { films.contains($0.id) } : matches
                 let selected = path.last.flatMap { copy.nodes[$0] }
@@ -100,11 +104,6 @@ struct ExplorePage: View {
                             reviewing = true
                         }
                     }
-                    Button(wantsPeople ? "Hide People" : "Show People", systemImage: "person.2") {
-                        reviewing = false
-                        if wantsPeople { hidePeople() } else { wantsPeople = true }
-                    }
-                    .disabled(copy == nil)
                     NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
                     Button("My Location", systemImage: "location") { locating = true }
                         .disabled(locating || copy == nil)
@@ -116,9 +115,17 @@ struct ExplorePage: View {
         .sheet(item: $editing) { node in
             ExploreLinks(model: model, id: node.id)
         }
-        .task { await model.refreshIfOld() }
+        .task {
+            await model.refreshIfOld()
+            openChosen()
+        }
+        .onChange(of: chosen) { openChosen() }
         .task(id: wantsPeople) {
-            guard wantsPeople else { return }
+            guard wantsPeople else {
+                if privateCopy != nil { reset() }
+                privateCopy = nil
+                return
+            }
             peopleProblem = nil
             do {
                 let fresh = try await ExploreSnapshot.withPeople()
@@ -185,18 +192,16 @@ struct ExplorePage: View {
             }
             .buttonStyle(.glass)
             .onChange(of: year) { _, _ in reset() }
-            if wantsPeople {
-                Button("Hide People", systemImage: "person.2.fill", action: hidePeople)
-                    .labelStyle(.iconOnly).buttonStyle(.glassProminent)
-                    .overlay { if privateCopy == nil { ProgressView() } }
-            }
         }
         .padding(.horizontal, SjelSpacing.l)
+        if !reviewing && path.isEmpty {
+            MapLayerBar(layers: $layers, onlyHosts: $onlyHosts, isLoadingPeople: wantsPeople && privateCopy == nil).padding(.horizontal, SjelSpacing.l)
+        }
     }
 
     private func rows(_ results: [ExploreSnapshot.Node]) -> some View {
         LazyVStack(alignment: .leading, spacing: SjelSpacing.s) {
-            ForEach(["trip", "place", "film", "footage", "destination", "person"], id: \.self) { kind in
+            ForEach(["event", "person", "trip", "place", "film", "footage", "destination"], id: \.self) { kind in
                 let matches = results.filter { $0.kind == kind }
                 if !matches.isEmpty {
                     Section {
@@ -253,6 +258,8 @@ struct ExplorePage: View {
                 }
             } else if node.kind == "place" {
                 NavigationLink("Open Place") { SavedPlacePage(id: node.recordID, store: Vault.records) }
+            } else if node.kind == "event" {
+                NavigationLink("Open Event") { PlanEventsPage(opens: node.recordID, showsMap: false) }
             }
             if ["film", "place", "trip"].contains(node.kind), !wantsPeople {
                 let count = model.problem == nil && !copy.isOld() ? copy.suggestions.count { $0.from == node.id || $0.to == node.id } : 0
@@ -298,11 +305,22 @@ struct ExplorePage: View {
         position = .automatic
     }
 
+    private func openChosen() {
+        guard let id = chosen, let copy = model.answer else { return }
+        chosen = nil
+        guard copy.nodes[id] != nil else { return }
+        search = ""
+        (year, reviewing, listOnly) = (nil, false, false)
+        path = []
+        select(id)
+    }
+
     private func reset() { path = []; refit() }
 
     private func hidePeople() {
         guard wantsPeople else { return }
-        wantsPeople = false
+        layers.remove(.people)
+        onlyHosts = false
         privateCopy = nil
         search = ""
         reset()
