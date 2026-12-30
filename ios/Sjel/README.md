@@ -245,7 +245,7 @@ bash deploy.sh --ui-test --since-release  # the flows of everything since the la
 bash deploy.sh --ui-test     # every flow on Simulator. Add test names to run only those.
 ```
 
-The flows take about ten minutes, so no merge and no release waits for them. The nightly run (`verify-all --all`) runs every flow, so a broken page can show up a day later.
+The flows take about five minutes, so no merge and no release waits for them. The nightly run (`verify-all --all`) runs every flow, so a broken page can show up a day later.
 After a larger change of a page, run `--ui-test --changed` yourself.
 A changed helper that only its UI test file can use, `private` or inside a flow, runs the flows of that file. A helper that other files can use runs every flow.
 A flow that passed does not run again for a day while the files of the app stay the same. An ended run therefore continues where it stopped.
