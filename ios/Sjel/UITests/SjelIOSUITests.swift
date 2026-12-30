@@ -188,15 +188,15 @@ final class SjelIOSUITests: XCTestCase {
         // Core tabs should be present.
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.appears(within: 10))
-        for tab in ["Today", "Travel", "Sound", "Library", "Search"] {
+        for tab in ["Today", "Map", "Sound", "Library", "Search"] {
             XCTAssertTrue(app.buttons[tab].firstMatch.exists, "Expected the \(tab) tab")
         }
 
         // Each page of the Library opens with the fixture vault.
         tabBar.buttons["Library"].tap()
-        XCTAssertTrue(app.staticTexts["Personal"].appears(within: 5))
-        XCTAssertTrue(app.staticTexts["Workshop"].exists)
-        XCTAssertTrue(app.staticTexts["System"].exists)
+        XCTAssertTrue(app.staticTexts["Plan"].appears(within: 5))
+        XCTAssertTrue(app.staticTexts["Home"].exists && app.staticTexts["Workshop"].exists)
+        XCTAssertFalse(app.buttons["sjel.library.homelab"].exists, "A rare screen waits under More Screens")
         capture("Library")
         for (page, title) in [("inbox", "Inbox"), ("reflect", "Reflect"), ("homelab", "Homelab")] {
             openLibrary(app, page, title)
@@ -219,17 +219,43 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(fixtureItem.appears(within: 5), "Expected the Desk Lamp item in Gear")
 
         // A scroll in the Library shrinks the tab bar to the open tab. A tap on it brings all tabs back.
-        if !tabBar.buttons["Travel"].exists { tabBar.buttons["Library"].tap() }
-        XCTAssertTrue(tabBar.buttons["Travel"].appears(within: 5), "All tabs come back")
-        tabBar.buttons["Travel"].tap()
-        XCTAssertTrue(app.navigationBars["Travel"].appears(within: 5))
+        if !tabBar.buttons["Map"].exists { tabBar.buttons["Library"].tap() }
+        XCTAssertTrue(tabBar.buttons["Map"].appears(within: 5), "All tabs come back")
+        tabBar.buttons["Map"].tap()
+        XCTAssertTrue(app.navigationBars["Map"].appears(within: 5))
+    }
+
+    /// A screen moves from More Screens into the Library and back.
+    func testAScreenMovesIntoTheLibraryAndBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "vault"]
+        app.launch()
+        let row = app.buttons["sjel.library.outfits"].firstMatch, more = app.buttons["sjel.library.more"].firstMatch
+        XCTAssertTrue(more.appears(within: 10))
+        XCTAssertFalse(row.exists)
+        func turn(_ value: String) {
+            app.reach(more)
+            more.tap()
+            XCTAssertTrue(app.navigationBars["More Screens"].appears(within: 5))
+            capture("More Screens \(value)")
+            app.buttons["sjel.screens.choose"].tap()
+            let toggle = app.switches["sjel.screens.outfits"].firstMatch
+            XCTAssertTrue(toggle.appears(within: 5))
+            app.reach(toggle)
+            toggle.switches.firstMatch.tap()
+            XCTAssertEqual(toggle.value as? String, value)
+            capture("Choose Screens \(value)")
+            app.navigationBars["Choose Screens"].buttons.firstMatch.tap()
+        }
+        turn("1")
+        XCTAssertTrue(row.appears(within: 5))
+        capture("Library with Outfits")
+        turn("0")
+        XCTAssertTrue(row.disappears(within: 5))
     }
 
     private func openLibrary(_ app: XCUIApplication, _ page: String, _ title: String) {
-        let row = app.buttons["sjel.library.\(page)"].firstMatch
-        XCTAssertTrue(row.appears(within: 5), "Expected \(title) in the Library")
-        app.reach(row)
-        row.tap()
+        app.openLibraryPage(page)
         XCTAssertTrue(app.navigationBars[title].appears(within: 5), "\(title) must open")
     }
 
@@ -432,11 +458,8 @@ final class SjelIOSUITests: XCTestCase {
 
     func testExploreConnectsTripsPlacesAndFilms() {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--open-tab", "transit"]
+        app.launchArguments = ["--ui-testing", "--open-tab", "map"]
         app.launch()
-        let explore = app.buttons["sjel.travel.explore"]
-        XCTAssertTrue(explore.appears(within: 10))
-        explore.tap()
         let trip = app.buttons["sjel.explore.trip"].firstMatch
         XCTAssertTrue(trip.appears(within: 10))
         XCTAssertTrue(app.maps.firstMatch.appears(within: 5))
@@ -471,11 +494,8 @@ final class SjelIOSUITests: XCTestCase {
 
     func testExploreReviewsAndUndoesFilmLinks() {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--open-tab", "transit"]
+        app.launchArguments = ["--ui-testing", "--open-tab", "map"]
         app.launch()
-        let explore = app.buttons["sjel.travel.explore"]
-        XCTAssertTrue(explore.appears(within: 10))
-        explore.tap()
         XCTAssertTrue(app.buttons["sjel.explore.trip"].firstMatch.appears(within: 10))
         app.buttons["sjel.explore.options"].tap()
         app.buttons["Review Film Links (1)"].firstMatch.tap()
@@ -503,11 +523,8 @@ final class SjelIOSUITests: XCTestCase {
 
     func testExploreOpensTheSavedMapOffline() {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--open-tab", "transit", "--ui-today", "offline"]
+        app.launchArguments = ["--ui-testing", "--open-tab", "map", "--ui-today", "offline"]
         app.launch()
-        let explore = app.buttons["sjel.travel.explore"]
-        XCTAssertTrue(explore.appears(within: 10))
-        explore.tap()
         XCTAssertTrue(app.maps.firstMatch.appears(within: 10))
         XCTAssertTrue(app.staticTexts["sjel.answer.age"].firstMatch.appears(within: 5))
         XCTAssertTrue(app.buttons["sjel.explore.trip"].firstMatch.exists)
@@ -862,9 +879,9 @@ final class SjelIOSUITests: XCTestCase {
         app.buttons["sjel.ios.settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].appears(within: 5))
         capture("Settings")
-        for (id, title) in [("calendars", "Calendars"), ("adaptivity", "Today")] {
+        for (id, title) in [("calendars", "Calendars"), ("adaptivity", "Today"), ("screens", "Choose Screens")] {
             let link = app.buttons["sjel.settings.\(id)"].firstMatch
-            XCTAssertEqual(link.label, title)
+            XCTAssertTrue(title.hasSuffix(link.label), link.label)
             link.tap()
             let bar = app.navigationBars[title]
             XCTAssertTrue(bar.appears(within: 5))
@@ -885,8 +902,9 @@ final class SjelIOSUITests: XCTestCase {
         app.tabBars.firstMatch.buttons["Sound"].tap()
         XCTAssertTrue(app.navigationBars["Sound"].appears(within: 5))
         capture("Sound")
-        app.tabBars.firstMatch.buttons["Travel"].tap()
-        app.buttons["sjel.travel.bike"].tap()
+        app.tabBars.firstMatch.buttons["Library"].tap()
+        app.openLibraryPage("travel")
+        app.buttons["sjel.travel.bike"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["VanMoof S3 / X3"].appears(within: 5))
         capture("Bike")
         XCUIDevice.shared.appearance = .dark

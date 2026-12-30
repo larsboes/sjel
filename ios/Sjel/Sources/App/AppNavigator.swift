@@ -5,12 +5,12 @@ import SoundscapeUI
 import SwiftUI
 
 enum SjelTab: Hashable {
-    case today, travel, soundscape, library, search
+    case today, map, soundscape, library, search
 }
 
 /// A page of the Library tab.
 enum LibraryPage: Hashable {
-    case inbox, tasks, events, week, goals, reflect, gear, gallery, outfits, rooms, homelab, projects, security, tools, packages, repositories
+    case more, travel, bike, places, inbox, tasks, events, week, goals, reflect, gear, gallery, outfits, rooms, homelab, projects, security, tools, packages, repositories
     case flat(String)
     /// One page of the web app.
     case web(SjelWebArea)
@@ -29,7 +29,7 @@ enum LibraryPage: Hashable {
         case .tool: "tool"
         case .map: "map"
         case .web(let area): "web-\(area.rawValue)"
-        case .inbox, .tasks, .events, .week, .goals, .reflect, .gear, .gallery, .outfits, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
+        case .more, .travel, .bike, .places, .inbox, .tasks, .events, .week, .goals, .reflect, .gear, .gallery, .outfits, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
         }
     }
 
@@ -38,6 +38,7 @@ enum LibraryPage: Hashable {
         switch self {
         case .project: [.projects, self]
         case .flat: [.rooms, self]
+        case .bike: [.travel, self]
         default: [self]
         }
     }
@@ -55,9 +56,6 @@ struct SjelPlace: Equatable {
     enum Page: Equatable {
         case todayList(TodayListView.Page)
         case sleepPlan
-        case bike
-        /// The first page of Travel.
-        case trips, explore
         /// Nil shows the list of the Library.
         case library(LibraryPage?)
     }
@@ -78,8 +76,8 @@ extension SjelRoute {
         case .vault: SjelPlace(tab: .library, page: .library(nil))
         case .rooms: SjelPlace(tab: .library, page: .library(.rooms))
         case .gear: SjelPlace(tab: .library, page: .library(.gear))
-        case .bike: SjelPlace(tab: .travel, page: .bike)
-        case .transit: SjelPlace(tab: .travel, page: .trips)
+        case .bike: SjelPlace(tab: .library, page: .library(.bike))
+        case .transit: SjelPlace(tab: .library, page: .library(.travel))
         case .homelab: SjelPlace(sheet: .homelab)
         case .tasks, .task: SjelPlace(tab: .today, page: .todayList(.tasks))
         case .capture: SjelPlace(sheet: .quick)
@@ -89,7 +87,7 @@ extension SjelRoute {
         case .events, .event: SjelPlace(tab: .library, page: .library(.events))
         case .goals, .goal: SjelPlace(tab: .library, page: .library(.goals))
         case .outfits: SjelPlace(tab: .library, page: .library(.outfits))
-        case .map: SjelPlace(tab: .travel, page: .explore)
+        case .map: SjelPlace(tab: .map)
         case .web(let area): SjelPlace(tab: .library, page: .library(.web(area)))
         case .mac(.projects): SjelPlace(tab: .library, page: .library(.projects))
         case .project(let name): SjelPlace(tab: .library, page: .library(.project(name)))
@@ -129,8 +127,6 @@ final class AppNavigator {
     var todayPage: TodayListView.Page?
     var showingSoundscapePlayer = false
     var soundscapePage: SoundscapePage?
-    var showingBike = false
-    var showingExplore = false
     var libraryPath: [LibraryPage] = []
 
     /// Opens a `sjel://` route. Routes that only the Mac shows change nothing.
@@ -145,18 +141,15 @@ final class AppNavigator {
         switch place.page {
         case .todayList(let page): todayPage = page
         case .sleepPlan: showPlayer(.sleep)
-        case .bike:
-            showingExplore = false
-            showingBike = true
-        case .explore:
-            if !keepsBikePage { showingBike = false }
-            showingExplore = true
-        case .trips:
-            showingExplore = false
-            if !keepsBikePage { showingBike = false }
-        case .library(let page): libraryPath = page?.path ?? []
+        case .library(let page): openLibrary(page?.path ?? [], keepsBikePage: keepsBikePage)
         case nil: break
         }
+    }
+
+    private func openLibrary(_ path: [LibraryPage], keepsBikePage: Bool) {
+        guard keepsBikePage, let bike = libraryPath.firstIndex(of: .bike) else { return libraryPath = path }
+        let kept = Array(libraryPath[...bike])
+        libraryPath = kept.starts(with: path) ? kept : kept + path
     }
 
     /// Spotlight can still name a flat that was renamed or belonged to another vault.
@@ -177,11 +170,13 @@ final class AppNavigator {
         switch tab {
         case .today: .today
         case .soundscape: .soundscape
-        case .travel: showingBike ? .bike : .transit
+        case .map: .transit
         case .library:
             switch libraryPath.last {
             case .rooms, .flat: .rooms
             case .reflect: .reflect
+            case .travel: .transit
+            case .bike: .bike
             default: .vault
             }
         case .search: .today

@@ -35,4 +35,19 @@ extension XCUIApplication {
             if row.frame.midY < top { swipeDown(velocity: .slow) } else if row.frame.midY > bottom { swipeUp(velocity: .slow) } else { return }
         }
     }
+
+    /// Opens a page from the Library, or from More Screens when the Library does not list it.
+    @MainActor func openLibraryPage(_ page: String) {
+        let row = buttons["sjel.library.\(page)"].firstMatch, more = buttons["sjel.library.more"].firstMatch
+        let isThere = row.appears(within: 1)
+        if !isThere, !more.exists { navigationBars["More Screens"].buttons.firstMatch.tap() }
+        if !isThere, !row.appears(within: 1) {
+            XCTAssertTrue(more.appears(within: 5))
+            reach(more)
+            more.tap()
+        }
+        XCTAssertTrue(row.appears(within: 5), "Expected \(page) in the Library or in More Screens")
+        reach(row)
+        row.tap()
+    }
 }

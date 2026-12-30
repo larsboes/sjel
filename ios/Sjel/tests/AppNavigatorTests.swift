@@ -19,8 +19,8 @@ final class AppNavigatorTests: XCTestCase {
             (.vault, SjelPlace(tab: .library, page: .library(nil))),
             (.rooms, SjelPlace(tab: .library, page: .library(.rooms))),
             (.gear, SjelPlace(tab: .library, page: .library(.gear))),
-            (.bike, SjelPlace(tab: .travel, page: .bike)),
-            (.transit, SjelPlace(tab: .travel, page: .trips)),
+            (.bike, SjelPlace(tab: .library, page: .library(.bike))),
+            (.transit, SjelPlace(tab: .library, page: .library(.travel))),
             (.homelab, SjelPlace(sheet: .homelab)),
             (.web(.life), SjelPlace(tab: .library, page: .library(.web(.life)))),
             (.task("a"), SjelPlace(tab: .today, page: .todayList(.tasks))),
@@ -28,7 +28,7 @@ final class AppNavigatorTests: XCTestCase {
             (.event("a"), SjelPlace(tab: .library, page: .library(.events))),
             (.goal("a"), SjelPlace(tab: .library, page: .library(.goals))),
             (.outfits, SjelPlace(tab: .library, page: .library(.outfits))),
-            (.map(record: "event:a"), SjelPlace(tab: .travel, page: .explore)),
+            (.map(record: "event:a"), SjelPlace(tab: .map)),
             (.mail, SjelPlace(tab: .today)),
             (.photos, nil),
             (.documents, nil),
@@ -86,7 +86,7 @@ final class AppNavigatorTests: XCTestCase {
         XCTAssertEqual(SearchPlace.find("gear").first?.title, "Gear")
         XCTAssertEqual(SearchPlace.find("gallery").first?.place.page, .library(.gallery))
         XCTAssertEqual(SearchPlace.find("packing").first?.place.page, .library(.gallery))
-        XCTAssertEqual(SearchPlace.find("films").first?.place.page, .explore)
+        XCTAssertEqual(SearchPlace.find("films").first?.place.tab, .map)
         XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
         XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
         XCTAssertEqual(SearchPlace.find("jour stu").map(\.title), ["Journal and Study"])
@@ -134,11 +134,24 @@ final class AppNavigatorTests: XCTestCase {
         XCTAssertEqual(navigator.tab, .today)
         XCTAssertEqual(navigator.todayPage, .calendar)
         navigator.open(.bike)
+        XCTAssertEqual(navigator.libraryPath, [.travel, .bike])
         XCTAssertEqual(navigator.handoffDestination, .bike)
         navigator.open(.transit, keepsBikePage: true)
-        XCTAssertTrue(navigator.showingBike, "a bell upload keeps the bike page")
+        XCTAssertEqual(navigator.libraryPath, [.travel, .bike], "a bell upload keeps the bike page")
+        navigator.open(.gear, keepsBikePage: true)
+        XCTAssertEqual(navigator.libraryPath, [.travel, .bike, .gear], "another page opens above it")
         navigator.open(.transit)
-        XCTAssertFalse(navigator.showingBike)
+        XCTAssertEqual(navigator.libraryPath, [.travel])
         XCTAssertEqual(navigator.handoffDestination, .transit)
+    }
+
+    func testTheLibraryIsShortAndTheSearchKnowsEveryScreen() {
+        XCTAssertEqual(Set(LibraryScreen.all.map(\.id)).count, LibraryScreen.all.count)
+        XCTAssertLessThanOrEqual(LibraryScreen.all.filter(\.isShownByDefault).count, 12, "a new row must earn its place in the Library")
+        for screen in LibraryScreen.all {
+            XCTAssertTrue(SearchPlace.all.contains { $0.place.page == .library(screen.page) }, screen.title)
+        }
+        let areas = LibraryScreen.all.compactMap { if case .web(let area) = $0.page { area } else { nil } }
+        XCTAssertEqual(Set(SjelWebArea.allCases).subtracting(areas), [.places], "Places is native and leads to its web page")
     }
 }

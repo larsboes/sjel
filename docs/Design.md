@@ -64,7 +64,13 @@ Glass and motion (private notes) names the technique, the fallback and the limit
 
 ## Both devices
 
-The iPhone and the Mac have the same areas, names, order and actions. The iPhone shows one thing at a time. The Mac uses its width to show the list and
+The iPhone and the Mac have the same areas, names, order and actions. On top are Today, the Map and, on the iPhone, Sound. The rest stands in three groups: Plan, Home and Workshop.
+
+- **A few strong screens.** A new screen waits under More Screens, or off in the settings of the Mac, until daily use earns it a place. A test limits the number of rows.
+- **Hidden, not gone.** The owner turns a screen on or off for each device. The search, ⌘K and links find every screen.
+- **One map and one graph** hold all sources. A new kind of place becomes a layer there, not a page of its own.
+
+The iPhone shows one thing at a time. The Mac uses its width to show the list and
 the detail together, with the keyboard, not larger phone screens.
 
 ## Before a screen is done

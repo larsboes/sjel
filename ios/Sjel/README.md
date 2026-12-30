@@ -10,15 +10,15 @@ stay on the Mac.
 | Tab | Holds |
 |---|---|
 | **[Today](#today)** | What is next, then calendar with the next trip, homelab with what needs you, tasks, me (sleep and check-in) and inbox |
-| **Travel** | The running trip with its days, stops and map, Explore, booked trips, live tracking, route search, ticket import and the bike |
+| **Map** | One [map](#travel) of trips, films, places, events and people to stay with. Its toolbar opens the **Graph** of the same records and a list |
 | **Sound** | The player, tonight's sleep plan and the headphone alarm |
-| **Library** | Personal (inbox, journal and study, gear, rooms, life, people, finance), Workshop (projects, tools, packages, GitHub, map, atlas) and System (security, [homelab](#homelab-and-projects) and Mac). Some are [single web screens](../../web/README.md#single-web-screens) |
+| **Library** | Plan (travel, tasks, goals, events), Home (gear, rooms, people, finance) and Workshop (graph, projects, security). **More Screens** holds the others, such as the inbox, the journal and the [homelab](#homelab-and-projects). **Choose** there, or Settings → Screens, moves a screen into the Library. `LibraryScreen` is the table. Some are [single web screens](../../web/README.md#single-web-screens) |
 | **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects, flats, trips and places by name. It runs on the iPhone |
 
 - **Travel results** open the selected place or trip. Back returns to the same search. Saved places and the running or next trip
   open from the copy on the phone. Other trips open their exact page in the web app and need a connection.
 - **Rooms:** Search and Spotlight open a flat by name. Back leads through Rooms to the Library. A Spotlight result for a flat that is gone opens Rooms.
-  For a trained [walkthrough](../../web/README.md#rooms), open **Library → Rooms → Rooms in 3D**, or search for “splat”.
+  For a trained [walkthrough](../../web/README.md#rooms), open **More Screens → Rooms in 3D**, or search for “splat”.
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The
   phone gives it booked trips, sleep and homelab alerts, and Today adds the homelab's events, tasks and decisions.
 - **Capture (+)** on Today and in the Library: [Photo & Scan](#photo--scan), Note, Dictate, Import Ticket and Check-in.
@@ -31,7 +31,7 @@ stay on the Mac.
   the answer within the hour while it is awake. If it refuses, the decision is back with the reason.
 - **Links:** `SjelRoute.place` (`AppNavigator.swift`) maps each [`sjel://` link](../../sjel-kit/README.md#routes) to a tab, page or sheet. A link for a
   Mac-only place keeps the current tab. `--open-tab <host>` opens the same places at launch.
-- **Homelab:** open the Homelab tile on Today, or tap Homelab in the Library, to see the machines and the [MacBook](../../homelab/README.md#macbook-card)
+- **Homelab:** open the Homelab tile on Today, or Homelab under More Screens, to see the machines and the [MacBook](../../homelab/README.md#macbook-card)
   and the server nodes. The laptop does not trigger server alerts when it sleeps.
 - **Private values:** the homelab hosts, the places and the road section in Travel come from `~/.config/sjel/apps.json` on
   the Mac ([example](apps.example.json)). `deploy.py` puts the file into the app's Info.plist in base64, which is not
@@ -138,7 +138,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
   and `tests/CaptureIntentsTests.swift`.
 
-- **Travel → Explore** (the folded map) and **Search → Explore** open the same native map. Filter by year or search by name.
+- The **Map** tab and **Search → Map** open the native map. Filter by year or search by name.
   The chips over the map show or hide places, trips, films, events and people. Close pins become one circle with a number.
   An event is green for Go and orange for Maybe. An event that is over, or that you said Not to, does not show without a year.
   Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.
@@ -193,11 +193,11 @@ The items are [records of the web app](../../web/README.md#records), with a copy
 `deploy.py` puts the address from `~/.config/sjel/web-url` into the app. Without it, Gear is empty.
 A change without a connection waits and is sent later ([rules](../../sjel-kit/README.md#records)).
 
-In **Library**, tap the grid beside **Gear** to open the gallery. Search also finds **Gear Gallery**, packing and wishlist.
+**Library → Gear → All Gear** opens the gallery. Search also finds **Gear Gallery**, packing and wishlist.
 Tap the Gear row for capture, 3D scans and **All Gear**. Tap an item to view its 3D model or to scan it. **Select** sets the room and shelf of several
 items at once. **Undo** takes the move back. A move made offline has no undo. The Mac shows the same groups and chips ([RoomsUI](../../rooms/README.md)).
 
-- **Library → Outfits** suggests a set for today and keeps your own sets. **Use It** opens the picker with the idea. **Wear It** saves the day.
+- **More Screens → Outfits** suggests a set for today and keeps your own sets. **Use It** opens the picker with the idea. **Wear It** saves the day.
 - **Wishlist** starts with **Buy Next** in the order of `priority`. **Watching** has a shop or compare link. The rest follows by category.
   Chips show the wishes of one plan note. The menu of a wish opens its shop.
 - **Packing** shows the owned items that you can pack, by bag. Choose one or more kinds of trip. The ticks and the choice are the same on the Mac.

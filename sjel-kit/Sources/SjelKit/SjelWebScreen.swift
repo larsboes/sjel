@@ -8,22 +8,26 @@ public struct SjelWebScreen: View {
     let server: URL?
 
     private let start: SjelWebModel.Start
+    private let onAway: (() -> Void)?
 
-    /// An area. It opens again where the owner left it, until the app quits.
-    public init(server: URL?, area: SjelWebArea) {
+    /// An area. It opens again where the owner left it, until the app quits. `record` opens it with that record chosen.
+    /// `onAway` runs instead of the message when the homelab does not answer, for a page with a native stand-in.
+    public init(server: URL?, area: SjelWebArea, record: String? = nil, onAway: (() -> Void)? = nil) {
         self.server = server
-        start = .area(area)
+        start = .area(area, record: record)
+        self.onAway = onAway
     }
 
     /// One record, such as a trip. It always opens that path.
     public init(server: URL?, record path: [String]) {
         self.server = server
         start = .record(path)
+        onAway = nil
     }
 
     public var body: some View {
         if let server {
-            SjelWebPage(server: server, start: start)
+            SjelWebPage(server: server, start: start, onAway: onAway)
         } else {
             ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
         }
@@ -35,8 +39,10 @@ private struct SjelWebPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: SjelWebModel
     @State private var attempt = 0
+    private let onAway: (() -> Void)?
 
-    init(server: URL, start: SjelWebModel.Start) {
+    init(server: URL, start: SjelWebModel.Start, onAway: (() -> Void)?) {
+        self.onAway = onAway
         _model = State(initialValue: SjelWebModel(server: server, start: start))
     }
 
@@ -63,6 +69,9 @@ private struct SjelWebPage: View {
                 model.openOutside = { openURL($0) }
                 await model.run()
             }
+            .onChange(of: model.state) { _, state in
+                if state == .problem(.away) { onAway?() }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, case .problem = model.state { attempt += 1 }
             }
@@ -80,6 +89,9 @@ private struct SjelWebPage: View {
                 }
                 #endif
             }
+            #if os(iOS)
+            .toolbarVisibility(model.fillsScreen ? .hidden : .automatic, for: .navigationBar)
+            #endif
             // The page has no sky of its own here, so the background of the app shows behind it and behind the bars.
             .sjelBackdrop(hour: Calendar.current.component(.hour, from: .now))
             .accessibilityIdentifier("sjel.web")
@@ -140,7 +152,7 @@ private struct SjelWebPage: View {
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    enum Start { case area(SjelWebArea), record([String]) }
+    enum Start { case area(SjelWebArea, record: String?), record([String]) }
 
     /// The web app leaves out its menu for this name in the user agent: `isScreen` in `web/src/lib/screens/embedded.ts`.
     static let agent = "SjelScreen/1"
@@ -150,17 +162,23 @@ private struct SjelWebPage: View {
 
     /// The first page of an area. Nil for a record, which is not remembered.
     @ObservationIgnored private let areaStart: URL?
+    /// The path that draws to every edge. A page that a link opens from there gets the bar of the app with its way back.
+    @ObservationIgnored private let fillingPath: String?
 
     init(server: URL, start: Start) {
         self.server = server
         func address(_ path: [String]) -> URL { path.reduce(server) { $0.appending(component: $1) } }
         switch start {
-        case .area(let area):
+        case .area(let area, let record):
             let first = address(area.path)
             areaStart = first
-            wanted = Self.last[first] ?? first
+            fillingPath = area.fillsScreen ? first.path() : nil
+            // A person never stands in an address.
+            let named = record.flatMap { ["person", "circle"].contains($0.prefix { $0 != ":" }) ? nil : $0 }
+            wanted = named.map { first.appending(queryItems: [URLQueryItem(name: "at", value: $0)]) } ?? Self.last[first] ?? first
         case .record(let path):
             areaStart = nil
+            fillingPath = nil
             wanted = address(path)
         }
         let links = Links()
@@ -225,6 +243,8 @@ private struct SjelWebPage: View {
     var canGoBack: Bool {
         page.url != nil && !page.backForwardList.backList.isEmpty
     }
+
+    var fillsScreen: Bool { state == .shown && fillingPath != nil && page.url?.path() == fillingPath }
 
     func goBack() {
         if let item = page.backForwardList.backList.last { page.load(item) }

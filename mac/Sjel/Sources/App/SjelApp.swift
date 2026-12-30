@@ -489,7 +489,7 @@ struct SjelWindow: View {
 
     /// The tab switcher for a row with several tools. It sits in the window toolbar, above the tool's own controls.
     @ToolbarContentBuilder private var rowTabsToolbar: some ToolbarContent {
-        if let row = tool?.sidebarRow, let tabs = SjelTool.rowTabs[row] {
+        if let tabs = tool?.sidebarRow.shownTabs(open: tool), !tabs.isEmpty {
             ToolbarItem(placement: .principal) {
                 let picker = Picker("Section", selection: Binding {
                     tabs.first { $0.tool == tool && ($0.section == nil || $0.section == appInventoryTab.section) } ?? tabs[0]
@@ -520,10 +520,12 @@ struct SjelWindow: View {
     var body: some View {
         NavigationSplitView {
             List(selection: sidebarSelection) {
-                sidebarRow(.today)
+                ForEach([SjelTool.today, .worldMap, .graph], id: \.self) { sidebarRow($0) }
                 ForEach(SjelTool.Group.allCases, id: \.self) { group in
-                    Section(group.rawValue) {
-                        ForEach(group.tools.filter { $0.sidebarRow == $0 }, id: \.self) { sidebarRow($0) }
+                    // An open tool has its row, also when the owner hides it.
+                    let rows = group.tools.filter { $0.sidebarRow == $0 && ($0.isShown || $0 == tool?.sidebarRow) }
+                    if !rows.isEmpty {
+                        Section(group.rawValue) { ForEach(rows, id: \.self) { sidebarRow($0) } }
                     }
                 }
             }

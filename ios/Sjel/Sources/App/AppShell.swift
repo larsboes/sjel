@@ -40,8 +40,8 @@ struct AppShell: View {
             Tab("Today", systemImage: "sun.max.fill", value: SjelTab.today) {
                 TodayTab(services: services, navigator: navigator, open: open)
             }
-            Tab("Travel", systemImage: "tram.fill", value: SjelTab.travel) {
-                TravelTab(services: services, navigator: navigator)
+            Tab("Map", systemImage: "map.fill", value: SjelTab.map) {
+                MapTab(services: services)
             }
             Tab("Sound", systemImage: "waveform", value: SjelTab.soundscape) {
                 SoundTab(services: services, navigator: navigator)

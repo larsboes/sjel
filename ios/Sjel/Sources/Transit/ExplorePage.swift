@@ -83,11 +83,12 @@ struct ExplorePage: View {
             }
         }
         .sjelBackdrop(hour: TodayClock.hour)
-        .navigationTitle("Explore")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .navigationTitle("Map")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
+                    .accessibilityIdentifier("sjel.map.graph")
                 Button(list ? "Show Map" : "Show List", systemImage: list ? "map" : "list.bullet") {
                     searching = false
                     listOnly = !list
@@ -104,7 +105,6 @@ struct ExplorePage: View {
                             reviewing = true
                         }
                     }
-                    NavigationLink { WebAreaPage(area: .explore) } label: { Label("Graph", systemImage: SjelWebArea.explore.symbol) }
                     Button("My Location", systemImage: "location") { locating = true }
                         .disabled(locating || copy == nil)
                     Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }

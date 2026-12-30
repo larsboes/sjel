@@ -521,21 +521,24 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 
 | Page | iPhone | Mac | Why web |
 |---|---|---|---|
-| Life | Library | Sidebar | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
-| Calendar | Today → Calendar | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
-| Tasks | Today → Tasks | Sidebar | Create, steps, search and filters. Native only lists and ticks |
-| Trips | Travel | Trip → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
-| Explore | Travel → Explore | Trip → Graph | Graph in 2D and 3D, and path search. The map is native |
-| Places | Travel → Saved Places | Trip → Places | Create and edit |
+| Life | More Screens | Goals → Board | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
+| Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
+| Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
+| Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
+| [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |
+| Explore | Library, Map → Graph | Sidebar → Graph | Graph in 2D and 3D, and path search |
+| Places | More Screens → Places | Travel → Places | Create and edit |
 | People | Library | Sidebar | No native screen yet |
-| Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
-| Wishlist | Library → Gear | Gear → Wishlist | Decide on one wish after the other |
+| Rooms | More Screens | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
+| Wishlist | More Screens | Gear → Wishlist | Decide on one wish after the other |
 | Finance, Investments | Library | Finance → Investments | No native Finance on the iPhone. The Mac has no line of value against paid in |
 | Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
-| Map | Library → Map | Atlas → Technology Map | Groups with counts that open in place |
-| Atlas | Library | Sidebar | Own drawing, rarely used |
+| Technology map | Project Links | Atlas → Technology Map | Groups with counts that open in place |
+| Atlas | More Screens | Atlas | Own drawing, rarely used |
 | Security, Packages | Button on the native page | Native | The iPhone lacks finding details and all places of a package |
-| Mac | Library | Native | The iPhone has no other view of ports, packages and storage |
+| Mac | More Screens | Native | The iPhone has no other view of ports, packages and storage |
+
+A page that is off by default on the Mac waits in Settings → Screens. More Screens is the last row of the Library on the iPhone.
 
 Not shown in the apps, because native is as good or better: Home, Tools, Repositories, Gear.
 

@@ -148,7 +148,7 @@ Mac and keeps the current tab on the iPhone.
 | `sjel://soundscape`, `sjel://headphones` | Soundscape. Headphones: the Sony controls on the Mac, the Headphone Alarm on the iPhone. |
 | `sjel://soundscape/sleep` | Tonight's sleep sound and wake time: the Sleep page of Soundscape |
 | `sjel://reflect`, `sjel://reflect/checkin` | Reflect, and its check-in form (iPhone) |
-| `sjel://vault`, `sjel://transit` | The iPhone tabs Vault and Travel |
+| `sjel://vault`, `sjel://transit` | The Library of the iPhone, and Travel in it |
 | `sjel://bike` | The Bike page inside Travel (iPhone) |
 | `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
 | `sjel://mail` | The [mail review](../mac/Sjel/README.md#mail) of the Mac. The iPhone opens Today. |

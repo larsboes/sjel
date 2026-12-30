@@ -9,8 +9,6 @@ struct TransitView: View {
     /// Loads the trips again, for Today and the widget too.
     let reload: () async -> Void
     let onOpenBike: () -> Void
-    let onOpenExplore: () -> Void
-    var onOpenPlaces: (() -> Void)? = nil
     var onOpenArrivalAlarm: ((BookedLeg) -> Void)? = nil
     @State private var originText = TransitConfig.current.places.first?.label ?? ""
     @State private var destinationText = TransitConfig.current.places.dropFirst().first?.label ?? ""
@@ -105,16 +103,6 @@ struct TransitView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Explore", systemImage: "map", action: onOpenExplore)
-                    .accessibilityIdentifier("sjel.travel.explore")
-                if let onOpenPlaces {
-                    Button {
-                        onOpenPlaces()
-                    } label: {
-                        Image(systemName: "mappin.and.ellipse")
-                    }
-                    .accessibilityLabel("Saved Places")
-                }
                 Button {
                     showingImporter = true
                 } label: {

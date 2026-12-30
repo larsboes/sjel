@@ -67,11 +67,12 @@ commands. Sjel does not guess a serial channel or send v1 commands to v2-only de
 
 ## Settings
 
-**Sjel › Settings…** has five tabs:
+**Sjel › Settings…** has these tabs:
 
 - **General:** the macOS permissions and the installed app. Search for either in ⌘K to open Settings.
 - **Appearance:** window glass, Always dark and card opacity. The percentage shows the preview’s actual opacity. Light mode and solid windows keep the saved dark-mode value until you move the slider.
 - **Today:** Today spacing, accent, backdrop and adaptivity settings.
+- **Screens:** which tools the sidebar, the tabs in the toolbar and the menu-bar popover list. Rare ones start switched off. `SjelTool` has the table.
 - **Calendars:** which calendars Today and its widget show. A new calendar shows by itself. Birthdays start switched off. The iPhone has its own choice in **Settings → Calendars**.
 - **Keys:** the API keys of the tools and of the terminal, through [`shell/keys`](../../shell/README.md#api-keys). The app never gets a saved value back.
 
@@ -82,11 +83,10 @@ current macOS status for Photos, Calendars, Bluetooth and bedtime notifications.
 **Request Access** for the system prompt or **Open Settings** to change an existing choice.
 For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 
-The sidebar groups the tools by job: **Review** (Tasks ⌘9, Events, Mail, Photos ⌘1, Calendar ⌘2, Projects, Documents ⌘3, Finance),
-**Home** (Goals ⌘8, People, Soundscape ⌘4, Trip, Rooms ⌘5, Gear, Media ⌘6) and **System** (Apps & Security ⌘7, Ports & Services,
-Homelab, Atlas, AI Agents). **Today** is ⌘0. Tabs in the toolbar hold what belongs together: Calendar has Review and Week, Trip has Trip, Map, Planner, Graph and Places,
-Tasks has Week Review and All Tasks, Goals has the Board,
-Finance has Investments, Rooms has 3D, Gear has Outfits and Wishlist, Atlas has the Technology Map, and Soundscape has Headphones. Some of them are [single web screens](../../web/README.md#single-web-screens).
+**Today** (⌘0), **Map** and **Graph** stand on top of the sidebar. Below them are **Plan** (Travel, Tasks ⌘9, Calendar ⌘2, Goals ⌘8, Events, Mail),
+**Home** (Soundscape ⌘4, Gear, Rooms ⌘5, People, Finance, Photos ⌘1, Media ⌘6) and **Workshop** (Apps & Security ⌘7).
+Rare tools start switched off: Documents ⌘3, Projects, Homelab, Ports & Services, Atlas and AI Agents. The [settings](#settings) turn them on. An open tool shows its row anyway.
+Tasks has a tab for Week Review and Gear one for Outfits. More tabs come with their screens, such as the Travel Planner or Rooms in 3D. Some screens are [single web screens](../../web/README.md#single-web-screens).
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.
