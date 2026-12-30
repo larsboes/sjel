@@ -11,7 +11,8 @@
 	import type { SavedScenario } from '#lib/server/finance/scenarios.js';
 
 	import type { ValueDay } from '#lib/server/finance/history.js';
-	let { plan, saved, history }: { plan: Planning; saved: SavedScenario[]; history: ValueDay[] } = $props();
+	import type { BrokerReturns } from '#lib/server/overview/finance.js';
+	let { plan, saved, history, report }: { report: BrokerReturns | null; plan: Planning; saved: SavedScenario[]; history: ValueDay[] } = $props();
 	const start = $derived(monthIndex(plan.today));
 	const year = $derived(Math.floor(start / 12));
 	const targets = $derived(plan.targets.map((t) => ({ ...t, month: deadline(t, plan.today) })));
@@ -27,10 +28,11 @@
 	let monthly = $state<number | undefined>(undefined);
 	let annual = $state<number | undefined>(0);
 	let shock = $state('');
-	const initial = $derived(custom ? cash : plan.value);
-	const fall = $derived(custom ? undefined : plan.crashes.find((c) => c.fall === shock));
+	let tracked = $state(false);
+	const initial = $derived(tracked ? plan.tracked?.value : custom ? cash : plan.value);
+	const fall = $derived(custom || tracked ? undefined : plan.crashes.find((c) => c.fall === shock));
 	const choices: Choices | null = $derived(initial == null || monthly == null || annual == null ? null : {
-		cash: custom ? initial : null, monthly, annual, until, shock: fall?.fall ?? '',
+		tracked, cash: custom && !tracked ? initial : null, monthly, annual, until, shock: fall?.fall ?? '',
 		selected, later: later.filter((id) => selected.includes(id))
 	});
 	const result = $derived(choices && evaluate(plan, choices));
@@ -40,7 +42,8 @@
 	let expanded = $derived(saved.length > 0 || eligible.length > 0 || (browser && page.url.hash === '#funding'));
 
 	function reuse(s: SavedScenario): string {
-		custom = !s.broker || !!plan.problem;
+		tracked = !!s.broker?.tracked && s.broker.scope === plan.tracked?.scope;
+		custom = !!plan.problem || !s.broker || (!!s.broker.tracked && !tracked);
 		cash = custom ? s.initial : undefined;
 		monthly = s.monthly;
 		annual = s.annual;
@@ -52,8 +55,8 @@
 		const skipped = s.withdrawals.length - same.length;
 		return [
 			'Review current goal amounts and dates above.',
-			custom ? 'Using the saved amount as a manual starting value.' : 'Using the current portfolio.',
-			!custom && s.broker && s.broker.scope !== plan.scope ? 'The current portfolio covers different accounts.' : '',
+			tracked ? 'Using the current Scalable balance.' : custom ? 'Using the saved amount as a manual starting value.' : 'Using the current portfolio.',
+			!tracked && !custom && s.broker && s.broker.scope !== plan.scope ? 'The current portfolio covers different accounts.' : '',
 			skipped ? skipped + ' goals could not be matched.' : '',
 			s.stress && !shock ? 'The saved stress test is unavailable.' : '',
 			horizon * 12 + 11 !== s.end ? 'The end year moved to next year.' : ''
@@ -94,17 +97,27 @@
 		{/if}
 		<div class="layout">
 			<div class="inputs">
-				{#if plan.problem}
+				{#if plan.tracked || tracked}
+					<label class="choice"><input type="checkbox" bind:checked={tracked} />Use Scalable securities and broker cash</label>
+				{/if}
+				{#if tracked}
+					{#if plan.tracked}
+						<p><b>{formatEur(plan.tracked.value)}</b> · {formatDay(plan.tracked.day)}</p>
+						<p class="small muted">Excludes overnight savings. The assumed return applies to the combined balance.</p>
+					{:else}
+						<p>Refresh Finance or uncheck Scalable to change the starting amount.</p>
+					{/if}
+				{:else if plan.problem}
 					<p class="small">{plan.problem} Enter your own starting amount or refresh Finance on the Mac.</p>
 				{:else}
 					<label class="choice"><input type="checkbox" name="custom" bind:checked={custom} />Use my own starting amount</label>
 				{/if}
-				{#if custom}
+				{#if !tracked && custom}
 					<div class="field">
 						<label for="starting">Starting amount (€)</label>
 						<input class="input" id="starting" name="starting" type="number" inputmode="decimal" min="0" step="0.01" bind:value={cash} />
 					</div>
-				{:else}
+				{:else if !tracked}
 					<p>All securities · <b>{formatEur(plan.value)}</b><br/><span class="small muted">As of {formatDay(plan.day)} · excludes cash</span></p>
 					{#if plan.crashes.length}
 						<div class="field">
@@ -177,7 +190,7 @@
 				{/if}
 			</div>
 		</div>
-		<ScenarioHistory {plan} {saved} {reuse} {history} choices={result ? choices : null} />
+		<ScenarioHistory {report} {plan} {saved} {reuse} {history} choices={result ? choices : null} />
 		<details>
 			<summary>How the comparison works</summary>
 			<p class="small muted">The return is an assumption. Each month uses the same growth factor. Contributions arrive at month-end, starting next month. Life costs come out at year-end. Policy costs come out before their month starts, or now if due this month. A missed cost stays short. Later savings remain available for later goals. The model omits taxes, fees and inflation.</p>

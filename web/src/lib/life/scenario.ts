@@ -60,6 +60,7 @@ export function wholeCents(euros: number) {
 }
 
 export type Choices = {
+	tracked?: boolean;
 	cash: number | null;
 	monthly: number;
 	annual: number;
@@ -74,7 +75,8 @@ export function evaluate(plan: Planning, input: Choices) {
 	const { cash, monthly, annual, until, shock, selected, later } = input;
 	const start = monthIndex(plan.today);
 	const year = Math.floor(start / 12);
-	const initial = cash ?? (plan.problem ? null : plan.value);
+	if (input.tracked && (cash !== null || shock || !plan.tracked)) return null;
+	const initial = input.tracked ? plan.tracked!.value : cash ?? (plan.problem ? null : plan.value);
 	if ((cash !== null && !wholeCents(cash)) || !wholeCents(monthly)) return null;
 	const fall = cash === null && shock ? plan.crashes.find((c) => c.fall === shock) : null;
 	if (initial === null || (shock && !fall) || until <= year || until > year + 99 || !Number.isInteger(until)) return null;

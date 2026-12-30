@@ -199,7 +199,7 @@ def _snapshot_kind(item, internal):
     return SNAPSHOT_CASH_TYPES[kind]
 
 
-def snapshot_rows(folder):
+def snapshot_rows(folder, *, inspect_page=None):
     """Return cash rows, skip counts and the ledger account of one snapshot account folder.
 
     `amount` is signed and net of fees and taxes. sc returns fractions of a cent, and the
@@ -216,6 +216,8 @@ def snapshot_rows(folder):
     rows, skipped, ids = [], Counter(), set()
     for number, path in enumerate(paths, 1):
         page = payload(path.read_text(encoding="utf-8"), command)
+        if inspect_page is not None:
+            inspect_page(page)
         items = page["items"]
         if len(items) != page["count"] or bool(page["cursor"]) != (number < len(paths)):
             raise ValueError(f"Incomplete transaction page {path.name}. Fetch again.")
@@ -278,6 +280,18 @@ def payload(text, command):
 
 
 def review_pages(paths):
+    return review_transactions(
+        [
+            payload(
+                Path(path).expanduser().read_text(encoding="utf-8-sig"),
+                "broker.transactions",
+            )
+            for path in paths
+        ]
+    )
+
+
+def review_transactions(pages):
     accounts = set()
     ids = set()
     statuses = Counter()
@@ -286,11 +300,7 @@ def review_pages(paths):
     totals = {name: [] for name in streams}
     counts = Counter()
     cursors = {name: set() for name in streams}
-    for number, path in enumerate(paths, 1):
-        page = payload(
-            Path(path).expanduser().read_text(encoding="utf-8-sig"),
-            "broker.transactions",
-        )
+    for number, page in enumerate(pages, 1):
         if not isinstance(page, dict):
             raise ValueError("Expected a transaction page.")
         account = (page.get("account_id"), page.get("portfolio_id"))
@@ -317,7 +327,7 @@ def review_pages(paths):
                 cursor is not None and (not isinstance(cursor, str) or not cursor)
             ):
                 raise ValueError("Missing or invalid pagination information.")
-            if cursor is not None and (cursor in cursors[name] or number == len(paths)):
+            if cursor is not None and (cursor in cursors[name] or number == len(pages)):
                 raise ValueError(
                     f"Repeated or unfinished {name} cursor. Check export order."
                 )
@@ -351,7 +361,7 @@ def review_pages(paths):
     if not ids or any(found != {counts[name]} for name, found in checked.items()):
         raise ValueError("No activity or a missing page. Check transaction totals.")
     return {
-        "pages": len(paths),
+        "pages": len(pages),
         "broker": counts["broker"],
         "crypto": counts["crypto"],
         "statuses": dict(statuses),

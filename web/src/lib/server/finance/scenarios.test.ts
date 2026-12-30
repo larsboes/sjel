@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sample } from '../../../../test/finance-sample.js';
+import { finance as parseFinance } from '../overview/finance.js';
 import { differences, overlap } from '#lib/life/comparison.js';
 import { migrate, openDatabase } from '../database.js';
 import { changeRecords, createRecord } from '../records/edit.js';
@@ -60,6 +62,28 @@ test('same-name saves keep their original goals, assumptions and balances after 
 	expect(fundingReview(db)).toEqual({ saved: copies[0]!.savedAt, gap: copies[0]!.firstGap });
 	expect(differences(copies[0]!, copies[1]!)).toEqual([expect.stringMatching(/Course.*250,00.*500,00/)]);
 	expect(JSON.stringify(copies)).not.toContain(login);
+});
+
+test('a broker plan freezes the covered balance and refuses manual cash or a securities-only stress', () => {
+	const snapshot = parseFinance(sample, '');
+	const plan = () => planning(db, snapshot, {
+		name: 'finance', label: 'Finance', state: 'ok', time: '', at: null, age: ''
+	}, Date.parse('2026-12-29T10:00:00Z'));
+	const tracked = plan().tracked!;
+	expect(plan().problem).toBeTruthy();
+	expect(tracked.value).toBe(36040);
+	const input = request(plan().revision);
+	const choices = { ...input.choices, tracked: true, cash: null };
+	for (const values of [{ cash: 10 }, { shock: '40' }]) {
+		expect(() => saveScenario(db, login, { ...input, choices: { ...choices, ...values } }, plan)).toThrow();
+	}
+	expect(() => saveScenario(db, login, { ...input, choices }, current)).toThrow();
+	saveScenario(db, login, { ...input, choices }, plan);
+	expect(scenarios(db)[0]).toMatchObject({
+		initial: 36040, broker: { tracked: true, scope: tracked.scope, day: tracked.day }
+	});
+	snapshot.net_worth!.accounts[0]!.value_eur = '34999';
+	expect(plan().tracked).toBeNull();
 });
 
 test('archive and restore append events and reject an outdated revision', () => {

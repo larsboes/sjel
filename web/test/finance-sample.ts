@@ -1,5 +1,28 @@
 /** Invented figures for the unit test and the demo. */
+const opening = {
+	deposits: 3000000, withdrawals: 0, moved_in: 0, moved_out: 0,
+	trades: -2900000, dividends: 0, interest: 0, fees: 0, taxes: 0, other: 0
+};
+const movement = {
+	...opening, deposits: 70000, withdrawals: 20000, trades: -50000,
+	dividends: 5000, interest: 1000, taxes: -1500, fees: -500
+};
+const first = {
+	...opening, day: '2026-11-28', series: 'example', since: '2026-11-01', cash: 100000, securities: 3400000,
+	gain: 500000, pairs: 0, unresolved: 0, continuous: false
+};
+
 export const sample = {
+	broker_returns: {
+		account: 'broker-a', ready: true, rejected_days: [],
+		points: [first, {
+			...first, ...movement, day: '2026-12-28', continuous: true,
+			deposits: 3070000, trades: -2950000, cash: 104000, securities: 3500000, gain: 554000
+		}],
+		books: [{ source: 'Scalable broker', months: [
+			{ month: '2026-11', ...opening }, { month: '2026-12', ...movement }
+		] }]
+	},
 	schema_version: 1,
 	generated: '2026-12-29T01:00:00Z',
 	net_worth: {

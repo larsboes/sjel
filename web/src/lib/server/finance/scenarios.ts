@@ -3,13 +3,13 @@ import { evaluate, type Projection } from '#lib/life/scenario.js';
 import { RequestError } from '../body.js';
 import { checked } from '../records/requests.js';
 import { hashOf } from '../records/import.js';
-import { filled, flag, integer, list, nullable, number, object, text } from '../shape.js';
+import { filled, flag, integer, list, nullable, number, object, optional, text } from '../shape.js';
 import type { Planning } from './planning.js';
 
 const parseSave = checked(object({
 	id: filled, name: filled, note: text, revision: filled,
 	choices: object({
-		cash: nullable(number), monthly: number, annual: number, until: integer,
+		tracked: optional(flag, false), cash: nullable(number), monthly: number, annual: number, until: integer,
 		shock: text, selected: list(filled), later: list(filled)
 	})
 }));
@@ -23,7 +23,9 @@ function capture(plan: Planning, input: ReturnType<typeof parseSave>) {
 	const outcome = (p: Projection) => ({ last: p.last, gap: p.gap, firstGap: p.firstGap?.month ?? null });
 	return {
 		version: 1 as const, name: input.name.trim(), note: input.note.trim(), today: plan.today,
-		broker: input.choices.cash === null ? { day: plan.day!, scope: plan.scope! } : null,
+		broker: input.choices.cash !== null ? null : input.choices.tracked
+			? { day: plan.tracked!.day, scope: plan.tracked!.scope, tracked: true }
+			: { day: plan.day!, scope: plan.scope!, tracked: false },
 		...assumptions, ...outcome(scenario),
 		// Freeze the plotted amounts so a change to the calculator never redraws an old plan.
 		balances: scenario.points.map((p) => Math.round(p.balance * 100)),
@@ -60,7 +62,9 @@ export function saveScenario(db: Database, login: string, value: unknown, curren
 	const input = parseSave(value);
 	if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.id) || input.name.length > 80 || input.note.length > 500)
 		throw new RequestError(422, 'Use a UUID, a name up to 80 characters and a note up to 500 characters.');
-	const hash = hashOf(input);
+	// Preserve the request hash of saves made before broker cash was available.
+	const { tracked, ...legacy } = input.choices;
+	const hash = hashOf(tracked ? input : { ...input, choices: legacy });
 	return db.transaction(() => {
 		const previous = db.query<{ request_hash: string }, [string]>('select request_hash from finance_scenarios where id = ?').get(input.id);
 		if (previous && previous.request_hash !== hash) throw new RequestError(409, 'This save already exists with different inputs. Reload to review it.');

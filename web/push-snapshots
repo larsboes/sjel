@@ -218,6 +218,7 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
     a short failure must not replace good figures with a gap."""
     commands = {
         "net_worth": ["networth", "--detail", "--json"],
+        "broker_returns": ["broker-returns", "--json"],
         "risk": ["risk", "--json"],
         "guide": ["guide", "--json"],
         "tax_year": ["tax-year", "--json"],

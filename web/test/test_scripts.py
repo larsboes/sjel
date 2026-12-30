@@ -501,6 +501,8 @@ class PushTests(unittest.TestCase):
         def run(command, **_):
             if figures["total_eur"] is None and "plan" in command:
                 raise OSError
+            if "broker-returns" in command:
+                return mock.Mock(stdout=b'{"points":[]}')
             if "targets" in command:
                 report = {
                     "as_of": "2030-01-02",
@@ -528,6 +530,7 @@ class PushTests(unittest.TestCase):
             self.assertEqual(check(), ("sent", ""))
             body = self.requests[-1][2]
             self.assertEqual(json.loads(body)["allocation"]["drift_pp"], "2")
+            self.assertEqual(json.loads(body)["broker_returns"], {"points": []})
             self.assertNotIn(b"omit", body)
             self.assertEqual(check(), ("unchanged", ""))
             figures["total_eur"] = "2.00"

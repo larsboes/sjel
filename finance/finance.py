@@ -18,6 +18,7 @@ import categorize
 import edit
 import inbox
 import proposals
+from broker_returns import cmd_broker_returns
 from cash_checks import TRANSFER_WINDOW_DAYS
 from hledger import cmd_csv_review, cmd_subscriptions
 from holdings import (
@@ -738,6 +739,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_guide.add_argument(
         "--guide", help="Rules file (default: guide.toml beside the accounts file)"
     )
+    p_broker_returns = sub.add_parser(
+        "broker-returns",
+        parents=[sub_common],
+        help="Separate broker deposits, withdrawals and investment gains in EUR",
+    )
     p_flows = sub.add_parser(
         "flows",
         parents=[sub_common],
@@ -776,7 +782,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     own_files = (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows, p_policy)
-    own_files += (p_targets, p_sources, p_history)
+    own_files += (p_targets, p_sources, p_history, p_broker_returns)
     for command in own_files:
         command.add_argument(
             "--ledger-dir",
@@ -959,6 +965,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "plan": cmd_plan,
         "guide": cmd_guide,
         "flows": cmd_flows,
+        "broker-returns": cmd_broker_returns,
         "edit": edit.cmd_edit,
         "inbox": inbox.cmd_inbox,
         "propose": proposals.cmd_propose,

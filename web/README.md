@@ -86,6 +86,10 @@ A day without a new broker value adds nothing. The line breaks when a depot join
 The draft stays in the browser tab. Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
+**Funding and performance** uses the Mac’s [broker report](../finance/README.md#broker-funding-and-investment-gain).
+Choose two Scalable valuations for investment gain after net funding. With one valuation, the page labels the first-booking estimate.
+Expand a source, year and month to see the recorded activity. Ledger activity alone supplies no gain figure.
+
 **Compare scenarios** in Investments uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
 The [server](src/lib/server/finance/planning.ts) checks the broker dates and missing accounts.
 If the total is unusable, enter a starting amount. Only a complete, matching risk report supplies stress tests.
@@ -99,6 +103,12 @@ Reusing a name adds a dated version. Choose A and B in **Scenario history**.
 Move the slider across their shared calendar months to compare projected balances. The list shows input changes from B to A.
 **Portfolio vs plan** shows the last broker reading of each month after the save date beside the projected month-end balance.
 The date matters. An early reading can precede a contribution or a withdrawal. The difference measures balances, not returns.
+Choose **Use Scalable securities and broker cash** to track that balance separately. The growth assumption includes cash.
+The server matches the latest securities value and date to the account before enabling this option.
+The monthly comparison separates actual funding and gain from planned net contributions and growth.
+Unpaid costs do not count as planned withdrawals. The comparison starts on the saved broker date.
+A securities-only plan covering that same account also shows the change in cash needed to explain the difference.
+Both endpoints must match their recorded values and the broker history must be continuous.
 Only complete, dated readings with the same securities accounts qualify. A manual plan needs an explicit choice of current accounts.
 Older readings without coverage evidence stay in **How it develops**. Another upload for the same day replaces its coverage evidence.
 **Use assumptions** starts a draft with current goals and a fresh portfolio when available.
@@ -116,7 +126,7 @@ Missing classifications hide the overall difference. Partial cost coverage hides
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, taxes, tax returns and spending |
+| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, broker funding and gains, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when

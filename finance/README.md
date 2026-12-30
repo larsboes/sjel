@@ -399,6 +399,35 @@ Enter gross amounts in `[savings_plan]`. Sjel subtracts one flat fee per order b
 
 Use whole calendar months. The position statement must match the end date. Include all accounts. The policy must cover average living costs. Sjel checks the contribution against average income less planned living costs. This is the total monthly contribution, not extra money on top of existing investments. A null `budget_check` means Sjel checked no cash history. Past savings do not guarantee future income.
 
+## Broker funding and investment gain
+
+```sh
+./finance/finance broker-returns
+./finance/finance broker-returns --json
+```
+
+[Broker returns](broker_returns.py) reads local Scalable exports and the yearly cash ledger. It needs no login.
+Use the same `--ledger-dir` and `--accounts` as [net worth](#net-worth).
+The report uses the last export on each date. It checks pagination, portfolio identity, EUR cash and all open and closed positions.
+Missing pages, pending trades, unsupported crypto activity or a mismatch exclude that reading.
+
+Investment gain in euros equals the change in securities plus broker cash, less net funding.
+Deposits add funding. Withdrawals reduce it. Transfers from and to overnight savings count separately in net funding.
+Trades stay inside the account. Booked distributions, interest, fees and taxes contribute to gain.
+Charges included in a trade or distribution stay in that amount. See [Portfolio Performance’s treatment of transfers](https://help.portfolio-performance.info/en/reference/view/reports/performance/calculation/).
+
+The first estimate assumes zero opening cash and units. It treats balanced same-day swaps as internal.
+Equal units of one security leaving and arriving at different custodians within a day suggest an internal transfer.
+Unmatched deliveries suppress the estimate. Between readings, any new securities delivery, swap, or changed earlier booking breaks the comparison.
+Use the next reconciled reading as a new starting point. For percentage returns use [consecutive daily closes](#performance-and-benchmark).
+
+JSON money fields use integer EUR cents. Each point gives cumulative flows, cash and market value.
+A portfolio fingerprint distinguishes account changes. Raw identifiers, descriptions and positions stay out of this report.
+Monthly totals use posted Scalable activity or the ledger when no usable export exists.
+Later ledger bookings appear separately until a new export covers those dates. They never change the earlier valuation.
+Trade Republic and overnight savings show ledger activity separately. Transfer signs determine direction in the ledger.
+A transfer may appear in two accounts. Do not sum deposits across accounts.
+
 ## Performance and benchmark
 
 ```sh
@@ -995,4 +1024,4 @@ uv run --offline --no-project python -B -m unittest discover -s finance
 | [trade_republic_pdf.py](trade_republic_pdf.py) | Trade Republic statement PDF reader |
 | [scalable_fetch.py](scalable_fetch.py) | `scalable-fetch`: snapshots through the `sc` CLI |
 
-Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.
+Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `broker_returns.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.

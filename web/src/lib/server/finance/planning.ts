@@ -6,6 +6,7 @@ import { goalsOf } from '../life/views.js';
 import { hashOf } from '../records/import.js';
 import type { FinanceSnapshot } from '../overview/finance.js';
 import type { Freshness } from '../overview/views.js';
+import { total } from '#lib/life/returns.js';
 import { verifiedScope } from './history.js';
 
 export type Target = {
@@ -44,7 +45,17 @@ export function planning(db: Database, finance: FinanceSnapshot | null, age: Fre
 		const after = toNumber(c.securities_after_eur);
 		return after !== null && after >= 0 ? [{ fall: c.fall_pct, after }] : [];
 	});
+	const report = finance?.broker_returns;
+	const latest = report?.points.at(-1);
+	const account = worth?.accounts.find((a) => a.id === report?.account && a.kind === 'securities');
+	const brokerScope = report?.account && latest ? hashOf({ brokerWithCash: report.account, series: latest.series }) : null;
+	const securitiesScope = report?.account ? hashOf([report.account]) : null;
+	const tracked = report?.ready && age.state === 'ok' && brokerScope && latest && latest.day <= today
+		&& account && !account.stale && account.as_of === latest.day && total(latest) >= 0
+		&& Math.round((toNumber(account.value_eur) ?? -1) * 100) === latest.securities
+		? { day: latest.day, scope: brokerScope, value: total(latest) / 100 } : null;
 	const inputs = {
+		brokerScope, securitiesScope, tracked,
 		today, targets, problem, day, value, crashes, riskDay: risk?.as_of,
 		scope: !problem ? scope : null,
 		monthly: policy?.ready && age.state === 'ok' && policy.decided && policy.decided.review_by >= today ? toNumber(policy.decided.monthly_eur) : null

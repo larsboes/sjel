@@ -10,7 +10,9 @@
 	import type { ValueDay } from '#lib/server/finance/history.js';
 	import Observations from './Observations.svelte';
 
-	let { plan, saved, choices, reuse, history }: {
+	import type { BrokerReturns } from '#lib/server/overview/finance.js';
+	let { plan, saved, choices, reuse, history, report }: {
+		report: BrokerReturns | null;
 		history: ValueDay[];
 		plan: Planning;
 		saved: SavedScenario[];
@@ -77,11 +79,11 @@
 	<div class="entry">
 		<b>{key} · {s.name}</b>
 		{#if s.note}<p>{s.note}</p>{/if}
-		<p class="small">{formatEur(s.initial)} {s.broker ? 'in securities on ' + formatDay(s.broker.day) : 'entered manually'} · {formatEur(s.monthly)}/month · {s.annual}% assumed</p>
+		<p class="small">{formatEur(s.initial)} {s.broker ? (s.broker.tracked ? 'in Scalable securities and cash on ' : 'in securities on ') + formatDay(s.broker.day) : 'entered manually'} · {formatEur(s.monthly)}/month · {s.annual}% assumed</p>
 		<p class="small">{formatEur(s.last)} left in {month(s.end)} · {formatEur(s.gap)} total shortfall</p>
 		{#if s.firstGap !== null}<p class="small">First gap · {month(s.firstGap)}</p>{/if}
 		{#key s.id}
-			<Observations scenario={s} {history} today={plan.today} currentScope={plan.scope} />
+			<Observations scenario={s} {history} {plan} {report} />
 		{/key}
 		<details>
 			<summary>Goals and assumptions</summary>

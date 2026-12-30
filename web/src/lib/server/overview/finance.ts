@@ -347,12 +347,28 @@ const allocation = object({
 	cost: object({ known_pct: nullable(text), known_annual_eur: nullable(text), weighted_pct: nullable(text) })
 });
 
+const flows = {
+	deposits: integer, withdrawals: integer, moved_in: integer, moved_out: integer,
+	dividends: integer, interest: integer, fees: integer, taxes: integer, trades: integer, other: integer
+};
+const brokerReturns = object({
+	account: nullable(text), ready: flag, rejected_days: list(text),
+	points: list(object({
+		day: text, series: text, since: text, cash: integer, securities: integer, gain: nullable(integer),
+		pairs: integer, unresolved: integer, continuous: flag, ...flows
+	})),
+	books: list(object({ source: text, months: list(object({ month: text, ...flows })) }))
+});
+
+export type BrokerReturns = Of<typeof brokerReturns>;
+
 export const finance = object({
 	schema_version: (value: unknown, path: string) => {
 		if (value !== 1) throw new Error(`${path}: expected schema_version 1`);
 		return 1 as const;
 	},
 	generated: text,
+	broker_returns: optional(nullable(brokerReturns), null),
 	net_worth: optional(nullable(netWorth), null),
 	risk: optional(nullable(risk), null),
 	guide: optional(nullable(guide), null),
