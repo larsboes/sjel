@@ -24,6 +24,14 @@ import Testing
         #expect(goals.focus.first?.picture == "abc" && goals.focus.last?.picture == nil)
     }
 
+    /// Today and the week review show the focus before the Goals page was open.
+    @Test func theFirstLoadBringsTheGoals() async {
+        let books = PlanBooks(RecordStore(server: URL(string: "https://sjel.example")!, folder: .temporaryDirectory.appending(path: UUID().uuidString),
+                                          send: PlanSample.send([.tasks: PlanSample.tasks(now), .events: [], .goals: PlanSample.goals(now)])))
+        await books.refresh()
+        #expect(LifeGoals(books.goals.records, tasks: books.tasks.records, now: now).focus.count == 2)
+    }
+
     @Test func aFourthFocusIsRefused() async throws {
         let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: .temporaryDirectory.appending(path: UUID().uuidString), send: PlanSample.send([.goals: PlanSample.goals(now)]))
         let book = RecordBook(.goals, store: store)

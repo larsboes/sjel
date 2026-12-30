@@ -64,6 +64,7 @@ struct MacWeekPage: View {
     var body: some View {
         WeekReviewPage(tasks: books.tasks, events: books.events, goals: books.goals.records, calendarEvents: calendarEvents, hour: MacPlan.hour,
                        extra: AnyView(Section("This Mac") { Button("Open Weekly Sweep", systemImage: "sparkles.rectangle.stack", action: openSweep) }))
+            .task { await books.goals.open() }
             .task { calendarEvents = DeviceCalendar.shared.events(days: 7) }
     }
 }

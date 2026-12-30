@@ -39,6 +39,7 @@ public final class PlanBooks {
     public func refresh() async {
         await tasks.open()
         await events.open()
+        await goals.open()
     }
 
     /// Saves a line without a screen: Siri, the Action button and Shortcuts. It returns what it did.
