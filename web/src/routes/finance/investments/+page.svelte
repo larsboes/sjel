@@ -288,6 +288,7 @@
 		display: grid;
 		gap: 1.25rem;
 	}
+	.chip { flex: none; }
 	.chip, .legend {
 		flex-wrap: wrap;
 		white-space: normal;

@@ -119,7 +119,7 @@
 </section>
 
 <style>
-	dl, .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 0.85rem; margin-block: 0.75rem; }
+	dl, .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: 0.85rem; margin-block: 0.75rem; }
 	dt { color: var(--muted); font-size: 0.85rem; }
 	dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 	.headline dd { font-size: 1.15rem; font-weight: 600; }

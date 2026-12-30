@@ -34,7 +34,7 @@
 
 {#if (shown === 'plan' || shown === 'packing') && (prep.events.length || sets.length || changed || last.length)}
 	<details class="panel">
-		<summary>Prepare this trip · {prep.events.length} possible events · {missing.length} pieces to add</summary>
+		<summary>Prepare this trip · {prep.events.length} possible {prep.events.length === 1 ? 'event' : 'events'} · {missing.length} {missing.length === 1 ? 'piece' : 'pieces'} to add</summary>
 		{#each prep.events as event (event.id)}
 			{const matches = $derived(days.filter((d) => d.date && event.day && d.date >= event.day && d.date <= (event.end || event.day)))}
 			<section>

@@ -769,6 +769,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		},
 		async 'make an investment plan'(tab) {
 			await tab.goto(`${origin}/finance/investments`);
+			await tab.getByText('All securities accounts').tap();
 			await tab.getByRole('img', { name: /^Value from/ }).waitFor();
 			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).tap();
 			const next = tab.getByRole('button', { name: 'Next' });

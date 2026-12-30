@@ -26,7 +26,9 @@
 	const missing = $derived(report.estimates?.missing_months.filter((m) =>
 		m.startsWith(year) && !months.some((p) => p.day.startsWith(m))) ?? []);
 	const euro = (value: number, signed = false) => formatEur(value / 100, signed);
-	let index = $derived(broker.length ? days.indexOf(broker.at(-1)!) : Math.max(0, days.length - 1));
+	// The last measured day, also when it is only a snapshot. An estimate never leads.
+	const latest = $derived(days.findLastIndex((p) => p.source !== 'Estimate'));
+	let index = $derived(Math.max(0, latest < 0 ? days.length - 1 : latest));
 	const picked = $derived(days[index]);
 	const next = $derived(picked && compare ? all.find((p) => p.day > picked.day && p.actual !== undefined) : undefined);
 	const description = $derived(picked ? [formatDay(picked.day), picked.source, euro(picked.value)].join(' · ') : '');
@@ -90,9 +92,9 @@
 				{const cursor = $derived(plot.coords[index]!)}
 				<figure>
 					<figcaption class="small muted">
-						{#if broker.length}━ {broker.length} Scalable balances{/if}
+						{#if broker.length}━ {broker.length} Scalable {broker.length === 1 ? 'balance' : 'balances'}{/if}
 						{#if days.length > broker.length + fills.length}　■ Saved snapshot{/if}
-						{#if fills.length}　◇ {fills.length} estimated gaps{/if}
+						{#if fills.length}　◇ {fills.length} estimated {fills.length === 1 ? 'gap' : 'gaps'}{/if}
 						{#if compare && matches.length}　● Same-day estimates{/if}
 					</figcaption>
 					<div class="scale small muted">{euro(plot.high)}</div>
@@ -108,9 +110,9 @@
 					<div class="scale small muted">{euro(plot.low)}</div>
 					<div class="controls small muted"><span>{formatDay(days[0]!.day)}</span><span>{formatDay(days.at(-1)?.day)}</span></div>
 					<div class="controls">
-						<button type="button" class="button quiet" disabled={index === 0} onclick={() => index--}>Previous</button>
+						<button type="button" class="button quiet" disabled={index === 0} onclick={() => index--}>Earlier</button>
 						<label for="broker-date" class="small">{formatDay(picked.day)}</label>
-						<button type="button" class="button quiet" disabled={index === days.length - 1} onclick={() => index++}>Next</button>
+						<button type="button" class="button quiet" disabled={index === days.length - 1} onclick={() => index++}>Later</button>
 					</div>
 					<input id="broker-date" type="range" min="0" max={days.length - 1} step="1" bind:value={index} aria-valuetext={description} />
 				</figure>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { formatDay } from '#lib/finance-format.js';
 	import { capacity } from '#lib/life/capacity.js';
 	import { monthName } from '#lib/life/scenario.js';
 	import { formatTime } from '#lib/overview-time.js';
@@ -62,7 +63,7 @@
 		{#each items as item, i (i)}
 			<li>
 				<a href={item.url}>{item.title}</a>
-				<p class="small">{item.due ?? 'Set a delivery date'} · {item.minutes ? time(item.minutes) : 'Time unknown'}</p>
+				<p class="small">{item.due ? formatDay(item.due) : 'Set a delivery date'} · {item.minutes ? time(item.minutes) : 'Time unknown'}</p>
 				{#if item.projectURL}<a href={item.projectURL}>{item.project}</a>{:else}{item.project}{/if}
 				{#if item.goal}<a href={item.goal.href}>Goal · {item.goal.name}</a>{/if}
 				{#each item.deliveries as film (film.href)}<a href={film.href}>Film · {film.title}</a>{/each}
@@ -75,7 +76,7 @@
 	<summary>Weekly review <span class="small muted">Changes and commitments</span></summary>
 	{#if open}
 		<div class="block">
-			<button class="button quiet" type="button" disabled={busy} onclick={refresh}>{busy ? 'Updating…' : 'Refresh review'}</button>
+			<button class="button quiet refresh" type="button" disabled={busy} onclick={refresh}>{busy ? 'Updating…' : 'Refresh review'}</button>
 			{#if problem}<p role="alert">{problem}</p>{/if}
 			{#if review && plan}
 				<details open={review.entries.length <= 6}>
@@ -118,7 +119,7 @@
 						<details><summary>Later deadlines and undated film tasks ({later.length})</summary>{@render deadlines(later)}</details>
 					{/if}
 					{#each plan.attention as g (g.href)}
-						<p><a href={g.href}>{g.name}</a> · {g.reason}{g.deadline ? ' · ' + g.deadline : ''}</p>
+						<p><a href={g.href}>{g.name}</a> · {g.reason}{g.deadline ? ' · ' + formatDay(g.deadline) : ''}</p>
 					{/each}
 					{#if plan.funding}
 						<p>Latest saved plan · {formatTime(Date.parse(plan.funding.saved))} · {plan.funding.gap === null ? 'No projected gap' : 'First projected gap in ' + monthName(plan.funding.gap)}</p>
@@ -130,7 +131,7 @@
 					{#if plan.gap}<p>{plan.gap}</p>{/if}
 					{#each plan.affected as project (project.name)}
 						<h3><a href={project.href}>{project.name}</a> · {project.count}</h3>
-						{#if project.due}<p>Next task due {project.due}</p>{/if}
+						{#if project.due}<p>Next task due {formatDay(project.due)}</p>{/if}
 						{#each project.issues as issue, i (i)}
 							<p class="small">{issue.name} {issue.version} · {issue.vuln} · {issue.severity}{issue.urgent ? ' · urgent' : ''}</p>
 						{/each}
@@ -139,7 +140,7 @@
 					<a href="/security">Review security findings</a>
 				</details>
 				<p class="small muted">Project and task snapshots · {plan.sources.map((s) => s.label + ' ' + s.state + (s.at ? ' · ' + formatTime(s.at) : '')).join(' · ')}</p>
-				<p class="small muted">Film index · {plan.filmDate ?? 'unavailable'}. Link a task to a film in <a href="/explore">Explore</a> to track delivery.</p>
+				<p class="small muted">Film index · {plan.filmDate ? formatDay(plan.filmDate.slice(0, 10)) : 'unavailable'}. Link a task to a film in <a href="/explore">Explore</a> to track delivery.</p>
 			{/if}
 		</div>
 	{/if}
@@ -148,6 +149,8 @@
 <style>
 	.week { overflow-wrap: anywhere; }
 	summary { font-weight: 600; cursor: pointer; padding-block: 0.875rem; }
+	.refresh { justify-self: start; }
+	.week > summary { padding-block: 0.25rem; }
 	summary span { font-weight: 400; margin-inline-start: 0.5rem; }
 	li, section { display: grid; gap: 0.45rem; }
 	section { gap: 0.75rem; border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
