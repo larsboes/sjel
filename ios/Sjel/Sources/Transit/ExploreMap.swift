@@ -15,9 +15,10 @@ struct ExplorePins {
 
     init(copy: ExploreSnapshot, results: [ExploreSnapshot.Node], path: [String], day: String? = nil) {
         var seen = Set<String>()
-        func add(_ node: ExploreSnapshot.Node?, order: Int? = nil) {
+        func add(_ node: ExploreSnapshot.Node?, order: Int? = nil, context: String? = nil) {
             guard let node, let coordinate = node.coordinate, seen.insert(node.id).inserted else { return }
-            markers.append(Pin(id: node.id, title: node.label, symbol: node.symbol, coordinate: coordinate, order: order))
+            let prefix = node.isApproximate ? "Approx. " : (context.map { $0 + " · " } ?? "")
+            markers.append(Pin(id: node.id, title: prefix + node.label, symbol: node.symbol, coordinate: coordinate, order: order))
         }
         guard let id = path.last, let record = copy.nodes[id] else {
             for node in results { add(node) }
@@ -46,7 +47,16 @@ struct ExplorePins {
         add(record)
         for link in linked where day == nil {
             if record.kind == "person", link.relation != "meeting" { continue }
-            if link.relation != "alternative", link.inferred != true { add(copy.nodes[link.other(id)]) }
+            if link.context {
+                add(copy.nodes[link.other(id)], context: link.label)
+            } else if link.relation != "alternative", link.inferred != true {
+                add(copy.nodes[link.other(id)])
+            }
+            if link.relation == "film", link.inferred != true, record.kind == "trip" {
+                for area in copy.connections(link.from) where area.relation == "footage" || area.relation == "mapArea" {
+                    add(copy.nodes[area.other(link.from)])
+                }
+            }
         }
     }
 }

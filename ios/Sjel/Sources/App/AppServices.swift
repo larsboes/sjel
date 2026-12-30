@@ -106,10 +106,7 @@ final class AppServices {
                 SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: sample.send))
             }
             (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
-            explore = SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder) { request in
-                guard TodayFixture.current != .offline, let url = request.url else { throw URLError(.notConnectedToInternet) }
-                return (ExploreSnapshot.sample(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            })
+            explore = SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: ExploreExample.shared.send))
             queueControl = QueueControl(server: SampleHomelabServer.address, send: sample.send)
             answers = DecisionAnswers(DecisionControl(server: SampleHomelabServer.address, send: sample.send))
             // No request for the invented leg.

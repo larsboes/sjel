@@ -108,6 +108,7 @@ TRAVEL = (
     "testTravelOpensTheNextTripWithItsStopsAndMap",
     "testExploreConnectsTripsPlacesAndFilms",
     "testExploreOpensTheSavedMapOffline",
+    "testExploreReviewsAndUndoesFilmLinks",
     "testTravelShowsTheHomelabTripAlsoWithoutAConnection",
     "testAStopMovesToAnotherDayAndBack",
     "testATrackedTripSurvivesARelaunch",

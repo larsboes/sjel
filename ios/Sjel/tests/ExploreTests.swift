@@ -2,7 +2,7 @@ import SjelKit
 import XCTest
 @testable import Sjel
 
-final class ExploreTests: XCTestCase {
+@MainActor final class ExploreTests: XCTestCase {
     func testStopsYearsAndRelatedRecords() throws {
         let copy = try ExploreSnapshot.read(ExploreSnapshot.sample(), askedAt: nil)
         XCTAssertEqual(copy.years, [2025, 2024, 2023])
@@ -39,6 +39,64 @@ final class ExploreTests: XCTestCase {
         let offline = try ExploreSnapshot.read(file, askedAt: nil)
         XCTAssertEqual(offline.connections("place:cafe").count, 2)
         XCTAssertEqual(offline.stops("trip:coast").map(\.to), ["place:pier", "place:cafe", "place:hill"])
+    }
+
+    func testSuggestionsAndCorrectionsStayOutOfOfflineCopy() throws {
+        let data = ExploreSnapshot.sample()
+        let copy = try ExploreSnapshot.read(data, askedAt: .now)
+        let film = try XCTUnwrap(copy.nodes["film:tide"])
+        let place = try XCTUnwrap(copy.nodes["place:pier"])
+        let trip = try XCTUnwrap(copy.nodes["trip:coast"])
+        XCTAssertEqual(copy.suggestions.map(\.to), [place.id])
+        let add = try XCTUnwrap(copy.edit(place, film))
+        XCTAssertEqual(add, ExploreEdit(from: film.id, to: place.id, relation: "film", revision: 0, active: true))
+        let remove = try XCTUnwrap(copy.edit(trip, film))
+        XCTAssertEqual(remove.revision, 4)
+        XCTAssertFalse(remove.active)
+        XCTAssertFalse(copy.canSend(remove.reversed(at: 5)))
+        XCTAssertEqual(copy.edit(place, trip)?.relation, "savedPlace")
+        XCTAssertNil(copy.edit(trip, trip))
+        let offline = try ExploreSnapshot.read(copy.kept(over: nil, data: data).file, askedAt: nil)
+        XCTAssertTrue(offline.suggestions.isEmpty)
+        XCTAssertNil(offline.edit(place, film))
+        let old = try ExploreSnapshot.read(ExploreSnapshot.sample(at: .now - 90_000), askedAt: .now)
+        XCTAssertFalse(old.canSend(add))
+    }
+
+    func testApproximateDestinationDoesNotChangeTheRoute() throws {
+        let copy = try ExploreSnapshot.read(ExploreSnapshot.sample(), askedAt: nil)
+        let pins = ExplorePins(copy: copy, results: [], path: ["trip:winter"])
+        XCTAssertEqual(pins.markers.map(\.id), ["place:cafe", "destination:region"])
+        XCTAssertNil(pins.markers.last?.order)
+        XCTAssertTrue(pins.segments.isEmpty)
+        XCTAssertEqual(copy.connections("destination:region").first?.source, "Trip title")
+    }
+
+    func testFilmPlanAndNearbyCityAreNotStops() throws {
+        let data = String(decoding: ExploreSnapshot.sample(), as: UTF8.self)
+            .replacingOccurrences(of: #""relation":"footage""#, with: #""relation":"mapArea","inferred":true"#)
+        let copy = try ExploreSnapshot.read(Data(data.utf8), askedAt: nil)
+        let pins = ExplorePins(copy: copy, results: [], path: ["trip:coast"])
+        XCTAssertEqual(pins.markers.last?.id, "footage:bay")
+        XCTAssertNil(pins.markers.last?.order)
+        XCTAssertEqual(pins.segments.count, 2)
+        let area = ExplorePins(copy: copy, results: [], path: ["footage:bay"])
+        XCTAssertEqual(area.markers.map(\.id), ["footage:bay", "destination:region"])
+        XCTAssertTrue(area.segments.isEmpty)
+    }
+
+    func testWriteUsesRevisionFromServerRejectingStaleUndo() async throws {
+        let server = ExploreExample(), base = SampleHomelabServer.address
+        let remove = ExploreEdit(from: "film:tide", to: "trip:coast", relation: "film", revision: 4, active: false)
+        let undo = try await remove.send(server: base, transport: server.send)
+        XCTAssertTrue(undo.active)
+        XCTAssertEqual(undo.revision, 5)
+        let redo = try await undo.send(server: base, transport: server.send)
+        XCTAssertEqual(redo.revision, 6)
+        do {
+            _ = try await undo.send(server: base, transport: server.send)
+            XCTFail("Undo must use the exact revision")
+        } catch ExploreEdit.Failure.changed {}
     }
 
     func testMissingPositionSplitsItinerary() throws {

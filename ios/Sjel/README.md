@@ -130,6 +130,9 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 - **Travel → Explore** (the folded map) and **Search → Explore** open the same native map. Filter by year or search by name.
   Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.
   On a film, **Choose Movie in Files** previews a local or iCloud movie that you choose. It saves no copy or file link.
+  In **Map Options → Review Film Links**, open a film for the suggested matches and their reasons. **Manage Links** on a trip,
+  film or place also lets you search, add, remove and undo links while online. A place saved for a trip is not a recorded visit.
+  Approximate destinations use a dashed circle. Links show their source. Only scheduled stops get route numbers.
   **My Location** asks once per tap. **Show People** loads connections only while you explore. Hide them again with the people button.
   The phone saves the answer of `GET /api/explore` for offline use. People stay out of that copy. The list also works without map tiles.
 - **Trip plan:** the running or next trip comes from the [web app](../../web/README.md#offline-copy). Hold a stop to move it to another day. Sjel shows the copy on the iPhone

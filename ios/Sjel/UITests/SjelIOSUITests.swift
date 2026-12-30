@@ -412,6 +412,38 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertFalse(title.exists)
     }
 
+    func testExploreReviewsAndUndoesFilmLinks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "transit"]
+        app.launch()
+        let explore = app.buttons["sjel.travel.explore"]
+        XCTAssertTrue(explore.appears(within: 10))
+        explore.tap()
+        XCTAssertTrue(app.buttons["sjel.explore.trip"].firstMatch.appears(within: 10))
+        app.buttons["sjel.explore.options"].tap()
+        app.buttons["Review Film Links (1)"].firstMatch.tap()
+        app.buttons["sjel.explore.film"].firstMatch.tap()
+        app.buttons["sjel.explore.links"].tap()
+        let add = app.buttons["Link Salt Pier"].firstMatch
+        XCTAssertTrue(add.appears(within: 5))
+        capture("Explore suggestions")
+        app.buttons["Link Green Hill"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unlink Green Hill"].firstMatch.appears(within: 5))
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Link Green Hill"].firstMatch.appears(within: 5))
+        add.tap()
+        let remove = app.buttons["Unlink Salt Pier"].firstMatch
+        XCTAssertTrue(remove.appears(within: 5))
+        capture("Explore linked film")
+        remove.tap()
+        XCTAssertTrue(add.appears(within: 5))
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(remove.appears(within: 5))
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["sjel.explore.place"].firstMatch.appears(within: 5))
+        XCTAssertTrue(app.buttons["sjel.explore.place"].firstMatch.label.contains("Salt Pier"))
+    }
+
     func testExploreOpensTheSavedMapOffline() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--open-tab", "transit", "--ui-today", "offline"]
@@ -423,6 +455,10 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["sjel.answer.age"].firstMatch.appears(within: 5))
         XCTAssertTrue(app.buttons["sjel.explore.trip"].firstMatch.exists)
         capture("Explore offline")
+        app.buttons["sjel.explore.trip"].firstMatch.tap()
+        app.buttons["sjel.explore.links"].tap()
+        XCTAssertTrue(app.staticTexts["Refresh online to change links."].firstMatch.appears(within: 5))
+        XCTAssertFalse(app.buttons["Unlink After the tide"].exists)
     }
 
     func testTravelOpensTheNextTripWithItsStopsAndMap() {

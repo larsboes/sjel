@@ -13,6 +13,8 @@ struct ExplorePage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.scenePhase) private var phase
+    @State private var editing: ExploreSnapshot.Node?
+    @State private var reviewing = false
     @State private var privateCopy: ExploreSnapshot?
     @State private var wantsPeople = false
     @State private var peopleProblem: String?
@@ -38,11 +40,13 @@ struct ExplorePage: View {
                 controls(copy)
                 if let peopleProblem { warning(peopleProblem) }
                 if let locationProblem { warning(locationProblem) }
-                let results = copy.results(year: year, search: search)
+                let matches = copy.results(year: year, search: search)
+                let films = Set(model.problem == nil && !copy.isOld() ? copy.suggestions.map(\.from) : [])
+                let results = reviewing ? matches.filter { films.contains($0.id) } : matches
                 let selected = path.last.flatMap { copy.nodes[$0] }
                 GeometryReader { frame in
                     VStack(spacing: SjelSpacing.s) {
-                        if !list && !searching {
+                        if !list && !searching && (!reviewing || selected != nil) {
                             ExploreMap(copy: copy, results: results, path: path, day: day, here: here, position: $position, choose: select)
                                 .frame(height: frame.size.height * 0.53)
                                 .clipShape(RoundedRectangle(cornerRadius: SjelRadius.tile, style: .continuous))
@@ -50,6 +54,8 @@ struct ExplorePage: View {
                         ScrollView {
                             if let selected {
                                 details(selected, in: copy)
+                            } else if reviewing && films.isEmpty {
+                                ContentUnavailableView(model.problem == nil && !copy.isOld() ? "No Suggestions" : "Refresh to Review Links", systemImage: "film")
                             } else if results.isEmpty {
                                 ContentUnavailableView("No Matches", systemImage: "map", description: Text("Try a different year or search."))
                             } else {
@@ -83,8 +89,19 @@ struct ExplorePage: View {
                     listOnly = !list
                 }
                 .accessibilityIdentifier("sjel.explore.view")
+                .disabled(reviewing && path.isEmpty)
                 Menu("Map Options", systemImage: "ellipsis") {
+                    if !wantsPeople, let copy, !copy.isOld(), model.problem == nil, !copy.suggestions.isEmpty {
+                        let count = copy.suggestions.count
+                        Button("Review Film Links (\(count))", systemImage: "film") {
+                            search = ""
+                            year = nil
+                            reset()
+                            reviewing = true
+                        }
+                    }
                     Button(wantsPeople ? "Hide People" : "Show People", systemImage: "person.2") {
+                        reviewing = false
                         if wantsPeople { hidePeople() } else { wantsPeople = true }
                     }
                     .disabled(copy == nil)
@@ -94,6 +111,9 @@ struct ExplorePage: View {
                 }
                 .accessibilityIdentifier("sjel.explore.options")
             }
+        }
+        .sheet(item: $editing) { node in
+            ExploreLinks(model: model, id: node.id)
         }
         .task { await model.refreshIfOld() }
         .task(id: wantsPeople) {
@@ -117,6 +137,7 @@ struct ExplorePage: View {
                 let point = try await locator.requestCurrentCoordinate()
                 guard !Task.isCancelled else { return }
                 here = point
+                reviewing = false
                 listOnly = false
                 searching = false
                 position = .region(MKCoordinateRegion(center: point, latitudinalMeters: 3000, longitudinalMeters: 3000))
@@ -130,7 +151,11 @@ struct ExplorePage: View {
         .onDisappear { hidePeople() }
     }
 
-    private func controls(_ copy: ExploreSnapshot) -> some View {
+    @ViewBuilder private func controls(_ copy: ExploreSnapshot) -> some View {
+        if reviewing {
+            Button("Show All Records", systemImage: "xmark.circle") { reviewing = false; reset() }
+                .buttonStyle(.glass)
+        }
         HStack(spacing: SjelSpacing.s) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -170,7 +195,7 @@ struct ExplorePage: View {
 
     private func rows(_ results: [ExploreSnapshot.Node]) -> some View {
         LazyVStack(alignment: .leading, spacing: SjelSpacing.s) {
-            ForEach(["trip", "place", "film", "footage", "person"], id: \.self) { kind in
+            ForEach(["trip", "place", "film", "footage", "destination", "person"], id: \.self) { kind in
                 let matches = results.filter { $0.kind == kind }
                 if !matches.isEmpty {
                     Section {
@@ -180,7 +205,7 @@ struct ExplorePage: View {
                                 .sjelTileSurface()
                         }
                     } header: {
-                        let heading = kind == "footage" ? "Filming areas" : (kind == "person" ? "People" : kind.capitalized + "s")
+                        let heading = kind == "footage" ? "Film areas" : (kind == "person" ? "People" : kind.capitalized + "s")
                         Text("\(heading) · \(matches.count)")
                             .font(.headline).accessibilityAddTraits(.isHeader)
                     }
@@ -228,11 +253,20 @@ struct ExplorePage: View {
             } else if node.kind == "place" {
                 NavigationLink("Open Place") { SavedPlacePage(id: node.recordID, store: Vault.records) }
             }
+            if ["film", "place", "trip"].contains(node.kind), !wantsPeople {
+                let count = model.problem == nil && !copy.isOld() ? copy.suggestions.count { $0.from == node.id || $0.to == node.id } : 0
+                Button(count == 0 ? "Manage Links" : "Review Links (\(count))", systemImage: "link") {
+                    editing = node
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("sjel.explore.links")
+            }
             if !links.isEmpty {
                 SjelGroup("Connections") {
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                         if let other = copy.nodes[link.other(node.id)] {
-                            let detail = [link.inferred == true ? "Suggested" : nil, link.label, link.day, other.kind == "trip" ? other.start : nil].compactMap { $0 }.joined(separator: " · ")
+                            let detail = [link.inferred == true ? "Suggested" : nil, link.label, link.provenance, link.day,
+                                          other.kind == "trip" ? other.start : nil].compactMap { $0 }.joined(separator: " · ")
                             recordButton(other, detail: detail)
                         }
                     }
