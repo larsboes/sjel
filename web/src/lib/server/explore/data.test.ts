@@ -32,6 +32,17 @@ afterEach(() => {
 	rmSync(folder, { recursive: true });
 });
 
+test('Explore connects only open targets and never copies amounts', () => {
+	for (const [index, status] of ['open', 'done', 'dropped'].entries()) {
+		const id = '77777777-0000-4000-8000-00000000002' + index;
+		createRecord(db, 'goals', 'demo', { id, name: status, text: '', values: { target_eur: '7654321.68', status } });
+	}
+	const graph = life(db, store);
+	expect(graph.links.filter((link) => link.relation === 'funding')).toHaveLength(1);
+	expect(graph.nodes.find((n) => n.kind === 'funding')?.href).toBe('/finance/investments#funding');
+	expect(JSON.stringify(graph)).not.toContain('7654321');
+});
+
 test('people disappear from both ends of a connection and from edit history', () => {
 	const all = life(db, store, true);
 	const person = all.nodes.find((n) => n.kind === 'person')!;

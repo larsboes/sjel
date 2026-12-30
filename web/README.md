@@ -78,7 +78,7 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 ## Finance and Mac
 
-`/finance`, `/finance/investments`, `/finance/taxes` and `/mac` only show snapshots. Imports, corrections and every action stay on the Mac.
+`/finance`, `/finance/investments`, `/finance/taxes` and `/mac` read snapshots. Imports, corrections and financial actions stay on the Mac.
 Without a snapshot, each page says how to send one.
 **How it develops** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
@@ -86,9 +86,21 @@ A day without a new broker value adds nothing. The line breaks when a depot join
 The draft stays in the browser tab. Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
+**Compare scenarios** in Investments uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
+The [server](src/lib/server/finance/planning.ts) checks the broker dates and missing accounts.
+If the total is unusable, enter a starting amount. Only a complete, matching risk report supplies stress tests.
+The [calculation](src/lib/life/scenario.ts) applies a constant assumed annual return as equal monthly factors.
+Contributions start next month. Life costs come out at year-end and policy costs before their due month.
+A cost due this month comes out now. Later contributions cannot erase earlier gaps.
+The comparison excludes taxes, fees and inflation. Leaving the page discards the assumptions.
+
+**Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
+This part of the snapshot carries only class weights, differences, coverage and cost totals.
+Missing classifications hide the overall difference. Partial cost coverage hides the full cost rate.
+
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | The answers of eight read-only [Finance](../finance/README.md) commands: net worth, accounts, holdings, price steps, the investment policy, taxes, tax returns and spending |
+| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when
@@ -488,7 +500,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | People | Library | Sidebar | No native screen yet |
 | Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
 | Wishlist | Library → Gear | Gear → Wishlist | Decide on one wish after the other |
-| Finance, Investments | Library | Finance → Investments | No native Finance on the iPhone. The Mac has no line of value against paid in |
+| Finance, Investments | Library | Finance → Investments | Compare goal deadlines and portfolio scenarios interactively. The Mac owns the financial records |
 | Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
 | Map | Library → Map | Atlas → Technology Map | Groups with counts that open in place |
 | Atlas | Library | Sidebar | Own drawing, rarely used |
@@ -615,10 +627,14 @@ A goal, and a pin on the board, is a [record](#records) that the app owns. Life 
 
 | Page | What it does |
 |---|---|
-| `/life` | Goals in focus with their next step, the areas, and the other goals by year. |
-| `/life/board` | The board. Add a picture, a line or a link. On a computer, paste or drop a picture. **Choose** makes a goal from several pins. |
+| `/life` | Goals in focus and later goals. **Plan by year** edits dates and optional euro targets together, with one undo. |
+| `/life/board` | Add a picture, line or link. **Choose** links pins to a new or existing goal. **Find a goal** frames its pins and shows the next step. |
 | `/life/goals/<id>` | One goal: steps, why, done when, year, pins, and the trips, projects and rooms it belongs to. |
 | `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. December counts as the end (`yearsAt`). |
+
+An open goal with a positive `target_eur` connects to **Goal funding** in Explore.
+`/api/model` describes this relation. The graph omits amounts. Investments needs a year to include the cost.
+Closing a goal removes it from the comparison and keeps its target for review.
 
 - **Moving pins:** with a finger, a drag moves the view, and pins move only after **Arrange**. With a mouse, a pin always moves. Arrow keys move a chosen pin,
   and the details of a pin have buttons for it.

@@ -6,6 +6,7 @@
 
 	type Props = {
 		pin: Pin;
+		goals: { id: string; name: string; next?: string; hasTarget: boolean }[];
 		areas: string[];
 		busy: boolean;
 		problem: string;
@@ -15,7 +16,7 @@
 		makeGoal: () => void;
 		onclose: () => void;
 	};
-	let { pin, areas, busy, problem, save, move, remove, makeGoal, onclose }: Props = $props();
+	let { pin, goals, areas, busy, problem, save, move, remove, makeGoal, onclose }: Props = $props();
 	let why = $derived(pin.why);
 	let line = $derived(pin.line);
 	let area = $derived(pin.area);
@@ -38,6 +39,17 @@
 			<button type="button" class="button danger" disabled={busy} onclick={remove}>Remove</button>
 		</div>
 		{#if !changed}<a data-sveltekit-reload href="/explore?at=pin:{encodeURIComponent(pin.id)}">Connections</a>{/if}
+		{#if !changed && goals.length}
+			<ul class="rows" role="list">
+				{#each goals as goal (goal.id)}
+					<li>
+						<a class="name" href="/life/goals/{goal.id}">{goal.name}</a>
+						{#if goal.next}<p class="small muted">Next · {goal.next}</p>{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if goals.some((goal) => goal.hasTarget)}<a href="/finance/investments#funding">Compare funding scenarios</a>{/if}
+		{/if}
 		<details>
 			<summary class="muted">Move without dragging</summary>
 			<div class="actions">

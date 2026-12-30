@@ -193,6 +193,24 @@ def push_notes(url: str, setting: Path) -> str:
     return send(url, "notes", notes.stdout)
 
 
+def allocation_summary(report: dict) -> dict:
+    """Keep the class totals and cost coverage. Omit the list of holdings and policy details."""
+    return {
+        "as_of": report["as_of"],
+        "securities_eur": report["securities_eur"],
+        "unmapped_pct": report["unmapped_pct"],
+        "drift_pp": report["drift_pp"],
+        "classes": [
+            {key: row[key] for key in ("name", "target_pct", "actual_pct", "drift_pp")}
+            for row in report["classes"]
+        ],
+        "cost": {
+            key: report["cost"][key]
+            for key in ("known_pct", "known_annual_eur", "weighted_pct")
+        },
+    }
+
+
 def push_finance(url: str, always: bool = True) -> tuple[str, str]:
     """Reads the finance CLI and sends one snapshot. Returns what it did and an error text.
 
@@ -206,6 +224,7 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "tax_returns": ["tax-returns", "--json"],
         "plan": ["plan", "--json"],
         "policy": ["policy-check", "--json"],
+        "allocation": ["targets", "--json"],
         "overview": ["overview", "--json"],
     }
     parts: dict[str, object] = {}
@@ -226,8 +245,9 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
                 capture_output=True,
                 timeout=TIMEOUT,
             )
-            parts[key] = json.loads(done.stdout)
-        except (OSError, ValueError, subprocess.SubprocessError):
+            report = json.loads(done.stdout)
+            parts[key] = allocation_summary(report) if key == "allocation" else report
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             parts[key] = None
     missing = [key for key, part in parts.items() if part is None]
     if len(missing) == len(parts) or (missing and not always):

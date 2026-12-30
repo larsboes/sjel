@@ -4,6 +4,10 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RequestError } from '../body.js';
+import { planning } from '../finance/planning.js';
+import { finance } from '../overview/finance.js';
+import type { Freshness } from '../overview/views.js';
+import { sample } from '../../../../test/finance-sample.js';
 import { migrate, openDatabase } from '../database.js';
 import { changeRecords, createRecord, deleteRecord, undoChange } from '../records/edit.js';
 import type { RecordKind } from '../records/fields.js';
@@ -57,6 +61,38 @@ test('a goal needs only a name, and takes a year, pins and links', () => {
 		refused(422, () => change('goals', 1, values));
 	for (const values of [{ x: '1.5' }, { x: '--1' }, { width: '-3' }, { picture: '../../sjel.sqlite' }, { url: 'ftp://x' }]) refused(422, () => change('pins', 1, values));
 	refused(409, () => moveRecords(db, 'goals', { owner: 'vault' } as never, () => ''));
+});
+
+const fresh: Freshness = { name: 'finance', label: 'Finance', state: 'ok', time: '', at: null, age: '' };
+test('year planning saves a batch, keeps links and unknown pin IDs, and undoes both targets', () => {
+	add('pins', 1, 'Pier');
+	add('goals', 1, 'Boat', { pins: [idOf(1)] });
+	add('goals', 2, 'Course');
+	deleteRecord(db, 'pins', ME, idOf(1), readShared(db, 'pins', idOf(1))!.revision);
+	const { batch } = changeRecords(db, 'goals', ME, [
+		edit('goals', 1, { by: '2032', target_eur: '400,50' }), edit('goals', 2, { target_eur: '100' })
+	]);
+	const plan = planning(db, null, fresh);
+	expect(plan.targets.map((t) => [t.amount, t.due])).toEqual([[400.5, '2032-12-31'], [100, null]]);
+	expect(fields('goals', 1).pins).toEqual([idOf(1)]);
+	expect(plan.problem).toBeTruthy();
+	undoChange(db, ME, batch);
+	expect(planning(db, null, fresh).targets).toEqual([]);
+	refused(422, () => change('goals', 1, { target_eur: '-5' }));
+});
+
+test('securities need a dated broker total, while unrelated gaps only disable crash comparisons', () => {
+	const snapshot = finance(sample, '');
+	const broker = snapshot.net_worth!.securities!;
+	const plan = () => planning(db, snapshot, fresh, Date.parse('2026-12-29T12:00Z'));
+	expect(plan().problem).toBeTruthy();
+	broker.missing = [];
+	expect(plan().crashes[0]).toEqual({ fall: '20', after: 26800 });
+	snapshot.risk!.complete = false;
+	expect(plan()).toMatchObject({ problem: '', value: 35000, crashes: [] });
+	expect(planning(db, snapshot, { ...fresh, state: 'old' }).problem).toBeTruthy();
+	broker.as_of = null;
+	expect(plan().problem).toBeTruthy();
 });
 
 test('a deleted pin leaves the goal alone, and undo brings the link back', () => {

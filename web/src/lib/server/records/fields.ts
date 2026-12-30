@@ -133,6 +133,7 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		focus: { label: 'In focus', type: 'choice', choices: ['no', 'yes'], unset: 'no' },
 		area: { label: 'Area', type: 'word' },
 		by: { label: 'Until the end of', type: 'year' },
+		target_eur: { label: 'Funding target in euros (optional)', type: 'number' },
 		why: { label: 'Why', type: 'long' },
 		done_when: { label: 'Done when', type: 'long' },
 		cover: { label: 'Picture', type: 'record', of: 'pins' },

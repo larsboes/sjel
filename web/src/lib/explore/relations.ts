@@ -19,11 +19,12 @@ export const relations = {
 	saved: { label: 'Saved for trip', from: ['trip'], to: ['place'], source: 'record' },
 	packing: { label: 'Packing list', from: ['trip'], to: ['gear'], source: 'record' },
 	goal: { label: 'Step towards', from: ['task'], to: ['goal'], source: 'record', fields: ['tasks.goal'] },
+	funding: { label: 'Has a funding target', from: ['goal'], to: ['funding'], source: 'record', fields: ['goals.target_eur', 'goals.status'] },
 	project: { label: 'Part of', from: ['task'], to: ['project'], source: 'record', fields: ['tasks.project'] },
 	pin: { label: 'On board', from: ['goal'], to: ['pin'], source: 'record', fields: ['goals.cover', 'goals.pins'] },
 	reference: {
 		label: 'Referenced', from: ['trip', 'place', 'person', 'gear', 'goal'],
-		to: ['trip', 'place', 'person', 'gear', 'task', 'goal', 'pin', 'event', 'scan', 'project'], source: 'record', fields: ['goals.links']
+		to: ['trip', 'place', 'person', 'gear', 'task', 'goal', 'pin', 'event', 'scan', 'project', 'funding'], source: 'record', fields: ['goals.links']
 	},
 	circle: { label: 'Shared circle', from: ['person'], to: ['circle'], source: 'found', fields: ['people.company', 'people.interests', 'people.skills'] },
 	city: { label: 'In city', from: ['place'], to: ['city'], source: 'record', fields: ['places.city'] },

@@ -7,7 +7,17 @@ describe('finance snapshot schema & mergeHoldings', () => {
 		const parsed = finance(sample, '');
 		expect(parsed.schema_version).toBe(1);
 		expect(parsed.tax_year).toBeNull();
+		expect(parsed.allocation).toBeNull();
 		expect(parsed.net_worth?.accounts[0]?.name).toBe('Example Broker');
+	});
+
+	test('a partial class and cost report leaves its totals unknown', () => {
+		const allocation = {
+			as_of: '2030-01-02', securities_eur: '120', unmapped_pct: '25', drift_pp: null,
+			classes: [{ name: 'Funds', target_pct: '80', actual_pct: '75', drift_pp: '-5' }],
+			cost: { known_pct: '75', known_annual_eur: '0.30', weighted_pct: null }
+		};
+		expect(finance({ ...sample, allocation }, '').allocation).toEqual(allocation);
 	});
 
 	test('keeps a company limit breach even without positions or price steps', () => {

@@ -338,6 +338,15 @@ const overview = object({
 	)
 });
 
+const allocation = object({
+	as_of: text,
+	securities_eur: text,
+	unmapped_pct: nullable(text),
+	drift_pp: nullable(text),
+	classes: list(object({ name: text, target_pct: nullable(text), actual_pct: nullable(text), drift_pp: nullable(text) })),
+	cost: object({ known_pct: nullable(text), known_annual_eur: nullable(text), weighted_pct: nullable(text) })
+});
+
 export const finance = object({
 	schema_version: (value: unknown, path: string) => {
 		if (value !== 1) throw new Error(`${path}: expected schema_version 1`);
@@ -351,6 +360,7 @@ export const finance = object({
 	tax_returns: optional(nullable(taxReturns), null),
 	plan: optional(nullable(plan), null),
 	policy: optional(nullable(policy), null),
+	allocation: optional(nullable(allocation), null),
 	overview: optional(nullable(overview), null)
 });
 

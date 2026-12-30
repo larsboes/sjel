@@ -10,10 +10,12 @@
 	import type { Goal } from '#lib/server/life/views.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import { counted } from '#lib/ui/text.js';
+	import YearPlan from './YearPlan.svelte';
 
 	let { data } = $props();
 	const saved = new Saved();
 	let adding = $state(false);
+	let planning = $state(false);
 	const open = $derived(data.goals.filter((goal) => goal.status === 'open'));
 	const focus = $derived(open.filter((goal) => goal.focus));
 	const later = $derived([...Map.groupBy(open.filter((goal) => !goal.focus), (goal) => goal.by)]);
@@ -55,6 +57,13 @@
 			{/each}
 		</ul>
 	</section>
+{/if}
+
+{#if open.length}
+	<div class="buttons">
+		<button class="button" type="button" onclick={() => { saved.message = ''; planning = true; }}>Plan by year</button>
+		{#if open.some((goal) => goal.target)}<a class="button quiet" href="/finance/investments#funding">Compare funding scenarios</a>{/if}
+	</div>
 {/if}
 
 {#if data.waiting}
@@ -123,6 +132,7 @@
 {/if}
 
 <Notice {saved} />
+{#if planning}<YearPlan goals={open} {saved} onclose={() => (planning = false)} />{/if}
 {#if adding}<NewGoal areas={data.areas.map(({ name }) => name)} years={data.years} onclose={() => (adding = false)} />{/if}
 
 <style>

@@ -3,6 +3,8 @@
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 	import Plan from './Plan.svelte';
+	import Allocation from './Allocation.svelte';
+	import Funding from './Funding.svelte';
 	import PriceChart from './PriceChart.svelte';
 	import ValueChart from './ValueChart.svelte';
 
@@ -41,6 +43,7 @@
 
 <div class="inv-page" data-wide>
 	<FinanceHead age={data.age} heading="Investments" />
+	<Funding plan={data.planning} />
 
 	{#if !data.finance}
 		<section class="panel">
@@ -69,6 +72,9 @@
 		</dl>
 
 		<ValueChart history={data.history} missing={data.finance.net_worth?.securities?.missing ?? []} />
+		{#if data.finance.allocation}
+			<Allocation report={data.finance.allocation} problem={data.planning.problem} value={data.planning.value} />
+		{/if}
 
 		<section class="panel block">
 			<div class="row">

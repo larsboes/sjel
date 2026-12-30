@@ -14,11 +14,12 @@
 		area: string;
 		arranging: boolean;
 		chosen: Set<string>;
+		highlighted: Set<string>;
 		onopen: (id: string) => void;
 		/** Only the pins that have another place, size or area now. */
 		onmoved: (moved: Placed[]) => void;
 	};
-	let { pins, placed, area, arranging, chosen, onopen, onmoved }: Props = $props();
+	let { pins, placed, area, arranging, chosen, highlighted, onopen, onmoved }: Props = $props();
 	/** With a finger, a drag moves the view until the owner wants to arrange. A mouse has a wheel for the view. */
 	const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
 	let flight: Flight;
@@ -34,7 +35,7 @@
 			const pin = pins.find((one) => one.id === id)!;
 			return {
 				id, type: 'pin', position: { x: box.x, y: box.y }, width: box.width, height: box.height, ariaLabel: pin.name, draggable: mouse || arranging,
-				data: { pin, area, arranging, chosen: chosen.has(id), onresized: settle }
+				data: { pin, area, arranging, chosen: chosen.has(id), highlighted: highlighted.has(id), onresized: settle }
 			};
 		})
 	];
@@ -69,12 +70,12 @@
 		}
 	}
 
-	export function show(name: string, quick = false) {
-		const ids = nodes.filter((node) => node.data.area === name).map(({ id }) => id);
-		flight.show(name && ids.length ? ids : null, quick);
+	export function show(name: string, quick = false, focus?: Set<string>) {
+		const ids = nodes.filter((node) => focus?.size ? focus.has(node.id) : name && node.data.area === name).map(({ id }) => id);
+		flight.show(ids.length ? ids : null, quick);
 	}
 	onMount(() => {
-		const frame = requestAnimationFrame(() => show(area, true));
+		const frame = requestAnimationFrame(() => show(area, true, highlighted));
 		return () => cancelAnimationFrame(frame);
 	});
 </script>

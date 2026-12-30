@@ -12,6 +12,7 @@
 	let name = $state('');
 	let area = $derived(pins.find((pin) => pin.area)?.area ?? '');
 	let by = $state<number | null>(null);
+	let target = $state('');
 	let why = $derived(pins.length === 1 ? pins[0]!.why : '');
 	let problem = $state('');
 	let busy = $state(false);
@@ -22,7 +23,7 @@
 		event.preventDefault();
 		if (busy) return;
 		busy = true;
-		const answer = await send('POST', '/api/records/goals', { id, name, values: { area, why, by: by === null ? '' : String(by), pins: pins.map((pin) => pin.id) } });
+		const answer = await send('POST', '/api/records/goals', { id, name, values: { area, why, by: by === null ? '' : String(by), target_eur: target, pins: pins.map((pin) => pin.id) } });
 		if ('problem' in answer) {
 			busy = false;
 			problem = answer.problem;
@@ -45,6 +46,10 @@
 		</div>
 		<AreaField bind:value={area} {areas} />
 		<div class="field"><span class="label">When</span><When {by} {years} onchange={(year) => (by = year)} /></div>
+		<div class="field">
+			<label for="goal-target">Funding target in euros (optional)</label>
+			<input id="goal-target" class="input" name="target_eur" inputmode="decimal" autocomplete="off" maxlength="10" bind:value={target} />
+		</div>
 		<div class="field">
 			<label for="goal-why">Why, in one line</label>
 			<textarea id="goal-why" class="input" rows="2" bind:value={why}></textarea>

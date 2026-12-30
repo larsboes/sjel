@@ -501,6 +501,22 @@ class PushTests(unittest.TestCase):
         def run(command, **_):
             if figures["total_eur"] is None and "plan" in command:
                 raise OSError
+            if "targets" in command:
+                report = {
+                    "as_of": "2030-01-02",
+                    "securities_eur": "120",
+                    "unmapped_pct": "0",
+                    "drift_pp": "2",
+                    "classes": [
+                        dict.fromkeys(("name", "target_pct", "actual_pct", "drift_pp"))
+                        | {"name": "Funds", "extra": "omit"}
+                    ],
+                    "cost": dict.fromkeys(
+                        ("known_pct", "known_annual_eur", "weighted_pct")
+                    ),
+                    "holdings": ["omit"],
+                }
+                return mock.Mock(stdout=json.dumps(report).encode())
             return mock.Mock(stdout=json.dumps(figures).encode())
 
         sent = self.file.parent / "state/sent"
@@ -510,6 +526,9 @@ class PushTests(unittest.TestCase):
         ):
             check = lambda: self.push.push_finance(self.url, always=False)  # noqa: E731
             self.assertEqual(check(), ("sent", ""))
+            body = self.requests[-1][2]
+            self.assertEqual(json.loads(body)["allocation"]["drift_pp"], "2")
+            self.assertNotIn(b"omit", body)
             self.assertEqual(check(), ("unchanged", ""))
             figures["total_eur"] = "2.00"
             self.answer.update(code=500)

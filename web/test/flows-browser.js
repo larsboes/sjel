@@ -561,9 +561,26 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await pins.filter({ hasText: 'Start before' }).tap();
 			await tab.getByRole('button', { name: 'Make a goal from 2' }).tap();
 			await tab.getByLabel('What do you want?').fill('Print my own poster');
+			await tab.getByLabel('Funding target in euros').fill('150');
+			await tab.getByRole('dialog').getByRole('radiogroup', { name: 'When' }).locator('label').nth(1).tap();
 			await tab.getByRole('button', { name: 'Save goal' }).tap();
 			await tab.getByRole('heading', { level: 1, name: 'Print my own poster' }).waitFor();
 			is('both pins came along', await tab.locator('.strip li').count(), 2);
+			await tab.getByRole('link', { name: 'Show together on the board' }).tap();
+			await tab.getByRole('link', { name: /Print my own poster/ }).waitFor();
+			await tab.locator('.svelte-flow__node-pin .chosen').first().waitFor();
+			is('both pins stand out', await tab.locator('.svelte-flow__node-pin .chosen').count(), 2);
+			await tab.getByRole('link', { name: /Print my own poster/ }).tap();
+			await tab.getByRole('link', { name: 'Compare scenarios' }).tap();
+			await tab.locator('#funding[open]').waitFor();
+			await tab.getByText('Print my own poster', { exact: true }).waitFor();
+			const own = tab.getByLabel('Use my own starting amount');
+			if (await own.count()) await own.check();
+			await tab.getByLabel('Starting amount (€)').fill('1000');
+			await tab.getByLabel('Monthly contribution (€)').fill('0');
+			await tab.locator('#funding h3').filter({ hasText: /850,00/ }).waitFor();
+			await tab.getByRole('checkbox', { name: /Print my own poster/ }).uncheck();
+			await tab.locator('#funding h3').filter({ hasText: /1\.000,00/ }).waitFor();
 		},
 		async 'work on a goal'(tab) {
 			await tab.goto(`${origin}/life`);
