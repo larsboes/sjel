@@ -138,7 +138,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
   and `tests/CaptureIntentsTests.swift`.
 
-- The **Map** tab and **Search → Map** open the native map. Filter by year or search by name.
+- The **Map** tab shows [the map of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records, also at **More Screens → Offline Map**. There: Filter by year or search by name.
   The chips over the map show or hide places, trips, films, events and people. Close pins become one circle with a number.
   An event is green for Go and orange for Maybe. An event that is over, or that you said Not to, does not show without a year.
   Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.

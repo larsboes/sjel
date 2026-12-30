@@ -21,6 +21,7 @@ struct LibraryScreen: Identifiable {
         screen(.tasks, "Tasks", "checkmark.circle.fill", "todo due projects ideas reminders", .plan, shown: true),
         screen(.goals, "Goals", "scope", "life year focus next step plan", .plan, shown: true),
         screen(.events, "Events", "ticket.fill", "concert festival go maybe link", .plan, shown: true),
+        screen(.savedMap, "Offline Map", "map.fill", "places trips films without connection native", .plan),
         screen(.week, "Week Review", "calendar.badge.checkmark", "done late ideas free time", .plan),
         screen(.inbox, "Inbox", "tray.fill", "notes triage", .plan),
         screen(.reflect, "Journal and Study", "book.closed.fill", "reflect mood cards vocabulary insights", .plan),

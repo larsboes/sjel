@@ -10,7 +10,7 @@ enum SjelTab: Hashable {
 
 /// A page of the Library tab.
 enum LibraryPage: Hashable {
-    case more, travel, bike, places, inbox, tasks, events, week, goals, reflect, gear, gallery, outfits, rooms, homelab, projects, security, tools, packages, repositories
+    case more, travel, savedMap, bike, places, inbox, tasks, events, week, goals, reflect, gear, gallery, outfits, rooms, homelab, projects, security, tools, packages, repositories
     case flat(String)
     /// One page of the web app.
     case web(SjelWebArea)
@@ -29,7 +29,7 @@ enum LibraryPage: Hashable {
         case .tool: "tool"
         case .map: "map"
         case .web(let area): "web-\(area.rawValue)"
-        case .more, .travel, .bike, .places, .inbox, .tasks, .events, .week, .goals, .reflect, .gear, .gallery, .outfits, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
+        case .more, .travel, .savedMap, .bike, .places, .inbox, .tasks, .events, .week, .goals, .reflect, .gear, .gallery, .outfits, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
         }
     }
 

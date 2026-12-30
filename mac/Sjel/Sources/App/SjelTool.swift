@@ -13,7 +13,7 @@ extension Notification.Name {
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
     case today
-    case worldMap, graph
+    case worldMap, savedMap, graph
     case trip, planner, plan, weekReview, tasks, calendarReview, week, goals, life, events, mail
     case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
     case projects, appsInventory, homelab, services, atlas, techMap, agents
@@ -49,6 +49,9 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .worldMap:
             SjelToolInfo(name: "map", title: "Map", symbol: "map", group: nil, route: .map(record: nil),
                          palette: .init(subtitle: "Places, trips, films, events and people to stay with"))
+        case .savedMap:
+            SjelToolInfo(name: "map-offline", title: "Offline Map", symbol: "map.fill", group: .plan, route: .today,
+                         palette: .init(subtitle: "The native map of the records that this Mac saved"))
         case .outfits:
             SjelToolInfo(name: "outfits", title: "Outfits", symbol: "hanger", group: .home, route: .outfits,
                          palette: .init(subtitle: "An idea for today and saved sets from your gear"))
@@ -130,7 +133,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
     /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
-    private static let quiet: Set<SjelTool> = [.planner, .tasks, .week, .life, .sonyHeadphones, .wishlist, .roomsWeb, .places, .investments, .documents,
+    private static let quiet: Set<SjelTool> = [.savedMap, .planner, .tasks, .week, .life, .sonyHeadphones, .wishlist, .roomsWeb, .places, .investments, .documents,
                                                .projects, .homelab, .services, .atlas, .techMap, .agents]
 
     var isShownByDefault: Bool { !Self.quiet.contains(self) }
@@ -150,6 +153,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     /// Sidebar rows that hold several tools, as tabs in the window toolbar. The row's own tool
     /// comes first. Apps & Security contributes one tab per section, so the window shows one tab bar.
     static let rowTabs: [SjelTool: [SjelRowTab]] = [
+        .worldMap: [SjelRowTab(title: "Map", tool: .worldMap), SjelRowTab(title: "Offline", tool: .savedMap)],
         .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
         .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week)],
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],

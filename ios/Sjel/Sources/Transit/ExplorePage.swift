@@ -11,6 +11,8 @@ struct ExplorePage: View {
     let tracker: TripTracker
     /// The record that a link or another page named.
     @Binding var chosen: String?
+    /// Leads back to the map of the web app. Nil where there is none.
+    var openFullMap: (() -> Void)?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var height
@@ -96,6 +98,7 @@ struct ExplorePage: View {
                 .accessibilityIdentifier("sjel.explore.view")
                 .disabled(reviewing && path.isEmpty)
                 Menu("Map Options", systemImage: "ellipsis") {
+                    if let openFullMap { Button("Open the Full Map", systemImage: "map", action: openFullMap) }
                     if !wantsPeople, let copy, !copy.isOld(), model.problem == nil, !copy.suggestions.isEmpty {
                         let count = copy.suggestions.count
                         Button("Review Film Links (\(count))", systemImage: "film") {

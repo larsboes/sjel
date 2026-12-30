@@ -14,6 +14,7 @@ struct LibraryTab: View {
                     case .web(let area): WebAreaPage(area: area)
                     case .more: MoreScreensPage()
                     case .travel: TravelPage(services: services, navigator: navigator)
+                    case .savedMap: SavedMapPage(services: services)
                     case .bike: VanMoofView(bike: services.bike, audioInUse: audioInUse)
                     case .places: PlacesPage(store: Vault.records).webPage(.places)
                     case .inbox: InboxTriageView()

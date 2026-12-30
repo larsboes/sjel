@@ -17,6 +17,7 @@ struct MapTab: View {
             } else {
                 SjelWebScreen(server: Vault.webApp, area: .world, record: record) { isAway = true }
                     .navigationTitle(SjelWebArea.world.title)
+                    .toolbarTitleDisplayMode(.inline)
                     .id(record)
                     .onAppear(perform: take)
                     .onChange(of: services.plan.chosenOnMap) { take() }

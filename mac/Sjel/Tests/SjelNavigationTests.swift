@@ -36,6 +36,7 @@ enum SjelNavigationTests {
         #expect(SjelTool.gear.shownTabs(open: .gear).map(\.tool) == [.gear, .outfits])
         #expect(SjelTool.gear.shownTabs(open: .wishlist).map(\.tool) == [.gear, .outfits, .wishlist])
         #expect(SjelTool.rooms.shownTabs(open: .rooms).isEmpty, "one tab needs no bar")
+        #expect(SjelTool.savedMap.sidebarRow == .worldMap && SjelTool.worldMap.shownTabs(open: .worldMap).isEmpty)
         #expect(SjelTool.allCases.filter { $0.isShownByDefault && $0.sidebarRow == $0 }.count == 18, "a new row must earn its place in the sidebar")
     }
 

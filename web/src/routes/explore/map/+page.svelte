@@ -333,6 +333,7 @@
 				bind:this={field} bind:value={query} oninput={() => (picked = 0)} onkeydown={searchKey}
 				type="search" placeholder="Find a place, trip or film" aria-label="Find on the map" autocomplete="off" role="combobox" aria-expanded={found.length > 0} aria-controls="found" aria-activedescendant={found[picked] ? `found-${picked}` : undefined}
 			/>
+			<a class="button icon" aria-label="Graph" href="/explore{selected && !isPrivate(selected) ? `?at=${encodeURIComponent(selected)}` : ''}">{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
 			<button class="button icon" aria-label="Layers" aria-expanded={panel} onclick={() => (panel = !panel)}>{@render symbol('m12 4 8.500 4.500-8.500 4.500-8.500-4.500ZM4 12.500l8 4.250 8-4.250M4 16.250l8 4.250 8-4.250')}</button>
 		</div>
 		<div id="found" class={['found', 'glass', { none: !query.trim() }]} role="listbox" aria-label="Found">

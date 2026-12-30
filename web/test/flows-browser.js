@@ -36,6 +36,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByLabel('Path destination').selectOption('film:salt');
 			await tab.getByText('How they connect').waitFor();
 			await tab.getByText('Map', { exact: true }).filter({ has: tab.locator('input') }).click();
+			await tab.waitForURL(/\/explore\/map\?at=trip:/);
+			// The earlier map stays until the owner has compared both.
+			await tab.goto(origin + '/explore?view=outlines&at=trip:' + trip.split('/').at(-1), { waitUntil: 'networkidle' });
 			await tab.locator('.world .dot').first().waitFor();
 			await tab.locator('aside .row').filter({ hasText: 'Salt air' }).first().click();
 			await tab.getByText('Play a local copy').waitFor();
