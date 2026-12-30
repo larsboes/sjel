@@ -360,6 +360,20 @@ class ScanTests(unittest.TestCase):
         self.assertNotIn("Invented", out.getvalue() + err.getvalue())
         return code, out.getvalue()
 
+    def test_empty_scan_does_not_block_a_structure_with_walls_in_rooms(self):
+        objects = {"objects": []}
+        self.scan("2030-01-01", objects=objects, room={"walls": [], "floors": []})
+        self.scan(
+            "2030-01-02",
+            objects=objects,
+            structure={"walls": [], "rooms": [{"walls": [{}]}]},
+        )
+        code, text = self.run_main("--write")
+        self.assertEqual(code, 0)
+        self.assertIn("2030-01-01: empty scan, skipped", text)
+        self.assertEqual([body["stamp"] for _, _, body in self.sent], ["2030-01-02"])
+        self.assertEqual(self.run_main("--write", fail=True)[0], 1)
+
     def test_a_scan_is_sent_with_the_plan_of_all_rooms(self):
         objects = {"units": "meters", "objects": [{"id": "a"}]}
         self.scan("2026-01-31_1830", objects=objects, room={"r": 1}, structure={"s": 1})

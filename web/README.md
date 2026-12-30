@@ -641,7 +641,7 @@ especially under beams or sloping ceilings.
 | `objects` | The file `objects.json` as the iPhone writes it. It has the sizes, but no places. |
 | `plan` | The file `room.json` or `structure.json`. The app reads `walls`, `doors`, `windows`, `openings`, `floors` and `objects`, at the top or in `rooms`. |
 
-`web/send-scans --write` sends every scan of the vault that the app does not have. Photos and 3D models stay in the vault.
+`web/send-scans --write` sends new scans from the vault. It skips empty scans left by interrupted recordings. Photos and 3D models stay in the vault.
 It also sends a compressed copy of each [trained splat](../room-capture/README.md). A new training replaces the copy, and so does another start.
 
 | View | Shows |

@@ -80,6 +80,19 @@ def load(folder: Path) -> tuple[dict | None, str]:
             "objects": json.loads(objects.read_text(encoding="utf-8")),
             "plan": json.loads(plans[0].read_text(encoding="utf-8")),
         }
+        plan = upload["plan"]
+        # An interrupted RoomPlan session can leave a complete set of empty arrays.
+        if (
+            isinstance(plan, dict)
+            and plan.get("walls") == []
+            and not plan.get("rooms")
+            and upload["objects"]["objects"] == []
+            and not any(
+                plan.get(k)
+                for k in ("floors", "objects", "doors", "windows", "openings")
+            )
+        ):
+            return None, "empty scan, skipped"
         return upload, f"{len(upload['objects']['objects'])} objects"
     except (OSError, ValueError, KeyError, TypeError):
         return None, "a file cannot be read"
