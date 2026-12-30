@@ -246,27 +246,41 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
     return build.wait()
 
 
-def boot_simulator(*, unit: bool = False) -> bool:
+def simulator_hosts() -> set[str]:
+    result = subprocess.run(
+        ["pgrep", "-x", "launchd_sim"], capture_output=True, text=True
+    )
+    return set(result.stdout.split())
+
+
+def boot_simulator() -> bool:
     """Return whether this command started the simulator."""
     if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
         raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
-    # Keep wallpaper previews and system widget refreshes out of unit tests for this boot only.
-    jobs = ("com.apple.PosterBoard", "com.apple.chronod") if unit else ()
+    before = simulator_hosts()
     # This fails when the simulator is on. Any other problem shows up in the test run.
     boot = subprocess.run(
-        [
-            "xcrun",
-            "simctl",
-            "boot",
-            SIMULATOR_NAME,
-            *(f"--disabledJob={job}" for job in jobs),
-        ],
+        ["xcrun", "simctl", "boot", SIMULATOR_NAME],
         capture_output=True,
     )
-    # The start warms the chip as much as the tests do, so it ends before they begin.
-    subprocess.run(
-        ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
-    )
+    # Simulator services descend from launchd_sim, outside the build slot's process tree.
+    started = simulator_hosts() - before if boot.returncode == 0 else set()
+    host = started.pop() if len(started) == 1 else None
+    if (
+        host
+        and subprocess.run(
+            ["taskpolicy", "-b", "-p", host], capture_output=True
+        ).returncode
+    ):
+        eprint("Could not lower simulator priority.")
+        host = None
+    try:
+        subprocess.run(
+            ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
+        )
+    finally:
+        if host and host in simulator_hosts():
+            subprocess.run(["taskpolicy", "-B", "-p", host], capture_output=True)
     return boot.returncode == 0
 
 
@@ -512,7 +526,7 @@ def unit_tests(classes: list[str]) -> int:
         [*options, "-only-testing:SjelTests", "build-for-testing"], slot
     ):
         return status
-    started = boot_simulator(unit=True)
+    started = boot_simulator()
     try:
         calm_simulator()
         status = run_tests(

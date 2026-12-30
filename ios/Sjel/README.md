@@ -306,9 +306,9 @@ install identity. The `Sjel` scheme and product names remain stable.
 
 Run the device-discovery and deploy tests (`tests/test_*.py`) and the app unit tests (`SjelTests` on the iPhone 18 Pro simulator):
 `bash deploy.sh --test`.
-Unit tests build before starting the simulator. A fresh unit test boot skips wallpaper previews and system widget refreshes.
-UI tests use a normal boot. The [build slot](../../shell/README.md#build-load) checks the temperature again before testing.
-The command shuts down the simulator only if it started it.
+Unit and UI tests build before starting the simulator. They lower a new simulator host's priority during boot.
+The [build slot](../../shell/README.md#build-load) checks the temperature again before testing.
+The unit test command shuts down the simulator only if it started it.
 With the English speech model installed on a Mac, `bash tests/check-quick-note-transcription.sh`
 checks the same transcription code with synthetic speech. Test the microphone and permission
 flow separately on an iPhone.

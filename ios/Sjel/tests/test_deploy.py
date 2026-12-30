@@ -119,26 +119,34 @@ class DeployTests(unittest.TestCase):
         with patch.object(deploy.subprocess, "run") as call:
             call.return_value.returncode = 1
             with self.assertRaises(deploy.DeployError):
-                deploy.boot_simulator(unit=True)
+                deploy.boot_simulator()
             call.assert_called_once_with(
                 [str(deploy.SHELL / "build-slot"), "--before-simulator"]
             )
 
-    def test_only_unit_boot_skips_wallpaper_and_widget_refreshes(self):
-        with patch.object(deploy.subprocess, "run") as call:
+    def test_only_lower_priority_for_one_new_simulator_until_it_boots(self):
+        with (
+            patch.object(deploy.subprocess, "run") as call,
+            patch.object(
+                deploy,
+                "simulator_hosts",
+                side_effect=[{"4"}, {"4", "5"}, {"4", "5"}, set(), {"6", "7"}, {"4"}],
+            ),
+        ):
             call.return_value.returncode = 0
-            self.assertTrue(deploy.boot_simulator(unit=True))
             self.assertTrue(deploy.boot_simulator())
-        boot = ["xcrun", "simctl", "boot", deploy.SIMULATOR_NAME]
+            self.assertTrue(deploy.boot_simulator())
+            call.return_value.returncode = 0
+            call.side_effect = [
+                subprocess.CompletedProcess([], code) for code in (0, 1, 0)
+            ]
+            self.assertFalse(deploy.boot_simulator())
+        policies = [
+            c.args[0] for c in call.call_args_list if c.args[0][0] == "taskpolicy"
+        ]
         self.assertEqual(
-            call.call_args_list[1].args[0],
-            [
-                *boot,
-                "--disabledJob=com.apple.PosterBoard",
-                "--disabledJob=com.apple.chronod",
-            ],
+            policies, [["taskpolicy", flag, "-p", "5"] for flag in ("-b", "-B")]
         )
-        self.assertEqual(call.call_args_list[4].args[0], boot)
 
     def test_unit_build_failure_never_boots_and_only_our_simulator_stops(self):
         with (
@@ -152,7 +160,7 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(deploy.unit_tests([]), 65)
             boot.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
-            boot.assert_called_once_with(unit=True)
+            boot.assert_called_once_with()
             call.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
             call.assert_called_once_with(
