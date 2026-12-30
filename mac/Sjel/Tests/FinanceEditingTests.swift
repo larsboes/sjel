@@ -278,7 +278,7 @@ import Testing
         _ = await editor.save([.category(id: "p1", category: "expenses:food:groceries", scope: .merchant)], effect: .payments) { _ in "Sorted 7 payments into Food: Groceries. New imports from Rewe Markt go there too." }
         await editor.refreshing?.value
         let view = FinanceView(store: store)
-        for scheme in [ColorScheme.light, .dark] {
+        for scheme in TodaySnapshotTests.schemes {
             for width in [CGFloat(700), 1600] {
                 for tab in [FinanceTab.spending, .plan, .investments, .accounts] {
                     try autoreleasepool { try draw(view.page(tab, width: width), width, scheme, "edit-\(tab.rawValue)-\(Int(width))") }
@@ -294,7 +294,7 @@ import Testing
         let editor = try FinanceFixtures.editor(), values = try FinanceFixtures.values, open = try FinanceFixtures.payments
         await editor.history.refresh()
         let day = try #require(FinanceDay.date("2026-12-22"))
-        for scheme in [ColorScheme.light, .dark] {
+        for scheme in TodaySnapshotTests.schemes {
             try draw(FinanceCategoryForm(payment: open.payments[1], categories: open.categories, editor: editor, selection: "expenses:food:groceries"), 460, scheme, "form-category-merchant")
             try draw(FinanceCategoryForm(payment: open.payments[0], categories: open.categories, editor: editor, search: "lodging: alps", selection: "expenses:lodging:alps"), 460, scheme, "form-category-new")
             try draw(FinanceRulesForm(rules: try #require(values.rules), editor: editor), 460, scheme, "form-rules")
@@ -321,7 +321,7 @@ import Testing
         for (name, files) in runs {
             let editor = try FinanceFixtures.editor(FinanceEditScript(inbox: [.success(try FinanceFixtures.inbox(files, change: "c1"))]))
             await editor.add([URL(filePath: "/sample/activity.csv")])
-            for scheme in [ColorScheme.light, .dark] { try draw(FinanceIntakeSheet(editor: editor) {}, 620, scheme, "files-\(name)") }
+            for scheme in TodaySnapshotTests.schemes { try draw(FinanceIntakeSheet(editor: editor) {}, 620, scheme, "files-\(name)") }
         }
         let wrong = try FinanceFixtures.editor(FinanceEditScript(inbox: [
             .success(try FinanceFixtures.inbox([file("activity.csv", "needs", "Amex", "liabilities:card:amex", "", 21, 0, ["balances"], "[]")])),

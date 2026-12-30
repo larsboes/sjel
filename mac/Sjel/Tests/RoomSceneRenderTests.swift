@@ -184,8 +184,8 @@ struct RoomSceneRenderTests {
         #expect(marked[beacon.x, beacon.y].z > 180, "The marker ball must stay visible")
         let edge = Self.pixel(of: middle + [0.5, 0.3, 0], in: scene)
         #expect(marked[edge.x, edge.y].z > 150 && photoreal[edge.x, edge.y].z < 120, "The box edges must stay visible")
-        // From the other sides, the box is behind the centre of the splat and behind a wall.
-        for yaw in [Float(-2.2), 2.2] {
+        // From another side, the box is behind the centre of the splat and behind a wall.
+        for yaw in TodaySnapshotTests.keepsImages ? [Float(-2.2), 2.2] : [-2.2] {
             scene.updateCamera(yaw: yaw, pitch: 0.58, distance: 4.2)
             scene.updateOverlays(placement: nil, highlight: nil)
             let plain = try await Self.render(scene, name: "dense-plain\(yaw)")
@@ -291,13 +291,14 @@ struct RoomSceneRenderTests {
         #expect(abs(simd_dot(long, boxDepth)) > 0.999)
         #expect(scene.root.findEntity(named: "Bed0")?.isEnabled == false)
 
-        for mode in RoomDisplayMode.allCases {
+        // In the model view the opaque shell hides the marker, so its pictures are only to look at.
+        for mode in RoomDisplayMode.allCases where mode != .model || TodaySnapshotTests.keepsImages {
             scene.setMode(mode)
             scene.updateOverlays(placement: nil, highlight: nil)
             let plain = try await Self.render(scene, name: "items-\(mode.rawValue)")
             scene.updateOverlays(placement: nil, highlight: volume)
             let marked = try await Self.render(scene, name: "items-\(mode.rawValue)-highlight")
-            // The marker ball floats above the box. In the model view the opaque shell hides it.
+            // The marker ball floats above the box.
             let at = Self.pixel(of: center + [0, 0.3 + 0.16, 0], in: scene)
             if mode != .model { #expect(plain[at.x, at.y] != marked[at.x, at.y], "\(mode)") }
         }

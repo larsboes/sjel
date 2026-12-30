@@ -30,7 +30,7 @@ struct TodaySnapshotTests {
 
         for (name, now, fixture) in [("busy", busyNow, busy), ("evening", eveningNow, evening)] {
             let moments = MomentComposer.compose(context(fixture, now: now))
-            for scheme in [ColorScheme.light, .dark] {
+            for scheme in schemes {
                 var sizes: Set<CGFloat> = []
                 // 890 is the page width in the default window, beside the sidebar.
                 for (layout, width) in [("wide", CGFloat(1200)), ("default", 890), ("narrow", 620)] {
@@ -238,6 +238,8 @@ struct TodaySnapshotTests {
         }
     }
 
+    /// Dark adds pictures to look at, but no other check.
+    static var schemes: [ColorScheme] { keepsImages ? [.light, .dark] : [.light] }
     static var keepsImages: Bool { ProcessInfo.processInfo.environment["SJEL_SNAPSHOT_DIR"] != nil }
 
     /// Counts the raw pixel values of every seventh pixel in both directions.

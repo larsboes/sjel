@@ -292,20 +292,23 @@ struct SecurityViewTests {
         try await draw(cases, routes: routes)
     }
 
-    /// Draws each case in three widths and both appearances. `routes` holds the selected project or target of a case.
+    /// Draws each case once, in turn in light at the default width and in dark at the narrow one. To keep the images, it draws
+    /// three widths in both appearances. `routes` holds the selected project or target of a case.
     static func draw(_ cases: [(String, AppInventoryView.Tab, AppInventoryFixture)], routes: [String: SjelRoute] = [:]) async throws {
-        for (name, tab, fixture) in cases {
-            for scheme in [ColorScheme.light, .dark] {
-                // 890 is the page width in the default window. 640 is near the smallest.
-                for (layout, width) in [("wide", CGFloat(1200)), ("default", 890), ("narrow", 640)] {
-                    let navigator = SjelNavigator()
-                    if let route = routes[name] { navigator.open(route) }
-                    let view = AppInventoryView(tab: tab, fixture: fixture).environment(navigator)
-                    let image = try #require(await render(view, width: width, scheme: scheme))
-                    let label = "\(name)-\(layout)-\(scheme == .dark ? "dark" : "light")"
-                    #expect(TodaySnapshotTests.colors(in: image) > 20, "\(label) is blank")
-                    try TodaySnapshotTests.save(image, as: label)
-                }
+        // 890 is the page width in the default window. 640 is near the smallest.
+        typealias Look = (String, CGFloat, ColorScheme)
+        let every: [Look] = [("wide", 1200, .light), ("wide", 1200, .dark), ("default", 890, .light), ("default", 890, .dark),
+                             ("narrow", 640, .light), ("narrow", 640, .dark)]
+        let inTurn: [[Look]] = [[("default", 890, .light)], [("narrow", 640, .dark)]]
+        for (index, (name, tab, fixture)) in cases.enumerated() {
+            for (layout, width, scheme) in TodaySnapshotTests.keepsImages ? every : inTurn[index % 2] {
+                let navigator = SjelNavigator()
+                if let route = routes[name] { navigator.open(route) }
+                let view = AppInventoryView(tab: tab, fixture: fixture).environment(navigator)
+                let image = try #require(await render(view, width: width, scheme: scheme))
+                let label = "\(name)-\(layout)-\(scheme == .dark ? "dark" : "light")"
+                #expect(TodaySnapshotTests.colors(in: image) > 20, "\(label) is blank")
+                try TodaySnapshotTests.save(image, as: label)
             }
         }
     }

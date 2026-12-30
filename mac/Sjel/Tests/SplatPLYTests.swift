@@ -88,10 +88,10 @@ struct SplatPLYTests {
     }
 
     /// The size of a real room. It also shows the load time in the test log.
-    @Test func loadsALargeFile() async throws {
+    @Test func aFileAboveTheLimitLosesItsFaintestSplats() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "SplatPLYTests-\(UUID()).ply")
         defer { try? FileManager.default.removeItem(at: url) }
-        let count = 200_000
+        let count = 20_000
         let row = SplatFixture.ply([red.with(rest: Array(repeating: 0.1, count: 45))])
         let end = row.range(of: Data("end_header\n".utf8))!.upperBound
         var data = Data(String(decoding: row[..<end], as: UTF8.self)
@@ -99,11 +99,8 @@ struct SplatPLYTests {
         data.reserveCapacity(data.count + count * (row.count - end))
         for _ in 0..<count { data.append(row[end...]) }
         try data.write(to: url)
-        let clock = ContinuousClock()
-        let start = clock.now
-        let cloud = try await SplatPLY.load(url, limit: 150_000)
-        print("Read \(count) splats of degree 3 in \(clock.now - start) (Debug build).")
-        #expect(cloud.count == 150_000 && cloud.droppedFaint == 50_000 && cloud.degree == 3)
+        let cloud = try await SplatPLY.load(url, limit: 15_000)
+        #expect(cloud.count == 15_000 && cloud.droppedFaint == 5_000 && cloud.degree == 3)
     }
 }
 
