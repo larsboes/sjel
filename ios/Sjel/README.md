@@ -307,8 +307,9 @@ install identity. The `Sjel` scheme and product names remain stable.
 
 Run the device-discovery and deploy tests (`tests/test_*.py`) and the app unit tests (`SjelTests` on the iPhone 18 Pro simulator):
 `bash deploy.sh --test`.
-Unit and UI tests build before starting the simulator. Both lower a new simulator host's priority only during boot.
-They restore normal priority before launching the runner so timers and connection deadlines work.
+Unit and UI tests build before starting the simulator. A cool Mac starts it at normal priority.
+On a warm Mac, only the first `QUIET_BOOT_SECONDS` of a fresh boot run at lower priority.
+Normal priority avoids delays in data migration, timers and runner connections.
 If restoration fails, the command requests shutdown of the simulator it started and reports the failure.
 The [build slot](../../shell/README.md#build-load) checks the temperature again before testing.
 The unit test command shuts down the simulator only if it started it.

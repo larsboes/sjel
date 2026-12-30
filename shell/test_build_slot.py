@@ -382,8 +382,31 @@ done
             )
             self.assertEqual(len(asked), 3)
 
+    def test_simulator_priority_depends_on_temperature_after_waiting(self):
+        for reading, priority in [
+            (build_slot.RESUME_DEGREES, "normal"),
+            (build_slot.START_DEGREES, "background"),
+        ]:
+            with (
+                mock.patch.object(build_slot, "meter", return_value="macmon"),
+                mock.patch.object(build_slot.subprocess, "run") as read,
+                mock.patch.object(build_slot.time, "sleep"),
+                mock.patch.object(
+                    build_slot.time, "monotonic", side_effect=[0, 0, 0, 6, 6]
+                ),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                read.return_value.stdout = json.dumps(
+                    {"temp": {"cpu_temp_avg": reading}}
+                )
+                self.assertTrue(
+                    build_slot.wait_for_a_cool_start(["--before-simulator"])
+                )
+                self.assertEqual(output.getvalue().strip(), priority)
+
     def test_simulator_needs_more_headroom_than_a_running_test(self):
         with (
+            contextlib.redirect_stdout(io.StringIO()) as output,
             mock.patch.object(build_slot, "meter", return_value="macmon"),
             mock.patch.object(build_slot.subprocess, "run") as read,
             mock.patch.object(build_slot.time, "sleep"),
@@ -399,6 +422,7 @@ done
             ]
             self.assertTrue(build_slot.wait_for_a_cool_start(["--before-simulator"]))
             self.assertEqual(read.call_count, 3)
+            self.assertEqual(output.getvalue().strip(), "normal")
 
     def seconds_until_a_cool_start(self, warmth):
         """How long a test run waits when the chip has warmth(second)."""

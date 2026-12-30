@@ -37,6 +37,8 @@ WEB_URL = Path.home() / ".config/sjel/web-url"
 RECEIPT = HERE / ".build/last-iphone-app"
 # A test that hangs fails after this time and does not block the other builds.
 TEST_SECONDS = 300
+# Limit the first burst. Background priority can stall first-boot migration.
+QUIET_BOOT_SECONDS = 10
 SIMULATOR_NAME = "iPhone 18 Pro"
 SIMULATOR = f"platform=iOS Simulator,name={SIMULATOR_NAME}"
 SHELL = HERE.parent.parent / "shell"
@@ -259,16 +261,27 @@ def shutdown_simulator() -> None:
 
 def boot_simulator() -> bool:
     """Return whether this command started the simulator."""
-    if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
+    start = subprocess.run(
+        [str(SHELL / "build-slot"), "--before-simulator"],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    if start.returncode:
         raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
-    before = simulator_hosts()
+    before = simulator_hosts() if start.stdout.strip() == "background" else None
     # This fails when the simulator is on. Any other problem shows up in the test run.
     boot = subprocess.run(
         ["xcrun", "simctl", "boot", SIMULATOR_NAME],
         capture_output=True,
     )
     # Simulator services descend from launchd_sim, outside the build slot's process tree.
-    started = simulator_hosts() - before if boot.returncode == 0 else set()
+    if boot.returncode == 0 and before is None:
+        eprint("Started the simulator at normal priority.")
+    started = (
+        simulator_hosts() - before
+        if before is not None and boot.returncode == 0
+        else set()
+    )
     host = started.pop() if len(started) == 1 else None
     if (
         host
@@ -278,10 +291,16 @@ def boot_simulator() -> bool:
     ):
         eprint("Could not lower simulator priority.")
         host = None
+    monitor = ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME]
+    ready = None
     try:
-        ready = subprocess.run(
-            ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
-        )
+        if host:
+            ready = subprocess.run(
+                monitor, capture_output=True, timeout=QUIET_BOOT_SECONDS
+            )
+    except subprocess.TimeoutExpired:
+        # Only the status command timed out. The simulator continues booting.
+        pass
     finally:
         # A test runner launched at background priority can miss timers and connection deadlines.
         if host and host in simulator_hosts():
@@ -294,6 +313,13 @@ def boot_simulator() -> bool:
                     "Could not restore simulator priority. Retry the test."
                 )
             eprint("Restored normal simulator priority before testing.")
+    if ready is None:
+        try:
+            ready = subprocess.run(monitor, capture_output=True, timeout=TEST_SECONDS)
+        except subprocess.TimeoutExpired:
+            if boot.returncode == 0:
+                shutdown_simulator()
+            raise DeployError("Simulator startup timed out. Retry the test.") from None
     if ready.returncode:
         if boot.returncode == 0:
             shutdown_simulator()

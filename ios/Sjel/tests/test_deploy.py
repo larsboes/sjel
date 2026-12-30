@@ -121,7 +121,9 @@ class DeployTests(unittest.TestCase):
             with self.assertRaises(deploy.DeployError):
                 deploy.boot_simulator()
             call.assert_called_once_with(
-                [str(deploy.SHELL / "build-slot"), "--before-simulator"]
+                [str(deploy.SHELL / "build-slot"), "--before-simulator"],
+                stdout=subprocess.PIPE,
+                text=True,
             )
 
     def test_unit_simulator_restores_priority_before_the_test_runner_starts(self):
@@ -129,7 +131,7 @@ class DeployTests(unittest.TestCase):
 
         def run(args, **kwargs):
             events.append(args)
-            return subprocess.CompletedProcess(args, 0)
+            return subprocess.CompletedProcess(args, 0, stdout="background\n")
 
         def test(*args):
             events.append(["test"])
@@ -157,13 +159,54 @@ class DeployTests(unittest.TestCase):
             ],
         )
 
+    def test_cool_boot_keeps_normal_priority_and_ends_a_stalled_start(self):
+        with (
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "simulator_hosts") as hosts,
+        ):
+            ok = subprocess.CompletedProcess([], 0, stdout="normal\n")
+            run.side_effect = [
+                ok,
+                ok,
+                subprocess.TimeoutExpired("bootstatus", deploy.TEST_SECONDS),
+                ok,
+            ]
+            with self.assertRaisesRegex(deploy.DeployError, "timed out"):
+                deploy.boot_simulator()
+            hosts.assert_not_called()
+            self.assertEqual(
+                run.call_args.args[0],
+                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
+            )
+
+    def test_long_boot_restores_priority_before_waiting_for_migration(self):
+        with (
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}, {"5"}]),
+        ):
+            ok = subprocess.CompletedProcess([], 0, stdout="background\n")
+            run.side_effect = [
+                ok,
+                ok,
+                ok,
+                subprocess.TimeoutExpired("bootstatus", deploy.QUIET_BOOT_SECONDS),
+                ok,
+                ok,
+            ]
+            self.assertTrue(deploy.boot_simulator())
+            short, restore, long = run.call_args_list[-3:]
+            self.assertEqual(short.kwargs["timeout"], deploy.QUIET_BOOT_SECONDS)
+            self.assertEqual(restore.args[0], ["taskpolicy", "-B", "-p", "5"])
+            self.assertEqual(long.args, short.args)
+            self.assertEqual(long.kwargs["timeout"], deploy.TEST_SECONDS)
+
     def test_failed_restore_closes_our_simulator_instead_of_running_throttled(self):
         with (
             patch.object(deploy.subprocess, "run") as run,
             patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}, {"5"}]),
         ):
             run.side_effect = lambda args, **kwargs: subprocess.CompletedProcess(
-                args, int("-B" in args)
+                args, int("-B" in args), stdout="background"
             )
             with self.assertRaisesRegex(
                 deploy.DeployError, "restore simulator priority"
@@ -181,7 +224,8 @@ class DeployTests(unittest.TestCase):
             patch.object(deploy, "shutdown_simulator") as shutdown,
         ):
             run.side_effect = [
-                subprocess.CompletedProcess([], code) for code in (0, 1, 1)
+                subprocess.CompletedProcess([], code, stdout="normal")
+                for code in (0, 1, 1)
             ]
             with self.assertRaisesRegex(deploy.DeployError, "startup failed"):
                 deploy.boot_simulator()
@@ -197,11 +241,12 @@ class DeployTests(unittest.TestCase):
             ),
         ):
             call.return_value.returncode = 0
+            call.return_value.stdout = "background"
             self.assertTrue(deploy.boot_simulator())
             self.assertTrue(deploy.boot_simulator())
-            call.return_value.returncode = 0
             call.side_effect = [
-                subprocess.CompletedProcess([], code) for code in (0, 1, 0)
+                subprocess.CompletedProcess([], code, stdout="background")
+                for code in (0, 1, 0)
             ]
             self.assertFalse(deploy.boot_simulator())
         policies = [
