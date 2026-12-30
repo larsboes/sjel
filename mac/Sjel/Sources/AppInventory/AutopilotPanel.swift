@@ -104,6 +104,7 @@ extension AppInventoryView {
         case "upstream": "arrow.triangle.branch"
         case "tools": "wrench.and.screwdriver"
         case "eol": "hourglass"
+        case "actions": "gearshape.2"
         default: "circle"
         }
     }

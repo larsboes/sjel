@@ -51,6 +51,11 @@ def fetch(url: str, limit: int | None = None) -> tuple[int, dict[str, str], byte
     except urllib.error.HTTPError as error:
         with error:
             return error.code, dict(error.headers), error.read(limit)
+    except OSError as error:
+        # The address can hold the ID of a record, so only the category and the kind of error go out.
+        reason = getattr(error, "reason", error)
+        kind = type(reason if isinstance(reason, OSError) else error).__name__
+        raise Failed(f"The server did not answer for {label(url)} ({kind}).") from None
 
 
 def label(path: str) -> str:

@@ -2079,6 +2079,53 @@ def workflow_repos(overview: dict[str, Any]) -> dict[Path, tuple[str, str]]:
     return repos
 
 
+SCHEDULE_FAILED = ("failure", "timed_out", "startup_failure")
+
+
+def run_scheduled_checks(
+    overview: dict[str, Any], *, offline: bool, checked: set[str]
+) -> list[dict]:
+    """Report each scheduled workflow of my repositories whose newest finished run failed.
+
+    GitHub runs them at night, so nobody waits for the result. A later run that passes resolves the event.
+    Without an answer from GitHub an older event stays.
+    """
+    events: list[dict] = []
+    if offline:
+        return events
+    for root, (policy, _) in workflow_repos(overview).items():
+        # GitHub keeps the runs of a deleted workflow, so only a file that still has a schedule counts.
+        scheduled = {
+            f.relative_to(root).as_posix()
+            for f in (root / ".github/workflows").glob("*.y*ml")
+            if "schedule:" in f.read_text(errors="replace")
+        }
+        slug = _github_slug(root) if policy == "auto" and scheduled else ""
+        answer = slug and _gh_api(
+            f"repos/{slug}/actions/runs?event=schedule&status=completed&per_page=30",
+            ".workflow_runs[] | [.path, .id, .conclusion, .name, .html_url] | @tsv",
+        )
+        if not answer:
+            continue
+        checked.add(f"scheduled:{slug}:")
+        newest: dict[str, list[str]] = {}
+        for line in answer.splitlines():
+            row = line.split("\t")
+            newest.setdefault(row[0], row)
+        for path, number, conclusion, title, url in newest.values():
+            if path in scheduled and conclusion in SCHEDULE_FAILED:
+                events.append(
+                    event(
+                        f"scheduled:{slug}:{path}:{number}",
+                        "actions",
+                        "action",
+                        f"{root.name}: the scheduled run of {title} failed on GitHub",
+                        f"Open {url} for the failed job.",
+                    )
+                )
+    return events
+
+
 def dependabot_covers_actions(root: Path) -> bool:
     return any(
         "github-actions" in f.read_text(errors="replace")
@@ -2615,6 +2662,7 @@ STAGE_LABELS = {
     "tools": "Updating global tools",
     "eol": "Checking toolchain end of life",
     "actions": "Checking GitHub Actions",
+    "scheduled": "Checking scheduled runs on GitHub",
     "client-reports": "Writing client reports",
     "prune-worktrees": "Pruning stale guest worktrees",
     "rescan": "Verifying the fixes",
@@ -2775,6 +2823,11 @@ def _run_stages(
     events += stage("eol", lambda: run_toolchain_eol(overview, offline=offline), [])
     events += stage(
         "actions", lambda: run_actions(overview, apply=can_change, offline=offline), []
+    )
+    events += stage(
+        "scheduled",
+        lambda: run_scheduled_checks(overview, offline=offline, checked=checked),
+        [],
     )
     if apply:
         events += stage(

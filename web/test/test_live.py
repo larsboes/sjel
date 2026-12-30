@@ -3,10 +3,12 @@
 import json
 import sys
 import threading
+import urllib.error
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
+from unittest.mock import patch
 
 from test_trips import load
 
@@ -112,6 +114,21 @@ class LiveTests(unittest.TestCase):
         self.assertEqual((code, "no problem" in text), (0, True), text)
         self.assertLessEqual(self.pages.keys(), set(self.asked))
         self.assertIn("1 trips, 1 stops, 2 packed lines, 1 rooms, 1 pieces", text)
+
+    def test_a_lost_connection_names_the_page_and_the_error(self):
+        whole = self.live.urllib.request.urlopen
+
+        def lost(url, timeout):
+            if "/rooms/" in url:
+                raise urllib.error.URLError(ConnectionResetError("Invented flat"))
+            return whole(url, timeout=timeout)
+
+        with patch.object(self.live.urllib.request, "urlopen", lost):
+            code, text = self.check()
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "did not answer for /rooms/…/2026-01-31 (ConnectionResetError)", text
+        )
 
     def test_only_a_trained_room_needs_a_readable_splat(self):
         path = "/rooms/Invented%20flat/2026-01-31/splat"

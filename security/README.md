@@ -423,6 +423,9 @@ to the commit they point to now, so the code does not change. It commits only th
 files. Major updates and branch references (`@main`) are reported. `watch` repositories get a
 report only. Repositories whose Dependabot config covers `github-actions` are left to Dependabot.
 
+**Scheduled runs.** For each `auto` repository it asks GitHub for the newest finished run of each scheduled workflow.
+A failed one becomes an event with its link. The event goes away after a later scheduled run that passes.
+
 **Client reports.** On the first run of each month it writes one dependency report per `watch`
 repository to `Clients/<repo> YYYY-MM.md` next to `autopilot.md`, linked to the client's
 project note in the vault. It lists open advisories, Dependabot alerts, runtime end-of-life and

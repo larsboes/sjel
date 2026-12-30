@@ -3529,6 +3529,42 @@ class TestAutopilotActions(unittest.TestCase):
                 ],
             )
 
+    def test_a_failed_scheduled_run_is_reported_until_one_passes(self) -> None:
+        def row(workflow: str, run: str, result: str) -> str:
+            return f"{workflow}\t{run}\t{result}\tApps\thttps://example.invalid/{run}"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp)
+            ov = {"projects": [{"name": "proj", "path": str(repo), "policy": "auto"}]}
+
+            def read(answer: str) -> tuple[list[str], set[str]]:
+                checked: set[str] = set()
+                with mock.patch.multiple(
+                    autopilot,
+                    _github_slug=lambda _root: "someone/proj",
+                    _gh_api=lambda _path, _jq: answer,
+                ):
+                    events = autopilot.run_scheduled_checks(
+                        ov, offline=False, checked=checked
+                    )
+                return [e["key"] for e in events], checked
+
+            night = ".github/workflows/night.yml"
+            failed = "\n".join(
+                [
+                    row(night, "12", "failure"),
+                    row(night, "11", "success"),
+                    row("gone.yml", "3", "failure"),
+                ]
+            )
+            self.assertEqual(read(failed), ([], set()), "no workflow has a schedule")
+            (repo / ".github/workflows/night.yml").write_text("on:\n  schedule:\n")
+            prefix = "scheduled:someone/proj:"
+            self.assertEqual(read(failed), ([f"{prefix}{night}:12"], {prefix}))
+            passed = row(night, "13", "success") + "\n" + failed
+            self.assertEqual(read(passed), ([], {prefix}))
+            self.assertEqual(read(""), ([], set()), "no answer resolves nothing")
+
     def test_run_actions_commits_updates_and_pins_major_tags(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = self._repo(tmp)
