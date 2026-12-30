@@ -535,11 +535,16 @@ def running_pid(app: Path) -> int | None:
 
 def request_quit() -> None:
     """Asks the running Sjel to quit, as Cmd-Q does: it saves its state first."""
-    subprocess.run(
+    asked = subprocess.run(
         ["osascript", "-e", f'tell application id "{APP_ID}" to quit'],
-        check=True,
         capture_output=True,
+        text=True,
     )
+    if asked.returncode:
+        raise BuildError(
+            "Sjel did not quit. Close its open dialog or sheet, then install again. "
+            f"macOS says: {asked.stderr.strip()}"
+        )
 
 
 def install_and_relaunch(build_id: str) -> str:

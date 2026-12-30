@@ -6,7 +6,7 @@ import Photos
 import SwiftUI
 import UserNotifications
 
-private enum PermissionState: Equatable {
+enum PermissionState: Equatable {
     case checking, notRequested, allowed, limited(String), denied, restricted, unknown
 
     var title: String {
@@ -38,7 +38,7 @@ private enum PermissionState: Equatable {
     }
 }
 
-private enum MacPermission: String, CaseIterable, Identifiable {
+enum MacPermission: String, CaseIterable, Identifiable {
     case photos = "Photos"
     case calendars = "Calendars"
     case reminders = "Reminders"

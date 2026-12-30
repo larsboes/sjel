@@ -23,6 +23,7 @@ struct MacPlanPagesTests {
         for scheme in [ColorScheme.light, .dark] {
             try await draw(TasksPage(books.tasks, goals: books.goals.records, hour: 9, note: { _ in }), "tasks", scheme)
             try await draw(EventsPage(books.events, hour: 9), "events", scheme)
+            try await draw(ReminderImportSheet(book: books.tasks, denied: true), "reminders-access", scheme)
             try await draw(WeekReviewPage(tasks: books.tasks, events: books.events, goals: books.goals.records, calendarEvents: [], hour: 9), "week", scheme)
             try await draw(GoalsPage(books, hour: 9, planned: [PlanSample.id(11): .now + 86_400], slots: { _ in AnyView(EmptyView()) }), "goals", scheme)
             try await draw(OutfitsPage(gear: gear, book: books.outfits, hour: 9), "outfits", scheme)
