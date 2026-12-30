@@ -15,7 +15,7 @@ final class HomelabUITests: XCTestCase {
         let row = app.buttons["sjel.library.\(link)"].firstMatch
         XCTAssertTrue(row.appears(within: 5))
         if link == "projects" { capture("library") }
-        for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        app.reach(row)
         row.tap()
         return app
     }
@@ -40,7 +40,9 @@ final class HomelabUITests: XCTestCase {
         capture("project")
         app.navigationBars.firstMatch.buttons.firstMatch.tap()
         app.navigationBars.firstMatch.buttons.firstMatch.tap()
-        app.buttons["sjel.library.security"].firstMatch.tap()
+        let security = app.buttons["sjel.library.security"].firstMatch
+        app.reach(security)
+        security.tap()
         XCTAssertTrue(text(app, "Update sample-images to 0.3.4").appears(within: 5))
         capture("security")
         XCUIDevice.shared.appearance = .dark

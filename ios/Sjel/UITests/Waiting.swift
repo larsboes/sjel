@@ -26,3 +26,13 @@ extension XCTestCase {
         add(image)
     }
 }
+
+extension XCUIApplication {
+    /// Scrolls until the row is between the glass bars. A row behind one of them counts as hittable, but the bar takes the tap.
+    @MainActor func reach(_ row: XCUIElement) {
+        let top = navigationBars.firstMatch.frame.maxY, bottom = tabBars.firstMatch.frame.minY
+        for _ in 0..<8 {
+            if row.frame.midY < top { swipeDown(velocity: .slow) } else if row.frame.midY > bottom { swipeUp(velocity: .slow) } else { return }
+        }
+    }
+}

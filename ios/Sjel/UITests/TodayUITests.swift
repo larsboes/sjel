@@ -28,7 +28,7 @@ final class TodayUITests: XCTestCase {
         XCTAssertTrue(text(app, "Dentist").appears(within: 5), "The next event leads")
         capture("full")
         // The first card leads to the calendar. The others open in place first.
-        for (tile, button, title, row) in [("lead", nil, "Calendar", "Film night"), ("homelab", "needs.all", "Needs You", "Update alpha to 2.1"), ("tasks", "tasks.all", "Tasks", "Compare tents")] {
+        for (tile, button, title, row) in [("lead", nil, "Calendar", "Film night"), ("homelab", "needs.all", "Needs You", "Update alpha to 2.1"), ("tasks", "tasks.all", "Tasks", "Water the olive tree")] {
             app.buttons["sjel.today.\(tile)"].firstMatch.tap()
             if let button {
                 let more = app.buttons["sjel.today.\(button)"].firstMatch
