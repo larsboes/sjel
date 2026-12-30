@@ -7,7 +7,7 @@ import { migrate, openDatabase } from '../database.js';
 import { changePacking, changeTrip, createTrip, readTrip, tripsWithPlace } from '../trips/service.js';
 import { trips } from '../trips/migrations.js';
 import { changeRecords, createRecord, deleteRecord, undoChange, type Edit } from './edit.js';
-import { KINDS, type RecordKind } from './fields.js';
+import { isNoteKind, KINDS, type RecordKind } from './fields.js';
 import { importBundle, parseBundle } from './import.js';
 import { records } from './migrations.js';
 import { moveRecords, parseRecordMove, recordReport } from './owner.js';
@@ -46,14 +46,15 @@ const remove = (kind: RecordKind, id: string) => deleteRecord(db, kind, ME, id, 
 
 test('a new record can be sent twice, changed, deleted and brought back', () => {
 	for (const kind of KINDS) {
+		const field = kind === 'goals' || kind === 'pins' ? 'why' : 'summary';
 		const before = readAllShared(db, kind);
-		const first = add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright');
-		expect(add(kind, 'Lighthouse', { summary: 'Tall' }, ID, 'Bright')).toEqual({ ...first, batch: '' });
-		refused(409, () => add(kind, 'Lighthouse', { summary: 'Other' }, ID));
-		if (kind !== 'tasks') refused(409, () => add(kind, 'LIGHTHOUSE', {}, OTHER));
+		const first = add(kind, 'Lighthouse', { [field]: 'Tall' }, ID, 'Bright');
+		expect(add(kind, 'Lighthouse', { [field]: 'Tall' }, ID, 'Bright')).toEqual({ ...first, batch: '' });
+		refused(409, () => add(kind, 'Lighthouse', { [field]: 'Other' }, ID));
+		if (isNoteKind(kind)) refused(409, () => add(kind, 'LIGHTHOUSE', {}, OTHER));
 		const made = readShared(db, kind, ID)!;
-		expect(made).toEqual({ id: ID, name: 'Lighthouse', revision: first.revision, fields: { summary: 'Tall' }, text: 'Bright' });
-		change(kind, ID, { name: 'Harbour light', text: 'Dim', values: { summary: '' } });
+		expect(made).toEqual({ id: ID, name: 'Lighthouse', revision: first.revision, fields: { [field]: 'Tall' }, text: 'Bright' });
+		change(kind, ID, { name: 'Harbour light', text: 'Dim', values: { [field]: '' } });
 		expect(readShared(db, kind, ID)).toMatchObject({ name: 'Harbour light', text: 'Dim', fields: {} });
 		refused(409, () => deleteRecord(db, kind, ME, ID, first.revision));
 		const now = readShared(db, kind, ID);

@@ -483,6 +483,31 @@ test('gear is read-only while the vault owns it, and then takes a change with th
 	database.close();
 });
 
+test('a picture goes to a pin and into the export', async () => {
+	// A JPEG of 8 by 6 pixels without real content: start, frame, scan, end.
+	const jpeg = Buffer.from('ffd8ffc0000b080006000801011100ffda000401007fffd9', 'hex');
+	const put = (method: string, path: string, body: Uint8Array<ArrayBuffer>, headers: Record<string, string> = WRITE) =>
+		get(path, { method, headers: { ...headers, 'Content-Type': 'image/jpeg' }, body });
+	expect((await put('POST', '/api/life/pictures', jpeg, ME)).status).toBe(403);
+	expect((await put('POST', '/api/life/pictures', new TextEncoder().encode('<svg></svg>'))).status).toBe(422);
+	const { id: picture } = (await (await put('POST', '/api/life/pictures', jpeg)).json()) as { id: string };
+	expect((await put('PUT', `/api/life/pictures/${picture}`, jpeg)).status).toBe(200);
+	expect((await get(`/api/life/pictures/${picture}`)).status).toBe(403);
+	const stored = await get(`/api/life/pictures/${picture}?size=small`, { headers: ME });
+	expect(stored.headers.get('content-type')).toBe('image/jpeg');
+	expect(Buffer.from(await stored.arrayBuffer()).equals(jpeg)).toBe(true);
+	expect((await get(`/api/life/pictures/${'0'.repeat(64)}`, { headers: ME })).status).toBe(404);
+
+	const id = crypto.randomUUID();
+	const made = await send('POST', '/api/records/pins', { id, name: 'Pier', values: { picture, x: '-10', y: '0' } });
+	expect(made.status).toBe(200);
+	const life = (await (await get('/api/life/export', { headers: ME })).json()) as { pictures: string[]; canvas: { nodes: { file: string }[] } };
+	expect(life.pictures).toEqual([picture]);
+	expect(life.canvas.nodes[0]!.file).toBe(`pictures/${picture}.jpg`);
+	const { batch } = (await made.json()) as { batch: string };
+	expect((await send('POST', '/api/records/undo', { batch })).status).toBe(200);
+});
+
 test('a scan arrives once, and a layout of it needs the right revision', async () => {
 	const page = '/rooms/Demo%20flat/2026-01-31_1830';
 	const text = async (path: string) => (await get(path, { headers: ME })).text();

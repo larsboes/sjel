@@ -1,4 +1,4 @@
-"""What `export-trips`, `move-trips`, `move-records` and `send-scans` share: the address of the app and its answers.
+"""What `export-trips`, `export-life`, `move-trips`, `move-records` and `send-scans` share: the address of the app and its answers.
 
 An error never holds content of a record.
 """
@@ -49,6 +49,19 @@ def call(
     url: str, path: str, body: dict | bytes | None = None, method: str | None = None
 ) -> dict:
     """GET, or POST with a body, or another `method`. Bytes go as a file, everything else as JSON."""
+    try:
+        return json.loads(ask(url, path, body, method))
+    except ValueError:
+        raise Failed("The answer of the app is not valid JSON.") from None
+
+
+def download(url: str, path: str) -> bytes:
+    return ask(url, path)
+
+
+def ask(
+    url: str, path: str, body: dict | bytes | None = None, method: str | None = None
+) -> bytes:
     is_file = isinstance(body, bytes)
     request = urllib.request.Request(
         url + path,
@@ -64,7 +77,7 @@ def call(
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(request, timeout=TIMEOUT) as answer:
-            return json.loads(answer.read())
+            return answer.read()
     except urllib.error.HTTPError as exc:
         with exc:
             try:
@@ -76,5 +89,3 @@ def call(
         raise Failed(f"The app answered {exc.code}: {reason}") from None
     except OSError as exc:
         raise Failed(f"Cannot reach {url}: {getattr(exc, 'reason', exc)}") from None
-    except ValueError:
-        raise Failed("The answer of the app is not valid JSON.") from None

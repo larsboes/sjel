@@ -1,4 +1,4 @@
-"""web/move-trips, web/export-trips, web/move-records and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
+"""web/move-trips, web/export-trips, web/export-life, web/move-records and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
 
 import argparse
 import copy
@@ -188,6 +188,79 @@ class ExportTests(unittest.TestCase):
             self.files[1]["name"] = name
             self.assertEqual(self.run_main(self.root / "copy")[0], 1)
         self.assertEqual(list(self.root.iterdir()), [])
+
+
+class LifeTests(unittest.TestCase):
+    PICTURE = "ab" * 32
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.out = self.root / "life"
+        self.tool = load("export-life")
+        self.life = {
+            "schema": 1,
+            "goals": [{"id": "g", "name": "Invented Goal"}],
+            "steps": [],
+            "pins": [{"id": "p"}],
+            "canvas": {"nodes": [], "edges": []},
+            "pictures": [self.PICTURE],
+        }
+        self.downloads = 0
+
+    def download(self, url, path):
+        self.downloads += 1
+        return b"picture"
+
+    def run_main(self, out=None):
+        with (
+            mock.patch.object(self.tool, "call", return_value=self.life),
+            mock.patch.object(self.tool, "download", self.download),
+            redirect_stdout(StringIO()) as printed,
+            redirect_stderr(StringIO()) as err,
+        ):
+            code = self.tool.main([URL, "--out", str(out or self.out)])
+        return code, printed.getvalue() + err.getvalue()
+
+    def commits(self):
+        return len(self.tool.git(self.out, "log", "--format=%h").split())
+
+    def test_a_commit_only_for_a_change_and_a_picture_is_loaded_once(self):
+        code, printed = self.run_main()
+        self.assertEqual((code, self.commits(), self.downloads), (0, 1, 1))
+        self.assertNotIn("Invented", printed)
+        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o700)
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual((self.commits(), self.downloads), (1, 1))
+        # A pin that went away leaves its picture and the old text in the history.
+        self.life |= {"pins": [], "pictures": []}
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.commits(), 2)
+        self.assertTrue((self.out / f"pictures/{self.PICTURE}.jpg").exists())
+        self.assertIn('"p"', self.tool.git(self.out, "show", "HEAD~1:pins.json"))
+
+    def test_other_folders_and_a_remote_are_refused(self):
+        (self.root / "notes").mkdir()
+        (self.root / "notes/a.md").write_text("mine")
+        self.assertEqual(self.run_main(self.root / "notes")[0], 1)
+        self.assertEqual([f.name for f in (self.root / "notes").iterdir()], ["a.md"])
+        (self.root / "repo/.git").mkdir(parents=True)
+        self.assertEqual(self.run_main(self.root / "repo/life")[0], 1)
+        with mock.patch.object(self.tool, "CLOUD", self.root):
+            self.assertEqual(self.run_main()[0], 1)
+        self.assertEqual(self.run_main()[0], 0)
+        self.tool.git(self.out, "remote", "add", "origin", "https://example.com/x")
+        self.assertEqual(self.run_main()[0], 1)
+
+    def test_a_wrong_answer_changes_no_file(self):
+        self.assertEqual(self.run_main()[0], 0)
+        for wrong in ({"schema": 2}, {"pictures": ["../x"], "goals": []}):
+            before = self.life
+            self.life = before | wrong
+            self.assertEqual(self.run_main()[0], 1)
+            self.life = before
+        self.assertIn("Invented", (self.out / "goals.json").read_text())
 
 
 class RecordTests(unittest.TestCase):

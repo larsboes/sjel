@@ -2,9 +2,12 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
+/** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
+export const NOTE_KINDS = ['items', 'places', 'people'] as const;
+export const isNoteKind = (kind: RecordKind): kind is (typeof NOTE_KINDS)[number] => (NOTE_KINDS as readonly string[]).includes(kind);
 export const isKind = (value: string): value is RecordKind => (KINDS as readonly string[]).includes(value);
 
 export type FieldType =
@@ -23,11 +26,22 @@ export type FieldType =
 	/** `50.7, 7.1`, stored as a list of two numbers. */
 	| 'point'
 	/** The name of an item, stored as a link to it. */
-	| 'shelf';
+	| 'shelf'
+	| 'year'
+	/** A whole number on a canvas, which can be negative. */
+	| 'offset'
+	/** The ID of a stored picture. */
+	| 'picture'
+	/** The ID of a record of the kind `of`, or several. An ID stays when its record goes, so undo brings the link back. */
+	| 'record'
+	| 'records'
+	/** Pages of the app and web addresses. */
+	| 'links';
 export type Field = {
 	label: string;
 	type: FieldType;
 	choices?: string[];
+	of?: RecordKind;
 	/** What the pages show for a record without the field. */
 	unset?: string;
 	/** The value can be a link to a note. The pages show its name. */
@@ -98,6 +112,33 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		project: { label: 'Project', type: 'text' },
 		priority: { label: 'Priority', type: 'choice', choices: ['now', 'soon', 'later'], unset: 'later' },
 		due: { label: 'Due', type: 'date' },
+		goal: { label: 'Goal', type: 'record', of: 'goals' },
 		summary
+	},
+	goals: {
+		status: { label: 'State', type: 'choice', choices: ['open', 'done', 'dropped'], unset: 'open' },
+		focus: { label: 'In focus', type: 'choice', choices: ['no', 'yes'], unset: 'no' },
+		area: { label: 'Area', type: 'word' },
+		by: { label: 'Until the end of', type: 'year' },
+		why: { label: 'Why', type: 'long' },
+		done_when: { label: 'Done when', type: 'long' },
+		cover: { label: 'Picture', type: 'record', of: 'pins' },
+		pins: { label: 'From the board', type: 'records', of: 'pins' },
+		links: { label: 'Belongs to', type: 'links' }
+	},
+	/** The position and size are the ones of JSON Canvas, so a board can go to Obsidian and back. */
+	pins: {
+		area: { label: 'Area', type: 'word' },
+		why: { label: 'Why', type: 'long' },
+		picture: { label: 'Picture', type: 'picture' },
+		line: { label: 'Line', type: 'long' },
+		url: { label: 'Link', type: 'address' },
+		x: { label: 'From the left', type: 'offset' },
+		y: { label: 'From the top', type: 'offset' },
+		width: { label: 'Width', type: 'whole' },
+		height: { label: 'Height', type: 'whole' },
+		order: { label: 'Order', type: 'whole' }
 	}
 };
+/** More goals than this are a list, not a focus. */
+export const MOST_IN_FOCUS = 3;

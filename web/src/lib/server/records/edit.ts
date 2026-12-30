@@ -1,7 +1,8 @@
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
 import { asText, linkTarget, webAddress, type Fields } from '../gear/items.js';
-import { FIELDS, type Field, type RecordKind } from './fields.js';
+import { FIELDS, isNoteKind, MOST_IN_FOCUS, type Field, type RecordKind } from './fields.js';
+import { isPictureId } from '../life/pictures.js';
 import { hashOf } from './import.js';
 import { readTrip } from '../trips/service.js';
 
@@ -17,7 +18,9 @@ const LONGEST_VALUE = 500;
 const LONGEST_NAME = 200;
 export const LONGEST_TEXT = 200_000;
 /** Types whose stored value is a list. */
-const LISTS = new Set<Field['type']>(['words', 'list', 'point']);
+const LISTS = new Set<Field['type']>(['words', 'list', 'point', 'records', 'links']);
+/** A page of the app, such as `/trips/7`. `//` would name another site. */
+const isPage = (text: string) => /^\/(?![/\\])[^\s\\]*$/.test(text);
 
 /** The words of a changed list. A form shows a link as the name of its note, so a word that is still there keeps its link. */
 function keepLinks(words: string[], stored: unknown): unknown[] {
@@ -37,6 +40,12 @@ function check(field: Field, value: unknown, stored: unknown, recordName: string
 		const words = [...new Set(value.map((v) => v.trim()).filter(Boolean))];
 		return keepLinks(type === 'list' ? words : [...new Set(words.map((v) => v.toLowerCase()))].sort(), stored);
 	}
+	if (type === 'records' || type === 'links') {
+		if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.length <= LONGEST_VALUE)) return refuse(422, `${label} must be a list.`);
+		const entries = [...new Set(value.map((v) => v.trim()).filter(Boolean))];
+		if (type === 'links' && !entries.every((v) => isPage(v) || webAddress(v))) return refuse(422, `${label} takes pages of the app and web addresses.`);
+		return entries.length ? entries : undefined;
+	}
 	if (typeof value !== 'string') return refuse(422, `${label} must be a text.`);
 	const text = value.trim();
 	if (text.length > (LONGEST[type] ?? LONGEST_VALUE)) return refuse(422, `${label} is too long.`);
@@ -52,6 +61,12 @@ function check(field: Field, value: unknown, stored: unknown, recordName: string
 	switch (type) {
 		case 'whole':
 			return /^\d{1,7}$/.test(text) ? Number(text) : refuse(422, `${label} must be a whole number.`);
+		case 'offset':
+			return /^-?\d{1,6}$/.test(text) ? Number(text) : refuse(422, `${label} must be a whole number.`);
+		case 'year':
+			return /^(19|20|21)\d\d$/.test(text) ? Number(text) : refuse(422, `${label} must be a year.`);
+		case 'picture':
+			return isPictureId(text) ? text : refuse(422, `${label} must be the ID of a picture.`);
 		case 'number':
 			return /^\d{1,7}([.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : refuse(422, `${label} must be a number.`);
 		case 'date': {
@@ -135,9 +150,9 @@ function checkOwner(db: Database, kind: RecordKind): void {
 
 export type Edit = { id: string; revision: string; values?: Record<string, unknown>; name?: string; text?: string };
 
-/** Links find a record by its name. No link names a task, and the same task can come again next year. */
+/** Links find a record by its name. No link names the other kinds, and the same task can come again next year. */
 const nameTaken = (db: Database, kind: RecordKind, name: string, id: string) =>
-	kind !== 'tasks' && !!db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(name, id);
+	isNoteKind(kind) && !!db.query(`select 1 from ${kind} where name = ? collate nocase and id <> ?`).get(name, id);
 
 function checkName(db: Database, kind: RecordKind, value: string, id: string): string {
 	const name = value.trim();
@@ -147,6 +162,21 @@ function checkName(db: Database, kind: RecordKind, value: string, id: string): s
 }
 function checkText(text: string): string {
 	return text.length > LONGEST_TEXT ? refuse(422, 'The note is too long.') : text;
+}
+
+/** A new link needs a record. One that is stored already may have lost it. */
+function checkKnown(db: Database, field: Field, next: unknown, before: unknown): void {
+	const old = new Set([before].flat());
+	for (const id of [next].flat())
+		if (typeof id === 'string' && !old.has(id) && !stored(db, field.of!, id)) refuse(422, `${field.label} names a record that does not exist.`);
+}
+
+/** Runs at the end of each change, so one change can take a goal out and another one in. */
+function checkFocus(db: Database): void {
+	const { n } = db
+		.query<{ n: number }, []>("select count(*) as n from goals where fields ->> 'focus' = 'yes' and coalesce(fields ->> 'status', 'open') = 'open'")
+		.get()!;
+	if (n > MOST_IN_FOCUS) refuse(409, `Only ${MOST_IN_FOCUS} goals can be in focus. Choose one that waits. Nothing was saved.`);
 }
 
 /** The row with the new values. Fields that `values` does not name stay as they are. */
@@ -184,6 +214,7 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 		if (typeof value === 'string' && value.trim() === shown(field, fields[name]) && (LISTS.has(field.type) || typeof fields[name] !== 'object')) continue;
 		const next = check(field, value, fields[name], row.name);
 		if (shown(field, next) === shown(field, fields[name])) continue;
+		if (field.of) checkKnown(db, field, next, fields[name]);
 		// A form shows no entry for such a text, so the new list would replace it without a word.
 		if (Array.isArray(next) && field.type !== 'point' && !Array.isArray(fields[name]) && (fields[name] ?? '') !== '')
 			refuse(409, `${field.label} holds a text and not a list, which this page cannot change.`);
@@ -251,6 +282,7 @@ export function changeRecords(db: Database, kind: RecordKind, login: string, edi
 					for (const held of renameShelf(db, row, next.name))
 						write(db, { kind, login, batch }, held.row, { ...held.next, hash: revisionOf(held.next) });
 			}
+			if (kind === 'goals') checkFocus(db);
 			return { batch: changed ? batch : '', changed };
 		})
 		.immediate();
@@ -284,6 +316,7 @@ export function createRecord(db: Database, kind: RecordKind, login: string, { id
 			if (before) return before.hash === row.hash ? { batch: '', id, revision: row.hash } : refuse(409, 'This ID is taken.');
 			const batch = crypto.randomUUID();
 			write(db, { kind, login, batch }, null, row);
+			if (kind === 'goals') checkFocus(db);
 			return { batch, id, revision: row.hash };
 		})
 		.immediate();
@@ -356,6 +389,7 @@ export function undoChange(db: Database, login: string, batch: string): { undone
 				write(db, { kind, login, batch: next }, now, old);
 				undone++;
 			}
+			if (changes.some(({ kind }) => kind === 'goals')) checkFocus(db);
 			return { undone, kept: changes.length - undone };
 		})
 		.immediate();

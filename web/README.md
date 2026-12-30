@@ -472,9 +472,9 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places and people have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals and pins have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
-A record can hold other fields, and an edit keeps them. `<kind>` is `items`, `places`, `people` or `tasks`.
+A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
 
 | Request | Body or answer |
 |---|---|
@@ -509,6 +509,27 @@ Small errands without steps belong in Apple Reminders.
 - **Names:** two tasks can have the same name, unlike other records.
 - **Notes of the vault:** they stand in the same list, marked **In the vault**, and change only there.
 - **Native apps:** `GET /api/today` and `GET /api/projects` hold both. A task of the app has the address of its page, so the iPhone opens it there.
+
+## Goals and the board
+
+A goal, and a pin on the board, is a [record](#records) that the app owns. There is no page for them yet.
+
+- **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home.
+- **Focus:** `MOST_IN_FOCUS` open goals at most. To swap two, change both in one `PATCH`.
+- **Links:** a goal names its pins by ID. A deleted pin leaves its ID in the goal, so undo brings the link back. A page skips an ID without a record.
+- **Place on the board:** `x`, `y`, `width`, `height` and `order` mean the same as in [JSON Canvas](https://jsoncanvas.org).
+
+| Request | Body or answer |
+|---|---|
+| `POST /api/life/pictures` | A JPEG with its longer side up to `LONGEST_SIDE.large`. The answer `{ id }` goes into the field `picture` of a pin. |
+| `PUT /api/life/pictures/<id>` | The small copy, for lists and the board |
+| `GET /api/life/pictures/<id>` | The large copy, or the small one with `?size=small` |
+| `GET /api/life/export` | Goals, steps, pins, the board as JSON Canvas and the IDs of the pictures |
+
+- **A picture never changes.** Its ID is the hash of its content. A change or an undo never deletes the file.
+- **No position:** [pictures.ts](src/lib/server/life/pictures.ts) removes the notes of the camera, such as the place and the time, before it stores a file.
+- **Readable history:** [export-life](export-life) writes the export into a private folder on the Mac and commits what changed.
+  `shell/schedules/install.sh local.sjel.life-export` runs it each night. Log: `~/Library/Logs/sjel-life-export.log`.
 
 ## Gear
 
@@ -685,6 +706,7 @@ To restore for real, use a new private folder:
 | `snapshots/` | The last valid `decisions`, `stack`, `stars` and optional `tasks` |
 | `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records and each move of the trips. Nothing deletes them. |
 | `media/gear/` | Pictures of items. They are copies. |
+| `media/life/` | Pictures of the board, each with a small copy. The originals stay in Photos. |
 
 ## Access
 

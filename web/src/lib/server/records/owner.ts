@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
 import { anything, flag, integer, object, optional, ShapeError, type Shape } from '../shape.js';
 import { canEdit } from './edit.js';
-import type { RecordKind } from './fields.js';
+import { isNoteKind, type RecordKind } from './fields.js';
 import { parseBundle, planImport, type Counts } from './import.js';
 import { checked } from './requests.js';
 
@@ -46,7 +46,7 @@ export function recordReport(db: Database, kind: RecordKind) {
 
 /** Without `write` it only reports. `backup` runs before the change and returns the name of the checked copy. */
 export function moveRecords(db: Database, kind: RecordKind, move: RecordMove, backup: () => string) {
-	if (kind === 'tasks') throw new RequestError(409, 'The app always owns the tasks.');
+	if (!isNoteKind(kind)) throw new RequestError(409, `The app always owns the ${kind}.`);
 	const before = recordReport(db, kind);
 	let counts: Counts | null = null;
 	let problem: string | null = null;

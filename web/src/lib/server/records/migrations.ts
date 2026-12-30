@@ -72,6 +72,10 @@ export const records: Area = {
 			name: 'tasks',
 			// They were never imported from a bundle of the vault, so the app owns them from the start.
 			sql: `${recordTable('tasks')} insert into record_owners values ('tasks', 'app');`
+		},
+		{
+			name: 'goals and pins',
+			sql: `${['goals', 'pins'].map(recordTable).join('')} insert into record_owners values ('goals', 'app'), ('pins', 'app');`
 		}
 	]
 };

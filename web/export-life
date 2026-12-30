@@ -1,0 +1,138 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Keep a readable history of the goals and the board of the Sjel web app on this Mac.
+
+Usage: web/export-life [<url>] [--out <folder>]     such as http://127.0.0.1:5181
+Without <url> it reads the address from ~/.config/sjel/web-url.
+Without --out it uses ~/Library/Application Support/Sjel/Life.
+The folder has goals.json, steps.json, pins.json, board.canvas for Obsidian and the pictures. It is a Git repository
+of its own without a remote. A run makes one commit when something changed. It never deletes a picture. It prints totals only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url, download  # noqa: E402
+
+HOME = Path.home() / "Library/Application Support/Sjel/Life"
+CLOUD = Path.home() / "Library/Mobile Documents"
+FILES = {
+    "goals": "goals.json",
+    "steps": "steps.json",
+    "pins": "pins.json",
+    "canvas": "board.canvas",
+}
+SCHEMA = 1
+
+
+def git(folder: Path, *args: str) -> str:
+    run = subprocess.run(
+        ["git", "-C", str(folder), *args], capture_output=True, text=True
+    )
+    if run.returncode:
+        raise Failed(f"git {args[0]} failed in the export folder.")
+    return run.stdout
+
+
+def prepare(folder: Path) -> Path:
+    """A new folder, or the one of an earlier run. Another folder with files is never touched."""
+    folder = folder.expanduser().resolve()
+    if folder.is_relative_to(CLOUD.resolve()):
+        raise Failed("The folder must not be in iCloud.")
+    if any((parent / ".git").exists() for parent in folder.parents):
+        raise Failed("The folder must not be in a Git repository.")
+    ours = (folder / ".git").is_dir() and (folder / FILES["goals"]).is_file()
+    if folder.exists() and any(folder.iterdir()) and not ours:
+        raise Failed("The folder has other files. Name a new one.")
+    (folder / "pictures").mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    if not ours:
+        git(folder, "init", "--quiet")
+    if git(folder, "remote").strip():
+        raise Failed("The history has a remote. It is private and stays on this Mac.")
+    return folder
+
+
+def write(file: Path, content: bytes) -> None:
+    """In one step, so a run that stops never leaves half a file."""
+    handle, draft = tempfile.mkstemp(dir=file.parent, prefix=".new-")
+    try:
+        with os.fdopen(handle, "wb") as target:
+            target.write(content)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(draft, file)
+    finally:
+        Path(draft).unlink(missing_ok=True)
+
+
+def save(folder: Path, url: str, life: dict) -> int:
+    """Returns the number of new pictures."""
+    new = 0
+    for picture in life["pictures"]:
+        if not re.fullmatch(r"[0-9a-f]{64}", picture):
+            raise Failed("The app sent a name of a picture that is not allowed.")
+        file = folder / "pictures" / f"{picture}.jpg"
+        if not file.exists():
+            write(file, download(url, f"/api/life/pictures/{picture}"))
+            new += 1
+    for part, name in FILES.items():
+        text = json.dumps(life[part], ensure_ascii=False, indent="\t")
+        write(folder / name, f"{text}\n".encode())
+    return new
+
+
+def commit(folder: Path) -> bool:
+    git(folder, "add", "--", "pictures", *FILES.values())
+    if not git(folder, "status", "--porcelain", "--untracked-files=no").strip():
+        return False
+    who = ("-c", "user.name=Sjel", "-c", "user.email=sjel@localhost")
+    git(folder, *who, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Export")
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--out", type=Path, default=HOME)
+    args = parser.parse_args(argv)
+    try:
+        url = choose_url(args.url)
+        life = call(url, "/api/life/export")
+        if life.get("schema") != SCHEMA:
+            raise Failed("The app sent another format. Update this tool.")
+        folder = prepare(args.out)
+        new = save(folder, url, life)
+        changed = commit(folder)
+    except Failed as error:
+        print(error, file=sys.stderr)
+        return 1
+    except Exception as error:
+        # A traceback can hold the text of a goal.
+        print(f"The export failed ({type(error).__name__}).", file=sys.stderr)
+        return 1
+    totals = ", ".join(
+        f"{part} {len(life[part])}" for part in ("goals", "steps", "pins")
+    )
+    print(
+        f"{totals}, new pictures {new}. {'Saved' if changed else 'No change'}: {folder}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
