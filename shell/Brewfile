@@ -71,7 +71,6 @@ brew "gogcli"              # drive-publish, the private Gmail server for Pi
 brew "imagemagick"         # vault-intake/notability-recovery
 brew "tesseract-lang"      # vault-intake/notability-recovery
 brew "poppler"
-cask "libreoffice"         # gatherings Karaoke deck build
 
 # Other tools on this Mac
 tap "steipete/tap"
