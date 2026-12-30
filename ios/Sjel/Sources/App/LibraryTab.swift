@@ -95,7 +95,7 @@ private struct LibraryView: View {
     private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
     private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
 
-    private func row(_ area: SjelWebArea) -> some View { row(area.title, area.symbol, .web(area)) }
+    private func row(_ area: SjelWebArea) -> some View { row(area.title, area.symbol, .web(area)).symbolVariant(.fill) }
 
     private func row(_ title: String, _ symbol: String, _ page: LibraryPage, detail: String? = nil, value: String? = nil) -> some View {
         NavigationLink(value: page) { SjelGroupRow(title, detail: detail, systemImage: symbol, value: value) }

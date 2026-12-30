@@ -80,10 +80,6 @@ private struct SjelWebPage: View {
                 }
                 #endif
             }
-            #if os(iOS)
-            // The page runs below the tab bar. At the top it would start below the bar and get no inset.
-            .ignoresSafeArea(edges: .bottom)
-            #endif
             // The page has no sky of its own here, so the background of the app shows behind it and behind the bars.
             .sjelBackdrop(hour: Calendar.current.component(.hour, from: .now))
             .accessibilityIdentifier("sjel.web")
