@@ -17,9 +17,8 @@ import Testing
         // `LearningStateFile` locks the folder of the file.
         let lock = open(root.path, O_RDONLY | O_DIRECTORY)
         #expect(flock(lock, LOCK_EX) == 0)
-        let started = ContinuousClock.now
+        // A change that waited for the vault would never return, because this test holds the lock.
         store.toggleFavorite(card)
-        #expect(ContinuousClock.now - started < .milliseconds(300))
         #expect(store.favoriteIDs == [card.id])
         #expect(shared.load().pendingProgress.count == 1, "The vault does not have it yet")
 

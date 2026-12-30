@@ -372,6 +372,7 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(build.app_tests([]), 65)
             run.assert_called_once()
             self.assertEqual(run.call_args.kwargs["action"], "test-without-building")
+            self.assertIn("-derivedDataPath", run.call_args.args[1])
             self.assertEqual(
                 run.call_args.args[1][-3:],
                 ["-parallel-testing-enabled", "NO", "-only-testing:SjelTests"],

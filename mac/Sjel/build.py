@@ -307,6 +307,9 @@ def app_tests(classes: list[str]) -> int:
         str(runs[0]),
         "-destination",
         f"platform=macOS,arch={os.uname().machine}",
+        # Without it, each run leaves a new folder in ~/Library/Developer/Xcode/DerivedData.
+        "-derivedDataPath",
+        str(HERE / ".build/UnitTestDD"),
     ]
     if classes or os.environ.get("SJEL_FAST") != "1":
         chosen = [f"{only}/{name}" for name in classes] or [only]
