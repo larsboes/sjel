@@ -654,6 +654,7 @@ It is the only task list. Small errands belong here too.
 
 An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `maybe` or `not`, or empty until I judge it). `/events` lists them, and
 [Explore](#explore) shows them on the map. `day` and `time` are local at the venue.
+`kind` is a word such as `music`, from the page of the event. `reason` says in my words why I judged it so. Both are optional.
 
 The server never opens the link, because it has no way out to the internet. The app that receives the link reads the page.
 

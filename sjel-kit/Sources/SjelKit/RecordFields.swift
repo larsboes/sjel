@@ -125,6 +125,7 @@ extension RecordKind {
         ],
         .events: [
             RecordField("verdict", "Verdict", .choice, choices: ["", "go", "maybe", "not"]),
+            RecordField("kind", "Kind", .word),
             RecordField("day", "Day", .date),
             RecordField("time", "Starts at", .time),
             RecordField("end_day", "Last day", .date),

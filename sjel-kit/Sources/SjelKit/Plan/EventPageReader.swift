@@ -73,6 +73,7 @@ public struct EventPageReader: Sendable {
         func set(_ field: String, _ value: String?) { if let value, !value.isEmpty { found.values[field] = .text(value) } }
         found.name = clean(event["name"] as? String ?? "")
         found.isGuess = false
+        set("kind", kind(event["@type"]))
         let start = moment(event["startDate"]), end = moment(event["endDate"])
         set("day", start?.day)
         set("time", start?.time)
@@ -94,6 +95,13 @@ public struct EventPageReader: Sendable {
             set("price", price == 0 ? "Free" : price.formatted(.currency(code: currency).precision(.fractionLength(price == price.rounded() ? 0 : 2)).locale(Locale(identifier: "en"))))
         }
         set("summary", (event["description"] as? String).map { String(clean($0).prefix(300)) })
+    }
+
+    /// `music` for a `MusicEvent`, `visual arts` for a `VisualArtsEvent`. A plain `Event` has no kind.
+    private static func kind(_ type: Any?) -> String? {
+        ((type as? [String]) ?? [type as? String ?? ""]).lazy.map { type in
+            (type.split(separator: "/").last ?? "").replacing(/Event$/, with: "").replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2)" }.lowercased()
+        }.first { !$0.isEmpty }
     }
 
     /// The day and the clock time as the page writes them, so a concert in another time zone keeps its local time.

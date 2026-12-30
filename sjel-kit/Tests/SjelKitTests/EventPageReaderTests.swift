@@ -13,14 +13,19 @@ import Testing
         "offers":[{"price":"24.50","priceCurrency":"EUR"}],"description":"<p>One   night</p>"}]}
         """), url: url)
         #expect(found.name == "Tide & Salt" && !found.isGuess)
-        #expect(found.values == ["url": "https://events.example/tide", "day": "2027-05-08", "time": "20:00", "end_time": "01:00", "venue": "Pier Hall", "city": "Lumen Bay",
+        #expect(found.values == ["url": "https://events.example/tide", "kind": "music", "day": "2027-05-08", "time": "20:00", "end_time": "01:00", "venue": "Pier Hall", "city": "Lumen Bay",
                                  "country": "Japan", "coordinates": .words(["35.5", "139.25"]), "price": "€24.50", "summary": "One night"])
     }
 
     @Test func aFestivalOfSeveralDaysHasItsLastDay() {
         let found = EventPageReader.parse(page(#"[{"@type":"Festival","name":"Lantern week","startDate":"2027-06-01","endDate":"2027-06-04T00:00"}]"#), url: url)
-        #expect(found.values["end_day"] == "2027-06-04")
+        #expect(found.values["end_day"] == "2027-06-04" && found.values["kind"] == "festival")
         #expect(found.values["time"] == nil && found.values["end_time"] == nil)
+    }
+
+    @Test(arguments: [(#""Event""#, nil), (#""https://schema.org/VisualArtsEvent""#, "visual arts"), (#"["Event","ComedyEvent"]"#, "comedy")])
+    func theTypeOfTheEventIsItsKind(_ type: String, _ kind: String?) {
+        #expect(EventPageReader.parse(page(#"{"@type":\#(type),"name":"Tide","startDate":"2027-06-01"}"#), url: url).values["kind"]?.text == kind)
     }
 
     @Test(arguments: [

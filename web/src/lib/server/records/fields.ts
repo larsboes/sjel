@@ -155,6 +155,8 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 	/** Something to go to, from a link. The verdict is the owner's. The day and the times are the ones at the venue. */
 	events: {
 		verdict: { label: 'Verdict', type: 'choice', choices: ['', 'go', 'maybe', 'not'] },
+		/** `music`, `festival`. The page of the event names it. */
+		kind: { label: 'Kind', type: 'word' },
 		day: { label: 'Day', type: 'date' },
 		time: { label: 'Starts at', type: 'time' },
 		end_day: { label: 'Last day', type: 'date' },
