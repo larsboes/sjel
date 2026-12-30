@@ -32,6 +32,40 @@ Rules that apply to every sender stay in [`rules.py`](src/mail_triage/rules.py).
 | `current` | Archive |
 | `older_promotions` | Archive when the mail is a promotion from an earlier year |
 
+## Mail review
+
+The [Mail page of the Mac](../mac/Sjel/README.md#mail) shows this queue. The owner confirms each action there.
+
+```sh
+uv run --locked --project mail-triage mail-triage queue --from-gmail 20
+uv run --locked --project mail-triage mail-triage queue --as-of 2026-12-29 < messages.json
+uv run --locked --project mail-triage mail-triage apply archive --thread ID --message ID
+```
+
+`queue` prints one row for each thread with a message in the inbox: sender, subject, date, Gmail link, proposal, reason, a short
+plain-text preview and a suggested result. It reads the [sender rules](#sender-rules) and the fixed rules in
+[`review_queue.py`](src/mail_triage/review_queue.py). It uses no model, opens no link and writes no file.
+
+| Part | Rule |
+|---|---|
+| `proposal` | `keep`, `review`, `file` or `archive`, the most careful one of the thread. No rule proposes the Trash. `trash_blocked` says why the [preflight](#body-review-and-a-fixed-evaluation-sample) would refuse it |
+| `suggestion.kind` | `task`, `event`, `gear`, `booking`, `note` or `none` |
+| `day`, `time`, `amount`, `currency`, `place` | Only what a rule can read for sure. Two possible days or amounts leave the field empty. A date without a year is the next one after the mail |
+| `is_hidden` | A login mail or a code. The row has no text and no suggestion. PINs in other mails show as dots |
+
+`apply` takes `archive`, `trash` and their ways back, `inbox` and `untrash`. It reads the live labels first and moves only messages that are
+still in the inbox. It prints which messages moved. Nothing deletes a message for good, and nothing sends one.
+
+`gwscli` is the only way to Gmail, and [`gmail.run`](src/mail_triage/gmail.py) is the only call to it. The tests replace that function.
+The answers of `gwscli` have no fixed format. An unknown one stops with an error and never looks like an empty inbox.
+Its error ends with code 3 and `{"error": {"kind": …}}`: `missing`, `access`, `offline` or `failed`.
+
+The Mac tests read [`tests/sample-queue.json`](tests/sample-queue.json). After a change of the rules or the format, write it again:
+
+```sh
+WRITE_SAMPLE=1 uv run --locked --directory mail-triage python -m unittest discover -s tests
+```
+
 ## Preview and training
 
 For a fresh-batch comparison, add `--show-raw-scores` before reviewing or training on

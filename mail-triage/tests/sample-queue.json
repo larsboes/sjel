@@ -1,0 +1,230 @@
+{
+  "mails": [
+    {
+      "id": "t1",
+      "message_ids": [
+        "m1"
+      ],
+      "sender": "Pier Hall",
+      "address": "tickets@pier.example.com",
+      "subject": "Invitation: Tide & Salt at Pier Hall",
+      "date": "2026-12-28T17:40:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t1",
+      "proposal": "review",
+      "reason": "It names an event and its day",
+      "preview": "Hello,\n\nyou are invited to an evening with Tide & Salt.\n\nWhen: Saturday, 9 January 2027 at 20:00\nWhere: Pier Hall, Lumen Bay\nTickets: €24.50\n\nThe doors open one hour before. There is a cloakroom, and the bar takes cards.\n\nSee the programme: pier.example.com\n\nYour team at Pier Hall",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "event",
+        "name": "Invitation: Tide & Salt at Pier Hall",
+        "place": "Pier Hall, Lumen Bay",
+        "amount": "24.50",
+        "currency": "EUR",
+        "day": "2027-01-09",
+        "time": "20:00"
+      },
+      "trash_blocked": null,
+      "trash_after_saving": false
+    },
+    {
+      "id": "t2",
+      "message_ids": [
+        "m2"
+      ],
+      "sender": "Harbour Office",
+      "address": "office@harbour.example.com",
+      "subject": "Action required: form for berth 12",
+      "date": "2026-12-28T09:12:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t2",
+      "proposal": "keep",
+      "reason": "It asks for something",
+      "preview": "Dear guest,\n\nyour berth is reserved. We still need the signed form.\n\nPlease send it by 5 January 2027. Without it, the berth goes to the next boat on the list.\n\nHarbour Office",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "task",
+        "name": "Action required: form for berth 12",
+        "place": null,
+        "amount": null,
+        "currency": null,
+        "day": "2027-01-05",
+        "time": null
+      },
+      "trash_blocked": "It can need an action or be a receipt",
+      "trash_after_saving": false
+    },
+    {
+      "id": "t3",
+      "message_ids": [
+        "m3"
+      ],
+      "sender": "Lantern Shop",
+      "address": "orders@lantern.example.com",
+      "subject": "Order confirmation 4711",
+      "date": "2026-12-27T20:03:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t3",
+      "proposal": "review",
+      "reason": "An order with its price",
+      "preview": "Thanks for your order.\n\n1 x Storm lantern, brass\nPrice: 39.90 EUR\nShipping: 4.90 EUR\nTotal: 44.80 EUR\n\nWe send it tomorrow.",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "gear",
+        "name": "Storm lantern, brass",
+        "place": null,
+        "amount": "44.80",
+        "currency": "EUR",
+        "day": null,
+        "time": null
+      },
+      "trash_blocked": null,
+      "trash_after_saving": false
+    },
+    {
+      "id": "t4",
+      "message_ids": [
+        "m4"
+      ],
+      "sender": "Salt Coast Ferry",
+      "address": "booking@ferry.example.com",
+      "subject": "Booking confirmation: Lumen Bay to Salt Coast",
+      "date": "2026-12-27T11:30:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t4",
+      "proposal": "keep",
+      "reason": "A booking",
+      "preview": "Your crossing is booked.\n\nDeparture: 14 February 2027, 09:05\nLocation: Pier 3, Lumen Bay\nTotal: EUR 58.00\nPIN: •••\n\nPlease be there 30 minutes before.",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "booking",
+        "name": "Booking confirmation: Lumen Bay to Salt Coast",
+        "place": "Pier 3, Lumen Bay",
+        "amount": "58.00",
+        "currency": "EUR",
+        "day": "2027-02-14",
+        "time": "09:05"
+      },
+      "trash_blocked": "It can need an action or be a receipt",
+      "trash_after_saving": false
+    },
+    {
+      "id": "t6",
+      "message_ids": [
+        "m6"
+      ],
+      "sender": "Mara Lind",
+      "address": "mara@example.com",
+      "subject": "Photos from the storm",
+      "date": "2026-12-26T19:21:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t6",
+      "proposal": "keep",
+      "reason": "It has a star, an answer or an attachment",
+      "preview": "Hi,\n\nthe light on the pier was wonderful. I will bring the prints next time.\n\nMara",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "none",
+        "name": "Photos from the storm",
+        "place": null,
+        "amount": null,
+        "currency": null,
+        "day": null,
+        "time": null
+      },
+      "trash_blocked": "It has a star or an own message",
+      "trash_after_saving": false
+    },
+    {
+      "id": "t5",
+      "message_ids": [
+        "m5"
+      ],
+      "sender": "Model Letters",
+      "address": "letter@models.example.com",
+      "subject": "The lighthouse whitepaper is here",
+      "date": "2026-12-26T08:00:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t5",
+      "proposal": "file",
+      "reason": "It can hold a source to keep",
+      "preview": "A short summary, and the full whitepaper as a download.\n\nmodels.example.com",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "note",
+        "name": "The lighthouse whitepaper is here",
+        "place": null,
+        "amount": null,
+        "currency": null,
+        "day": null,
+        "time": null
+      },
+      "trash_blocked": "Save what is useful first",
+      "trash_after_saving": true
+    },
+    {
+      "id": "t7",
+      "message_ids": [
+        "m7"
+      ],
+      "sender": "Cloud Harbour",
+      "address": "login@cloud.example.com",
+      "subject": "Your security code",
+      "date": "2026-12-25T10:00:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t7",
+      "proposal": "keep",
+      "reason": "It can need an action or be a receipt",
+      "preview": "",
+      "is_hidden": true,
+      "suggestion": null,
+      "trash_blocked": "It can need an action or be a receipt",
+      "trash_after_saving": false
+    },
+    {
+      "id": "t8",
+      "message_ids": [
+        "m8"
+      ],
+      "sender": "Network Jobs",
+      "address": "jobs@network.example",
+      "subject": "12 new jobs near Lumen Bay",
+      "date": "2026-12-25T07:00:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t8",
+      "proposal": "archive",
+      "reason": "Routine mail that you archive",
+      "preview": "New this week: lighthouse keeper, sail maker, ferry pilot.",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "none",
+        "name": "12 new jobs near Lumen Bay",
+        "place": null,
+        "amount": null,
+        "currency": null,
+        "day": null,
+        "time": null
+      },
+      "trash_blocked": null,
+      "trash_after_saving": false
+    },
+    {
+      "id": "t9",
+      "message_ids": [
+        "m9"
+      ],
+      "sender": "Network Jobs",
+      "address": "jobs@network.example",
+      "subject": "8 new jobs near Salt Coast",
+      "date": "2026-12-24T07:00:00+01:00",
+      "link": "https://mail.google.com/mail/#all/t9",
+      "proposal": "archive",
+      "reason": "Routine mail that you archive",
+      "preview": "New this week: net mender, cook.",
+      "is_hidden": false,
+      "suggestion": {
+        "kind": "none",
+        "name": "8 new jobs near Salt Coast",
+        "place": null,
+        "amount": null,
+        "currency": null,
+        "day": null,
+        "time": null
+      },
+      "trash_blocked": null,
+      "trash_after_saving": false
+    }
+  ]
+}

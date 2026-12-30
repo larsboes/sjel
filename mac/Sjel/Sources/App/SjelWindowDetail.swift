@@ -72,6 +72,8 @@ extension SjelWindow {
             OutfitsPage(gear: RoomsCache.gear, book: MacPlan.books.outfits, hour: MacPlan.hour)
         case .worldMap:
             MacMapPage().navigationTitle("Map")
+        case .mail:
+            MacMailPage()
         case .photoReview:
             PhotoWorkspace().navigationTitle("Photo Review")
         case .calendarReview:

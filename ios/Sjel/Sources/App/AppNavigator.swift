@@ -84,6 +84,8 @@ extension SjelRoute {
         case .tasks, .task: SjelPlace(tab: .today, page: .todayList(.tasks))
         case .capture: SjelPlace(sheet: .quick)
         case .week: SjelPlace(tab: .library, page: .library(.week))
+        // The review is on the Mac.
+        case .mail: SjelPlace(tab: .today)
         case .events, .event: SjelPlace(tab: .library, page: .library(.events))
         case .goals, .goal: SjelPlace(tab: .library, page: .library(.goals))
         case .outfits: SjelPlace(tab: .library, page: .library(.outfits))

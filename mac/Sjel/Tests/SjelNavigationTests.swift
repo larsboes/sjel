@@ -44,6 +44,15 @@ enum SjelNavigationTests {
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 
+    @Test static func mailOpensInTheReviewGroup() throws {
+        let route = try #require(SjelRoute(url: URL(string: "sjel://mail")!))
+        #expect(route.macPlace == MacPlace(tool: .mail) && SjelTool.mail.info.group == .review && SjelTool.mail.sidebarRow == .mail)
+        let palette = SjelTool.mail.info.palette
+        for query in ["mail", "gmail", "inbox", "archive"] {
+            #expect(CommandPaletteView.fuzzyScore(query: query, title: palette.title ?? "", subtitle: palette.subtitle) > 0, "\(query)")
+        }
+    }
+
     @Test static func settingsIsSearchableByContent() {
         let info = SjelTool.systemPermissions.info
         for query in ["appearance", "today", "calendars", "keys", "permissions", "installed app"] {

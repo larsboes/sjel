@@ -82,7 +82,7 @@ current macOS status for Photos, Calendars, Bluetooth and bedtime notifications.
 **Request Access** for the system prompt or **Open Settings** to change an existing choice.
 For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 
-The sidebar groups the tools by job: **Review** (Tasks ⌘9, Events, Photos ⌘1, Calendar ⌘2, Projects, Documents ⌘3, Finance),
+The sidebar groups the tools by job: **Review** (Tasks ⌘9, Events, Mail, Photos ⌘1, Calendar ⌘2, Projects, Documents ⌘3, Finance),
 **Home** (Goals ⌘8, People, Soundscape ⌘4, Trip, Rooms ⌘5, Gear, Media ⌘6) and **System** (Apps & Security ⌘7, Ports & Services,
 Homelab, Atlas, AI Agents). **Today** is ⌘0. Tabs in the toolbar hold what belongs together: Calendar has Review and Week, Trip has Trip, Map, Planner, Graph and Places,
 Tasks has Week Review and All Tasks, Goals has the Board,
@@ -371,6 +371,32 @@ pages, review any proposed cuts, and inspect page text, filing hints, and on-dev
 export filename, with a local fallback). Scanned pages use local Apple Vision. Export verified
 searchable copies or copies without added OCR; the original stays put. See
 [Vault intake](../../vault-intake/README.md) for limits and the optional export fallback.
+
+## Mail
+
+**Review → Mail** turns mails into records and clears the inbox. `sjel://mail` opens it. [`mail-triage`](../../mail-triage/README.md#mail-review)
+prepares the list with fixed rules, and you confirm each action.
+
+1. Choose **Load Mail**. Sjel reads the newest `MailReview.limit` inbox threads with their text through `gwscli`. Before that click it reads nothing.
+   The mails stay in memory. Sjel sends them to no model and never sends a mail.
+2. Check the suggested result: **Task**, **Event**, **Gear**, **Booking**, **Note** or **Nothing**. Correct the fields and save.
+   A task and an event keep the mail as their link. Gear and a note keep it in the text. A booking waits as a task until you add it in the planner.
+3. **Archive** opens when the result is saved or when you choose **Nothing**. **Keep** leaves the mail in the inbox.
+   **Move to Trash** is in the **More** menu and says why it is closed for a mail.
+
+| Key | Action |
+| --- | --- |
+| J, K or the arrow keys | Select the next or previous mail |
+| T, E | Show the form for a task or an event. Press it again to save |
+| ⌘Return | The main button: save, then archive |
+| A | Archive |
+| ⇧K | Keep |
+| ⌘Z or **Undo** | Take the last step back. An archived mail returns to the inbox, and a saved record goes. A note stays in the vault |
+
+A mail shows as plain text, without pictures and links. A login mail shows no text at all. When a record already has the link of a mail, the page says so and saves
+no second one. Without the homelab, a record waits on this Mac and goes out with the next connection.
+
+If access fails, run `gwscli auth login` in a terminal. The sender rules must be in `~/.config/sjel/mail-triage.json`.
 
 ## Calendar Review
 

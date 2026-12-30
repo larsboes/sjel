@@ -51,7 +51,7 @@ To use one tool, start with its README. To set up the whole repository:
 
 ## Tools
 
-- [Mail triage](mail-triage/README.md) previews Gmail cleanup decisions and uses a local model
+- [Mail triage](mail-triage/README.md) previews Gmail cleanup decisions, prepares the Mail page of the Mac and uses a local model
   to rank mail that needs review.
 - [Feed triage](feed-triage/README.md) fetches RSS/Atom feeds, ranks items locally against a
   vault interest profile and feedback history, and saves kept items to `Resources/Inbox/`.

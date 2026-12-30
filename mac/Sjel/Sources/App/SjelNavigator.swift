@@ -58,6 +58,7 @@ extension SjelRoute {
         case .goals, .goal: MacPlace(tool: .goals)
         case .outfits: MacPlace(tool: .outfits)
         case .map: MacPlace(tool: .worldMap)
+        case .mail: MacPlace(tool: .mail)
         case .photos: MacPlace(tool: .photoReview)
         case .calendar: MacPlace(tool: .calendarReview)
         case .documents: MacPlace(tool: .documents)

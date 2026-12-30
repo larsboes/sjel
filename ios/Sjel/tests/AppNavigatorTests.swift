@@ -29,6 +29,7 @@ final class AppNavigatorTests: XCTestCase {
             (.goal("a"), SjelPlace(tab: .library, page: .library(.goals))),
             (.outfits, SjelPlace(tab: .library, page: .library(.outfits))),
             (.map(record: "event:a"), SjelPlace(tab: .travel, page: .explore)),
+            (.mail, SjelPlace(tab: .today)),
             (.photos, nil),
             (.documents, nil),
             (.media(link: "https://example.com"), nil),

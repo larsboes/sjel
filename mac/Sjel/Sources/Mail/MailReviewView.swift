@@ -1,0 +1,386 @@
+import SjelKit
+import SwiftUI
+
+struct MacMailPage: View {
+    @Environment(SjelNavigator.self) private var navigator: SjelNavigator?
+
+    var body: some View {
+        MailReviewView(review: .shared, hour: MacPlan.hour) { navigator?.open(.web(.trips)) }
+            .navigationTitle("Mail")
+    }
+}
+
+/// The mails that `mail-triage` prepared on the left, and one mail with its result on the right. Nothing happens in Gmail without a click.
+struct MailReviewView: View {
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var listFocused: Bool
+    @Bindable var review: MailReview
+    let hour: Int
+    let openPlanner: () -> Void
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .bottom) { bar }
+            .toolbar {
+                if review.phase == .loaded {
+                    Button("Load Again", systemImage: "arrow.clockwise", action: load)
+                        .disabled(!review.working.isEmpty)
+                        .help("Read the newest \(MailReview.limit) threads of the inbox again")
+                        .accessibilityIdentifier("sjel.mail.reload")
+                }
+            }
+            .onChange(of: review.steps.last?.id, initial: true) { registerUndo() }
+            .onDisappear { undoManager?.removeAllActions(withTarget: review) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch review.phase {
+        case .idle:
+            MailStart(symbol: "envelope.open", title: "Review the Inbox",
+                      text: "Load reads the newest \(MailReview.limit) threads of your Gmail inbox, with their text. They stay on this Mac, and no model sees them. Gmail changes only when you archive a mail or move it to the Trash.",
+                      button: "Load Mail", action: load)
+        case .loading:
+            VStack(spacing: SjelSpacing.m) {
+                ProgressView()
+                Text("Reading \(MailReview.limit) threads").foregroundStyle(SjelText.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        case .failed(let problem): failure(problem)
+        case .loaded:
+            if review.order.isEmpty { empty } else { columns }
+        }
+    }
+
+    // MARK: Pages without a mail
+
+    @ViewBuilder private func failure(_ problem: MailProblem) -> some View {
+        switch problem {
+        case .offline: MailStart(symbol: "wifi.slash", title: "Gmail Does Not Answer", text: "Check the connection. Nothing was changed.", button: "Try Again", action: load)
+        case .access(let text):
+            MailStart(symbol: "lock", title: "No Access to Gmail", text: "Run gwscli auth login in a terminal, then try again.", detail: text, button: "Try Again", action: load)
+        case .missing(let text): MailStart(symbol: "shippingbox", title: "A Tool Is Missing", text: text, button: "Try Again", action: load)
+        case .failed(let text): MailStart(symbol: "exclamationmark.triangle", title: "The Inbox Did Not Load", text: "Nothing was changed.", detail: text, button: "Try Again", action: load)
+        }
+    }
+
+    private var empty: some View {
+        let left = review.decisions.values.count { $0 == .kept }
+        return MailStart(symbol: "checkmark.circle", title: review.mails.isEmpty ? "The Inbox Is Empty" : "All Decided",
+                         text: review.mails.isEmpty ? "There is nothing to review." : left == 0 ? "Load again to see the next mails." : "\(sjelCount(left, "mail")) stay in the inbox.",
+                         button: "Load Again", action: load)
+    }
+
+    // MARK: List and mail
+
+    private var columns: some View {
+        HStack(spacing: 0) {
+            list.frame(width: 330)
+            if let mail = review.selected {
+                MailDetail(review: review, mail: mail, hour: hour, openPlanner: openPlanner) { listFocused = true }
+                    .id(mail.id)
+            } else {
+                ContentUnavailableView("Choose a Mail", systemImage: "envelope").frame(maxWidth: .infinity)
+            }
+        }
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.upArrow) { move(-1) }
+        .onKeyPress(characters: .init(charactersIn: "jkKaAtTeE"), phases: .down) { press in
+            press.modifiers.isDisjoint(with: [.command, .control, .option]) ? handle(press.characters) : .ignored
+        }
+    }
+
+    private var list: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: SjelSpacing.l) {
+                    ForEach(review.groups, id: \.group) { group, mails in
+                        VStack(alignment: .leading, spacing: SjelSpacing.s) {
+                            HStack {
+                                Text(group.rawValue).font(.headline).accessibilityAddTraits(.isHeader)
+                                Spacer()
+                                Text("\(mails.count)").font(.callout.monospacedDigit()).foregroundStyle(SjelText.secondary)
+                            }
+                            .padding(.horizontal, SjelSpacing.s)
+                            SjelCard(spacing: 2, padding: SjelSpacing.xs) {
+                                ForEach(mails) { mail in
+                                    MailRow(mail: mail, saved: review.saved[mail.id], isWorking: review.working.contains(mail.id), isSelected: mail.id == review.selection) {
+                                        review.selection = mail.id
+                                        listFocused = true
+                                    }
+                                    .id(mail.id)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.leading, SjelSpacing.l)
+                .padding(.vertical, SjelSpacing.l)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: review.selection) { _, id in
+                if let id { withAnimation(SjelMotion.resolve(SjelMotion.state, reduceMotion: reduceMotion)) { scroll.scrollTo(id) } }
+            }
+        }
+        .animation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion), value: review.order.map(\.id))
+        .focusable()
+        .focused($listFocused)
+        .focusEffectDisabled()
+        .onAppear { listFocused = true }
+        .accessibilityLabel("Mails to review")
+        .accessibilityHint("J and K or the arrow keys select a mail. T, E and A save a task, save an event and archive. Shift K keeps the mail.")
+    }
+
+    @ViewBuilder private var bar: some View {
+        if let problem = review.problem {
+            SjelUndoBar(problem, isProblem: true, id: "sjel.mail.undo", dismiss: review.dismiss)
+        } else if let message = review.message {
+            SjelUndoBar(message, id: "sjel.mail.undo", undo: review.steps.last?.undo == nil ? nil : { Task { await review.undo() } }, dismiss: review.dismiss)
+        }
+    }
+
+    // MARK: Actions
+
+    private func load() { Task { await review.load() } }
+
+    private func move(_ offset: Int) -> KeyPress.Result {
+        review.step(by: offset)
+        return .handled
+    }
+
+    private func handle(_ key: String) -> KeyPress.Result {
+        guard let mail = review.selected else { return .ignored }
+        switch key {
+        case "j": return move(1)
+        case "k": return move(-1)
+        case "K": review.keep(mail)
+        case "a", "A": Task { await review.archive(mail) }
+        case "t", "T": Task { await review.choose(.task) }
+        case "e", "E": Task { await review.choose(.event) }
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    /// One entry in the Edit menu for the last step. Each undo registers the step before it.
+    private func registerUndo() {
+        undoManager?.removeAllActions(withTarget: review)
+        guard let step = review.steps.last else { return }
+        undoManager?.registerUndo(withTarget: review) { review in
+            MainActor.assumeIsolated { _ = Task { await review.undo() } }
+        }
+        undoManager?.setActionName(step.name)
+    }
+}
+
+/// A calm page with one button: before the first load, after the last mail and after a failure.
+private struct MailStart: View {
+    let symbol, title, text: String
+    var detail: String?
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: SjelSpacing.l) {
+            Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            VStack(spacing: SjelSpacing.s) {
+                Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(text).foregroundStyle(SjelText.secondary)
+                if let detail { Text(detail).font(.callout.monospaced()).foregroundStyle(SjelText.secondary).textSelection(.enabled) }
+            }
+            .multilineTextAlignment(.center)
+            Button(button, action: action).buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("sjel.mail.load")
+        }
+        .padding(SjelSpacing.xl)
+        .frame(width: 460)
+        .sjelCardSurface()
+    }
+}
+
+private struct MailRow: View {
+    let mail: ReviewMail
+    let saved: String?
+    let isWorking, isSelected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        let kind = mail.suggestion?.kind ?? .none
+        Button(action: select) {
+            HStack(alignment: .top, spacing: SjelSpacing.s) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: mail.sender).font(.callout.weight(.semibold))
+                        Spacer(minLength: SjelSpacing.s)
+                        Text(PlanDate.label(mail.date, now: .now)).font(.footnote).foregroundStyle(SjelText.secondary).fixedSize()
+                    }
+                    HStack(spacing: SjelSpacing.s) {
+                        Text(verbatim: mail.subject).font(.callout).foregroundStyle(SjelText.secondary)
+                        Spacer(minLength: 0)
+                        if isWorking { ProgressView().controlSize(.mini) }
+                        else if saved != nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                        else if kind != .none { Image(systemName: kind.symbol).foregroundStyle(Color.accentColor) }
+                    }
+                }
+                .lineLimit(1)
+            }
+            .padding(.horizontal, SjelSpacing.m)
+            .padding(.vertical, SjelSpacing.s)
+            .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: SjelRadius.card - SjelSpacing.xs, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(mail.sender), \(mail.subject)")
+        .accessibilityValue(saved.map { "Saved as \($0)" } ?? (kind == .none ? mail.reason : "Suggested: \(kind.title)"))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// One mail: its text, what it becomes, and the actions.
+private struct MailDetail: View {
+    @Bindable var review: MailReview
+    let mail: ReviewMail
+    let hour: Int
+    let openPlanner: () -> Void
+    /// Gives the keyboard back to the list after an action.
+    let finish: () -> Void
+
+    private var form: MailForm { review.forms[mail.id] ?? MailForm(mail) }
+    private var saved: String? { review.saved[mail.id] }
+
+    var body: some View {
+        SjelForm(hour: hour) {
+            Section { header; text }
+            Section { result } header: { kinds } footer: { footnote }
+        }
+        .safeAreaBar(edge: .bottom) { actions }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: SjelSpacing.s) {
+            Text(verbatim: mail.subject).font(.title2.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: mail.sender == mail.address ? mail.address : "\(mail.sender) · \(mail.address)").lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text(mail.date.formatted(.dateTime.weekday().day().month().hour().minute())).fixedSize()
+            }
+            .font(.callout).foregroundStyle(SjelText.secondary)
+            Label(mail.messageIds.count > 1 ? "\(mail.reason) · \(mail.messageIds.count) messages" : mail.reason, systemImage: "text.magnifyingglass")
+                .font(.callout).foregroundStyle(SjelText.secondary)
+                .help("Why \(sjelDisplayName) sorts it this way")
+        }
+        .padding(.vertical, SjelSpacing.xs)
+    }
+
+    /// `verbatim`, so nothing in a mail becomes a link or a style.
+    @ViewBuilder private var text: some View {
+        if mail.isHidden {
+            Label("A login or a code. Open it in Gmail.", systemImage: "eye.slash").foregroundStyle(SjelText.secondary)
+        } else if mail.preview.isEmpty {
+            Text("This mail has no text.").foregroundStyle(SjelText.secondary)
+        } else {
+            Text(verbatim: mail.preview).lineSpacing(3).lineLimit(14).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Above the card, because chips are glass. Without room for the symbols, the names stay.
+    @ViewBuilder private var kinds: some View {
+        if saved == nil {
+            ViewThatFits(in: .horizontal) {
+                chips(symbols: true)
+                chips(symbols: false)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Save this mail as")
+        }
+    }
+
+    private func chips(symbols: Bool) -> some View {
+        GlassEffectContainer(spacing: 0) {
+            HStack(spacing: SjelSpacing.s) {
+                ForEach(MailResult.allCases) { kind in
+                    SjelChip(kind.title, systemImage: symbols ? kind.symbol : nil, size: .compact, isSelected: form.result == kind) { review.forms[mail.id]?.result = kind }
+                        .accessibilityIdentifier("sjel.mail.result.\(kind.rawValue)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var result: some View {
+        if let saved {
+            Label { Text("Saved as \(saved)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+        } else {
+            switch form.result {
+            case .none: EmptyView()
+            case .note: TextField("Note", text: note, axis: .vertical).lineLimit(1...5).accessibilityIdentifier("sjel.mail.note")
+            default:
+                TextField("Name", text: value { $0.name } set: { $0.name = $1 }, axis: .vertical).font(.body.weight(.semibold)).accessibilityIdentifier("sjel.mail.name")
+                ForEach(form.result.fields) { field in
+                    RecordFieldRow(field: field, value: value { $0[field] } set: { $0[field] = $1 })
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var footnote: some View {
+        if form.result == .booking {
+            HStack(spacing: SjelSpacing.xs) {
+                Text("A booking waits as a task until you add it to the trip.")
+                Button("Open Planner", action: openPlanner).buttonStyle(.sjelLink)
+            }
+            .font(.callout).foregroundStyle(SjelText.secondary)
+        }
+    }
+
+    // MARK: Actions
+
+    private var actions: some View {
+        let canArchive = review.canArchive(mail), trashBlock = review.trashBlock(mail), isWorking = review.working.contains(mail.id)
+        return HStack(spacing: SjelSpacing.s) {
+            if saved == nil, form.result != .none {
+                Button("Save \(form.result.title)", systemImage: form.result.symbol) { act { await review.save(mail) } }
+                    .buttonStyle(.glassProminent).disabled(!review.canSave(mail))
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Save \(form.result.title) (⌘Return)")
+                    .accessibilityIdentifier("sjel.mail.save")
+            } else {
+                Button("Archive", systemImage: "archivebox") { act { await review.archive(mail) } }
+                    .buttonStyle(.glassProminent).disabled(!canArchive)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Archive in Gmail (A)")
+                    .accessibilityIdentifier("sjel.mail.archive")
+            }
+            Button("Keep", systemImage: "tray") { act { review.keep(mail) } }.buttonStyle(.glass).disabled(isWorking)
+                .help("Leave it in the inbox (⇧K)")
+                .accessibilityIdentifier("sjel.mail.keep")
+            Spacer()
+            Link(destination: mail.link) { Label("Open in Gmail", systemImage: "arrow.up.right") }.buttonStyle(.glass)
+            Menu("More", systemImage: "ellipsis") {
+                Button(trashBlock == nil ? "Move to Trash" : "Move to Trash (\(trashBlock!))", systemImage: "trash") { act { await review.trash(mail) } }
+                    .disabled(trashBlock != nil || isWorking)
+            }
+            .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.glass).fixedSize()
+        }
+        .controlSize(.large)
+        .padding(.horizontal, SjelSpacing.l + SjelSpacing.xs)
+        .padding(.vertical, SjelSpacing.m)
+    }
+
+    private func act(_ action: @escaping @MainActor () async -> Void) {
+        finish()
+        Task { await action() }
+    }
+
+    private var note: Binding<String> { Binding { form.note } set: { review.forms[mail.id]?.note = $0 } }
+    private func value(_ get: @escaping (RecordDraft) -> String, set: @escaping (inout RecordDraft, String) -> Void) -> Binding<String> {
+        Binding {
+            form.draft.map(get) ?? ""
+        } set: { new in
+            guard var draft = review.forms[mail.id]?.draft else { return }
+            set(&draft, new)
+            review.forms[mail.id]?.draft = draft
+        }
+    }
+}

@@ -13,7 +13,7 @@ extension Notification.Name {
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
     case today
-    case plan, weekReview, tasks, events, photoReview, calendarReview, week, projects, documents, finance, investments
+    case plan, weekReview, tasks, events, mail, photoReview, calendarReview, week, projects, documents, finance, investments
     case goals, life, people, soundscape, sonyHeadphones, trip, worldMap, planner, graph, places, rooms, roomsWeb, gear, outfits, wishlist, media
     case appsInventory, services, homelab, atlas, techMap, agents
     /// Opens the Settings window.
@@ -51,6 +51,9 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .outfits:
             SjelToolInfo(name: "outfits", title: "Outfits", symbol: "hanger", group: .home, route: .outfits,
                          palette: .init(subtitle: "An idea for today and saved sets from your gear"))
+        case .mail:
+            SjelToolInfo(name: "mail", title: "Mail", symbol: "envelope", group: .review, route: .mail,
+                         palette: .init(title: "Mail Review", subtitle: "Gmail inbox: save a mail as task, event, gear or note, then archive it"))
         case .photoReview:
             SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .review, shortcut: SjelShortcut("1"), route: .photos,
                          handoff: .photos, palette: .init(id: "nav.photo", subtitle: "Review Photos or build a trip journal"))

@@ -9,9 +9,15 @@ import re
 import sys
 
 from .body_review import check_bodies
+from . import gmail, review_queue, rules
 from .groups import preview_groups
 from .holdout import compare_queues, evaluate_batch, freeze_holdout, heldout, prioritize
-from .rules import ACCOUNT_ACCESS_SUBJECT, classify, sender_address
+from .rules import (
+    ACCOUNT_ACCESS_SUBJECT,
+    classify,
+    load_sender_rules,
+    sender_address,
+)
 from .sources import extract_sources
 from .trash import review_labels, trash_checks, unchecked_mime
 
@@ -306,9 +312,40 @@ def main():
         action="store_true",
         help="Include model scores for all messages for comparison with the rule-filtered ranking",
     )
+    queue_command = subcommands.add_parser(
+        "queue", help="Prepare the mail review of the Sjel app as JSON"
+    )
+    queue_command.add_argument("--as-of", type=date.fromisoformat, default=date.today())
+    queue_command.add_argument(
+        "--from-gmail",
+        type=int,
+        metavar="THREADS",
+        help="Read the newest inbox threads with gwscli instead of messages from the input",
+    )
+    apply_command = subcommands.add_parser(
+        "apply", help="Move approved messages in Gmail, or take that back"
+    )
+    apply_command.add_argument(
+        "action", choices=("archive", "inbox", "trash", "untrash")
+    )
+    apply_command.add_argument("--thread", required=True)
+    apply_command.add_argument(
+        "--message", required=True, action="append", dest="messages"
+    )
     args = parser.parse_args()
     try:
-        if args.command == "record":
+        if args.command == "queue":
+            # The missing rules must show before anything is read from Gmail.
+            load_sender_rules(rules.CONFIG)
+            messages = (
+                read_messages()
+                if args.from_gmail is None
+                else gmail.inbox(args.from_gmail)
+            )
+            result = review_queue.build(messages, args.as_of)
+        elif args.command == "apply":
+            result = gmail.apply(args.action, args.thread, args.messages)
+        elif args.command == "record":
             from .model import record
 
             result = record(args.state_dir, read_messages())
@@ -373,6 +410,11 @@ def main():
                 source_findings=payload.get("source_findings"),
                 group=args.group,
             )
+    except gmail.GmailError as error:
+        # The app shows a different page for each kind.
+        json.dump({"error": {"kind": error.kind, "message": str(error)}}, sys.stdout)
+        print()
+        sys.exit(3)
     except (ValueError, KeyError, OSError) as error:
         parser.error(str(error))
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)

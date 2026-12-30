@@ -38,6 +38,8 @@ public enum SjelRoute: Hashable, Sendable {
     case outfits
     /// `sjel://map`: people, trips, films, events and places. `?record=event:<id>` chooses one.
     case map(record: String?)
+    /// `sjel://mail`: the mail review of the Mac.
+    case mail
     /// `sjel://web/<area>`: one page of the web app as a screen, such as `sjel://web/life`.
     case web(SjelWebArea)
     /// `sjel://media?url=<link>`: a link for the Video tab, from a Share-menu Shortcut.
@@ -104,6 +106,7 @@ public enum SjelRoute: Hashable, Sendable {
         case "week": self = .week
         case "events": self = .events
         case "goals": self = .goals
+        case "mail": self = .mail
         case "outfits": self = .outfits
         case "map":
             self = .map(record: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "record" }?.value)
@@ -175,6 +178,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .map(let record):
             components.host = "map"
             if let record { components.queryItems = [URLQueryItem(name: "record", value: record)] }
+        case .mail: components.host = "mail"
         case .web(let area): components.host = "web"; components.path = "/" + area.rawValue
         case .media(let link):
             components.host = "media"
@@ -271,6 +275,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .goal: "Goal"
         case .outfits: "Outfits"
         case .map: "Map"
+        case .mail: "Mail"
         case .web(let area): area.title
         case .media: "Media"
         case .mac(.needsYou): "Mac"

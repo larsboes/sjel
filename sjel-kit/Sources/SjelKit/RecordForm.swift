@@ -146,12 +146,15 @@ public struct RecordForm: View {
     private func row(_ field: RecordField) -> some View { RecordFieldRow(field: field, value: $draft[field], options: field.of.flatMap { options[$0] } ?? []) }
 }
 
-struct RecordFieldRow: View {
+/// One input of a `RecordForm`, for a screen that shows a few fields of a record beside other content.
+public struct RecordFieldRow: View {
     let field: RecordField
     @Binding var value: String
     let options: [SharedRecord]
 
-    var body: some View {
+    public init(field: RecordField, value: Binding<String>, options: [SharedRecord] = []) { (self.field, _value, self.options) = (field, value, options) }
+
+    public var body: some View {
         switch field.kind {
         case .choice:
             Picker(field.label, selection: $value) {

@@ -151,6 +151,7 @@ Mac and keeps the current tab on the iPhone.
 | `sjel://vault`, `sjel://transit` | The iPhone tabs Vault and Travel |
 | `sjel://bike` | The Bike page inside Travel (iPhone) |
 | `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
+| `sjel://mail` | The [mail review](../mac/Sjel/README.md#mail) of the Mac. The iPhone opens Today. |
 | `sjel://web/<area>` | One page of the [web app](../web/README.md#single-web-screens), such as `sjel://web/life`. [`SjelWebArea`](Sources/SjelKit/SjelWebArea.swift) has the names. |
 | `sjel://tasks`, `sjel://task/<id>`, `sjel://capture`, `sjel://week` | Tasks, one task, the capture field and the week review |
 | `sjel://events`, `sjel://event/<id>` | Events, and one event |
