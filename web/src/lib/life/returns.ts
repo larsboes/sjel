@@ -7,12 +7,25 @@ export type Activity = Omit<BrokerReturns['books'][number]['months'][number], 'm
 
 export function timeline(report: BrokerReturns) {
 	const series = report.points.at(-1)?.series;
-	const rows = new Map<string, Pick<Point, 'day' | 'cash' | 'securities'> & { estimated: boolean }>();
-	for (const p of report.estimates?.values ?? []) rows.set(p.day, { ...p, estimated: true });
-	for (const p of report.points) {
-		if (p.series === series) rows.set(p.day, { day: p.day, cash: p.cash, securities: p.securities, estimated: false });
-	}
-	return [...rows.values()].sort((a, b) => a.day.localeCompare(b.day));
+	const snapshots = new Map(report.points.filter((p) => p.series === series).map((p) => [p.day, p]));
+	const estimates = new Map(report.estimates?.values.map((p) => [p.day, p]));
+	const broker = new Map(report.portfolio.map((p) => [p.day, p.broker]));
+	const dates = new Set([...broker.keys(), ...snapshots.keys(), ...estimates.keys()]);
+	let previous: number | undefined;
+	return [...dates].sort().map((day) => {
+		const actual = broker.get(day);
+		const snapshot = snapshots.get(day);
+		const model = estimates.get(day);
+		const estimate = model ? total(model) : null;
+		const difference = actual !== undefined && estimate !== null ? estimate - actual : null;
+		const repeated = actual !== undefined && previous === actual;
+		if (actual !== undefined) previous = actual;
+		return {
+			day, actual, snapshot, estimate, difference, repeated, model,
+			value: actual ?? (snapshot ? total(snapshot) : estimate!),
+			source: actual !== undefined ? 'Scalable' : snapshot ? 'Snapshot' : 'Estimate'
+		};
+	});
 }
 
 export const total = (p: Pick<Point, 'cash' | 'securities'>) => p.cash + p.securities;

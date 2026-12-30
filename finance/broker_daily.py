@@ -8,7 +8,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import accounts_file
-from broker_returns import identity, reading
+from broker_returns import (
+    identity,
+    latest_portfolio,
+    portfolio_values,
+    reading,
+    series_id,
+)
 from ledger_store import records_dir
 from networth import latest_snapshot, snapshots
 from price_history import (
@@ -114,7 +120,8 @@ def capture(ledger, now, runner):
     if last and last[0] > today:
         raise ValueError("Check the date of the last export.")
     if last and last[0] == today:
-        return reading(*last)[1]
+        owner, history, _, _ = reading(*last)
+        return owner, history
 
     # Validate outside the list of usable snapshots. Retain rejected exports for inspection.
     root = records_dir(ledger) / str(today.year) / "Statements" / "Scalable"
@@ -138,7 +145,26 @@ def capture(ledger, now, runner):
     if latest_snapshot(ledger) != last:
         raise ValueError("Another export finished during the capture.")
     candidate.rename(root / candidate.name)
-    return history
+    return owner, history
+
+
+def refresh_portfolio(folder, owner, now, runner):
+    series = series_id(owner)
+    captured, previous = latest_portfolio(folder, series, now.date())
+    if captured == now.date():
+        return
+    text = run_sc("broker", "chart", "--timeframe", "max", runner=runner)
+    rows = portfolio_values(text, series)
+    dates = {p["day"] for p in rows}
+    if rows[-1]["day"] > now.date().isoformat() or any(
+        p["day"] not in dates for p in previous
+    ):
+        raise ValueError("Check portfolio chart dates and coverage.")
+    target = folder / "Portfolio" / now.strftime("%Y-%m-%dT%H%M%S")
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (target / "max.json").exists():
+        raise ValueError("Keep the existing portfolio export.")
+    write(target / "max.json", text)
 
 
 def daily(ledger, now, runner=subprocess.run):
@@ -153,7 +179,9 @@ def daily(ledger, now, runner=subprocess.run):
             return {"state": "busy"}
         stage = "snapshot"
         try:
-            history = capture(ledger, now, runner)
+            owner, history = capture(ledger, now, runner)
+            stage = "chart"
+            refresh_portfolio(folder, owner, now, runner)
             stage = "prices"
             dates = [d for d, _ in snapshots(ledger)]
             gap = max(

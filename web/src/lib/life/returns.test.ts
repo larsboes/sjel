@@ -19,7 +19,7 @@ test('funding and investment gain explain the full change including uninvested c
 	const report = { account: 'fund', ready: true, rejected_days: [], points, books: [], estimates: null, daily: null };
 	const input = { schema_version: 1, generated: '2030-02-02' };
 	expect(finance(input, '').broker_returns).toBeNull();
-	expect(finance({ ...input, broker_returns: report }, '').broker_returns).toEqual(report);
+	expect(finance({ ...input, broker_returns: report }, '').broker_returns).toEqual({ ...report, portfolio: [] });
 	expect(period(points, 0, 1)).toMatchObject({
 		deposits: 4000, withdrawals: 1000, overnight: -500, net: 2500, change: 2900, gain: 400, cashChange: -400
 	});
@@ -30,16 +30,21 @@ test('funding and investment gain explain the full change including uninvested c
 
 test('an estimate never replaces a measured point or mixes different portfolios', () => {
 	const report = {
-		account: 'fund', ready: true, rejected_days: [], books: [], daily: null,
+		account: 'fund', ready: true, rejected_days: [], books: [], daily: null, portfolio: [],
 		points: [{ ...start, day: '2029-01-01', series: 'other' }, ...points],
 		estimates: { priced: 1, instruments: 1, missing_months: [], values: [
-			{ day: start.day, cash: 0, securities: 1 },
-			{ day: '2029-12-01', cash: 300, securities: 1200 }
+			{ day: start.day, cash: 0, securities: 1, possible_basis: null },
+			{ day: '2029-12-01', cash: 300, securities: 1200, possible_basis: null }
 		] }
 	};
-	expect(timeline(report).map((p) => [p.day, p.estimated, p.securities])).toEqual([
-		['2029-12-01', true, 1200], [start.day, false, 8000], [end.day, false, 11300]
+	expect(timeline(report).map((p) => [p.day, p.source, p.value])).toEqual([
+		['2029-12-01', 'Estimate', 1500], [start.day, 'Snapshot', 10000], [end.day, 'Snapshot', 12900]
 	]);
+	const actual = timeline({ ...report, portfolio: [
+		{ day: start.day, broker: 0 }, { day: '2030-01-03', broker: 0 }
+	] });
+	expect(actual[1]).toMatchObject({ value: 0, source: 'Scalable', estimate: 1, difference: 1, snapshot: start });
+	expect(actual[2]).toMatchObject({ repeated: true, difference: null });
 });
 
 test('a later failed export leaves the month without a performance comparison', () => {

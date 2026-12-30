@@ -257,10 +257,13 @@ The job can retry later. It never writes ledger rows or places orders.
 
 Each run can fetch a small batch of [Scalable price histories](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/commands.md#portfolio-and-market-data).
 The job starts with long histories, including sold securities, and keeps earlier price files when filling recent gaps.
-The private `Broker history` folder beside the yearly ledger files holds prices and the last job status.
+The private `Broker history` folder beside the yearly ledger files holds prices, portfolio charts and the last job status.
+Once per Berlin day the job saves Scalable’s full portfolio chart in `Portfolio/YYYY-MM-DDTHHMMSS/max.json`.
+It checks the account, dates and coverage first. If the refresh fails, the last valid chart stays available.
 The job uses `BATCH` and `RETRY_DAYS` in the daily module to limit requests.
 
-Use `./finance/finance broker-returns --json` to inspect `daily`, `estimates.values` and `estimates.missing_months`.
+Use `./finance/finance broker-returns --json` to inspect `portfolio`, `daily`, `estimates.values` and `estimates.missing_months`.
+Each portfolio reading contains only the Berlin date and the broker’s valuation in cents.
 The [reconstruction](price_history.py) replays the latest reconciled history, starting with zero cash and units.
 It uses the booked day and completed EUR candles for the exact securities held that day.
 It treats an interval ending at local midnight as the previous day.
@@ -271,7 +274,7 @@ Only measured snapshots supply the [gain comparison](#broker-funding-and-investm
 
 ### Compare reconstructed balances with Scalable
 
-Save the output of `sc broker chart --timeframe max --json` in a new private file outside the repository.
+Use the saved daily chart or save `sc broker chart --timeframe max --json` in a new private file outside the repository.
 Run `./finance/finance broker-returns --compare "$chart"` with that file path in `chart`.
 Add `--json` for the broker dates, values and differences in cents.
 The [comparison](broker_returns.py) requires a matching portfolio and a distinct, increasing sequence of Berlin dates.
@@ -285,6 +288,9 @@ The latest timestamped EUR quote on a completed date takes precedence over a can
 The [price reader](price_history.py) can adjust earlier units for a recorded full-position split.
 It requires the same security on both legs and independent price evidence from nearby trades.
 Same-day swaps cancel before matching legs across days. Remaining differences can reflect quote times or unrecorded corporate actions.
+For closed positions without a recorded adjustment, `possible_basis` flags a possible change in units.
+It compares trade amounts per unit with the historic price ranges, independently of portfolio balances.
+The hypothetical `extra` is in cents. It never changes reported values or estimates.
 
 ## Statement coverage
 

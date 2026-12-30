@@ -18,6 +18,21 @@ ISIN = "XX0000000001"
 OWNER = {"account_id": "raw-account", "portfolio_id": "raw-portfolio"}
 
 
+def portfolio(*days, owner=OWNER):
+    chart = {
+        "timeframe": "max",
+        "target": "portfolio",
+        "point_count": len(days),
+        "data_points": [
+            {"timestamp_utc": f"2030-01-{day:02d}T20:00:00Z", "valuation": "99.99"}
+            for day in days
+        ],
+    }
+    return json.dumps(
+        {"command": "broker.chart", "ok": True, "data": {**owner, "result": chart}}
+    )
+
+
 def cash(kind, amount, **values):
     return {
         "type": "CASH_TRANSACTION",
@@ -151,8 +166,11 @@ class BrokerReturns(unittest.TestCase):
         calls = []
 
         def runner(args, **kwargs):
-            self.assertEqual(args[1:3], ["broker", "candlesticks"])
             calls.append(args)
+            if args[1:3] == ["broker", "chart"]:
+                self.assertEqual(args[3:], ["--timeframe", "max", "--json"])
+                return SimpleNamespace(returncode=0, stdout=portfolio(3, 5))
+            self.assertEqual(args[1:3], ["broker", "candlesticks"])
             return SimpleNamespace(
                 returncode=0,
                 stdout=json.dumps(
@@ -172,7 +190,39 @@ class BrokerReturns(unittest.TestCase):
             self.assertEqual(daily(self.ledger, now, runner)["state"], "saved")
             self.assertEqual(daily(self.ledger, now, runner)["state"], "saved")
             fetch.assert_not_called()
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(
+            [args[2] for args in calls],
+            ["chart", "candlesticks", "candlesticks", "candlesticks"],
+        )
+        self.assertEqual(
+            self.report()["portfolio"],
+            [
+                {"day": "2030-01-03", "broker": 9999},
+                {"day": "2030-01-05", "broker": 9999},
+            ],
+        )
+
+    def test_select_latest_valid_history_for_snapshot_account(self):
+        self.snapshot(3)
+        self.snapshot(5)
+        self.price()
+        for day, text in enumerate(
+            (
+                portfolio(3, 5),
+                portfolio(4, 4),
+                portfolio(6, 3),
+                portfolio(7, owner={**OWNER, "portfolio_id": "other"}),
+                "{}",
+                portfolio(11),
+            ),
+            start=5,
+        ):
+            folder = archive(self.ledger) / "Portfolio" / f"2030-01-{day:02d}T140000"
+            folder.mkdir(parents=True)
+            (folder / "max.json").write_text(text)
+        report = self.report()
+        self.assertEqual([p["broker"] for p in report["portfolio"]], [9999, 9999])
+        self.assertEqual(report["estimates"]["values"][0]["day"], "2030-01-03")
 
     def test_moving_a_position_between_custodians_leaves_a_gap(self):
         self.items.extend(
@@ -186,6 +236,54 @@ class BrokerReturns(unittest.TestCase):
         self.snapshot(7)
         self.price(day=4)
         self.assertEqual(self.report()["estimates"]["values"], [])
+
+    def test_partial_refresh_retains_the_previous_chart(self):
+        self.snapshot(6)
+        folder = archive(self.ledger) / "Portfolio" / "2030-01-05T140000"
+        folder.mkdir(parents=True)
+        (folder / "max.json").write_text(portfolio(3, 4, 5))
+
+        def runner(args, **kwargs):
+            return SimpleNamespace(returncode=0, stdout=portfolio(3, 5, 6))
+
+        status = daily(self.ledger, datetime(2030, 1, 6, 14, tzinfo=BERLIN), runner)
+        self.assertEqual((status["stage"], status["state"]), ("chart", "check"))
+        self.assertEqual(self.report()["portfolio"][1]["day"], "2030-01-04")
+
+    def test_unrecorded_adjustment_is_a_hint_only(self):
+        buy = self.items[1] | {"isin": "XX0000000002"}
+        self.items.extend(
+            [
+                buy,
+                buy
+                | {
+                    "amount": 60,
+                    "side": "SELL",
+                    "last_event_datetime": "2030-01-04T12:00:00Z",
+                },
+            ]
+        )
+        self.snapshot(5)
+        self.price(isin="XX0000000002", close=10)
+        self.price(close=35)
+        path = archive(self.ledger) / filename("XX0000000002", "max")
+        series = json.loads(path.read_text())
+        series["candlesticks"][0].update(
+            start_time_utc="2030-01-02T08:00:00Z", low=9, high=11
+        )
+        series["candlesticks"].append(
+            {
+                **series["candlesticks"][0],
+                "start_time_utc": "2030-01-04T08:00:00Z",
+                "end_time_utc": "2030-01-04T19:00:00Z",
+            }
+        )
+        path.write_text(json.dumps(series))
+        saved = datetime(2030, 1, 10, tzinfo=BERLIN).timestamp()
+        os.utime(path, (saved, saved))
+        point = self.report()["estimates"]["values"][0]
+        self.assertEqual(point["securities"], 9000)
+        self.assertEqual(point["possible_basis"], {"factor": 3, "extra": 4000})
 
     def test_same_day_swaps_do_not_hide_the_dates_between_them(self):
         for day in (3, 6):
@@ -218,27 +316,10 @@ class BrokerReturns(unittest.TestCase):
         self.snapshot(5)
         self.price()
         chart = self.root / "max.json"
-        data = {
-            **OWNER,
-            "result": {
-                "timeframe": "max",
-                "target": "portfolio",
-                "point_count": 2,
-                "data_points": [
-                    {
-                        "timestamp_utc": f"2030-01-{day:02d}T20:00:00Z",
-                        "valuation": "99.99",
-                    }
-                    for day in (3, 5)
-                ],
-            },
-        }
-        raw = {"command": "broker.chart", "ok": True, "data": data}
-        chart.write_text(json.dumps(raw))
+        chart.write_text(portfolio(3, 5))
         result = compare_history(self.report(), chart)
         self.assertEqual([p["difference"] for p in result["days"]], [101, None])
-        data["portfolio_id"] = "elsewhere"
-        chart.write_text(json.dumps(raw))
+        chart.write_text(portfolio(3, 5, owner={**OWNER, "portfolio_id": "elsewhere"}))
         with self.assertRaises(ValueError):
             compare_history(self.report(), chart)
 
@@ -268,6 +349,7 @@ class BrokerReturns(unittest.TestCase):
 
         with (
             patch("broker_daily.fetch", side_effect=pending),
+            patch("broker_daily.refresh_portfolio"),
             patch("broker_daily.fill"),
         ):
             self.assertEqual(

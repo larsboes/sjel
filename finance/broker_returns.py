@@ -16,7 +16,7 @@ from importers import SOURCE_DEFAULT_ACCOUNTS
 from ledger_store import load_vault_ledger
 from networth import snapshots
 from overview import STALE_DAYS
-from price_history import BAD_DATA, Movement, daily_status, reconstruct
+from price_history import BAD_DATA, Movement, archive, daily_status, reconstruct
 
 BUCKETS = {
     "income:investments:dividends": "dividends",
@@ -280,14 +280,19 @@ def broker_returns(accounts, ledger, today):
         and (today - date.fromisoformat(last["day"])).days <= STALE_DAYS
     )
     estimates = None
+    portfolio = []
     if previous and latest_rows is not None and last:
+        _, portfolio = latest_portfolio(archive(ledger), last["series"], today)
+        # Reconstruct independently, including days with an earlier intraday snapshot.
+        chart_days = {p["day"] for p in portfolio}
         excluded = {
             date.fromisoformat(p["day"])
             for p in points
-            if p["series"] == last["series"]
+            if p["series"] == last["series"] and p["day"] not in chart_days
         }
         estimates = reconstruct(ledger, previous[1], latest_rows, previous[2], excluded)
     return {
+        "portfolio": portfolio,
         "estimates": estimates,
         "daily": daily_status(ledger) if aliases else None,
         "account": aliases[0] if aliases else None,
@@ -298,9 +303,9 @@ def broker_returns(accounts, ledger, today):
     }
 
 
-def compare_history(report, path):
-    """Compare only independently reconstructed dates with the broker's longest series."""
-    raw = json.loads(Path(path).expanduser().read_text(), parse_float=Decimal)
+def portfolio_values(text, series):
+    """Decode only the daily valuations for the same broker login and portfolio."""
+    raw = json.loads(text, parse_float=Decimal)
     try:
         envelope = raw["data"]
         chart = envelope["result"]
@@ -310,33 +315,60 @@ def compare_history(report, path):
             or chart["target"] != "portfolio"
             or chart["timeframe"] != "max"
             or chart["point_count"] != len(chart["data_points"])
-            or not report["points"]
-            or series_id(identity(envelope)) != report["points"][-1]["series"]
+            or not chart["data_points"]
+            or series_id(identity(envelope)) != series
         ):
             raise ValueError("Check broker portfolio and chart coverage.")
-        estimates = {
-            p["day"]: p["securities"] + p["cash"] for p in report["estimates"]["values"]
-        }
         rows = []
         for point in chart["data_points"]:
             stamp = datetime.fromisoformat(point["timestamp_utc"])
             day = stamp.astimezone(scalable.BERLIN).date().isoformat()
             if stamp.tzinfo is None or rows and rows[-1]["day"] >= day:
                 raise ValueError("Expected distinct increasing dates.")
+            if isinstance(point["valuation"], bool):
+                raise ValueError("Invalid portfolio valuation.")
             value = cents(point["valuation"])
-            estimate = estimates.get(day)
-            rows.append(
-                {
-                    "day": day,
-                    "broker": value,
-                    "estimate": estimate,
-                    "difference": None if estimate is None else estimate - value,
-                }
-            )
+            rows.append({"day": day, "broker": value})
     except BAD_DATA as exc:
         raise ValueError(
             "Use the matching Scalable portfolio chart with timeframe max."
         ) from exc
+    return rows
+
+
+def latest_portfolio(folder, series, today):
+    paths = sorted(
+        (folder / "Portfolio").glob("????-??-??T??????/max.json"), reverse=True
+    )
+    for path in paths:
+        try:
+            captured = datetime.strptime(path.parent.name, "%Y-%m-%dT%H%M%S").date()
+            if captured > today:
+                continue
+            values = portfolio_values(path.read_text(encoding="utf-8"), series)
+            if values[-1]["day"] <= captured.isoformat():
+                return captured, values
+        except BAD_DATA:
+            continue
+    return None, []
+
+
+def compare_history(report, path):
+    """Compare only independently reconstructed dates with the broker's longest series."""
+    if not report["points"]:
+        raise ValueError("No reconciled snapshot for comparison.")
+    rows = portfolio_values(
+        Path(path).expanduser().read_text(encoding="utf-8"),
+        report["points"][-1]["series"],
+    )
+    estimates = {p["day"]: p for p in report["estimates"]["values"]}
+    for row in rows:
+        point = estimates.get(row["day"])
+        estimate = point["securities"] + point["cash"] if point else None
+        row["estimate"] = estimate
+        row["difference"] = None if estimate is None else estimate - row["broker"]
+        if point and "possible_basis" in point:
+            row["possible_basis"] = point["possible_basis"]
     differences = [abs(p["difference"]) for p in rows if p["difference"] is not None]
     return {
         "days": rows,

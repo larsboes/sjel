@@ -1,5 +1,4 @@
 <script lang="ts">
-	import BrokerTimeline from './BrokerTimeline.svelte';
 	import { formatDay, formatEur, formatMonth } from '#lib/finance-format.js';
 	import { funding, period, sumActivity, total, type Activity } from '#lib/life/returns.js';
 	import type { BrokerReturns } from '#lib/server/overview/finance.js';
@@ -34,7 +33,6 @@
 
 <section class="panel block" aria-labelledby="performance-title">
 	<h2 id="performance-title">Funding and performance</h2>
-	<BrokerTimeline {report} />
 	{#if report.rejected_days.length}
 		<p class="small">Skipped {report.rejected_days.length} broker readings, most recently {formatDay(report.rejected_days.at(-1))}. Check the export, cash, positions and pending orders on the Mac.</p>
 	{/if}

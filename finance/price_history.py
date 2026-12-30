@@ -77,7 +77,7 @@ def daily_status(ledger):
         data = json.loads((archive(ledger) / "daily.json").read_text())
         if data["state"] in ("login", "saved", "check", "unavailable") and data[
             "stage"
-        ] in ("snapshot", "prices"):
+        ] in ("snapshot", "chart", "prices"):
             return {
                 "day": date.fromisoformat(data["day"]).isoformat(),
                 "state": data["state"],
@@ -201,10 +201,68 @@ def adjusted_units(history, marks):
     return result
 
 
+def possible_bases(ledger, history):
+    """Diagnose closed positions with no split record, independently of portfolio values."""
+    trades = defaultdict(list)
+    for m in history.values():
+        if m.change:
+            trades[m.isin].append(m)
+    result = {}
+    for isin, moves in trades.items():
+        if (
+            sum(m.change for m in moves)
+            or len({m.day for m in moves}) < 2
+            or any(m.cancelled or m.side not in ("BUY", "SELL") for m in moves)
+        ):
+            continue
+        try:
+            path = archive(ledger) / filename(isin, "max")
+            text = path.read_text(encoding="utf-8")
+            prices(text, isin, "max")
+            bars = payload(text, "broker.candlesticks")["candlesticks"]
+            ranges = []
+            for bar in bars:
+                start = datetime.fromisoformat(bar["start_time_utc"])
+                end = datetime.fromisoformat(bar["end_time_utc"]) - timedelta(
+                    microseconds=1
+                )
+                low, high = Decimal(str(bar["low"])), Decimal(str(bar["high"]))
+                if start.tzinfo and end.tzinfo and 0 < low <= high:
+                    ranges.append(
+                        (
+                            start.astimezone(BERLIN).date(),
+                            end.astimezone(BERLIN).date(),
+                            low,
+                            high,
+                        )
+                    )
+            scores = Counter()
+            for m in moves:
+                price = abs(m.amount) / (100 * m.units)
+                for factor in range(1, 21):
+                    if any(
+                        a <= m.day <= b and low <= price / factor <= high
+                        for a, b, low, high in ranges
+                    ):
+                        scores[factor] += 1
+            # A hypothesis must fit at least 90% of trades, uniquely. Never reprice the balance.
+            matches = [
+                factor
+                for factor, count in scores.items()
+                if count * 10 >= 9 * len(moves)
+            ]
+            if not scores[1] and len(matches) == 1:
+                result[isin] = matches[0]
+        except BAD_DATA:
+            continue
+    return result
+
+
 def reconstruct(ledger, history, rows, through, excluded):
     """Value all units on the same day. Never fill gaps from another day or from a trade."""
     marks = closes(ledger, history, through)
     adjustments = adjusted_units(history, marks)
+    possible = possible_bases(ledger, history)
     changes = defaultdict(Counter)
     cash = Counter()
     transfer_days = set()
@@ -265,6 +323,16 @@ def reconstruct(ledger, history, rows, through, excluded):
                             "cash": balance,
                         }
                     )
+                    suspects = active.keys() & possible.keys()
+                    if len(suspects) == 1:
+                        key = next(iter(suspects))
+                        factor = possible[key]
+                        held = active[key] * quotes[key]
+                        extra = quantize_money(held * factor) - quantize_money(held)
+                        values[-1]["possible_basis"] = {
+                            "factor": factor,
+                            "extra": int(extra * 100),
+                        }
         day += timedelta(days=1)
     covered = {v["day"][:7] for v in values}
     covered.update(d.strftime("%Y-%m") for d in excluded)
