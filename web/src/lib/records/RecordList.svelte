@@ -53,6 +53,9 @@
 <div class="block" data-full>
 	<div class="page-head">
 		<h1>{data.title}</h1>
+		{#if data.kind === 'places' || data.kind === 'people'}
+			<a class="button" data-sveltekit-reload href={data.kind === 'places' ? '/explore?view=map' : '/explore'}>Explore</a>
+		{/if}
 		{#if data.editable}<button type="button" class="button primary" onclick={() => sheet?.open()}>New {data.one}</button>{/if}
 	</div>
 	{#if !data.editable}<p class="muted small">Read-only, because the vault still owns the {data.many}. Change them in the vault.</p>{/if}

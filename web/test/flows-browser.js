@@ -29,6 +29,22 @@ async (page, { origin, trip, engine }) => {
 		if (found !== expected) throw new Error(`${what}: ${JSON.stringify(found)} instead of ${JSON.stringify(expected)}`);
 	};
 	const flows = {
+		async 'follow a trip from graph to map and a film, then hide people'(tab) {
+			await tab.goto(origin + '/explore', { waitUntil: 'networkidle' });
+			const choose = tab.getByLabel('Focus record');
+			await choose.selectOption('trip:' + trip.split('/').at(-1));
+			await tab.getByRole('button', { name: 'Find a path' }).click();
+			await tab.getByLabel('Path destination').selectOption('film:salt');
+			await tab.getByText('How they connect').waitFor();
+			await tab.getByText('Map', { exact: true }).filter({ has: tab.locator('input') }).click();
+			await tab.locator('.world .dot').first().waitFor();
+			await tab.locator('aside .row').filter({ hasText: 'Salt air' }).first().click();
+			await tab.getByText('Play a local copy').waitFor();
+			await tab.getByRole('button', { name: 'Show people' }).click();
+			await tab.getByRole('button', { name: 'Hide people' }).click();
+			await tab.getByRole('button', { name: 'Show people' }).waitFor();
+			is('no person in the graph', await tab.locator('option[value="person:h-ada"]').count(), 0);
+		},
 		async 'open Calendar from Home and change weeks'(tab) {
 			await tab.goto(origin);
 			await tab.getByRole('link', { name: 'Nightly checks failed' }).click();

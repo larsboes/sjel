@@ -136,7 +136,7 @@ export function originalOf(db: Database, row: RecordRow): Original {
 }
 
 type PlaceRow = { id: string; name: string; fields: string };
-function placeOf(row: PlaceRow): Place {
+export function placeOf(row: PlaceRow): Place {
 	const fields = JSON.parse(row.fields) as Fields;
 	const raw = Array.isArray(fields.coordinates) ? fields.coordinates.join(' ') : word(fields.coordinates);
 	const [lat, lon, more] = (raw.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);

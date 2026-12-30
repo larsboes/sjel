@@ -76,6 +76,19 @@ export const records: Area = {
 		{
 			name: 'goals and pins',
 			sql: `${['goals', 'pins'].map(recordTable).join('')} insert into record_owners values ('goals', 'app'), ('pins', 'app');`
+		},
+		{
+			name: 'confirmed connections',
+			sql: `create table explore_changes (
+				revision integer primary key,
+				source text not null,
+				target text not null,
+				relation text not null,
+				active integer not null check (active in (0,1)),
+				changed_at text not null,
+				login text not null
+			) strict;
+			create index explore_pair on explore_changes (source, target, relation, revision);`
 		}
 	]
 };

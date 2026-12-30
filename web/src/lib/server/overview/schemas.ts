@@ -167,7 +167,12 @@ const things: Shape<Atlas> = (value, path) => {
 };
 const atlas = object({ schema_version: exactly(1), generated: text, files: things });
 
-export const SCHEMAS = { decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage };
+const films = object({
+	schema_version: exactly(1), generated: text,
+	films: list(object({ id: text, title: text, month: text, status: text, points: list(object({ lat: number, lon: number })) }))
+});
+
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

@@ -37,6 +37,7 @@ const send = (method: string, path: string, body: unknown, headers: Record<strin
 	get(path, { method, headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
 const AREA_WRITES = [
+	['POST', '/api/explore'], ['POST', '/api/records/people/explore'],
 	['PATCH', '/api/records/items/item-1'],
 	['DELETE', '/api/records/people/person-1'],
 	['POST', '/api/records/people'],
@@ -108,7 +109,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	];
 	const { 'Tailscale-User-Login': _, 'X-Forwarded-For': __, ...write } = WRITE;
 	for (const login of strangers) {
-		for (const path of ['/', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/explore', '/api/explore', '/api/records/people/explore', '/security', '/projects', '/queue', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);

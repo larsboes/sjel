@@ -54,6 +54,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// Google checks the address of the site, and gets only that, never the path with the ID of the trip.
 		response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	}
+	if (event.route.id === '/explore') {
+		const policy = response.headers.get('Content-Security-Policy');
+		if (policy) response.headers.set('Content-Security-Policy', policy + '; media-src blob:');
+	}
 	if (event.route.id === ROOM_ROUTE) {
 		const policy = response.headers.get('Content-Security-Policy');
 		if (policy) response.headers.set('Content-Security-Policy', roomPolicy(policy));

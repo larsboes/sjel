@@ -172,7 +172,7 @@
 	<header>
 		<div class="top">
 			<div class="title">
-				{#if !offline}<a class="back" href="/trips"><Icon name="left" /><span>Trips</span></a>{/if}
+				{#if !offline}<a class="back" href="/trips"><Icon name="left" /><span>Trips</span></a> <a class="small" data-sveltekit-reload href="/explore?at=trip:{encodeURIComponent(view.id)}">Connections</a>{/if}
 				<h1>{plan.title}</h1>
 				<p class="meta muted">
 					<span>{plan.start || !plan.windows.length ? formatRange(plan.start, plan.end) : windowsText(plan.windows)}</span>

@@ -28,8 +28,10 @@ export function pathBetween(links: ExploreLink[], from: string, to: string): str
 	return [];
 }
 
+const priority = (e: ExploreLink) => ['film', 'companion', 'meeting'].includes(e.relation) ? 0 : e.order ?? Infinity;
+
 const categories: Record<string, string> = {
-	trip: 'Trips', place: 'Places', person: 'People', film: 'Films', footage: 'Film locations',
+	trip: 'Trips', place: 'Places', person: 'People', circle: 'People', city: 'Geography', country: 'Geography', film: 'Films', footage: 'Film locations',
 	room: 'Rooms', flat: 'Rooms', scan: 'Rooms', gear: 'Gear', goal: 'Goals', pin: 'Goals', task: 'Tasks',
 	project: 'Projects', mac: 'Devices', technology: 'Technologies', package: 'Packages'
 };
@@ -94,7 +96,7 @@ export function graphScene(nodes: ExploreNode[], links: ExploreLink[], selected:
 		}
 		if (selectedNode) {
 			// Use the trip's itinerary order, keeping repeated stops together.
-			candidates = lines.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
+			candidates = lines.sort((a, b) => priority(a) - priority(b))
 				.map((l) => index.get(l.from === selected ? l.to : l.from)!);
 		} else {
 			candidates = clustered ? [...groups.values()] : [...nodes];
@@ -106,7 +108,7 @@ export function graphScene(nodes: ExploreNode[], links: ExploreLink[], selected:
 	const total = candidates.length;
 	const first = offset < total ? offset : 0;
 	const slice = candidates.slice(first, first + PER_PAGE);
-	const marks = center ? [center, ...slice] : slice;
+	const marks: Mark[] = center ? [center, ...slice] : slice;
 	const visible = new Set(marks.map((n) => n.id));
 	if (cluster) {
 		lines = slice.map((n) => ({ from: group, to: n.id, relation: 'group', label: '', count: 1 }));

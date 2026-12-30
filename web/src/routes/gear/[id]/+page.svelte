@@ -29,7 +29,7 @@
 <svelte:head><title>{item.name} · Gear · Sjel</title></svelte:head>
 
 <div class="block">
-	<p><a class="back" href="/gear">Gear</a></p>
+	<p><a class="back" href="/gear">Gear</a> · <a data-sveltekit-reload href="/explore?at=gear:{encodeURIComponent(item.id)}">Connections</a></p>
 	<div class="page-head">
 		<h1>{item.name}</h1>
 		{#if data.editable}

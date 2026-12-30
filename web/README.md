@@ -395,6 +395,22 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 - **Tasks:** a folder in the vault belongs to the one repository with the same name, without case, spaces and signs. A folder without
   a repository, or with several, is its own project in the group `Vault`.
 
+## Explore
+
+Open `/explore` from Search. Select a record and switch between Graph, Map and List. **Find a path** follows up to four links.
+Open `/explore?view=map` for locations or `/explore?tools=1` for the technology graph. The [grouped technology map](#map) still has versions and findings.
+
+- On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
+  Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
+- Choose **Add link** to connect records. Same-month films need confirmation. Remove or undo a link in its details.
+  The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
+- `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
+  Only an explicit meeting marks a person on the map. A shared company, interest or skill connects people through a group.
+  POST a link change to the same endpoint as the view that showed both records.
+- Run `./send-films <library> <delivery-folder>` on the Mac to count dated projects with a scan file and check for matching MP4 deliveries.
+  Add `--send` to refresh the films snapshot on the configured Sjel server. It contains project titles, IDs, months, delivery status
+  and distinct capture areas rounded to a tenth of a degree. To play a film, choose a local movie. It stays on the device.
+
 ## Map
 
 `/map` shows the projects, technologies and packages of `stack` and `stars` and how they connect, together with security

@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Index dated film projects for Explore. Send no clips, filenames, original positions or people."""
+
+import argparse
+import hashlib
+import json
+import re
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+from trips_api import Failed, base_url, call, choose_url
+
+
+def catalogue(library: Path, delivery: Path) -> dict:
+    if not library.is_dir() or not delivery.is_dir():
+        raise ValueError("Both the film library and delivery folder must be available.")
+    projects = []
+    for path in sorted(library.glob("[0-9][0-9][0-9][0-9]/*/_film/scan.json")):
+        folder = path.parents[1]
+        parts = re.fullmatch(r"(\d{4}-(?:0[1-9]|1[012])) (.+)", folder.name)
+        if not parts or parts[1][:4] != folder.parent.name:
+            continue
+        if not path.resolve().is_relative_to(library.resolve()):
+            continue
+        clips = json.loads(path.read_text())["clips"]
+        # Keep distinct areas, not a track. A point says nothing about who was there.
+        cells = Counter()
+        for clip in clips.values():
+            lat, lon = clip.get("lat"), clip.get("lon")
+            if (
+                type(lat) in (float, int)
+                and type(lon) in (float, int)
+                and abs(lat) <= 90
+                and abs(lon) <= 180
+                and (lat or lon)
+            ):
+                cells[round(lat, 1), round(lon, 1)] += 1
+        delivered = (delivery / (folder.name + ".mp4")).is_file()
+        projects.append(
+            {
+                "id": hashlib.sha256(folder.name.encode()).hexdigest()[:32],
+                "month": parts[1],
+                "title": parts[2],
+                "status": "Delivered" if delivered else "Project",
+                "points": [{"lat": lat, "lon": lon} for lat, lon in sorted(cells)],
+            }
+        )
+    if not projects:
+        raise ValueError("No scanned projects. Kept the previous index.")
+    return {
+        "schema_version": 1,
+        "generated": datetime.now(timezone.utc).isoformat(),
+        "films": projects,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("delivery", type=Path)
+    parser.add_argument("--url", type=base_url)
+    parser.add_argument("--send", action="store_true")
+    args = parser.parse_args()
+    try:
+        index = catalogue(args.library, args.delivery)
+        films = index["films"]
+        print(
+            f"{len(films)} projects, {sum(f['status'] == 'Delivered' for f in films)} delivery files, {sum(len(f['points']) for f in films)} areas"
+        )
+        if args.send:
+            call(choose_url(args.url), "/api/snapshots/films", index, "PUT")
+            print("Sent the index.")
+    except (Failed, OSError, KeyError, TypeError, AttributeError, ValueError) as error:
+        parser.error(
+            f"Cannot index the films ({type(error).__name__}). Check the folders, scan files and server."
+        )
+
+
+if __name__ == "__main__":
+    main()

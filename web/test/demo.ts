@@ -168,6 +168,11 @@ db.run("update record_owners set owner = 'app' where kind <> 'trips'");
 const today = localTime(Date.now(), 'Europe/Lisbon').date;
 const start = addDays(today, -1);
 const id = createTrip(db, { title: 'Six days on the Salt Coast', start, end: addDays(start, 5), timezone: 'Europe/Lisbon', currency: 'EUR' });
+snapshots.put('films', Buffer.from(JSON.stringify({
+	schema_version: 1, generated: new Date().toISOString(),
+	films: [{ id: 'salt', title: 'Salt air', month: start.slice(0,7), status: 'Delivered', points: [{ lat: 38.7, lon: -9.4 }] }]
+})));
+db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('film:salt','trip:'+id,'film',today);
 const { plan } = readTrip(db, id);
 const mail = { id: 'mail', title: 'Booking email', url: '', notes: '' };
 const sure: ItemChanges = { state: 'confirmed', source_ids: ['mail'] };

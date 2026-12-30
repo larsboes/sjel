@@ -99,7 +99,7 @@
 				<ul>
 					{#each group.areas as { href, label, icon, phone } (href)}
 						<li class={{ wide: !phone }}>
-							<a {href} aria-current={isIn(href) ? 'page' : undefined}>{@render symbol(icon)}{label}</a>
+							<a {href} data-sveltekit-reload={href === '/explore'} aria-current={isIn(href) ? 'page' : undefined}>{@render symbol(icon)}{label}</a>
 						</li>
 					{/each}
 				</ul>

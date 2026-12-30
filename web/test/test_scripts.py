@@ -771,3 +771,28 @@ class LoadTripsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FilmIndexTests(unittest.TestCase):
+    def test_only_rounded_locations_and_project_metadata_leave_the_mac(self):
+        index = load("send-films")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "2030-06 Harbour"
+            folder = root / "2030" / name / "_film"
+            folder.mkdir(parents=True)
+            with self.assertRaises(ValueError):
+                index.catalogue(root, root)
+            clips = {
+                "private.mov": {"lat": 3.14159, "lon": 12.987},
+                "bad": {"lat": 92, "lon": 3},
+            }
+            (folder / "scan.json").write_text(json.dumps({"clips": clips}))
+            first = index.catalogue(root, root)["films"][0]
+            self.assertEqual(first["points"], [{"lat": 3.1, "lon": 13.0}])
+            self.assertNotIn("private", str(first))
+            self.assertEqual(first["status"], "Project")
+            (root / (name + ".mp4")).touch()
+            last = index.catalogue(root, root)["films"][0]
+            self.assertEqual(last["status"], "Delivered")
+            self.assertEqual(first["id"], last["id"])

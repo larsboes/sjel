@@ -1,0 +1,212 @@
+import type { Database } from 'bun:sqlite';
+import { Places } from '#lib/gear/lists.js';
+import { connections } from '#lib/explore/relations.js';
+import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
+import { asText, readItems, type Fields } from '../gear/items.js';
+import { graph } from '../map/map.js';
+import type { SnapshotStore } from '../overview/snapshots.js';
+import { loadAll } from '../overview/views.js';
+import { scanNames } from '../rooms/store.js';
+import { splatOf } from '../rooms/splats.js';
+import { listTrips, readTrip } from '../trips/service.js';
+import { placeOf } from '../trips/vault.js';
+import { decisions } from './changes.js';
+
+type Row = { id: string; name: string; fields: string; links: string };
+const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+const url = encodeURIComponent;
+
+/** Same technology inventory as /map. Keep the existing detail page as the authority for version findings. */
+export function technology(snapshots: SnapshotStore) {
+	const sources = loadAll(snapshots);
+	const { nodes, edges } = graph(sources);
+	const verbs = { uses: 'Uses', connects: 'Works with', instead: 'Instead of', includes: 'Includes' };
+	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
+	return {
+		schema: 1,
+		saved_at: Date.now(),
+		nodes: nodes.map((n) => ({
+			...n,
+			href: '/map?at=' + url(n.id),
+			status: n.kind === 'technology' ? verdicts.get(n.label) : undefined
+		})),
+		links: edges.map((e) => ({ ...e, source: 'Inventory', label: join(verbs[e.relation], e.version) })),
+		ages: [sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter(
+			(a) => a.state !== 'ok'
+		)
+	};
+}
+
+/** Build only the fields needed for navigation. Never pass through note bodies, tickets, contact details or file paths. */
+export function life(db: Database, snapshots: SnapshotStore, people = false) {
+	const nodes = new Map<string, ExploreNode>();
+	const edges: ExploreLink[] = [];
+	const circles = new Map<string, { name: string; label: string; members: Set<string> }>();
+	const targets = new Map<string, string>();
+	const imported: [string, string][] = [];
+	function add(kind: string, raw: string, label: string, detail: string, options: Partial<ExploreNode> = {}) {
+		const id = kind + ':' + raw;
+		nodes.set(id, { id, kind, label, detail, ...options });
+		return id;
+	}
+	function link(from: string, to: string, relation: string, label: string, more: Partial<ExploreLink> = {}) {
+		edges.push({ from, to, relation, label, source: 'Record', ...more });
+	}
+	for (const table of ['places', 'tasks', 'goals', 'pins', ...(people ? ['people'] : [])]) {
+		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
+			const f = JSON.parse(row.fields) as Fields;
+			const kind = table === 'people' ? 'person' : table.slice(0, -1);
+			const href = ['places', 'tasks'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
+			const status = asText(f.status);
+			const detail =
+				kind === 'place'
+					? join(asText(f.kind), asText(f.city), asText(f.country))
+					: kind === 'person'
+						? asText(f.relation)
+						: join(asText(f.area), status);
+			const id = add(kind, row.id, row.name, detail, { href, status });
+			if (kind === 'person') {
+				// A shared field describes a circle. It never asserts two people know each other.
+				for (const [field, label] of [
+					['company', 'Company'],
+					['interests', 'Interest'],
+					['skills', 'Skill']
+				] as const) {
+					for (const raw of [f[field]].flat()) {
+						const name = asText(raw);
+						if (!name) continue;
+						const key = field + ':' + name.toLowerCase();
+						const circle = circles.get(key) ?? { name, label, members: new Set<string>() };
+						circle.members.add(id);
+						circles.set(key, circle);
+					}
+				}
+			}
+			if (kind === 'place') {
+				const city = asText(f.city),
+					country = asText(f.country);
+				const area = city && add('city', JSON.stringify([country, city]).toLowerCase(), city, country);
+				if (area) link(id, area, 'city', 'In city');
+				if (country)
+					link(area || id, add('country', country.toLowerCase(), country, 'Saved places'), 'country', 'In country');
+				const { lat, lon } = placeOf(row);
+				if (lat !== null && lon !== null) Object.assign(nodes.get(id)!, { lat, lon });
+			}
+			if (table === 'people' || table === 'places') {
+				targets.set(row.id, id);
+				imported.push([id, row.links]);
+			}
+			if (kind === 'task' && asText(f.project))
+				link(id, add('project', asText(f.project), asText(f.project), 'Task project'), 'project', 'Part of');
+			if (kind === 'task' && f.goal) link(id, 'goal:' + asText(f.goal), 'goal', 'Step towards');
+			if (kind === 'goal') {
+				for (const pin of new Set([f.cover, ...(Array.isArray(f.pins) ? f.pins : [])].filter(Boolean)))
+					link(id, 'pin:' + asText(pin), 'pin', pin === f.cover ? 'Cover' : 'On board');
+				for (const path of Array.isArray(f.links) ? f.links : []) {
+					const match = /^\/(places|gear|trips|tasks)\/([^/?#]+)/.exec(asText(path));
+					if (match) {
+						try {
+							link(id, match[1]!.replace(/s$/, '') + ':' + decodeURIComponent(match[2]!), 'reference', 'Linked record');
+						} catch {
+							/* An incomplete URL cannot identify a record. */
+						}
+					}
+				}
+			}
+		}
+	}
+	for (const [key, circle] of circles) {
+		if (circle.members.size < 2) continue;
+		const id = add('circle', key, circle.name, circle.label);
+		for (const member of circle.members) link(member, id, 'circle', circle.label);
+	}
+	for (const trip of listTrips(db)) {
+		const id = add('trip', trip.id, trip.title, join(trip.start ?? '', trip.status), {
+			href: '/trips/' + url(trip.id),
+			start: trip.start ?? undefined,
+			end: trip.end ?? undefined,
+			status: trip.status
+		});
+		targets.set(trip.id, id);
+		if (trip.newer) continue;
+		const { plan, loose, packing } = readTrip(db, trip.id);
+		let order = 0;
+		for (const day of plan.days)
+			for (const item of day.items) {
+				if (!item.place_id) continue;
+				const date = { day: day.date ?? undefined };
+				if (item.alternative_to) link(id, 'place:' + item.place_id, 'alternative', 'Alternative', date);
+				else link(id, 'place:' + item.place_id, 'stop', 'Stop ' + ++order, { ...date, order });
+			}
+		for (const place of loose) link(id, 'place:' + place, 'saved', 'Saved for trip');
+		for (const line of packing) if (line.item_id) link(id, 'gear:' + line.item_id, 'packing', 'Packing list');
+	}
+	for (const { id, links } of db
+		.query<{ id: string; links: string }, []>(
+			'select id, links from trips union all select trip_id as id, links from trip_days'
+		)
+		.all())
+		imported.push(['trip:' + id, links]);
+	const items = readItems(db);
+	const locations = new Places(items);
+	for (const item of items) {
+		const room = locations.room(item);
+		const id = add('gear', item.id, item.name, join(item.kind, room), { href: '/gear/' + url(item.id), status: item.status });
+		targets.set(item.id, id);
+		if (room) link(id, add('room', room.toLowerCase(), room, 'Gear location'), 'room', 'Stored in');
+		const holder = locations.holder(item.container);
+		if (holder) link(id, 'gear:' + holder.id, 'container', 'Inside');
+		const scan = item.scanObject.split('/').slice(0, 2).join('/');
+		if (scan) link(id, 'scan:' + scan, 'object', 'Measured in');
+	}
+	for (const { id, links } of db.query<{ id: string; links: string }, []>('select id, links from items').all())
+		imported.push(['gear:' + id, links]);
+	for (const { flat, stamp } of scanNames(db)) {
+		const photo = splatOf(db, flat, stamp);
+		const scan = add('scan', flat + '/' + stamp, flat + ' · ' + stamp, photo ? 'Gaussian splat' : '3D scan', {
+			href: '/rooms/' + url(flat) + '/' + url(stamp)
+		});
+		link(scan, add('flat', flat, flat, 'Room scans'), 'flat', 'Scan of');
+	}
+	// Imported links establish only a reference. A home base is never a meeting place.
+	for (const [from, raw] of imported) {
+		for (const ref of JSON.parse(raw) as { id?: string; in: string }[]) {
+			const to = ref.id && targets.get(ref.id);
+			if (!to || ref.in === 'home_base' || ref.in === 'container' || (ref.in === 'trips' && from.startsWith('place:')))
+				continue;
+			if (from.startsWith('trip:') && to.startsWith('place:')) continue;
+			link(from, to, 'reference', 'Referenced', { source: 'Imported link' });
+		}
+	}
+	const films = snapshots.get('films');
+	if (films.state === 'ok')
+		for (const film of films.data.films) {
+			const id = add('film', film.id, film.title, join(film.month, film.status), { start: film.month, status: film.status });
+			for (const { lat, lon } of film.points) {
+				if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+				const area = add('footage', lat + ',' + lon, 'Area · ' + lat + ', ' + lon, 'Approximate capture area', { lat, lon });
+				link(id, area, 'footage', 'Footage near', { source: 'Rounded clip location' });
+			}
+		}
+	const edits = decisions(db, people).filter((e) => nodes.has(e.from) && nodes.has(e.to));
+	for (const e of edits)
+		if (e.active) {
+			const definition = connections.find((c) => c.relation === e.relation && c.to === nodes.get(e.to)?.kind);
+			if (definition) link(e.from, e.to, e.relation, definition.label, { source: 'Confirmed' });
+		}
+	const seen = new Set<string>();
+	const links = edges.filter((e) => {
+		const key = JSON.stringify([e.from, e.to, e.relation, e.order, e.day]);
+		if (e.from === e.to || !nodes.has(e.from) || !nodes.has(e.to) || seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+	return {
+		schema: 1,
+		saved_at: Date.now(),
+		nodes: [...nodes.values()],
+		links,
+		edits,
+		filmDate: films.state === 'ok' ? films.data.generated : ''
+	};
+}

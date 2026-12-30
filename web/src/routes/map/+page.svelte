@@ -185,6 +185,7 @@
 	{#if data.overview.regions.length || focus}
 		<nav class="segments" aria-label="View of the map" data-sveltekit-reset="false">
 			<a href={address({ at: data.at, version: data.version, drawing: false })} aria-current={data.drawing ? undefined : 'true'}>Groups</a>
+			<a data-sveltekit-reload href={`/explore?tools=1&at=${encodeURIComponent(data.at)}&version=${encodeURIComponent(data.version)}`}>Graph</a>
 			<a href={address({ at: data.at, version: data.version, drawing: true })} aria-current={data.drawing ? 'true' : undefined}>Drawing</a>
 		</nav>
 	{/if}

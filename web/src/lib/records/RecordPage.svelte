@@ -35,7 +35,11 @@
 <svelte:head><title>{record.name} · {data.title} · Sjel</title></svelte:head>
 
 <div class="block">
-	<p><a class="back" href="/{data.kind}">{data.title}</a></p>
+	<p><a class="back" href="/{data.kind}">{data.title}</a>
+		{#if data.kind === 'places' || data.kind === 'tasks'}
+			· <a data-sveltekit-reload href="/explore?at={data.kind.slice(0, -1)}:{encodeURIComponent(record.id)}">Connections</a>
+		{/if}
+	</p>
 	<div class="page-head">
 		<h1>{record.name}</h1>
 		{#if data.editable}<button type="button" class="button" onclick={() => sheet?.open()}>Edit</button>{/if}

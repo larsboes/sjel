@@ -18,7 +18,7 @@
 			<ul>
 				{#each areas as { href, label, icon } (href)}
 					<li>
-						<a {href} aria-current={isIn(href) ? 'page' : undefined} onclick={onclose}>
+						<a {href} data-sveltekit-reload={href === '/explore'} aria-current={isIn(href) ? 'page' : undefined} onclick={onclose}>
 							<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
 							{label}
 						</a>

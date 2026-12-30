@@ -42,7 +42,7 @@
 <svelte:head><title>{record.name} · Tasks · Sjel</title></svelte:head>
 
 <div class="block">
-	<p><a class="back" href="/tasks">Tasks</a></p>
+	<p><a class="back" href="/tasks">Tasks</a> · <a data-sveltekit-reload href="/explore?at=task:{encodeURIComponent(record.id)}">Connections</a></p>
 	<div class="page-head">
 		<h1>{record.name}</h1>
 		<button type="button" class="button" onclick={() => sheet?.open()}>Edit</button>

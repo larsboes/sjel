@@ -22,6 +22,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		trip_deleted: { title: 'Deleted trip', summary: 'Hides a trip. Its plan stays, so it can come back.', links: { trip_id: ['trips'] } }
 	},
 	Records: {
+		explore_changes: { title: 'Connections', summary: 'Each addition or removal of a confirmed connection between records.' },
 		trips: { title: 'Imported trip', summary: 'A trip as the vault had it. A trip made in the app has only a plan.' },
 		places: { title: 'Place', summary: 'Somewhere to go, with its position.' },
 		items: { title: 'Item', summary: 'A thing that I own or want.', links: { container: ['items'] } },

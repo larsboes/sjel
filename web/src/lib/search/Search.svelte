@@ -85,7 +85,7 @@
 		if (entry.href === DARK || entry.href === LIGHT) {
 			const theme = entry.href === DARK ? 'dark' : 'light';
 			if (currentTheme() !== theme) applyTheme(theme);
-		} else if (entry.href.startsWith('/rooms/')) {
+		} else if (entry.href.startsWith('/rooms/') || entry.href.startsWith('/explore')) {
 			// The renderer needs the room page's own security policy, also when Enter opens it.
 			location.assign(entry.href);
 		} else if (entry.href.endsWith(NEW)) await goto(entry.href.slice(0, -NEW.length), { state: { create: true } });
