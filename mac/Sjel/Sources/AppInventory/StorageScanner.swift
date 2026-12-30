@@ -68,8 +68,21 @@ struct StorageLocationItem: Identifiable, Sendable {
     let bytes: Int64?
     let gaps: Int
     let firstGap: String?
+    /// A folder that the map can open. An app or a photo library is one thing, so it is not one.
+    var isFolder = false
 
     var id: String { location.url.path }
+}
+
+/// What lies directly in one folder of the report.
+struct StorageLevel: Sendable {
+    /// Nil for the small items that the map puts into one tile.
+    let folder: StorageLocationItem?
+    let title: String
+    /// Largest first.
+    let items: [StorageLocationItem]
+    /// What the sizes leave out.
+    var notes: [String] = []
 }
 
 struct StorageReport: Sendable {
@@ -136,6 +149,64 @@ enum StorageScanner {
             }
             return StorageLocation(name: row.name, owner: row.owner, kind: row.kind, url: url, guidance: row.guidance)
         }
+    }
+
+    // MARK: - Inside a folder
+
+    /// Names of folders that hold secrets. Sjel does not measure or list them when it opens the folder around them.
+    static let privateNames: Set<String> = [
+        ".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".password-store", ".secrets",
+        "keychains", "secrets", "credentials", "_credentials", "confidential",
+    ]
+
+    static func isPrivate(_ url: URL) -> Bool { privateNames.contains(url.lastPathComponent.lowercased()) }
+
+    /// Measures what lies directly in `folder`, off the main thread. Nil when the task is cancelled.
+    static func children(of folder: StorageLocationItem, in report: StorageReport) async -> StorageLevel? {
+        let others = report.items.map(\.location.url)
+        let work = Task.detached(priority: .userInitiated) { childrenOnDisk(of: folder, excluding: others) }
+        let level = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        return Task.isCancelled ? nil : level
+    }
+
+    /// Metadata only, like the scan. Links, other volumes and private folders are not entered.
+    /// `others` are the locations with their own row. The report counts them there, so they are left out here.
+    static func childrenOnDisk(of folder: StorageLocationItem, excluding others: [URL]) -> StorageLevel {
+        let parent = folder.location
+        func level(_ items: [StorageLocationItem], _ notes: [String]) -> StorageLevel {
+            StorageLevel(folder: folder, title: parent.name, items: items, notes: notes)
+        }
+        guard !isPrivate(parent.url) else { return level([], ["Sjel does not open private folders."]) }
+        guard case .success(let info) = metadata(parent.url), fileType(info) == S_IFDIR else {
+            return level([], ["This is no longer a folder. Scan again."])
+        }
+        guard !isOnlyInCloud(info) else { return level([], ["This folder is only in the cloud."]) }
+        let entries: [URL]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(at: parent.url, includingPropertiesForKeys: nil)
+        } catch {
+            return level([], ["Cannot read this folder: \(error.localizedDescription)"])
+        }
+        let own = Set(others.compactMap { try? metadata($0).get() }.map(FileID.init))
+        var locations: [StorageLocation] = []
+        var privateCount = 0, volumeCount = 0, ownCount = 0
+        for entry in entries {
+            guard case .success(let child) = metadata(entry), [S_IFREG, S_IFDIR].contains(fileType(child)) else { continue }
+            if own.contains(FileID(child)) { ownCount += 1; continue }
+            if fileType(child) == S_IFDIR, isPrivate(entry) { privateCount += 1; continue }
+            if child.st_dev != info.st_dev { volumeCount += 1; continue }
+            locations.append(StorageLocation(name: entry.lastPathComponent, owner: parent.owner, kind: parent.kind, url: entry,
+                                             guidance: "Part of \(parent.name). \(parent.guidance)", handoff: parent.handoff))
+        }
+        let items = measure(locations, excluding: others)
+        let unmeasured = items.count { $0.bytes == nil }, gaps = items.map(\.gaps).reduce(0, +)
+        return level(items, [
+            ownCount > 0 ? "\(ownCount) with \(ownCount == 1 ? "its" : "their") own place in the overview" : nil,
+            privateCount > 0 ? "\(privateCount) private, not measured" : nil,
+            volumeCount > 0 ? "\(volumeCount) on another volume" : nil,
+            unmeasured > 0 ? "\(unmeasured) not readable" : nil,
+            gaps > unmeasured ? "Partly measured: \(gaps - unmeasured) places inside were not readable" : nil,
+        ].compactMap { $0 })
     }
 
     static func scanOnDisk(
@@ -396,12 +467,15 @@ enum StorageScanner {
         let multiLinks: [(FileID, Int64)]
         let gaps: Int
         let firstGap: String?
+        let isFolder: Bool
     }
 
-    static func measure(_ locations: [StorageLocation]) -> [StorageLocationItem] {
+    /// `excluding` names places inside the locations that belong to another row.
+    static func measure(_ locations: [StorageLocation], excluding: [URL] = []) -> [StorageLocationItem] {
         let inspected = locations.map { ($0, metadata($0.url)) }
         // Compare identities, not paths: Foundation may return /private/var for /var, for example.
-        let roots = Set(inspected.compactMap { _, result in (try? result.get()).map(FileID.init) })
+        let excluded = excluding.compactMap { (try? metadata($0).get()).map(FileID.init) }
+        let roots = Set(inspected.compactMap { _, result in (try? result.get()).map(FileID.init) }).union(excluded)
         var measuredRoots: Set<FileID> = []
         let unique: [(StorageLocation, Result<stat, POSIXError>)] = inspected.filter { _, result in
             if case .success(let info) = result, !measuredRoots.insert(FileID(info)).inserted { return false }
@@ -434,7 +508,7 @@ enum StorageScanner {
             } else {
                 totalBytes = nil
             }
-            return StorageLocationItem(location: partial.location, bytes: totalBytes, gaps: partial.gaps, firstGap: partial.firstGap)
+            return StorageLocationItem(location: partial.location, bytes: totalBytes, gaps: partial.gaps, firstGap: partial.firstGap, isFolder: partial.isFolder)
         }
         // Thresholds hide rows, not their bytes. The parent walk already skipped every nested root.
         var visible = rows.filter { $0.gaps > 0 || ($0.bytes ?? .max) >= $0.location.minimumBytes }
@@ -448,7 +522,7 @@ enum StorageScanner {
                 if case .success(let info) = metadata(parent), let index = indices[FileID(info)] {
                     let item = visible[index]
                     visible[index] = StorageLocationItem(location: item.location, bytes: item.bytes.map { $0 + (row.bytes ?? 0) },
-                                                         gaps: item.gaps, firstGap: item.firstGap)
+                                                         gaps: item.gaps, firstGap: item.firstGap, isFolder: item.isFolder)
                     break
                 }
                 parent.deleteLastPathComponent()
@@ -468,12 +542,13 @@ enum StorageScanner {
         let root = location.url
         var gaps = 0
         var firstGap: String?
+        var isFolder = false
         func recordGap(_ url: URL, _ reason: String) {
             gaps += 1
             if firstGap == nil { firstGap = "\(url.path): \(reason)" }
         }
         func result(_ bytes: Int64?, multiLinks: [(FileID, Int64)] = []) -> PartialMeasurement {
-            PartialMeasurement(location: location, baseBytes: bytes, multiLinks: multiLinks, gaps: gaps, firstGap: firstGap)
+            PartialMeasurement(location: location, baseBytes: bytes, multiLinks: multiLinks, gaps: gaps, firstGap: firstGap, isFolder: isFolder)
         }
 
         let rootStat: stat
@@ -505,7 +580,8 @@ enum StorageScanner {
         }
 
         recordFile(rootStat)
-        guard fileType(rootStat) == S_IFDIR else { return result(bytes, multiLinks: multiLinks) }
+        guard fileType(rootStat) == S_IFDIR, !isOnlyInCloud(rootStat) else { return result(bytes, multiLinks: multiLinks) }
+        isFolder = !isPrivate(root) && (try? root.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
         guard let entries = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [],
                                                             options: [], errorHandler: { url, error in
             recordGap(url, error.localizedDescription)
@@ -533,9 +609,15 @@ enum StorageScanner {
                 if fileType(info) == S_IFREG || fileType(info) == S_IFDIR {
                     recordFile(info)
                 }
+                if isOnlyInCloud(info) { entries.skipDescendants() }
             }
         }
         return result(bytes, multiLinks: multiLinks)
+    }
+
+    /// Listing such a folder would ask the cloud for its contents. It uses no space here.
+    private static func isOnlyInCloud(_ info: stat) -> Bool {
+        fileType(info) == S_IFDIR && info.st_flags & UInt32(SF_DATALESS) != 0
     }
 
     private static func fileType(_ info: stat) -> mode_t { info.st_mode & S_IFMT }

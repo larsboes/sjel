@@ -280,7 +280,7 @@ extension AppInventoryView {
         case .cleanup(let entry): !isListed(entry)
         case .radar(let id): !shownRadarItems.contains { $0.id == id }
         case .feed(let id): !shownDiscoveries.contains { $0.id == id }
-        case .storage(let id): !shownStorageItems.contains { $0.id == id }
+        case .storage(let id): !isStorageShown(id)
         // A filter only dims the other repositories, so each one stays in the map.
         case .repository: !usesStarData
         }

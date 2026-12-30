@@ -744,6 +744,22 @@ names the owner. Its inspector explains what you would lose, and offers **Reveal
 that owns cleanup. Review app data, personal files and retained copies separately from
 rebuildable caches. The scan never deletes anything.
 
+**Map and List.** The map opens first, because it answers two questions at once: which locations are large, and what comes back
+by itself. The list ranks the same locations and explains the changes. Sjel remembers your last choice.
+The area of a tile is its size. Its colour and symbol say what removal means (`StorageRemoval`): comes back, check first,
+install again, could be lost, or managed by macOS. Space that comes back is teal and stands out. The names above the map
+show the size of each group, and a click keeps one group. Tiles without room for a label share one **smaller** tile
+(`StorageTile.minimumArea` and `limit`), which opens on a click.
+
+- Point at a tile for its size, owner and change since the last saved scan. Click it for the inspector.
+- Double-click a folder, or press Return, to see what lies directly in it. Escape, **Back** or the path above the map goes back up.
+- The arrow keys move to the tile beside. VoiceOver reads one button per tile.
+
+Sjel measures a folder when you open it, with the scanner of the report, and keeps the result until the next scan.
+Escape stops it. It does not enter links, other volumes, folders that are only in the cloud, or apps and photo libraries.
+Folders in `StorageScanner.privateNames`, such as `.ssh`, are not listed or measured there. A line below the map
+counts what is left out.
+
 **What grew.** The schedule `local.sjel.storage-history` saves the sizes every day at 12:00 in `~/.local/state/sjel/storage/history.jsonl`
 (`StorageHistory.keptDays`). Load it with `shell/schedules/install.sh local.sjel.storage-history`. A later scan shows what changed since the last saved day, and how much
 of the used space no listed location explains. The daily job may read less than the app, so a folder counts only when both scans missed the same number of places in it. After a new
@@ -758,7 +774,7 @@ removal. Cloud files are not downloaded.
 
 **Left by a removed tool** rows are data folders of tools in `ToolFootprint.known` whose program
 and app are both gone, for example `~/.codex` after the Codex CLI is uninstalled. The header counts
-them; search "removed" to list them. Sjel only reveals the folder. Add a row to the table when you
+them in the list; search "removed" to find them. Sjel only reveals the folder. Add a row to the table when you
 remove a tool that leaves data behind.
 
 **Ignored by git** rows are folders that git ignores in the repositories under `~/Developer`:

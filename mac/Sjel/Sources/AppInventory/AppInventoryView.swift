@@ -139,6 +139,9 @@ struct AppInventoryView: View {
     @State var snapshot = AppInventoryCache.snapshot
     @State var storageReport: StorageReport? = AppInventoryCache.storageReport
     @State var storageLoading = false
+    @State var storageMode: StorageMode = .map
+    @State var storageMap = StorageMapState()
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State var loading = false
     @State var search = ""
     @State var copiedBrewUpgrade = false
@@ -388,8 +391,8 @@ struct AppInventoryView: View {
     private var contentView: some View {
         if tab == .actionQueue {
             actionQueueView
-        } else if showsStarMap {
-            // The map moves and zooms itself, so it fills the page instead of scrolling with it.
+        } else if showsStarMap || showsStorageMap {
+            // A map fills the page instead of scrolling with it.
             VStack(alignment: .leading, spacing: SjelSpacing.m) {
                 tabHeader
                 sectionList { tabContent }
@@ -703,6 +706,8 @@ struct AppInventoryFixture {
     /// The installed software. `security` replaces its scan.
     var inventory = AppInventorySnapshot()
     var storage: StorageReport?
+    var storageMode: AppInventoryView.StorageMode = .map
+    var storageMap = StorageMapState()
     var manager: AppInventoryView.GlobalManagerFilter = .homebrew
     var projects: ProjectsOverviewSnapshot?
     var autopilot: AutopilotStatus?
@@ -723,6 +728,8 @@ extension AppInventoryView {
         snapshot.security = fixture.security
         _snapshot = State(initialValue: snapshot)
         _storageReport = State(initialValue: fixture.storage)
+        _storageMode = State(initialValue: fixture.storageMode)
+        _storageMap = State(initialValue: fixture.storageMap)
         _globalManagerFilter = State(initialValue: fixture.manager)
         _projectsOverview = State(initialValue: fixture.projects)
         _autopilot = State(initialValue: fixture.autopilot)

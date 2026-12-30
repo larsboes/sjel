@@ -3,17 +3,42 @@ import Charts
 import SjelKit
 import SwiftUI
 
-/// The Storage tab: the largest locations as a chart, then one line per location. Sjel deletes nothing here.
+/// The Storage tab: a map or a list of the largest locations. Sjel deletes nothing here.
 extension AppInventoryView {
+    enum StorageMode: String, CaseIterable, Identifiable {
+        case map = "Map"
+        case list = "List"
+        var id: String { rawValue }
+    }
+
+    static let storageModeDefaultsKey = "sjel.storage.mode"
+
     var storageHeader: some View {
-        let volume = storageReport.flatMap { report in
-            report.volumeFree.flatMap { free in report.volumeCapacity.map { "Home volume: \(StorageReport.format(free)) free of \(StorageReport.format($0))" } }
-        }
-        return sectionHeader("Storage Review", detail: volume ?? "Measure apps, developer storage, caches and retained data. Nothing is deleted.") {
+        sectionHeader("Storage Review", detail: storageSummary) {
+            Picker("View", selection: $storageMode) {
+                ForEach(StorageMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("sjel.apps.storageMode")
+            .onAppear {
+                #if DEBUG
+                if isSnapshot { return }
+                #endif
+                if let mode = UserDefaults.standard.string(forKey: Self.storageModeDefaultsKey).flatMap(StorageMode.init) { storageMode = mode }
+            }
+            .onChange(of: storageMode) { _, mode in
+                #if DEBUG
+                if isSnapshot { return }
+                #endif
+                UserDefaults.standard.set(mode.rawValue, forKey: Self.storageModeDefaultsKey)
+            }
             Button(storageLoading ? "Scanning…" : "Scan Storage") {
                 Task {
                     storageLoading = true
                     storageReport = await StorageScanner.scan(configuration: SjelPaths.macProject.appending(path: "storage.json"))
+                    storageMap = StorageMapState()
                     storageLoading = false
                 }
             }
@@ -21,6 +46,18 @@ extension AppInventoryView {
             .disabled(storageLoading)
         }
     }
+
+    private var storageSummary: String {
+        guard let report = storageReport, let free = report.volumeFree, let capacity = report.volumeCapacity else {
+            return "Measure apps, developer storage, caches and retained data. Nothing is deleted."
+        }
+        let volume = "Home volume: \(StorageReport.format(free)) free of \(StorageReport.format(capacity))"
+        // The list has this in its own block.
+        guard showsStorageMap, let changes = report.changes, let change = changes.free else { return volume }
+        return "\(volume) · \(StorageChanges.format(change)) since \(Self.storageDay(changes.since))"
+    }
+
+    private static func storageDay(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
 
     var shownStorageItems: [StorageLocationItem] {
         (storageReport?.items ?? []).filter { item in
@@ -31,9 +68,11 @@ extension AppInventoryView {
 
     @ViewBuilder
     var storageContent: some View {
-        if let report = storageReport { storageNotices(report) }
+        if let report = storageReport, !showsStorageMap { storageNotices(report) }
         if storageLoading {
             loadingList("Measuring allocated disk space…")
+        } else if let report = storageReport, showsStorageMap {
+            storageMapContent(report)
         } else if let report = storageReport {
             let items = shownStorageItems, marked = markedItem
             if !items.isEmpty {
@@ -48,6 +87,148 @@ extension AppInventoryView {
             emptyList("Storage Not Scanned", "internaldrive", "Click Scan Storage to see what each location holds and where to review it.")
         }
     }
+
+    // MARK: - Map
+
+    var showsStorageMap: Bool {
+        tab == .storage && storageMode == .map && !storageLoading && storageReport?.items.isEmpty == false
+    }
+
+    /// The items of the open level of the map.
+    private var storageMapItems: [StorageLocationItem] {
+        storageMap.levels.isEmpty ? storageMap.items(shownStorageItems)
+            : storageMap.items([]).filter { matchesSearch($0.location.name, $0.location.owner, $0.location.kind.rawValue) }
+    }
+
+    func isStorageShown(_ id: String) -> Bool {
+        showsStorageMap ? storageMap.isOpen(id) || storageMapItems.contains { $0.id == id } : shownStorageItems.contains { $0.id == id }
+    }
+
+    /// A location of the report, or a folder that the map opened.
+    func storageItem(_ id: String) -> StorageLocationItem? {
+        storageReport?.items.first { $0.id == id } ?? storageMap.levels.lazy.flatMap(\.items).first { $0.id == id }
+    }
+
+    @ViewBuilder
+    private func storageMapContent(_ report: StorageReport) -> some View {
+        if report.gaps > 0, storageMap.levels.isEmpty {
+            noticeLine(report.configurationError ?? "Partial scan · \(sjelCount(report.gaps, "gap"))", systemImage: "exclamationmark.triangle", tint: .orange) {
+                Button("Show in List") { storageMode = .list }
+            }
+        }
+        if storageMap.levels.isEmpty, storageMap.opening == nil { storageLegend } else { storagePath }
+        let items = storageMapItems
+        ZStack {
+            StorageMapView(
+                items: items, level: storageMap.levels.count, isDeeper: storageMap.isDeeper, selected: selectedStorage,
+                opening: storageMap.opening?.id,
+                change: { id in
+                    report.changes.flatMap { changes in
+                        changes.entries.first { $0.path == id }.map { "\(StorageChanges.format($0.bytes)) since \(Self.storageDay(changes.since))" }
+                    }
+                },
+                select: { id in
+                    if navigator.current.isDetail { navigator.open(navigator.current.page) }
+                    inspected = id.map(InspectedItem.storage)
+                },
+                open: openStorage, back: storageBack
+            )
+            if !items.contains(where: { ($0.bytes ?? 0) > 0 }) {
+                Group {
+                    if search.isEmpty { ContentUnavailableView("Nothing to Show", systemImage: "folder", description: Text("This folder uses no space that Sjel can measure.")) } else { noSearchMatches }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 320, idealHeight: 520, maxHeight: .infinity)
+        .task(id: storageMap.opening?.id) {
+            guard let folder = storageMap.opening, let level = await StorageScanner.children(of: folder, in: report) else { return }
+            withAnimation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion)) { storageMap.finish(level) }
+        }
+        if let level = storageMap.levels.last, !level.notes.isEmpty {
+            Text(level.notes.joined(separator: " · ")).font(.footnote).foregroundStyle(SjelText.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var selectedStorage: String? {
+        if case .storage(let id) = markedItem { id } else { nil }
+    }
+
+    private func openStorage(_ tile: StorageTile) {
+        withAnimation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion)) {
+            if let folder = tile.item {
+                // The names inside the folder rarely match the search that found it.
+                search = ""
+                storageMap.open(folder)
+            } else {
+                storageMap.open(smaller: tile.smaller)
+            }
+        }
+    }
+
+    /// Up one level, with the folder that it left selected. In the overview it closes the inspector.
+    private func storageBack() {
+        guard storageMap.opening != nil || !storageMap.levels.isEmpty else { return inspected = nil }
+        withAnimation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion)) {
+            let left = storageMap.back()
+            if inspected != nil, let left { inspected = .storage(left) }
+        }
+    }
+
+    /// Names the colours, and keeps one of them.
+    private var storageLegend: some View {
+        let items = shownStorageItems
+        let sizes = Dictionary(grouping: items) { StorageRemoval($0.location.kind) }.mapValues { $0.compactMap(\.bytes).reduce(0, +) }
+        return FinanceFlow(spacing: 6, lineSpacing: 6) {
+            StorageLegendButton(removal: nil, bytes: sizes.values.reduce(0, +), isSelected: storageMap.filter == nil) { filterStorage(nil) }
+            ForEach(StorageRemoval.allCases.filter { sizes[$0, default: 0] > 0 || storageMap.filter == $0 }) { removal in
+                StorageLegendButton(removal: removal, bytes: sizes[removal, default: 0], isSelected: storageMap.filter == removal) {
+                    filterStorage(storageMap.filter == removal ? nil : removal)
+                }
+            }
+        }
+    }
+
+    private func filterStorage(_ removal: StorageRemoval?) {
+        withAnimation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion)) { storageMap.filter = removal }
+    }
+
+    /// The way back from an open folder.
+    private var storagePath: some View {
+        HStack(spacing: SjelSpacing.s) {
+            Button("Back", systemImage: "chevron.left", action: storageBack)
+                .labelStyle(.iconOnly).buttonStyle(.glass).help("Up one level (Esc)")
+            ForEach(Array((["Overview"] + storageMap.levels.map(\.title)).enumerated()), id: \.offset) { depth, title in
+                if depth > 0 { storagePathArrow }
+                if depth == storageMap.levels.count, storageMap.opening == nil {
+                    Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                } else {
+                    Button(title) {
+                        withAnimation(SjelMotion.resolve(SjelMotion.open, reduceMotion: reduceMotion)) { storageMap.go(to: depth) }
+                    }
+                    .buttonStyle(.sjelLink)
+                }
+            }
+            if let opening = storageMap.opening {
+                storagePathArrow
+                Text(opening.location.name).fontWeight(.semibold).accessibilityLabel("Measuring \(opening.location.name)")
+            }
+            Spacer(minLength: 0)
+            if let bytes = storageMap.levels.last?.items.compactMap(\.bytes).reduce(0, +), storageMap.opening == nil {
+                Text(StorageReport.format(bytes)).monospacedDigit().foregroundStyle(SjelText.secondary)
+            }
+        }
+        .font(.callout)
+        .lineLimit(1)
+        .truncationMode(.middle)
+    }
+
+    private var storagePathArrow: some View {
+        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SjelText.secondary).accessibilityHidden(true)
+    }
+
+    // MARK: - List
 
     @ViewBuilder
     private func storageNotices(_ report: StorageReport) -> some View {

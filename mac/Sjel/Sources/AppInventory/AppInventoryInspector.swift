@@ -53,7 +53,7 @@ extension AppInventoryView {
         case .cleanup(let entry): cleanupInspector(entry)
         case .radar(let id): if let item = snapshot.radarItems.first(where: { $0.id == id }) { radarInspector(item) }
         case .feed(let id): if let item = snapshot.feedTriageItems.first(where: { $0.id == id }) { feedInspector(item) }
-        case .storage(let id): if let item = storageReport?.items.first(where: { $0.id == id }) { storageInspector(item) }
+        case .storage(let id): if let item = storageItem(id) { storageInspector(item) }
         case .repository(let name): repositoryInspector(name)
         case nil: EmptyView()
         }

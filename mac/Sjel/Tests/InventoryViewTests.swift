@@ -172,7 +172,7 @@ import Testing
             ("inventory-cleanup-inspector", .cleanup, fixture(.homebrew, .cleanup(.deprecated("formula:gone")))),
             ("inventory-radar", .radar, fixture()),
             ("inventory-radar-inspector", .radar, fixture(.homebrew, .radar("newgrep"))),
-            ("inventory-storage", .storage, fixture()),
+            ("inventory-storage", .storage, .init(storage: Self.storage, storageMode: .list)),
             ("inventory-storage-inspector", .storage, fixture(.homebrew, .storage("/sample/.old-agent"))),
             ("inventory-storage-empty", .storage, .init()),
         ]

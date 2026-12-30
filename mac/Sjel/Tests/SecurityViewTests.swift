@@ -312,8 +312,10 @@ struct SecurityViewTests {
 
     /// `cacheDisplay` leaves out glass and what shares its layer. For images to look at, the window server draws the window.
     /// The process may capture its own windows without the screen recording permission.
-    private static func render(_ view: some View, width: CGFloat, scheme: ColorScheme) async throws -> NSBitmapImageRep? {
-        guard ProcessInfo.processInfo.environment["SJEL_SNAPSHOT_DIR"] != nil else {
+    /// macOS refuses this while the screen is locked. `SJEL_SNAPSHOT_PLAIN=1` then saves the images of `cacheDisplay`, without glass.
+    static func render(_ view: some View, width: CGFloat, scheme: ColorScheme) async throws -> NSBitmapImageRep? {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["SJEL_SNAPSHOT_DIR"] != nil, environment["SJEL_SNAPSHOT_PLAIN"] == nil else {
             return TodaySnapshotTests.render(view, width: width, scheme: scheme)
         }
         let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true)

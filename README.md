@@ -127,7 +127,7 @@ These are references to investigate, not dependencies. Two sources list more: [G
 
 | Project | What to compare in Sjel |
 |---|---|
-| [disktree](https://github.com/tobi/disktree) | Storage Review: can a treemap distinguish large folders from space safe to reclaim? |
+| [disktree](https://github.com/tobi/disktree) | [Storage Review](mac/Sjel/README.md#storage-review): the idea behind its map. Sjel also colours each tile by what removing it means. |
 | [Quiet](https://github.com/s1dashu/quiet-md) | Markdown tools: how can a person and an agent edit plain files without losing work? |
 | [Sonora](https://github.com/sonorahq/sonora) | Music: how does the player keep the current track visible while browsing? |
 | [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) | Workbench: how does keyboard navigation work across terminal panes? |
