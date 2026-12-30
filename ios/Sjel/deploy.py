@@ -106,6 +106,8 @@ TRAVEL = (
     "testEverySjelLinkOpensItsPlace",
     "testSearchOpensTheSelectedTripAndPlace",
     "testTravelOpensTheNextTripWithItsStopsAndMap",
+    "testExploreConnectsTripsPlacesAndFilms",
+    "testExploreOpensTheSavedMapOffline",
     "testTravelShowsTheHomelabTripAlsoWithoutAConnection",
     "testAStopMovesToAnotherDayAndBack",
     "testATrackedTripSurvivesARelaunch",

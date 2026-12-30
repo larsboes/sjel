@@ -11,10 +11,14 @@ struct TravelTab: View {
         NavigationStack {
             TransitView(trips: services.trips, tracker: services.tripTracker, reload: services.loadTrips,
                         onOpenBike: { navigator.showingBike = true },
+                        onOpenExplore: { navigator.showingExplore = true },
                         onOpenPlaces: { showingPlaces = true },
                         onOpenArrivalAlarm: { alarmLeg = $0 })
                 .navigationDestination(isPresented: $navigator.showingBike) {
                     VanMoofView(bike: services.bike, audioInUse: audioInUse)
+                }
+                .navigationDestination(isPresented: $navigator.showingExplore) {
+                    ExplorePage(model: services.explore, trips: services.trips, tracker: services.tripTracker)
                 }
                 .navigationDestination(isPresented: $showingPlaces) {
                     PlacesPage(store: Vault.records)

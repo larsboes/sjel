@@ -78,7 +78,7 @@ targets:
         NSAlarmKitUsageDescription: "$(SJEL_DISPLAY_NAME) sets a backup alarm at the end of your wake window, in case the sleep sound stops."
         NSHomeKitUsageDescription: "$(SJEL_DISPLAY_NAME) brightens the bedroom light you choose over the 30 minutes before the sleep alarm."
         NSCalendarsFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows your next events on Today and in its widgets, and moves the sleep alarm earlier when your first event needs it."
-        NSLocationWhenInUseUsageDescription: "Headphone Alarm watches for your destination, and Transit finds the nearest station and when to leave for your train."
+        NSLocationWhenInUseUsageDescription: "Explore shows you on the map when requested. Transit finds the nearest station and when to leave, and Headphone Alarm watches for your destination."
         NSLocationAlwaysAndWhenInUseUsageDescription: "Headphone Alarm wakes you near your destination while the phone is locked."
         NSMicrophoneUsageDescription: "Dictate quick notes or record a custom VanMoof bell."
         # Audio keeps the night sound and the smart alarm running with the screen locked.

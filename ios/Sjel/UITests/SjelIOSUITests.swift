@@ -373,6 +373,58 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertFalse(emotion.isSelected, "Cancel must discard the chosen emotions")
     }
 
+    func testExploreConnectsTripsPlacesAndFilms() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "transit"]
+        app.launch()
+        let explore = app.buttons["sjel.travel.explore"]
+        XCTAssertTrue(explore.appears(within: 10))
+        explore.tap()
+        let trip = app.buttons["sjel.explore.trip"].firstMatch
+        XCTAssertTrue(trip.appears(within: 10))
+        XCTAssertTrue(app.maps.firstMatch.appears(within: 5))
+        capture("Explore map")
+        trip.tap()
+        let title = app.staticTexts["sjel.explore.title"]
+        XCTAssertTrue(title.appears(within: 5))
+        XCTAssertEqual(title.label, "Salt Coast")
+        capture("Explore trip")
+        app.buttons["sjel.explore.view"].tap()
+        let pier = app.buttons["sjel.explore.place"].firstMatch
+        XCTAssertTrue(pier.label.contains("Salt Pier"))
+        pier.tap()
+        XCTAssertEqual(title.label, "Salt Pier")
+        app.buttons["Previous Record"].tap()
+        let film = app.buttons["sjel.explore.film"].firstMatch
+        XCTAssertTrue(film.appears(within: 5))
+        film.tap()
+        XCTAssertTrue(app.buttons["Choose Movie in Files"].appears(within: 5))
+        capture("Explore film")
+        app.buttons["Previous Record"].tap()
+        app.buttons["sjel.explore.options"].tap()
+        app.buttons["Show People"].firstMatch.tap()
+        let person = app.buttons["sjel.explore.person"].firstMatch
+        XCTAssertTrue(person.appears(within: 5))
+        person.tap()
+        XCTAssertEqual(title.label, "Avery")
+        app.buttons["Hide People"].firstMatch.tap()
+        XCTAssertTrue(person.disappears(within: 5))
+        XCTAssertFalse(title.exists)
+    }
+
+    func testExploreOpensTheSavedMapOffline() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "transit", "--ui-today", "offline"]
+        app.launch()
+        let explore = app.buttons["sjel.travel.explore"]
+        XCTAssertTrue(explore.appears(within: 10))
+        explore.tap()
+        XCTAssertTrue(app.maps.firstMatch.appears(within: 10))
+        XCTAssertTrue(app.staticTexts["sjel.answer.age"].firstMatch.appears(within: 5))
+        XCTAssertTrue(app.buttons["sjel.explore.trip"].firstMatch.exists)
+        capture("Explore offline")
+    }
+
     func testTravelOpensTheNextTripWithItsStopsAndMap() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--open-tab", "transit"]

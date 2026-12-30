@@ -193,6 +193,7 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Journal and Study", symbol: "book.closed.fill", words: "reflect mood cards vocabulary insights", place: SjelPlace(tab: .library, page: .library(.reflect))),
         SearchPlace(title: "Check-in", symbol: "sun.horizon", words: "mood reflect", place: SjelPlace(tab: .library, page: .library(.reflect), sheet: .checkIn(nil))),
         SearchPlace(title: "Travel", symbol: "tram.fill", words: "trip train ticket route", place: SjelPlace(tab: .travel, page: .trips)),
+        SearchPlace(title: "Explore", symbol: "map", words: "travel map places journeys trips films", place: SjelPlace(tab: .travel, page: .explore)),
         SearchPlace(title: "Bike", symbol: "bicycle", words: "vanmoof", place: SjelPlace(tab: .travel, page: .bike)),
         SearchPlace(title: "Headphone Alarm", symbol: "headphones", words: "timer arrival", place: SjelPlace(tab: .soundscape, sheet: .headphoneAlarm)),
         SearchPlace(title: "Gear", symbol: "backpack.fill", words: "items", place: SjelPlace(tab: .library, page: .library(.gear))),

@@ -54,7 +54,7 @@ struct SjelPlace: Equatable {
         case sleepPlan
         case bike
         /// The first page of Travel.
-        case trips
+        case trips, explore
         /// Nil shows the list of the Library.
         case library(LibraryPage?)
     }
@@ -118,6 +118,7 @@ final class AppNavigator {
     var showingSoundscapePlayer = false
     var soundscapePage: SoundscapePage?
     var showingBike = false
+    var showingExplore = false
     var libraryPath: [LibraryPage] = []
 
     /// Opens a `sjel://` route. Routes that only the Mac shows change nothing.
@@ -132,8 +133,15 @@ final class AppNavigator {
         switch place.page {
         case .todayList(let page): todayPage = page
         case .sleepPlan: showPlayer(.sleep)
-        case .bike: showingBike = true
-        case .trips: if !keepsBikePage { showingBike = false }
+        case .bike:
+            showingExplore = false
+            showingBike = true
+        case .explore:
+            if !keepsBikePage { showingBike = false }
+            showingExplore = true
+        case .trips:
+            showingExplore = false
+            if !keepsBikePage { showingBike = false }
         case .library(let page): libraryPath = page?.path ?? []
         case nil: break
         }

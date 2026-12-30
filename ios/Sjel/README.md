@@ -10,7 +10,7 @@ stay on the Mac.
 | Tab | Holds |
 |---|---|
 | **[Today](#today)** | What is next, then calendar with the next trip, homelab with what needs you, tasks, me (sleep and check-in) and inbox |
-| **Travel** | The running trip with its days, stops and map, booked trips, live tracking, route search, ticket import and the bike |
+| **Travel** | The running trip with its days, stops and map, Explore, booked trips, live tracking, route search, ticket import and the bike |
 | **Sound** | The player, tonight's sleep plan and the headphone alarm |
 | **Library** | The whole [web app](../../web/README.md#the-web-app-in-the-apps), then Personal (inbox, journal and study, gear, rooms), Workshop (projects, tools, packages, GitHub, map) and System (security and [homelab](#homelab-and-projects)) |
 | **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects, flats, trips and places by name. It runs on the iPhone |
@@ -127,6 +127,11 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
   and `tests/CaptureIntentsTests.swift`.
 
+- **Travel → Explore** (the folded map) and **Search → Explore** open the same native map. Filter by year or search by name.
+  Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.
+  On a film, **Choose Movie in Files** previews a local or iCloud movie that you choose. It saves no copy or file link.
+  **My Location** asks once per tap. **Show People** loads connections only while you explore. Hide them again with the people button.
+  The phone saves the answer of `GET /api/explore` for offline use. People stay out of that copy. The list also works without map tiles.
 - **Trip plan:** the running or next trip comes from the [web app](../../web/README.md#offline-copy). Hold a stop to move it to another day. Sjel shows the copy on the iPhone
   at once and loads it again when the app opens or when you pull down in Travel. A line shows the age when the copy is old or the homelab
   does not answer ([rules](../../sjel-kit/README.md#trip)). A time names its city when that clock differs from the one of the iPhone.

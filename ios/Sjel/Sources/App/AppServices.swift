@@ -59,6 +59,7 @@ final class AppServices {
     let map: SavedAnswerModel<HomelabMap>
     let mapScreen: SavedAnswerModel<HomelabMapScreen>
     let search: SavedAnswerModel<HomelabSearch>
+    let explore: SavedAnswerModel<ExploreSnapshot>
     /// The last Today, shown until the trip notes are read.
     private(set) var savedToday: SjelTodaySnapshot?
     /// The sound that just ended. Today asks how it went.
@@ -97,6 +98,7 @@ final class AppServices {
                 ]}
                 """
                 try? Data(results.utf8).write(to: folder.appending(path: HomelabSearch.fileName))
+                try? ExploreSnapshot.sample(at: .now - 3600).write(to: folder.appending(path: ExploreSnapshot.fileName))
                 try? sample.queue(now: .now - 3600).write(to: folder.appending(path: HomelabQueue.fileName))
                 try? SampleHomelabServer.projects(now: .now - 3600).write(to: folder.appending(path: HomelabProjects.fileName))
             }
@@ -104,6 +106,10 @@ final class AppServices {
                 SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder, send: sample.send))
             }
             (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
+            explore = SavedAnswerModel(SavedAnswer(server: SampleHomelabServer.address, folder: folder) { request in
+                guard TodayFixture.current != .offline, let url = request.url else { throw URLError(.notConnectedToInternet) }
+                return (ExploreSnapshot.sample(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            })
             queueControl = QueueControl(server: SampleHomelabServer.address, send: sample.send)
             answers = DecisionAnswers(DecisionControl(server: SampleHomelabServer.address, send: sample.send))
             // No request for the invented leg.
@@ -130,6 +136,7 @@ final class AppServices {
             })
         }
         (queue, projects, tools, map, mapScreen, search) = (model(), model(), model(), model(), model(), model())
+        explore = model()
         queueControl = Vault.webApp.map { QueueControl(server: $0) }
         answers = DecisionAnswers(Vault.webApp.map { DecisionControl(server: $0) })
         tripTracker = TripTracker()
