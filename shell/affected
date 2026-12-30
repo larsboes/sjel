@@ -141,6 +141,8 @@ CHECKS = {
             "rail",
             "records-export/sample.json",
             "security/fixtures",
+            # A test compares the Swift field table with the server.
+            "sjel-kit/Sources/SjelKit/RecordFields.swift",
             ".git",
             ".gitignore",
         ]
