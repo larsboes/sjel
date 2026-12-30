@@ -5,7 +5,7 @@ struct MacMailPage: View {
     @Environment(SjelNavigator.self) private var navigator: SjelNavigator?
 
     var body: some View {
-        MailReviewView(review: .shared, hour: MacPlan.hour) { navigator?.open(.web(.trips)) }
+        MailReviewView(review: .shared, hour: MacPlan.hour, tripPage: SjelPaths.tripPage) { navigator?.open(.web(.trips)) }
             .navigationTitle("Mail")
     }
 }
@@ -17,6 +17,8 @@ struct MailReviewView: View {
     @FocusState private var listFocused: Bool
     @Bindable var review: MailReview
     let hour: Int
+    /// The page of a trip in the web app.
+    let tripPage: (BookingTrip.ID) -> URL?
     let openPlanner: () -> Void
 
     var body: some View {
@@ -78,7 +80,7 @@ struct MailReviewView: View {
         HStack(spacing: 0) {
             list.frame(width: 330)
             if let mail = review.selected {
-                MailDetail(review: review, mail: mail, hour: hour, openPlanner: openPlanner) { listFocused = true }
+                MailDetail(review: review, mail: mail, hour: hour, tripPage: tripPage, openPlanner: openPlanner) { listFocused = true }
                     .id(mail.id)
             } else {
                 ContentUnavailableView("Choose a Mail", systemImage: "envelope").frame(maxWidth: .infinity)
@@ -243,12 +245,20 @@ private struct MailDetail: View {
     @Bindable var review: MailReview
     let mail: ReviewMail
     let hour: Int
+    let tripPage: (BookingTrip.ID) -> URL?
     let openPlanner: () -> Void
     /// Gives the keyboard back to the list after an action.
     let finish: () -> Void
 
     private var form: MailForm { review.forms[mail.id] ?? MailForm(mail) }
     private var saved: String? { review.saved[mail.id] }
+    private var booked: AddedBooking? { review.booked[mail.id] }
+    private var saveTitle: String {
+        guard form.result == .booking else { return "Save \(form.result.title)" }
+        return isTask ? "Save as Task" : "Add to Trip"
+    }
+    /// A booking that goes to no trip.
+    private var isTask: Bool { form.result == .booking && review.home(mail) == .task }
 
     var body: some View {
         SjelForm(hour: hour) {
@@ -310,24 +320,38 @@ private struct MailDetail: View {
 
     @ViewBuilder private var result: some View {
         if let saved {
-            Label { Text("Saved as \(saved)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            HStack {
+                Label { Text(booked.map { "In the trip \($0.tripTitle)" } ?? "Saved as \(saved)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                Spacer()
+                if let booked, let page = tripPage(booked.tripID) {
+                    Link("Open Trip", destination: page.appending(queryItems: [URLQueryItem(name: "item", value: booked.itemID)])).buttonStyle(.sjelLink)
+                        .accessibilityIdentifier("sjel.mail.trip.open")
+                }
+            }
         } else {
             switch form.result {
             case .none: EmptyView()
             case .note: TextField("Note", text: note, axis: .vertical).lineLimit(1...5).accessibilityIdentifier("sjel.mail.note")
-            default:
-                TextField("Name", text: value { $0.name } set: { $0.name = $1 }, axis: .vertical).font(.body.weight(.semibold)).accessibilityIdentifier("sjel.mail.name")
-                ForEach(form.result.fields) { field in
-                    RecordFieldRow(field: field, value: value { $0[field] } set: { $0[field] = $1 })
-                }
+            case .booking:
+                if !review.trips.isEmpty { MailTripPicker(home: home, choices: review.choices(mail), problem: review.missing(mail)) }
+                if isTask { record } else { MailBookingRows(booking: booking, trip: review.trip(mail)) }
+            default: record
             }
         }
     }
 
+    /// The fields of the record that takes the mail.
+    @ViewBuilder private var record: some View {
+        TextField("Name", text: value { $0.name } set: { $0.name = $1 }, axis: .vertical).font(.body.weight(.semibold)).accessibilityIdentifier("sjel.mail.name")
+        ForEach(form.result.fields) { field in
+            RecordFieldRow(field: field, value: value { $0[field] } set: { $0[field] = $1 })
+        }
+    }
+
     @ViewBuilder private var footnote: some View {
-        if form.result == .booking {
+        if isTask, saved == nil {
             HStack(spacing: SjelSpacing.xs) {
-                Text("A booking waits as a task until you add it to the trip.")
+                Text(review.tripsProblem == nil ? "It waits as a task until you add it to a trip." : "The trips did not load, so it waits as a task.").help(review.tripsProblem ?? "")
                 Button("Open Planner", action: openPlanner).buttonStyle(.sjelLink)
             }
             .font(.callout).foregroundStyle(SjelText.secondary)
@@ -340,10 +364,10 @@ private struct MailDetail: View {
         let canArchive = review.canArchive(mail), trashBlock = review.trashBlock(mail), isWorking = review.working.contains(mail.id)
         return HStack(spacing: SjelSpacing.s) {
             if saved == nil, form.result != .none {
-                Button("Save \(form.result.title)", systemImage: form.result.symbol) { act { await review.save(mail) } }
+                Button(saveTitle, systemImage: isTask ? MailResult.task.symbol : form.result.symbol) { act { await review.save(mail) } }
                     .buttonStyle(.glassProminent).disabled(!review.canSave(mail))
                     .keyboardShortcut(.return, modifiers: .command)
-                    .help("Save \(form.result.title) (⌘Return)")
+                    .help("\(saveTitle) (⌘Return)")
                     .accessibilityIdentifier("sjel.mail.save")
             } else {
                 Button("Archive", systemImage: "archivebox") { act { await review.archive(mail) } }
@@ -373,6 +397,8 @@ private struct MailDetail: View {
         Task { await action() }
     }
 
+    private var home: Binding<MailForm.Home?> { Binding { review.home(mail) } set: { review.forms[mail.id]?.home = $0 } }
+    private var booking: Binding<BookingDraft> { Binding { form.booking } set: { review.forms[mail.id]?.booking = $0 } }
     private var note: Binding<String> { Binding { form.note } set: { review.forms[mail.id]?.note = $0 } }
     private func value(_ get: @escaping (RecordDraft) -> String, set: @escaping (inout RecordDraft, String) -> Void) -> Binding<String> {
         Binding {

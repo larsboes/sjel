@@ -103,6 +103,8 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 - **Changes:** [`TripEditor`](Sources/SjelKit/TripEditor.swift) sends one typed change at a time ([rules](../web/README.md#trips)).
   [`TripModel`](Sources/SjelKit/TripEditing.swift) offers **Move to** another day in the context menu of a stop, and then loads the trip again.
   - It notes each edit in `trip-edits.json` before it sends it. After a lost answer, `settle` asks the homelab whether it has the edit. Nothing is sent again by itself.
+  - [`BookingDesk`](Sources/SjelKit/TripBooking.swift) adds a [booking from a mail](../web/README.md#bookings-from-a-mail) through the same editor. It reads the trips first, so a booking
+    whose answer got lost is found and not sent again.
   - Undo works after a restart, and only while the trip still has the revision of that edit. So it never removes a change of another device.
   - A conflict keeps the edit until the owner sends it again or discards it. A refused edit is not kept.
   - The answer 403 deletes the saved edits. The open ones stay, because only this device has them. An unreadable file stays as it is, and then no change is sent.

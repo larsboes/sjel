@@ -5,14 +5,20 @@ import SwiftUI
 public enum TripOperation: Codable, Sendable, Equatable {
     /// To the end of the day.
     case moveItem(itemID: String, dayID: String)
+    /// A leg or a stay from a mail, on the day with this date. The homelab adds the same booking once.
+    case addBooking(date: String, item: BookedItem, source: BookingSource)
 
-    private enum CodingKeys: String, CodingKey { case type, item = "item_id", day = "day_id" }
+    private enum CodingKeys: String, CodingKey { case type, item = "item_id", day = "day_id", date, booking = "item", source }
 
     public init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try box.decode(String.self, forKey: .type)
-        guard type == "move_item" else { throw DecodingError.dataCorruptedError(forKey: .type, in: box, debugDescription: "Unknown operation") }
-        self = .moveItem(itemID: try box.decode(String.self, forKey: .item), dayID: try box.decode(String.self, forKey: .day))
+        switch try box.decode(String.self, forKey: .type) {
+        case "move_item":
+            self = .moveItem(itemID: try box.decode(String.self, forKey: .item), dayID: try box.decode(String.self, forKey: .day))
+        case "add_booking":
+            self = .addBooking(date: try box.decode(String.self, forKey: .date), item: try box.decode(BookedItem.self, forKey: .booking), source: try box.decode(BookingSource.self, forKey: .source))
+        default: throw DecodingError.dataCorruptedError(forKey: .type, in: box, debugDescription: "Unknown operation")
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -22,6 +28,11 @@ public enum TripOperation: Codable, Sendable, Equatable {
             try box.encode("move_item", forKey: .type)
             try box.encode(item, forKey: .item)
             try box.encode(day, forKey: .day)
+        case .addBooking(let date, let item, let source):
+            try box.encode("add_booking", forKey: .type)
+            try box.encode(date, forKey: .date)
+            try box.encode(item, forKey: .booking)
+            try box.encode(source, forKey: .source)
         }
     }
 }

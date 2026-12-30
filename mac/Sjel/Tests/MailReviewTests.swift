@@ -40,14 +40,14 @@ import Testing
         var inbox: String { get throws { try String(contentsOf: vault.appending(path: VaultCapture.inboxNote), encoding: .utf8) } }
     }
 
-    static func setup(_ queue: Result<Data, MailProblem>? = nil, records: [RecordKind: [SharedRecord]] = [:], send: RecordStore.Send? = nil) throws -> Setup {
+    static func setup(_ queue: Result<Data, MailProblem>? = nil, records: [RecordKind: [SharedRecord]] = [:], trips: SampleBookingServer? = nil, send: RecordStore.Send? = nil) throws -> Setup {
         let folder = URL.temporaryDirectory.appending(path: "MailReviewTests-\(UUID())")
         let note = folder.appending(path: VaultCapture.inboxNote)
         try FileManager.default.createDirectory(at: note.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "# Inbox\n".write(to: note, atomically: true, encoding: .utf8)
         let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: folder.appending(path: "records"), send: send ?? PlanSample.send(records))
         let books = PlanBooks(store), desk = Desk(try queue ?? .success(sample))
-        let review = MailReview(tool: desk.tool, books: books) { try VaultCapture.captureToInbox($0, vaultRoot: folder) }
+        let review = MailReview(tool: desk.tool, books: books, desk: trips?.desk()) { try VaultCapture.captureToInbox($0, vaultRoot: folder) }
         return Setup(review: review, desk: desk, books: books, vault: folder)
     }
 
@@ -108,6 +108,72 @@ import Testing
         #expect(review.problem != nil && review.steps.count == 3)
         await review.undo()
         #expect(made.books.tasks.records.isEmpty)
+    }
+
+    @Test func aBookingGoesIntoTheTripOfItsDayAndBack() async throws {
+        let homelab = SampleBookingServer(SampleBookingServer.trips()), made = try Self.setup(trips: homelab), review = made.review
+        await review.load()
+        let mail = try made.mail("Lumen Bay to Salt Coast")
+        #expect(review.home(mail) == .trip("coast") && review.canSave(mail) && !review.canArchive(mail))
+        await review.archive(mail)
+        #expect(made.desk.moves.isEmpty, "the mail waits until the booking is in the trip")
+        await review.save(mail)
+        let item = try #require(homelab.items("coast").first)
+        #expect(item["title"] as? String == "Ferry" && item["location"] as? String == "Lumen Bay" && item["destination"] as? String == "Salt Coast")
+        #expect(item["time"] as? String == "09:05" && item["end_time"] as? String == "10:40" && item["booking"] as? String == "SC-7KQ2" && item["cost_minor"] as? Int == 5800)
+        #expect(review.booked[mail.id]?.tripTitle == "Salt Coast" && review.message == "Added to Salt Coast" && review.canArchive(mail) && made.books.tasks.records.isEmpty)
+
+        // Another look finds it in the trip.
+        let again = try Self.setup(trips: homelab)
+        await again.review.load()
+        #expect(again.review.booked[mail.id]?.itemID == item["id"] as? String && !again.review.canSave(mail) && again.review.canArchive(mail))
+
+        await review.undo()
+        #expect(homelab.items("coast").isEmpty && review.saved.isEmpty && review.booked.isEmpty && review.canSave(mail) && review.steps.isEmpty)
+    }
+
+    @Test func theOwnerChoosesAnotherTripOrATask() async throws {
+        let homelab = SampleBookingServer(SampleBookingServer.trips()), made = try Self.setup(trips: homelab), review = made.review
+        await review.load()
+        let mail = try made.mail("Lumen Bay to Salt Coast"), choices = review.choices(mail, now: PlanDate.day("2026-12-29")!)
+        #expect(choices.fitting.map(\.id) == ["winter", "coast"] && choices.others.map(\.id) == ["lakes"])
+        review.forms[mail.id]?.home = .trip("lakes")
+        #expect(!review.canSave(mail), "this trip has no such day")
+        review.forms[mail.id]?.booking.day = "2027-05-02"
+        review.forms[mail.id]?.booking.endDay = "2027-05-02"
+        #expect(review.canSave(mail))
+        // Without a choice the trip follows the day, and the form stays open on a day without a trip.
+        review.forms[mail.id]?.home = nil
+        #expect(review.home(mail) == .trip("lakes"))
+        review.forms[mail.id]?.booking.day = "2027-08-02"
+        #expect(review.home(mail) == nil && !review.canSave(mail))
+        review.forms[mail.id]?.home = .task
+        await review.save(mail)
+        #expect(made.books.tasks.records.first?.name.hasPrefix("Add to the trip: ") == true && homelab.bodies.isEmpty && review.booked.isEmpty)
+    }
+
+    @Test func aBookingThatDidNotArriveKeepsTheMailAndIsNotAddedTwice() async throws {
+        let homelab = SampleBookingServer(SampleBookingServer.trips()), made = try Self.setup(trips: homelab), review = made.review
+        await review.load()
+        let mail = try made.mail("Lumen Bay to Salt Coast")
+        homelab.set(.losesAnswer)
+        await review.save(mail)
+        #expect(review.saved.isEmpty && !review.canArchive(mail) && review.problem != nil && review.steps.isEmpty)
+        await review.save(mail)
+        #expect(homelab.items("coast").count == 1 && review.booked[mail.id] != nil)
+        // The owner changed the trip since, so the undo would take that away too.
+        homelab.touch("coast")
+        await review.undo()
+        #expect(review.booked[mail.id] != nil && review.steps.isEmpty && review.problem == BookingFailure.cannotUndo.localizedDescription)
+    }
+
+    @Test func withoutTheTripsABookingWaitsAsATask() async throws {
+        let homelab = SampleBookingServer(SampleBookingServer.trips())
+        homelab.set(.down)
+        let made = try Self.setup(trips: homelab)
+        await made.review.load()
+        let mail = try made.mail("Lumen Bay to Salt Coast")
+        #expect(made.review.home(mail) == .task && made.review.tripsProblem != nil && made.review.canSave(mail))
     }
 
     @Test func theFormKeepsWhatTheOwnerChanged() async throws {
@@ -187,7 +253,7 @@ import Testing
 
     /// Set `TEST_RUNNER_SJEL_SNAPSHOT_DIR` to keep the images.
     @Test(arguments: [ColorScheme.light, .dark]) func drawsThePage(_ scheme: ColorScheme) async throws {
-        let full = try Self.setup(), review = full.review
+        let homelab = SampleBookingServer(SampleBookingServer.trips()), full = try Self.setup(trips: homelab), review = full.review
         try await draw(review, "mail-start", scheme)
         await review.load()
         try await draw(review, "mail-event", scheme)
@@ -195,6 +261,24 @@ import Testing
             review.selection = try full.mail(words).id
             try await draw(review, name, scheme)
         }
+        let booking = try full.mail("Booking")
+        review.selection = booking.id
+        try await draw(review, "mail-booking-narrow", scheme, width: 760)
+        review.forms[booking.id]?.home = .trip("lakes")
+        try await draw(review, "mail-booking-other-day", scheme)
+        review.forms[booking.id]?.home = .task
+        try await draw(review, "mail-booking-task", scheme)
+        review.forms[booking.id]?.home = nil
+        let ferry = review.forms[booking.id]!.booking
+        review.forms[booking.id]?.booking = BookingDraft()
+        try await draw(review, "mail-booking-unread", scheme)
+        var hotel = ferry
+        (hotel.mode, hotel.name, hotel.address, hotel.time, hotel.endDay, hotel.endTime) = (.hotel, "Harbour House", "3 Pier Road, Salt Coast", "15:00", "2027-02-17", "")
+        review.forms[booking.id]?.booking = hotel
+        try await draw(review, "mail-booking-hotel", scheme)
+        review.forms[booking.id]?.booking = ferry
+        await review.save(booking)
+        try await draw(review, "mail-booking-added", scheme)
         review.selection = try full.mail("form for berth").id
         await review.save(try full.mail("form for berth"))
         try await draw(review, "mail-saved", scheme)
@@ -214,7 +298,7 @@ import Testing
 
     /// Stands on the backdrop with clear cards, as in the real window.
     private func draw(_ review: MailReview, _ name: String, _ scheme: ColorScheme, width: CGFloat = 1060) async throws {
-        let page = MailReviewView(review: review, hour: 14) {}
+        let page = MailReviewView(review: review, hour: 14, tripPage: { URL(string: "https://sjel.example/trips/\($0)") }) {}
             .frame(height: 760)
             .environment(\.sjelCardOpacity, scheme == .dark ? 0.2 : 0.5)
             .background { SjelBackdropView(hour: 14, minute: 0).opacity(0.45) }

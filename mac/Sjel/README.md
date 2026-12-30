@@ -380,7 +380,7 @@ prepares the list with fixed rules, and you confirm each action.
 1. Choose **Load Mail**. Sjel reads the newest `MailReview.limit` inbox threads with their text through `gwscli`. Before that click it reads nothing.
    The mails stay in memory. Sjel sends them to no model and never sends a mail.
 2. Check the suggested result: **Task**, **Event**, **Gear**, **Booking**, **Note** or **Nothing**. Correct the fields and save.
-   A task and an event keep the mail as their link. Gear and a note keep it in the text. A booking waits as a task until you add it in the planner.
+   A task and an event keep the mail as their link. Gear and a note keep it in the text. A booking [goes into a trip](#bookings).
 3. **Archive** opens when the result is saved or when you choose **Nothing**. **Keep** leaves the mail in the inbox.
    **Move to Trash** is in the **More** menu and says why it is closed for a mail.
 
@@ -397,6 +397,18 @@ A mail shows as plain text, without pictures and links. A login mail shows no te
 no second one. Without the homelab, a record waits on this Mac and goes out with the next connection.
 
 If access fails, run `gwscli auth login` in a terminal. The sender rules must be in `~/.config/sjel/mail-triage.json`.
+
+### Bookings
+
+A booking becomes a leg or a stay of a trip, with the mail as its source. The form shows what the [rules](../../mail-triage/README.md#mail-review)
+could read. Correct it, then choose **Add to Trip**.
+
+- **Trip:** Sjel proposes the trip whose days hold the booking. Of several, the shortest one counts. Choose another trip or **Keep as a Task** in the same menu.
+  A trip takes only a booking on one of its days.
+- **Without a trip on that day** or without the homelab, the booking waits as a task, with its day and price.
+- **Clocks:** when the trip has another time zone than this Mac, each time of a leg names its clock. The clock of the trip comes first, so check the way there.
+- **Result:** the page names the trip and links to the booking in the planner. **Undo** takes it out again while nothing else changed the trip since.
+- **Once:** Sjel finds a mail that is in a trip already and does not add it again. One mail gives one booking here. Add a way back in the same mail in the planner.
 
 ## Calendar Review
 

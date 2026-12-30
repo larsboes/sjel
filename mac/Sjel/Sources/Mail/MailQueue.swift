@@ -10,6 +10,11 @@ struct ReviewMail: Decodable, Equatable, Identifiable, Sendable {
         let kind: MailResult
         let name: String
         let day, time, place, amount, currency: String?
+        /// What a trip needs of a booking. Nil for another kind.
+        let booking: Booking?
+    }
+    struct Booking: Decodable, Equatable, Sendable {
+        let mode, number, name, from, to, address, day, time, endDay, endTime, reference: String?
     }
 
     /// The thread in Gmail.
@@ -55,7 +60,7 @@ enum MailResult: String, Decodable, CaseIterable, Identifiable, Sendable {
         case .none: "minus.circle"
         }
     }
-    /// The records that take it. A trip takes no new booking from the app yet, so a booking waits as a task.
+    /// The records that take it. A booking that goes to no trip waits as a task.
     var kind: RecordKind? {
         switch self {
         case .task, .booking: .tasks
@@ -79,8 +84,16 @@ enum MailResult: String, Decodable, CaseIterable, Identifiable, Sendable {
 
 /// The form of one mail. Each kind keeps its own input, so a look at another kind loses nothing.
 struct MailForm: Equatable {
+    /// Where a booking goes.
+    enum Home: Hashable { case trip(BookingTrip.ID), task }
+
     var result: MailResult
     var note: String
+    var booking = BookingDraft()
+    /// What the owner chose. Nil follows the days of the trips.
+    var home: Home?
+    /// The day that the rules read.
+    let readDay: String
     private var drafts: [MailResult: RecordDraft] = [:]
 
     init(_ mail: ReviewMail) {
@@ -97,6 +110,16 @@ struct MailForm: Equatable {
             "summary": [found?.day, found?.time, found?.place, price].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
         ]).merging(["url": link]) { $1 })
         drafts[.event] = RecordDraft(.events, name: name, values: values(["day": found?.day, "time": found?.time, "venue": found?.place, "price": price]).merging(["url": link]) { $1 })
+        if let read = found?.booking {
+            booking.mode = read.mode.flatMap(BookingDraft.Mode.init)
+            (booking.number, booking.from, booking.to, booking.address) = (read.number ?? "", read.from ?? "", read.to ?? "", read.address ?? "")
+            (booking.day, booking.time, booking.endDay, booking.endTime) = (read.day ?? "", read.time ?? "", read.endDay ?? "", read.endTime ?? "")
+            (booking.reference, booking.name) = (read.reference ?? "", read.name ?? "")
+        } else {
+            (booking.day, booking.time) = (found?.day ?? "", found?.time ?? "")
+        }
+        readDay = booking.day
+        (booking.amount, booking.currency) = (found?.amount ?? "", found?.currency ?? "")
         // An item has a field for the shop and none for a mail, so the link goes into its text.
         drafts[.gear] = RecordDraft(.items, name: name, text: "[Mail](\(mail.link.absoluteString))", values: values([
             "status": "owned", "price_eur": found?.currency == "EUR" ? found?.amount : nil, "purchased_at": PlanDate.text(day: mail.date)
