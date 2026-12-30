@@ -91,8 +91,8 @@ def build_input(name: str) -> bool:
 # Folders whose files a suite reads or runs without building them (`TestPaths.repo` in the Mac tests).
 READS = {
     "record-contract": ["sjel-kit", *WEB_BUILD],
-    # The furniture that the web planner and the Mac both test.
-    "mac/Sjel": ["music", "security", "web/test/phone"],
+    # The furniture that the web planner and the Mac both test, and the sample queue of the mail review.
+    "mac/Sjel": ["mail-triage", "music", "security", "web/test/phone"],
     # The sample record that Swift and Python both read, and the searches that the web tests too.
     "rooms": ["item-records", "web/test/phone"],
     # The example answers that the web app and SjelKit both test.
