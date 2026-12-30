@@ -106,6 +106,13 @@ const strictCurrency = (sent: { currency?: string }, path: string) =>
 
 const urlOrNone: Shape<string> = (value, path) => (value === '' ? '' : url(value, path));
 const sourceFields = { title: upTo(200, filled), url: urlOrNone, notes: long };
+/** A leg or a stay. The operation gives it its source, and it replaces nothing. */
+const booking: Shape<Item> = (value, path) => {
+	const { source_ids: _, alternative_to: __, ...fields } = itemFields;
+	const sent = some({ id, ...fields, kind: oneOf(['stay', 'transport']) })(value, path);
+	const kind = oneOf(['stay', 'transport'])(sent.kind, `${path}.kind`);
+	return blankItem(id(sent.id, `${path}.id`), strictCurrency(sent, path), { ...sent, kind });
+};
 const windowFields = { from: partial, to: partial, note: name };
 const questionFields = { text: upTo(500, filled), answer: long };
 const optionFields = {
@@ -162,6 +169,7 @@ const operations: { [T in Operation['type']]: Shape<Extract<Operation, { type: T
 	move_day: strict({ type: exactly('move_day'), day_id: id, to: between(0, 366) }),
 	remove_day: strict({ type: exactly('remove_day'), day_id: id }),
 	add_item: strict({ type: exactly('add_item'), day_id: id, item, before }),
+	add_booking: strict({ type: exactly('add_booking'), date, item: booking, source: strict({ id, ...sourceFields, url }) }),
 	update_item: strict({ type: exactly('update_item'), item_id: id, changes: some(itemFields) }),
 	move_item: strict({ type: exactly('move_item'), item_id: id, day_id: id, before }),
 	remove_item: strict({ type: exactly('remove_item'), item_id: id }),

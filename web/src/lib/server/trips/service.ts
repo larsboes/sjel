@@ -5,11 +5,11 @@
 import type { OfflineCopy } from '#lib/trips/offline.js';
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
-import { applyOperations, ChangeError } from '#lib/trips/apply.js';
+import { applyOperations, ChangeError, hasBooking } from '#lib/trips/apply.js';
 import { conflictsOf, nextDetails, nextItem, nightsWithoutStay, nightText, pickCurrent, stayOf, spanOf } from '#lib/trips/insights.js';
 import { partsOf, type OwnField, type OwnKind } from '#lib/trips/custom.js';
 import { localTime } from '#lib/trips/time.js';
-import { blankPlan, completePlan, nameOf, type Change, type Original, type Packed, type PackingChange, type Plan, type TripSummary, type TripView } from '#lib/trips/model.js';
+import { blankPlan, completePlan, nameOf, type BookingTrip, type Change, type Original, type Packed, type PackingChange, type Plan, type TripSummary, type TripView } from '#lib/trips/model.js';
 import type { NewTrip } from './shapes.js';
 import { gearFor, itemExists } from './gear.js';
 import { originalOf, placeExists, placesOf, planOf, tripHeads, tripRecord } from './vault.js';
@@ -70,6 +70,19 @@ export function tripsWithPlace(db: Database, placeId: string): TripSummary[] {
 	).all(placeId);
 	const saved = new Set(linked.map((link) => link.id));
 	return listTrips(db).filter(({ id, newer }) => !newer && (saved.has(id) || current(db, id).plan.days.some((d) => d.items.some((item) => item.place_id === placeId))));
+}
+/** The trips that a booking can go into: with dates, open for changes, and neither an example nor cancelled. */
+export function bookingTrips(db: Database): BookingTrip[] {
+	return listTrips(db).flatMap(({ id, title, home, newer, sample, status, start, end, timezone }) => {
+		if (home !== 'app' || newer || sample || status === 'cancelled' || !start || !end) return [];
+		const { revision, plan } = current(db, id);
+		const links = new Map(plan.sources.filter((s) => s.url).map((s) => [s.id, s.url]));
+		const booked = plan.days.flatMap((d) => d.items).flatMap((item) => item.source_ids.flatMap((source) => {
+			const url = links.get(source);
+			return url ? [{ url, item_id: item.id }] : [];
+		}));
+		return [{ id, title, start, end, timezone, currency: plan.currency, revision, booked }];
+	});
 }
 /** The deleted trips, the last one first. */
 export function deletedTrips(db: Database): TripSummary[] {
@@ -156,10 +169,10 @@ export function previewChange(db: Database, id: string, change: Change): Plan {
 	needUnlocked(db, id);
 	const { revision, plan } = current(db, id);
 	needRevision(change.base_revision, revision);
-	return applyChecked(db, plan, change.operations);
+	return applyChecked(db, id, plan, change.operations);
 }
 /** Applies the operations, and checks what only the database knows. */
-function applyChecked(db: Database, plan: Plan, operations: Change['operations']): Plan {
+function applyChecked(db: Database, id: string, plan: Plan, operations: Change['operations']): Plan {
 	let next: Plan;
 	try {
 		next = applyOperations(plan, operations);
@@ -171,6 +184,11 @@ function applyChecked(db: Database, plan: Plan, operations: Change['operations']
 	for (const { place_id } of next.days.flatMap((d) => d.items))
 		if (place_id !== null && !known.has(place_id) && !placeExists(db, place_id))
 			throw new RequestError(422, 'An item points to a place that is not stored.');
+	const bookings = operations.filter((op) => op.type === 'add_booking');
+	if (bookings.length)
+		for (const other of readable(listTrips(db)))
+			if (other.id !== id && bookings.some((booking) => hasBooking(current(db, other.id).plan, booking)))
+				throw new RequestError(422, 'This booking is already in another trip.');
 	return next;
 }
 function needRevision(base: number, revision: number): void {
@@ -265,7 +283,7 @@ export function createTrip(db: Database, trip: Fresh): string {
 		.transaction(() => {
 			if (tripRecord(db, id) || db.query('select 1 from trip_plans where trip_id = ?').get(id))
 				throw new RequestError(409, 'A trip with this ID exists already.');
-			const plan = applyChecked(db, blankPlan({ title, timezone, currency }), [
+			const plan = applyChecked(db, id, blankPlan({ title, timezone, currency }), [
 				{ type: 'set_dates', start, end, move_days: false },
 				...operations
 			]);

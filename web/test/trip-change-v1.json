@@ -5,5 +5,20 @@
     "change_id": "00000000-0000-4000-8000-0000000000c1",
     "operations": [{ "type": "move_item", "item_id": "stop-0-0", "day_id": "note-1" }]
   },
-  "restore": { "base_revision": 5, "revision": 4, "change_id": "00000000-0000-4000-8000-0000000000c2" }
+  "restore": { "base_revision": 5, "revision": 4, "change_id": "00000000-0000-4000-8000-0000000000c2" },
+  "booking": {
+    "base_revision": 6,
+    "summary": "Add Ferry: Lumen Bay → Salt Coast",
+    "change_id": "00000000-0000-4000-8000-0000000000c3",
+    "operations": [{
+      "type": "add_booking",
+      "date": "2030-05-02",
+      "item": {
+        "id": "00000000-0000-4000-8000-0000000000d1", "kind": "transport", "title": "Ferry SC 12", "location": "Lumen Bay", "destination": "Salt Coast",
+        "time": "09:05", "end_time": "10:40", "end_days": 0, "timezone": "Europe/Berlin", "end_timezone": "Europe/Lisbon", "booking": "SC-7KQ2",
+        "cost_minor": 5800, "currency": "EUR", "state": "confirmed"
+      },
+      "source": { "id": "00000000-0000-4000-8000-0000000000e1", "title": "Mail from Salt Coast Ferry", "url": "https://mail.google.com/mail/#all/t4", "notes": "" }
+    }]
+  }
 }

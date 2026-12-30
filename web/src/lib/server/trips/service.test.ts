@@ -9,7 +9,7 @@ import { records } from '../records/migrations.js';
 import { decodeCopy } from '#lib/trips/offline.js';
 import { blankItem, blankOption, type Operation } from '#lib/trips/model.js';
 import { trips } from './migrations.js';
-import { changePacking, changeTrip, createTrip, currentTrip, deletedTrips, deleteTrip, listRevisions, listTrips, offlineCopy, ownParts, previewChange, readOriginal, readTrip, refuseAppTrips, restoreTrip, undeleteTrip } from './service.js';
+import { bookingTrips, changePacking, changeTrip, createTrip, currentTrip, deletedTrips, deleteTrip, listRevisions, listTrips, offlineCopy, ownParts, previewChange, readOriginal, readTrip, refuseAppTrips, restoreTrip, undeleteTrip } from './service.js';
 import { parseChange, parseCreate, parsePackingChange, parseRestore } from './shapes.js';
 import { gearChoices } from './gear.js';
 import { searchPlaces } from './vault.js';
@@ -412,10 +412,65 @@ test('change_id makes changes and restores idempotent, and listRevisions returns
 	]);
 });
 
+const MAIL = 'https://mail.google.com/mail/#all/t4';
+const leg = (id: string, changes: object = {}) => ({ id, kind: 'transport', title: 'Ferry', location: 'Lumen Bay', destination: 'Salt Coast', time: '09:05', currency: 'EUR', cost_minor: 5800, state: 'confirmed', ...changes });
+const book = (base: number, item: object, date = '2031-03-02', source: object = {}) =>
+	parseChange({ base_revision: base, summary: 'Add Ferry', operations: [{ type: 'add_booking', date, item, source: { id: `s-${base}`, title: 'Mail', url: MAIL, notes: '', ...source } }] });
+const WEEK = { ...FRESH, title: 'Test week', start: '2031-03-01', end: '2031-03-04' };
+
+test('a booking goes to its day with the mail as its source, counts once and can be undone', () => {
+	const id = createTrip(db, WEEK);
+	const { plan, revision } = changeTrip(db, id, book(1, leg('a')));
+	expect(plan.days.map((d) => d.items.length)).toEqual([0, 1, 0, 0]);
+	expect(plan.days[1]!.items[0]).toMatchObject({ id: 'a', state: 'confirmed', source_ids: ['s-1'], alternative_to: null });
+	expect(plan.sources).toEqual([{ id: 's-1', title: 'Mail', url: MAIL, notes: '' }]);
+	expect(bookingTrips(db).map((t) => [t.title, t.revision, t.booked])).toEqual([['Test week', 2, [{ url: MAIL, item_id: 'a' }]]]);
+
+	// The same mail again, also when its time was not read, and also for another trip.
+	const stored = everything();
+	for (const same of [leg('b'), leg('b', { time: null })]) expect(() => changeTrip(db, id, book(2, same))).toThrow('already in the trip');
+	const other = createTrip(db, { ...WEEK, title: 'Other week' });
+	expect(() => changeTrip(db, other, book(1, leg('b')))).toThrow('already in another trip');
+	expect(() => changeTrip(db, id, book(1, leg('b'), '2031-03-04'))).toThrow('changed somewhere else');
+	expect(everything().slice(0, stored.length)).toEqual(stored);
+
+	// The way back and the hotel of the same mail are other bookings with the same source.
+	changeTrip(db, id, book(2, leg('back', { location: 'Salt Coast', destination: 'Lumen Bay' }), '2031-03-04'));
+	const full = changeTrip(db, id, book(3, leg('hotel', { kind: 'stay', title: 'Pier House', destination: '', time: null, end_days: 2 })));
+	expect([full.plan.sources.length, full.plan.days[1]!.items.map((i) => [i.id, i.source_ids[0], i.end_days])]).toEqual([1, [['a', 's-1', 0], ['hotel', 's-1', 2]]]);
+
+	const back = restoreTrip(db, id, full.revision, revision - 1);
+	expect([back.plan.sources, back.plan.days.flatMap((d) => d.items)]).toEqual([[], []]);
+	expect(changeTrip(db, other, book(1, leg('b'))).plan.days[1]!.items).toHaveLength(1);
+});
+
+test('a booking needs a day of the trip, a link and a kind that is a leg or a stay', () => {
+	const id = createTrip(db, WEEK);
+	expect(() => changeTrip(db, id, book(1, leg('a'), '2031-03-09'))).toThrow('no day on the date');
+	expect(() => changeTrip(db, id, book(1, leg('a', { end_time: '08:00' })))).toThrow('end is before the start');
+	for (const wrong of [{ kind: 'activity' }, { kind: undefined }, { currency: undefined }, { time: '9' }, { source_ids: ['x'] }, { alternative_to: 'x' }, { seat: '1' }])
+		expect(() => book(1, leg('a', wrong))).toThrow('operations[0].item');
+	expect(() => book(1, leg('a'), '2031-03-02', { url: '' })).toThrow('operations[0].source.url');
+	expect(() => book(1, leg('a'), 'soon')).toThrow('operations[0].date is not a date');
+	expect(everything()).toHaveLength(1);
+});
+
+test('only a trip with dates that the app can change takes a booking', () => {
+	createTrip(db, FRESH);
+	const cancelled = createTrip(db, WEEK), example = createTrip(db, WEEK), deleted = createTrip(db, WEEK);
+	changeTrip(db, cancelled, change(1, [{ type: 'update_trip', changes: { status: 'cancelled' } }]));
+	changeTrip(db, example, change(1, [{ type: 'update_trip', changes: { sample: true } }]));
+	deleteTrip(db, deleted);
+	expect(bookingTrips(db)).toEqual([]);
+	takeOver();
+	expect(bookingTrips(db)).toEqual([{ id: TRIP, title: 'Lumen Bay in May', start: '2030-05-01', end: '2030-05-03', timezone: readTrip(db, TRIP).plan.timezone, currency: readTrip(db, TRIP).plan.currency, revision: 0, booked: [] }]);
+});
+
 test('the change and the undo that the Swift apps send are accepted', async () => {
-	const { change, restore } = await Bun.file(join(import.meta.dir, '../../../../test/trip-change-v1.json')).json();
+	const { change, restore, booking } = await Bun.file(join(import.meta.dir, '../../../../test/trip-change-v1.json')).json();
 	expect(parseChange(change)).toEqual(change);
 	expect(parseRestore(restore)).toEqual(restore);
+	expect(parseChange(booking)).toMatchObject(booking);
 	takeOver();
 	expect(readTrip(db, TRIP).plan.days.map((d) => d.id)).toContain(change.operations[0].day_id);
 	const saved = changeTrip(db, TRIP, { ...parseChange(change), base_revision: 0 });

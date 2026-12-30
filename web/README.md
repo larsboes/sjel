@@ -214,6 +214,7 @@ On a narrow screen the first click opens the page.
 - **Change ID:** `changes` and `restore` take an optional `change_id`, unique for each trip. A repeated ID stores nothing and answers with the trip as it is now,
   which can be a later revision. The change itself always is revision `base_revision + 1`.
 - **Revisions:** `GET /api/trips/<id>/revisions` lists `revision`, `summary`, `saved_at` and `change_id`, the newest first.
+- **Booking from a mail:** the operation [`add_booking`](#bookings-from-a-mail) adds a leg or a stay with the mail as its source.
 - **Create:** `POST /api/trips` takes an optional `id` (a UUID in lower case) and optional `operations`, and stores one
   revision. An ID that was used before gets status 409, also when that trip is deleted.
 - **Delete:** `DELETE /api/trips/<id>` hides a trip that was made in the app. `POST /api/trips/<id>/undelete` brings it back whole.
@@ -263,6 +264,35 @@ tool can send it. It needs `id`, `kind`, `title` and `currency`. The other field
 ```sh
 web/load-trips http://127.0.0.1:5173     # without an address, it uses ~/.config/sjel/web-url
 ```
+
+### Bookings from a mail
+
+The [Mail page of the Mac](../mac/Sjel/README.md#mail) sends one operation in `POST /api/trips/<id>/changes`:
+
+```json
+{
+  "base_revision": 6,
+  "summary": "Add Ferry: Lumen Bay → Salt Coast",
+  "operations": [{
+    "type": "add_booking",
+    "date": "2030-05-02",
+    "item": {
+      "id": "any new text", "kind": "transport", "title": "Ferry", "location": "Lumen Bay", "destination": "Salt Coast",
+      "time": "09:05", "end_time": "10:40", "booking": "SC-7KQ2", "cost_minor": 5800, "currency": "EUR", "state": "confirmed"
+    },
+    "source": { "id": "any new text", "title": "Mail from Salt Coast Ferry", "url": "https://mail.example/t4", "notes": "" }
+  }]
+}
+```
+
+- `kind` is `transport` or `stay`. `item` needs `id`, `kind` and `currency`, and takes the other fields of an item except `source_ids` and `alternative_to`.
+  For a stay, `end_days` counts the nights.
+- The item goes to the day with `date`, where its time fits. A trip without that day refuses it.
+- `source.url` is the link to the mail. The item gets it as its source, so the state can be `confirmed`.
+- **Once:** an item from the same link with the same kind, date and time is the same booking, also in another trip. An unknown time matches each one.
+  The way back in the same mail is another booking and shares the source.
+- `GET /api/trips/bookings` lists the trips that can take one, with their dates, `timezone`, `currency`, `revision` and `booked`: the link and item of each source in use.
+  It leaves out read-only and cancelled trips, examples and trips without dates.
 
 ### Own fields, kinds and sections
 

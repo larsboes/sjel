@@ -239,6 +239,16 @@ export type TripSummary = {
 	newer: boolean;
 };
 
+/** A trip that can take a booking, with what a tool needs to choose the right one. */
+export type BookingTrip = Pick<TripSummary, 'id' | 'title' | 'timezone'> & {
+	start: string;
+	end: string;
+	currency: string;
+	revision: number;
+	/** The links of the sources that its items name, so that a tool finds what is already there. */
+	booked: { url: string; item_id: string }[];
+};
+
 export type TripChanges = Partial<
 	Pick<Plan, 'title' | 'status' | 'timezone' | 'currency' | 'budget_minor' | 'types' | 'notes' | 'length' | 'sample'>
 >;
@@ -257,6 +267,8 @@ export type Operation =
 	| { type: 'remove_day'; day_id: string }
 	/** Without `before` the item goes where its time fits. Null is the end of the day. */
 	| { type: 'add_item'; day_id: string; item: Item; before?: string | null }
+	/** A leg or a stay from a mail, on the day with this date. Its source is the link to the mail. The same booking counts once. */
+	| { type: 'add_booking'; date: string; item: Item; source: Source }
 	| { type: 'update_item'; item_id: string; changes: ItemChanges }
 	| { type: 'move_item'; item_id: string; day_id: string; before?: string | null }
 	| { type: 'remove_item'; item_id: string }

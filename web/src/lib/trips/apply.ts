@@ -105,6 +105,17 @@ function removeDay(plan: Plan, day: Day): void {
 	plan.days = plan.days.filter((d) => d !== day);
 }
 
+/**
+ * True when an item of the same mail has the same kind, day and time. An unknown time matches each one.
+ * So the way back in one mail is another booking, and a second click is not.
+ */
+export function hasBooking(plan: Plan, { date, item, source }: Extract<Operation, { type: 'add_booking' }>): boolean {
+	const same = new Set(plan.sources.filter((s) => s.url === source.url).map((s) => s.id));
+	return plan.days.some((day) => day.date === date && day.items.some((i) =>
+		i.kind === item.kind && i.source_ids.some((id) => same.has(id)) && (!i.time || !item.time || i.time === item.time)
+	));
+}
+
 function applyOne(plan: Plan, op: Operation): void {
 	switch (op.type) {
 		case 'update_trip':
@@ -136,6 +147,14 @@ function applyOne(plan: Plan, op: Operation): void {
 			return removeDay(plan, needDay(plan, op.day_id));
 		case 'add_item':
 			return place(needDay(plan, op.day_id), [withKind(plan, structuredClone(op.item))], op.before);
+		case 'add_booking': {
+			const day = plan.days.find((d) => d.date === op.date) ?? refuse('This trip has no day on the date of the booking.');
+			if (hasBooking(plan, op)) refuse('This booking is already in the trip.');
+			// A second booking of the same mail shares the source.
+			const known = plan.sources.find((s) => s.url === op.source.url);
+			if (!known) plan.sources.push({ ...op.source });
+			return place(day, [{ ...withKind(plan, structuredClone(op.item)), source_ids: [(known ?? op.source).id] }], undefined);
+		}
 		case 'update_item': {
 			const { day, item } = needItem(plan, op.item_id);
 			const timeBefore = item.time;
