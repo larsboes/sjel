@@ -68,7 +68,7 @@ bun test/serve.ts /tmp/sjel-web-demo
 - **Sky:** `.sky` in the layout is the background. [sky.ts](src/lib/ui/sky.ts) picks one of four by the time in Berlin.
 - **Cards** (`.panel`, `.rows`, `.figures`) let the sky through without a blur. Use `.figures` for the numbers of a page.
 - **Glass** (`--glass`, `--glass-strong`) blurs, so only what floats has it. `--surface` is solid, for a field or a choice.
-- **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card. Add a new text or sky colour there.
+- **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card, and the bar above black and white. Add a new text or sky colour there.
 - **Reduce Transparency and Increase Contrast** remove the sky and make every surface solid.
 
 ## Finance and Mac

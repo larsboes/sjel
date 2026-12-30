@@ -380,7 +380,7 @@
 		text-decoration: none;
 	}
 	nav a[aria-current] {
-		background: light-dark(#ffffff, #3a4a4d);
+		background: var(--chosen);
 		box-shadow: 0 1px 3px rgb(9 40 43 / 0.16);
 		color: var(--text);
 	}
@@ -463,8 +463,8 @@
 		min-width: 0;
 		border-radius: 1.5rem;
 		background: var(--glass);
-		-webkit-backdrop-filter: blur(1.5rem) saturate(1.85);
-		backdrop-filter: blur(1.5rem) saturate(1.85);
+		-webkit-backdrop-filter: blur(1.5rem) saturate(1.35);
+		backdrop-filter: blur(1.5rem) saturate(1.35);
 		box-shadow: var(--raise);
 	}
 	.open {

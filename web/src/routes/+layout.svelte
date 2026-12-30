@@ -292,7 +292,8 @@
 			height: min(1.375rem, 12cqi);
 		}
 		nav :is(a[aria-current], .here) {
-			background: light-dark(rgb(11 110 117 / 0.11), rgb(111 214 216 / 0.15));
+			background: var(--glass-chosen);
+			box-shadow: var(--shine);
 		}
 		nav :is(a, button):focus-visible {
 			outline-offset: -3px;

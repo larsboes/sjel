@@ -34,7 +34,7 @@
 		fill: color-mix(in oklab, var(--accent) 55%, transparent);
 	}
 	.soft {
-		fill: var(--accent-soft);
+		fill: color-mix(in oklab, var(--accent) 28%, transparent);
 	}
 	.plain {
 		fill: var(--fill-strong);

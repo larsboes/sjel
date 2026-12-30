@@ -9,8 +9,8 @@
 
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#e9f1f2, #0d181b);
-	--card: light-dark(rgb(255 255 255 / 0.7), rgb(34 50 53 / 0.5));
+	--bg: light-dark(#dfeaf1, #081014);
+	--card: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.05));
 	/* Solid: a field, a choice, a mark on a line. */
 	--surface: light-dark(#ffffff, #162022);
 	/* A quiet area or control inside the content. */
@@ -18,14 +18,14 @@
 	--fill-strong: light-dark(rgb(9 52 56 / 0.12), rgb(214 240 241 / 0.15));
 	--line: light-dark(rgb(9 52 56 / 0.1), rgb(214 240 241 / 0.1));
 	--control-line: light-dark(#768487, #768587);
-	--text: light-dark(#0e1718, #ebf1f1);
-	--muted: light-dark(#4a585b, #a9b8ba);
-	--accent: light-dark(#09656c, #6fd6d8);
+	--text: light-dark(#0a1214, #f2f7f7);
+	--muted: light-dark(#2f3d42, #cbd8da);
+	--accent: light-dark(#04494f, #8ff0ee);
 	--on-accent: light-dark(#ffffff, #06201f);
 	--accent-soft: light-dark(#d5ecec, #17393c);
-	--warn: light-dark(#854800, #f0b86a);
+	--warn: light-dark(#663400, #ffd18f);
 	--warn-soft: light-dark(#fbf0dd, #2c2416);
-	--danger: light-dark(#b3261e, #ff9d93);
+	--danger: light-dark(#8c1410, #ffc2ba);
 	--danger-soft: light-dark(#fce9e7, #371f1c);
 	--deep: light-dark(#0a565c, #0f3a3e);
 	--deep-end: light-dark(#083f45, #0b2a2e);
@@ -39,17 +39,21 @@
 	/* A button, a chip or a row of choices. */
 	--control: light-dark(rgb(9 52 56 / 0.07), rgb(214 240 241 / 0.1));
 	--control-hover: light-dark(rgb(9 52 56 / 0.13), rgb(214 240 241 / 0.17));
-	--glass: light-dark(rgb(250 253 253 / 0.72), rgb(22 33 35 / 0.72));
+	/* The chosen one of a few, on a control. Solid, so its text stays readable on every sky. */
+	--chosen: light-dark(#ffffff, #33435a);
+	--glass: light-dark(rgb(250 253 253 / 0.68), rgb(14 24 29 / 0.71));
+	/* The chosen place in a glass bar: a clearer field in light, a deeper one in dark. */
+	--glass-chosen: light-dark(rgb(255 255 255 / 0.5), rgb(0 0 0 / 0.25));
 	/* Glass that holds text to read: a sheet, a menu, the search. */
 	--glass-strong: light-dark(rgb(251 253 253 / 0.95), rgb(22 32 34 / 0.93));
-	/* Light falls on the upper edge. */
-	--shine: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.1)), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.035));
+	/* Light falls from the upper left, so that edge is the brightest and the opposite one catches a little. */
+	--shine: inset 1px 1px 0 light-dark(#ffffff, rgb(255 255 255 / 0.24)), inset -1px -1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
 	--edge: 0 0 0 1px light-dark(rgb(9 40 43 / 0.055), rgb(255 255 255 / 0.05));
-	--raise: var(--shine), var(--edge), 0 0.75rem 1.75rem -1rem light-dark(rgb(9 40 43 / 0.16), rgb(0 0 0 / 0.5));
+	--raise: var(--shine), var(--edge), 0 1rem 2.25rem -1.25rem light-dark(rgb(16 52 70 / 0.32), rgb(0 0 0 / 0.7));
 	--shadow: var(--shine), 0 0 0 1px light-dark(rgb(9 40 43 / 0.08), rgb(255 255 255 / 0.1)),
 		0 0.25rem 0.75rem light-dark(rgb(9 40 43 / 0.06), rgb(0 0 0 / 0.3)),
 		0 1.25rem 3.5rem light-dark(rgb(9 40 43 / 0.18), rgb(0 0 0 / 0.55));
-	--radius: 1.25rem;
+	--radius: 1.5rem;
 	--radius-small: 0.75rem;
 	--target: 2.25rem;
 	--bar: 0rem;
@@ -74,7 +78,7 @@
 @media (prefers-contrast: more) {
 	:root {
 		--line: light-dark(#7d898b, #7f8d8f);
-		--muted: light-dark(#36454a, #cdd8d9);
+		--muted: light-dark(#1c282c, #e4ecec);
 		--edge: 0 0 0 1px light-dark(#7d898b, #7f8d8f);
 	}
 }
@@ -97,31 +101,31 @@
 
 /* The background follows the time of day in Berlin. It never moves, so it costs one drawing. */
 .sky {
-	--glow: light-dark(#b9e4e4, #12454a);
-	--far: light-dark(#cfdcf3, #1b2c4d);
-	--low: light-dark(#e6f3ec, #0f2a2a);
+	--glow: light-dark(#7fd6d8, #0f5660);
+	--far: light-dark(#b3b6fb, #33479a);
+	--low: light-dark(#ffc3a6, #4d335f);
 	position: fixed;
 	z-index: -1;
 	inset: 0;
 	/* The bars of a phone browser come and go without a jump. */
 	height: 100lvh;
-	background: radial-gradient(60rem 42rem at 8% -8%, var(--glow), transparent 70%), radial-gradient(56rem 44rem at 104% 4%, var(--far), transparent 68%),
-		radial-gradient(70rem 40rem at 62% 112%, var(--low), transparent 70%);
+	background: radial-gradient(46rem 34rem at 4% -6%, var(--glow), transparent 72%), radial-gradient(44rem 40rem at 106% 18%, var(--far), transparent 70%),
+		radial-gradient(56rem 36rem at 40% 108%, var(--low), transparent 72%);
 }
 .sky[data-time='morning'] {
-	--glow: light-dark(#fbe3cf, #43362f);
-	--far: light-dark(#c5e6ea, #143f47);
-	--low: light-dark(#e3f0f4, #11292f);
+	--glow: light-dark(#ffb98f, #6b3f2f);
+	--far: light-dark(#86d5e0, #11525d);
+	--low: light-dark(#c4bcfa, #303b7e);
 }
 .sky[data-time='evening'] {
-	--glow: light-dark(#d3daf5, #2b2a52);
-	--far: light-dark(#fbdccd, #4a2f35);
-	--low: light-dark(#cde8e6, #113b3f);
+	--glow: light-dark(#b6abfa, #4a3c9a);
+	--far: light-dark(#ffae98, #703948);
+	--low: light-dark(#80d3d2, #0f5257);
 }
 .sky[data-time='night'] {
-	--glow: light-dark(#c9dcec, #132c47);
-	--far: light-dark(#d8d5ee, #251f44);
-	--low: light-dark(#cbe5e4, #0d3437);
+	--glow: light-dark(#96bdee, #1a4580);
+	--far: light-dark(#bfb0f2, #443186);
+	--low: light-dark(#86d0d2, #0d5057);
 }
 @media print {
 	.sky {
@@ -178,7 +182,7 @@ h3 {
 	font-stretch: 118%;
 }
 h1 {
-	font-size: clamp(1.875rem, 1.55rem + 1.4vw, 2.625rem);
+	font-size: clamp(1.875rem, 1.5rem + 1.55vw, 2.75rem);
 	font-weight: 680;
 	letter-spacing: -0.035em;
 	line-height: 1.08;
@@ -277,8 +281,8 @@ h1 + nav {
 }
 /* The background shines through what floats. WebKit ignores a variable in the property with the prefix. */
 .glass {
-	-webkit-backdrop-filter: blur(1.5rem) saturate(1.85);
-	backdrop-filter: blur(1.5rem) saturate(1.85);
+	-webkit-backdrop-filter: blur(1.5rem) saturate(1.35);
+	backdrop-filter: blur(1.5rem) saturate(1.35);
 }
 
 /* A part that folds. A small arrow replaces the marker of the browser, and a summary with its own picture keeps that. */
@@ -618,7 +622,7 @@ textarea.input {
 	color: var(--text);
 }
 .segments > :is(a[aria-current], label:has(:checked)) {
-	background: light-dark(#ffffff, #3a4a4d);
+	background: var(--chosen);
 	color: var(--text);
 	box-shadow: inset 0 1px 0 light-dark(#ffffff, rgb(255 255 255 / 0.14)), 0 1px 3px rgb(9 40 43 / 0.16);
 }

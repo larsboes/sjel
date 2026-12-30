@@ -48,3 +48,18 @@ test('text is readable on each sky', () => {
 	}
 	expect(weak).toEqual([]);
 });
+
+test('the bar is readable above anything that scrolls behind it', () => {
+	const weak: string[] = [];
+	for (const mode of [0, 1] as const) {
+		for (const behind of ['#000000', '#ffffff']) {
+			const bar = over(pair(root, 'glass')[mode], parse(behind));
+			const chosen = over(pair(root, 'glass-chosen')[mode], bar);
+			for (const [text, ground] of [['muted', bar], ['text', bar], ['accent', chosen]] as const) {
+				const ratio = contrast(pair(root, text)[mode], ground);
+				if (ratio < 4.5) weak.push(`${mode ? 'dark' : 'light'}, ${text} above ${behind}: ${ratio.toFixed(2)}`);
+			}
+		}
+	}
+	expect(weak).toEqual([]);
+});
