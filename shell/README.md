@@ -270,6 +270,7 @@ The copy goes one way, from this Mac to iCloud. [`vault-backup`](../vault-backup
 | See what is saved | `shell/private-values status` |
 | Stop or start the copy | `shell/private-values off` or `on` |
 | Use another folder, or leave files out | Set `folder` or `exclude` in `~/.config/sjel/settings-copy.json` (format: `shell/private-values --help`) |
+| Give the files to a server too, so that you can commit there | Set `send` in the same file, for example `["my-server:.config/sjel"]`. Everybody who can read that folder can read the values |
 
 Do not put a password or a key in these files. The copy refuses a file whose name or content looks like one, but it cannot find every key.
 

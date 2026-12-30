@@ -13,25 +13,33 @@ It leaves out folders, hidden files, links, and files that look like a password 
 To change the folder or to leave files out, write ~/.config/sjel/settings-copy.json:
   {"enabled": true, "folder": "~/Backup/Sjel settings", "exclude": ["scratchpad.json"]}
 
+To also give the files to another computer at each save, name its SSH host and a folder there:
+  {"send": ["my-server:.config/sjel"]}
+The folder counts from the home folder of the login. The settings of the Mac app stay here. When the computer
+does not answer, the next save sends the files. Everybody who can read that folder can read your private values.
+
 The files in ~/.config/sjel stay the ones that the tools read. macOS can remove the local content of
 an iCloud file and blocks background jobs from iCloud Drive, so the tools do not read the copy.
 `save` never deletes a copy and rejects an empty or invalid file, so a damaged file does not replace a good copy.
 Do not put a password or a key in these files.
 """
 
+import io
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import subprocess
 import sys
+import tarfile
 
 LOCAL = Path.home() / ".config/sjel"
 DRIVE = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
 COPY = DRIVE / "Sjel/Private values"
 OPTIONS = LOCAL / "settings-copy.json"
-DEFAULTS = {"enabled": True, "folder": None, "exclude": []}
+DEFAULTS = {"enabled": True, "folder": None, "exclude": [], "send": []}
 APP = "mac-app.plist"
 # A path, not a domain name, so that a test with another HOME does not read the real settings.
 APP_DOMAIN = Path.home() / "Library/Preferences/io.github.larsboes.sjel.mac"
@@ -44,6 +52,9 @@ SECRET_NAME = re.compile(
 )
 SECRET_TEXT = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 LARGEST = 1_000_000
+TARGET = re.compile(r"(?P<host>\w[\w.@-]*):(?P<folder>[^\s:]+)")
+SSH = ("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10")
+SSH_FAILED = 255
 
 
 def options():
@@ -64,6 +75,11 @@ def options():
         raise ValueError("folder must be a full path, or start with ~")
     if not isinstance(exclude, list) or not all(isinstance(n, str) for n in exclude):
         raise ValueError("exclude must be a list of file names")
+    send = data["send"]
+    if not isinstance(send, list) or not all(
+        isinstance(t, str) and TARGET.fullmatch(t) for t in send
+    ):
+        raise ValueError("send must be a list of host:folder")
     return data
 
 
@@ -134,6 +150,30 @@ def write(path, data):
     os.replace(temporary, path)
 
 
+def send(target, files):
+    """Write the files to a folder on another computer. False when that computer refuses them."""
+    host, folder = TARGET.fullmatch(target).group("host", "folder")
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        for name, data in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size, entry.mode = len(data), 0o600
+            tar.addfile(entry, io.BytesIO(data))
+    there = shlex.quote(folder)
+    command = f"umask 077 && mkdir -p -- {there} && tar -xf - -C {there}"
+    result = subprocess.run(
+        [*SSH, host, command], input=archive.getvalue(), stderr=subprocess.PIPE
+    )
+    if result.returncode == SSH_FAILED:
+        print(f"{'no answer, sent next time':<28}{target}")
+    elif result.returncode:
+        print(result.stderr.decode(errors="replace").strip(), file=sys.stderr)
+        print(f"{'not sent':<28}{target}")
+    else:
+        print(f"{f'{len(files)} files sent':<28}{target}")
+    return result.returncode in (0, SSH_FAILED)
+
+
 def switch(enabled):
     data = options() | {"enabled": enabled}
     changed = {k: v for k, v in data.items() if v != DEFAULTS[k]}
@@ -156,12 +196,15 @@ def run(action):
         print(f"error: the folder {folder} does not exist", file=sys.stderr)
         return 1
     problems = 0
+    good = {}
     found = names(LOCAL) | names(folder) | {APP}
     for name in sorted(found - set(chosen["exclude"])):
         local, copy = read(LOCAL / name), read(folder / name)
         if local is None and copy is None:
             continue
         reason = refused(name, local) if local is not None else None
+        if local is not None and not reason and name not in (APP, OPTIONS.name):
+            good[name] = local
         if local == copy:
             state = "same"
         elif reason == "empty" and copy is None:
@@ -186,6 +229,8 @@ def run(action):
             # A file that is missing here is no failure for `save`: the copy is what restores it.
             problems += action != "save"
         print(f"{state:<28}{name}")
+    if action == "save" and good:
+        problems += sum(not send(target, good) for target in chosen["send"])
     return 1 if problems else 0
 
 

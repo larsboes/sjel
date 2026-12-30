@@ -24,7 +24,8 @@ class PrivateValuesTest(unittest.TestCase):
     def run_script(self, action):
         return subprocess.run(
             [str(SCRIPT), action],
-            env=os.environ | {"HOME": str(self.home)},
+            env=os.environ
+            | {"HOME": str(self.home), "PATH": f"{self.home}/bin:{os.environ['PATH']}"},
             capture_output=True,
             text=True,
         )
@@ -74,9 +75,44 @@ class PrivateValuesTest(unittest.TestCase):
         self.assertEqual([p.name for p in other.iterdir()], ["a.json"])
         self.assertFalse(self.copy.exists())
 
+    def fake_ssh(self, script):
+        """An ssh that runs the command in the folder `server`, or does what the script says."""
+        (self.home / "bin").mkdir(exist_ok=True)
+        (self.home / "server").mkdir(exist_ok=True)
+        ssh = self.home / "bin/ssh"
+        ssh.write_text(f"#!/bin/sh\n{script}\n")
+        ssh.chmod(0o755)
+        (self.local / "settings-copy.json").write_text('{"send": ["box:.config/sjel"]}')
+
+    def test_save_also_sends_the_files_to_another_computer(self):
+        self.fake_ssh('cd "$HOME/server" && for last; do :; done; exec sh -c "$last"')
+        (self.local / "rail.json").write_text('{"a": 1}')
+        (self.local / "my-password").write_text("x")
+        self.run_script("save")
+        there = self.home / "server/.config/sjel"
+        self.assertEqual([p.name for p in there.iterdir()], ["rail.json"])
+        self.assertEqual((there / "rail.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(there.stat().st_mode & 0o777, 0o700)
+        (self.local / "rail.json").write_text('{"a": 2}')
+        self.run_script("save")
+        self.assertEqual((there / "rail.json").read_text(), '{"a": 2}')
+
+    def test_no_answer_is_no_failure_but_a_refusal_is(self):
+        (self.local / "rail.json").write_text("{}")
+        for code, expected in ((255, 0), (1, 1)):
+            self.fake_ssh(f"exit {code}")
+            self.assertEqual(self.run_script("save").returncode, expected)
+        self.assertTrue((self.copy / "rail.json").exists())
+
     def test_wrong_options_copy_nothing(self):
         (self.local / "rail.json").write_text("{}")
-        for wrong in ('{"enabled": "no"}', '{"folder": "relative"}', '{"other": 1}'):
+        for wrong in (
+            '{"enabled": "no"}',
+            '{"folder": "relative"}',
+            '{"other": 1}',
+            '{"send": ["-oProxyCommand=x:y"]}',
+            '{"send": ["no-folder"]}',
+        ):
             (self.local / "settings-copy.json").write_text(wrong)
             self.assertEqual(self.run_script("save").returncode, 1)
         self.assertFalse(self.copy.exists())
