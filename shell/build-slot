@@ -56,6 +56,10 @@ CHECKOUT = re.compile(r"\S*/(?:worktrees/[^/\s]+|sjel)/")
 def expected_seconds(command: list[str]) -> float:
     """The usual duration of this command in any checkout, from its last five runs."""
 
+    # Someone waits for a release, so it goes before every test.
+    if os.environ.get("SJEL_RELEASE") == "1":
+        return 0
+
     def name(text: str) -> str:
         return CHECKOUT.sub("", text)
 

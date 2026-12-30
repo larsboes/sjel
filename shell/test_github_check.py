@@ -80,10 +80,10 @@ class GitHubCheckTests(unittest.TestCase):
             self.home / "bin/xcodebuild", f'#!/bin/bash\necho "Xcode {version}"\n'
         )
 
-    def check(self, answers=GOOD):
+    def check(self, answers=GOOD, *options):
         (self.home / "answers").write_text(json.dumps(answers))
         run = subprocess.run(
-            [self.repo / "shell/github-check"],
+            [self.repo / "shell/github-check", *options],
             capture_output=True,
             text=True,
             env={
@@ -115,6 +115,15 @@ class GitHubCheckTests(unittest.TestCase):
         self.assertIn("FAILURE   iPhone app", out)
         self.assertEqual(self.remembered(), ["mac-Sjel"])
         self.assertNotIn("check/", self.git("ls-remote", "--heads", "origin"))
+
+    def test_a_release_takes_what_is_finished_on_main_without_a_wait(self):
+        jobs = {"Mac app": "", "iPhone app": "success", "Swift packages": "success"}
+        code, out = self.check({**GOOD, "Apps": jobs}, "--pushed")
+        self.assertEqual(code, 1, "the rest runs here")
+        self.assertIn("RUNNING   Mac app", out)
+        packages = ["homelab", "learning", "rooms", "sjel-kit", "soundscape"]
+        self.assertEqual(self.remembered(), sorted(["ios-Sjel", *packages]))
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "check/*"), "")
 
     def test_both_workflows_start_for_a_check_branch(self):
         for name in ("apps", "check"):

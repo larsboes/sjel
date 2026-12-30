@@ -89,6 +89,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             self.steps,
             [
+                "shell/github-check --pushed",
                 "shell/verify-all --release",
                 "ios/Sjel/deploy.sh",
                 "mac/Sjel/build.sh --install",
@@ -116,7 +117,9 @@ class ReleaseTests(unittest.TestCase):
         status, _, err = self.run_release()
         self.assertEqual(status, 1)
         self.assertIn("Nothing was tagged", err)
-        self.assertEqual((len(self.steps), self.tags()), (1, []))
+        self.assertEqual(
+            (self.steps[-1], self.tags()), ("shell/verify-all --release", [])
+        )
 
     def test_the_app_gate_finds_homebrew_before_system_python_and_sees_cargo(self):
         with patch.dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"):

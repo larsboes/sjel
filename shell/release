@@ -215,6 +215,7 @@ def clear_builds() -> None:
 
 
 def release(root: Path, options: argparse.Namespace) -> int:
+    os.environ["SJEL_RELEASE"] = "1"  # build-slot lets it go first.
     git(root, "fetch", "--quiet", "--tags", "origin")
     commit = pushed_commit(root)
     if options.expect and options.expect != commit:
@@ -224,6 +225,9 @@ def release(root: Path, options: argparse.Namespace) -> int:
     if options.check or not tags:
         # The gate usually passed for the same files just before the merge. `--check` repeats everything.
         mode = "--all" if options.check else "--release"
+        if not options.check:
+            # What GitHub passed for this commit does not run again here. The gate runs the rest, so a failure is no error.
+            step(CHECKOUT, "python3", "shell/github-check", "--pushed")
         if not step(CHECKOUT, "bash", "shell/verify-all", mode):
             raise ReleaseError("The gate failed. Nothing was tagged or installed.")
     if options.check:

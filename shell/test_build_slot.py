@@ -352,6 +352,8 @@ class OrderTests(unittest.TestCase):
         with mock.patch.object(build_slot, "STATE", self.folder):
             command = ["uv", "run", "/c/worktrees/two/ios/Sjel/deploy.py", "--test"]
             self.assertEqual(build_slot.expected_seconds(command), 30)
+            with mock.patch.dict(os.environ, SJEL_RELEASE="1"):
+                self.assertEqual(build_slot.expected_seconds(command), 0)
             self.assertEqual(
                 build_slot.expected_seconds(["new"]), build_slot.UNKNOWN_SECONDS
             )

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Run the complete test suites of both apps on GitHub before a merge, so that this Mac does not have to.
 
-    shell/github-check    push this commit, wait, and print one line for each job
+    shell/github-check            push this commit, wait, and print one line for each job
+    shell/github-check --pushed   take what GitHub has finished for this commit on `main`, without a wait (shell/release)
 
 The commit must be clean and contain the present `main`. It goes to a `check/` branch of the public repository, so read
 the diff first. The branch goes away when the run ends. Exit code 0 means that every job passed.
 
 A suite that passed there counts as passed here: `shell/verify-all --changed` and `shell/release` show SAME for it while its
 files stay the same. That needs the same Xcode on both sides. The tests that need this Mac (NEEDS_VISION in apps.yml)
-are in the Swift packages, which always run here.
+are in `photo-review` and `vault-intake`, so these two always run here.
 """
 
 from __future__ import annotations
@@ -23,8 +24,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = {"Apps", "Check"}
-# The job in apps.yml, and the suite of shell/affected that runs the same command.
-SUITES = {"Mac app": "mac/Sjel", "iPhone app": "ios/Sjel"}
+# The job in apps.yml, and the suites of shell/affected that run the same tests.
+SUITES = {
+    "Mac app": ["mac/Sjel"],
+    "iPhone app": ["ios/Sjel"],
+    "Swift packages": ["soundscape", "learning", "rooms", "sjel-kit", "homelab"],
+}
 PASSED = {"success", "skipped"}
 POLL_SECONDS = 20
 # The longest job may take 45 minutes. The rest is for the queue.
@@ -63,11 +68,11 @@ def same_xcode() -> bool:
     return bool(there and here and there[1] == here[1])
 
 
-def marks() -> dict[str, Path]:
-    """The file that remembers a pass of each suite with the present content."""
+def marks() -> dict[str, list[Path]]:
+    """The files that remember a pass of the suites of each job with the present content."""
     return {
-        job: Path(run("shell/affected", "--mark", suite))
-        for job, suite in SUITES.items()
+        job: [Path(run("shell/affected", "--mark", suite)) for suite in suites]
+        for job, suites in SUITES.items()
     }
 
 
@@ -96,7 +101,7 @@ def wait_for(commit: str, branch: str) -> list[dict]:
     raise CheckError(f"No result after {LIMIT_SECONDS // 60} minutes.")
 
 
-def report(runs: list[dict], remember: dict[str, Path]) -> bool:
+def report(runs: list[dict], remember: dict[str, list[Path]]) -> bool:
     good = True
     for one in runs:
         jobs = json.loads(
@@ -105,12 +110,13 @@ def report(runs: list[dict], remember: dict[str, Path]) -> bool:
         # A run that ends before its first job has none.
         good = good and bool(jobs)
         for job in jobs:
-            result = job["conclusion"]
+            # A job that still runs has none.
+            result = job["conclusion"] or "running"
             print(f"  {result.upper():9} {job['name']}")
-            if result == "success" and job["name"] in remember:
-                file = remember[job["name"]]
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.touch()
+            if result == "success":
+                for file in remember.get(job["name"], []):
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
             if result not in PASSED:
                 good = False
                 print(f"            gh run view {one['databaseId']} --log-failed")
@@ -121,8 +127,12 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.parse_args(argv)
+    parser.add_argument("--pushed", action="store_true")
+    options = parser.parse_args(argv)
     try:
+        if options.pushed:
+            runs = runs_of(run("git", "rev-parse", "HEAD"), "main")
+            return 0 if runs and same_xcode() and report(runs, marks()) else 1
         commit = commit_to_check()
         branch = f"check/{commit[:9]}"
         remember = marks() if same_xcode() else {}
