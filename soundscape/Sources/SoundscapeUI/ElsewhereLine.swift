@@ -23,9 +23,9 @@ struct ElsewhereLine: View {
             return "\(kind) running on \(device) until \(night.endsBy.formatted(date: .omitted, time: .shortened))"
         }
         if let end = status.sessionEndDate {
-            return "\(status.mode.title) playing on \(device) until \(end.formatted(date: .omitted, time: .shortened))"
+            return "\(status.ownTitle ?? status.mode.title) playing on \(device) until \(end.formatted(date: .omitted, time: .shortened))"
         }
-        return "\(status.mode.title) playing on \(device)"
+        return "\(status.ownTitle ?? status.mode.title) playing on \(device)"
     }
 
     private static func symbol(_ device: String) -> String {

@@ -15,13 +15,14 @@ extension Binding {
 }
 
 enum SoundscapePanel: String, Hashable {
-    case timer, sound, tune, plan
+    case timer, sound, tune, scene, plan
 
     var title: String {
         switch self {
         case .timer: "Timer"
         case .sound: "Sound"
         case .tune: "Tune"
+        case .scene: "Scene"
         case .plan: "Sleep plan"
         }
     }
@@ -56,9 +57,11 @@ struct SoundscapeSettings<Transfer: View>: View {
     private var tabs: [SoundscapePanel] {
         // Tune changes the sound that plays, which on the Sleep page can be another one.
         if isSleep { return player.mode.anchor == .sleep ? [.plan, .tune] : [.plan] }
+        // Tune shapes the sound of a mode. An own sound has its parts instead.
+        if player.isOwnSound { return [.timer, .sound, .scene] }
         return switch player.mode {
-        case .adaptive: [.timer, .tune]
-        default: [.timer, .sound, .tune]
+        case .adaptive: [.timer, .tune, .scene]
+        default: [.timer, .sound, .tune, .scene]
         }
     }
 
@@ -66,7 +69,7 @@ struct SoundscapeSettings<Transfer: View>: View {
         VStack(spacing: 0) {
             VStack(spacing: 12) {
                 HStack {
-                    Text(isSleep ? "Sleep" : player.mode.title)
+                    Text(isSleep ? "Sleep" : player.soundTitle)
                         .font(.title3.weight(.semibold))
                     Spacer()
                     Button("Done", action: close)
@@ -94,10 +97,13 @@ struct SoundscapeSettings<Transfer: View>: View {
                     case .timer:
                         SessionTimerSettings(player: player)
                     case .sound:
+                        if player.isOwnSound { OwnSoundMixer(player: player) }
                         SoundSettings(player: player, arrivals: arrivals)
                     case .tune:
                         SoundscapeTunePanel(player: player)
                         transfer()
+                    case .scene:
+                        ScenePicker(player: player)
                     case .plan:
                         SleepSettings(player: player, night: night, nap: $nap)
                     }

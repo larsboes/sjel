@@ -148,11 +148,12 @@ public struct SoundscapeView: View {
             playbackLink.cancel()
             #endif
             zenMode = false
-            if !isSleep { panel = nil }
+            // A new own sound opens with its mixer, and its mode may change at the same moment.
+            if !isSleep && !player.isOwnSound { panel = nil }
         }
         .onChange(of: isSleep) {
             zenMode = false
-            panel = nil
+            if isSleep || !player.isOwnSound { panel = nil }
             if !isSleep { nap = NapOptions() }
         }
         .animation(transitionAnimation, value: browsing)
@@ -245,7 +246,7 @@ public struct SoundscapeView: View {
             if zen {
                 CoastalZen(player: player)
             } else if !showsNight && !browsing && (!isSleep || player.wakeChimeActive) {
-                SoundscapeVisualizerBridge(player: player, focus: orbCenter)
+                SoundscapeVisualizerBridge(player: player, focus: orbCenter, dimmed: !chromeHidden)
                     .allowsHitTesting(false)
             }
 
@@ -271,6 +272,11 @@ public struct SoundscapeView: View {
                     // The page follows the chosen sound.
                     page = nil
                     browsing = false
+                } create: {
+                    player.startOwnSound()
+                    page = nil
+                    browsing = false
+                    panel = .sound
                 } close: {
                     browsing = false
                 }
@@ -350,7 +356,7 @@ public struct SoundscapeView: View {
                     .autoHidden(chromeHidden)
             }
             if !isSleep, let mix = player.discardedMix {
-                Button("Undo: back to my \(mix.mode.title) mix", systemImage: "arrow.uturn.backward",
+                Button("Undo: back to my \(mix.title)", systemImage: "arrow.uturn.backward",
                        action: player.restoreDiscardedMix)
                     .font(.caption.weight(.medium))
                     .buttonStyle(.glass)
@@ -384,9 +390,13 @@ public struct SoundscapeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
+                    if player.isOwnSound {
+                        SjelChip(player.soundTitle, systemImage: "slider.vertical.3", tint: player.mode.accentColor,
+                                 isSelected: true) { panel = .sound }
+                    }
                     // Sleep has its own page, one tap away at the top.
                     ForEach(player.quickModes.filter { $0 != .sleep }) { mode in
-                        SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: player.mode == mode) {
+                        SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: player.mode == mode && !player.isOwnSound) {
                             player.mode = mode
                         }
                     }
@@ -412,7 +422,8 @@ public struct SoundscapeView: View {
                 }
                 // Adaptive chooses its own sound, so only its tone can change.
                 panelButton(player.mode == .adaptive ? .tune : .sound,
-                            player.mode.anchor == .unwind ? "Breath & mix" : "Sound", "waveform")
+                            player.mode.anchor == .unwind && !player.isOwnSound ? "Breath & mix" : "Sound", "waveform")
+                panelButton(.scene, "Scene", "swirl.circle.righthalf.filled")
                 if let onOpenHeadphoneAlarm {
                     Button(action: onOpenHeadphoneAlarm) {
                         DockLabel(title: "Alarm", systemImage: "headphones", tint: alarmTint)
@@ -499,7 +510,7 @@ public struct SoundscapeView: View {
     private var soundButton: some View {
         Button(action: openLibrary) {
             HStack(spacing: 7) {
-                Text(player.mode.title)
+                Text(player.soundTitle)
                     .font(.title2.bold())
                     .contentTransition(.interpolate)
                 Image(systemName: "chevron.down")
@@ -667,6 +678,7 @@ private struct SoundscapeTimerDockButton: View {
 private struct SoundscapeVisualizerBridge: View {
     let player: SoundscapePlayer
     let focus: CGPoint?
+    let dimmed: Bool
 
     var body: some View {
         SoundscapeVisualizer(
@@ -676,10 +688,11 @@ private struct SoundscapeVisualizerBridge: View {
             phase: player.session.phase(for: player.mode),
             progress: player.session.durationSeconds != nil ? player.session.progress : nil,
             breathScale: player.breathState?.scale,
-            focus: focus
+            focus: focus,
+            look: player.look,
+            dimmed: dimmed
         )
-        .onAppear { player.beginVisualizing() }
-        .onDisappear { player.endVisualizing() }
+        .readsLevels(of: player)
     }
 }
 
@@ -722,8 +735,7 @@ private struct SoundscapeStatusReadout: View {
         if let remaining = player.session.remainingSeconds {
             return "\(player.session.phase(for: player.mode).label) · \(SoundscapeView.formatDurationString(remaining)) left"
         }
-        if player.mode == .adaptive { return player.circadianPhaseName }
-        return player.layerMix.isCustomActive ? "Blended" : player.mode.subtitle
+        return player.layerMix.isCustomActive && !player.isOwnSound ? "Blended" : player.soundSubtitle
     }
 }
 

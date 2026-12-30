@@ -270,7 +270,7 @@ struct SoundscapeUISnapshotTests {
         let initialSound = night.sound
         let initialMode = player.mode
         let pins = player.pinnedModes
-        let library = SoundLibrary(player: player, night: night, trailingInset: 0, choose: {}, close: {})
+        let library = SoundLibrary(player: player, night: night, trailingInset: 0, choose: {}, create: {}, close: {})
         for width: CGFloat in [320, 760] {
             let frame = try #require(render(library, width: width, height: 640))
             #expect(pixelStats(frame).distinctSamples > 20)

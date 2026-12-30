@@ -407,7 +407,7 @@ struct TodayDashboardView: View {
                 leg.time.starts.map { MomentContext.Timed(title: leg.route ?? leg.title, start: $0, detail: leg.code) }
             },
             tasks: tasks,
-            playing: soundscape.isPlaying ? soundscape.mode.title : nil,
+            playing: soundscape.isPlaying ? soundscape.soundTitle : nil,
             missingAccess: loadedAt != nil && agenda == nil ? ["Calendar"] : [],
             rest: RestSummary.make(history: sleep.history, health: healthSummary).map {
                 MomentContext.Rest(lastNightHours: $0.lastNightHours, weekAverageHours: $0.weekAverageHours,
@@ -651,7 +651,7 @@ struct TodayDashboardView: View {
             .accessibilityLabel(soundscape.isPlaying ? "Pause Soundscape" : "Play Soundscape")
             Button { onSelectTool(.soundscape) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(soundscape.mode.title).fontWeight(.semibold)
+                    Text(soundscape.soundTitle).fontWeight(.semibold)
                     Group {
                         if soundscape.isPlaying, let end = soundscape.sessionEndDate {
                             Text(end, style: .timer).monospacedDigit()

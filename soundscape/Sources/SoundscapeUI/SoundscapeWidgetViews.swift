@@ -79,7 +79,7 @@ public struct SoundscapeControlValueProvider: ControlValueProvider {
         let snap = SoundscapeSharedStore().load()
         return SoundscapeControlValue(
             isPlaying: snap.isPlaying,
-            modeTitle: snap.mode.title,
+            modeTitle: snap.title,
             modeSymbol: snap.mode.systemImage
         )
     }
@@ -147,7 +147,7 @@ public struct SoundscapeWidgetEntryView: View {
             #if os(iOS)
             switch family {
             case .accessoryInline:
-                Label("\(mode.title) · \(entry.snapshot.circadianPhase)", systemImage: mode.systemImage)
+                Label("\(entry.snapshot.title) · \(entry.snapshot.circadianPhase)", systemImage: mode.systemImage)
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
@@ -163,7 +163,7 @@ public struct SoundscapeWidgetEntryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Image(systemName: mode.systemImage)
-                        Text(mode.title)
+                        Text(entry.snapshot.title)
                             .font(.headline)
                     }
                     if let endDate = activeEndDate {
@@ -240,7 +240,7 @@ public struct SoundscapeWidgetEntryView: View {
 
             Spacer(minLength: 2)
 
-            Text(mode.title)
+            Text(entry.snapshot.title)
                 .font(.headline)
                 .foregroundStyle(primaryTextColor)
                 .lineLimit(1)
@@ -275,7 +275,7 @@ public struct SoundscapeWidgetEntryView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(mode.accentColor)
                         .widgetAccentable()
-                    Text(mode.title)
+                    Text(entry.snapshot.title)
                         .font(.headline)
                         .foregroundStyle(primaryTextColor)
                         .lineLimit(1)
@@ -332,7 +332,7 @@ public struct SoundscapeWidgetEntryView: View {
                 }
                 .widgetAccentable()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.title)
+                    Text(entry.snapshot.title)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(primaryTextColor)
                     Text(entry.snapshot.circadianPhase)

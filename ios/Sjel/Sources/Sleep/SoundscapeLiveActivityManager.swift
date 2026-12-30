@@ -62,7 +62,8 @@ final class SoundscapeLiveActivityManager {
             isSleepNight: isSleepNight,
             isHeadphones: player.routeStatus.isHeadphones,
             outputName: player.routeStatus.outputName,
-            pinnedModes: player.pinnedModes
+            pinnedModes: player.pinnedModes,
+            title: player.soundTitle
         )
 
         if let last = lastState, !shouldUpdate(old: last, new: state) {
@@ -140,6 +141,7 @@ final class SoundscapeLiveActivityManager {
         new: SoundscapeActivityAttributes.ContentState
     ) -> Bool {
         if old.modeRawValue != new.modeRawValue
+            || old.modeTitle != new.modeTitle
             || old.isPlaying != new.isPlaying
             || old.circadianPhase != new.circadianPhase
             || old.flowLabel != new.flowLabel

@@ -74,6 +74,63 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertEqual(app.buttons["soundscape.playPause"].label, "Play soundscape")
     }
 
+    func testAnOwnSoundIsMixedSavedGivenASceneAndDeleted() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-tab", "soundscape"]
+        app.launch()
+        let home = app.buttons["soundscape.home.open"].firstMatch
+        XCTAssertTrue(home.appears(within: 10))
+        home.tap()
+        let library = app.buttons["soundscape.library.open"]
+        XCTAssertTrue(library.appears(within: 5))
+        library.tap()
+        let new = app.buttons["soundscape.own.new"]
+        for _ in 0..<4 where !new.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        new.tap()
+
+        let save = app.buttons["soundscape.own.showSave"]
+        XCTAssertTrue(save.appears(within: 5), "A new sound opens with its mixer")
+        capture("Mixer of a new sound")
+        for _ in 0..<4 where !save.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        save.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.appears(within: 5))
+        name.typeText("Evening")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(save.disappears(within: 5), "A saved sound has nothing more to save")
+
+        let done = app.buttons["soundscape.settings.close"]
+        done.tap()
+        defer { XCUIDevice.shared.appearance = .light }
+        for (scene, appearance) in [("flow", XCUIDevice.Appearance.dark), ("arcs", .light), ("rings", .dark), ("drift", .light)] {
+            XCUIDevice.shared.appearance = appearance
+            let open = app.buttons["soundscape.settings.scene"]
+            XCTAssertTrue(open.appears(within: 5))
+            open.tap()
+            let tile = app.buttons["soundscape.scene.\(scene)"]
+            XCTAssertTrue(tile.appears(within: 5))
+            tile.tap()
+            XCTAssertTrue(tile.isSelected)
+            if scene == "flow" { capture("Scenes") }
+            done.tap()
+            XCTAssertTrue(open.appears(within: 5))
+            capture("Player with \(scene)")
+        }
+        XCTAssertTrue(library.label.contains("Evening"), library.label)
+        XCTAssertEqual(app.buttons["soundscape.playPause"].label, "Play soundscape")
+
+        library.tap()
+        let options = app.buttons["Options for Evening"].firstMatch
+        for _ in 0..<4 where !options.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        capture("Own sounds in the library")
+        options.tap()
+        app.buttons["Delete…"].firstMatch.tap()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.appears(within: 5))
+        delete.tap()
+        XCTAssertTrue(options.disappears(within: 5))
+    }
+
     /// `SyncPeerFixture` plays as a Mac with Focus on and a short night. The phone reads it
     /// through the real `SjelSync` path in the fixture vault.
     private func launchWithSyncPeer(tab: String, _ more: String...) -> XCUIApplication {

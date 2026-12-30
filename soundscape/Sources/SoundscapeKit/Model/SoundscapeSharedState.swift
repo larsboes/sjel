@@ -13,6 +13,11 @@ public struct SoundscapeSharedSnapshot: Codable, Equatable, Sendable {
     public var headphoneAlarmTargetDate: Date?
     public var pinnedModes: [SoundscapeMode]
     public var updatedAt: Date
+    /// The name of the own sound that plays in place of `mode`.
+    public var ownTitle: String?
+
+    /// The name to show for what plays.
+    public var title: String { ownTitle ?? mode.title }
 
     public init(
         mode: SoundscapeMode = .adaptive,
@@ -22,7 +27,8 @@ public struct SoundscapeSharedSnapshot: Codable, Equatable, Sendable {
         sessionEndDate: Date? = nil,
         headphoneAlarmTargetDate: Date? = nil,
         pinnedModes: [SoundscapeMode] = [.adaptive, .focus, .study, .ocean, .fireplace, .sleep],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        ownTitle: String? = nil
     ) {
         self.mode = mode
         self.isPlaying = isPlaying
@@ -32,10 +38,11 @@ public struct SoundscapeSharedSnapshot: Codable, Equatable, Sendable {
         self.headphoneAlarmTargetDate = headphoneAlarmTargetDate
         self.pinnedModes = pinnedModes
         self.updatedAt = updatedAt
+        self.ownTitle = ownTitle
     }
 
     private enum CodingKeys: String, CodingKey {
-        case mode, isPlaying, circadianPhase, healthSummary, sessionEndDate, headphoneAlarmTargetDate, pinnedModes, updatedAt
+        case mode, isPlaying, circadianPhase, healthSummary, sessionEndDate, headphoneAlarmTargetDate, pinnedModes, updatedAt, ownTitle
     }
 
     public init(from decoder: Decoder) throws {
@@ -48,7 +55,8 @@ public struct SoundscapeSharedSnapshot: Codable, Equatable, Sendable {
             sessionEndDate: try c.decodeIfPresent(Date.self, forKey: .sessionEndDate),
             headphoneAlarmTargetDate: try c.decodeIfPresent(Date.self, forKey: .headphoneAlarmTargetDate),
             pinnedModes: try c.decodeIfPresent([SoundscapeMode].self, forKey: .pinnedModes) ?? [.adaptive, .focus, .study, .ocean, .fireplace, .sleep],
-            updatedAt: try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+            updatedAt: try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(),
+            ownTitle: try c.decodeIfPresent(String.self, forKey: .ownTitle)
         )
     }
 }

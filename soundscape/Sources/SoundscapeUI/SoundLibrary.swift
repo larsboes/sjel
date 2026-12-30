@@ -9,6 +9,8 @@ struct SoundLibrary: View {
     let trailingInset: CGFloat
     /// After a choice. **Done** calls `close` and changes nothing.
     let choose: () -> Void
+    /// After a tap on **New sound**.
+    let create: () -> Void
     let close: () -> Void
     @ScaledMetric(relativeTo: .body) private var tileWidth = 144
 
@@ -43,6 +45,15 @@ struct SoundLibrary: View {
                                 }
                             }
                         }
+                        // The own sounds follow Adaptive, before the sounds of the library.
+                        if group == .adaptive {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("My sounds")
+                                    .font(.headline)
+                                    .accessibilityAddTraits(.isHeader)
+                                OwnSoundGrid(player: player, choose: choose, create: create)
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, 24)
@@ -57,7 +68,7 @@ struct SoundLibrary: View {
         let pinTitle = pinned ? "Unpin from widgets" : "Pin to widgets"
         return SoundTile(
             title: mode.title, symbol: mode.systemImage, tint: mode.accentColor,
-            selected: mode == player.mode, pinned: pinned
+            selected: mode == player.mode && !player.isOwnSound, pinned: pinned
         ) {
             player.mode = mode
             choose()
@@ -93,12 +104,14 @@ struct NightSoundGrid: View {
     }
 }
 
-private struct SoundTile: View {
+struct SoundTile: View {
     let title: String
     let symbol: String
     let tint: Color
     let selected: Bool
     var pinned = false
+    /// Leaves the top corner free for a menu.
+    var menuSpace = false
     let action: () -> Void
 
     var body: some View {
@@ -115,6 +128,7 @@ private struct SoundTile: View {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                     }
+                    if menuSpace { Color.clear.frame(width: 22, height: 1) }
                 }
                 Text(title)
                     .font(.body.weight(.medium))

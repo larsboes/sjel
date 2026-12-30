@@ -58,10 +58,11 @@ public struct SoundscapeActivityAttributes: ActivityAttributes, Sendable {
             isSleepNight: Bool = false,
             isHeadphones: Bool = false,
             outputName: String = "iPhone Speaker",
-            pinnedModes: [SoundscapeMode] = [.focus, .study, .relax]
+            pinnedModes: [SoundscapeMode] = [.focus, .study, .relax],
+            title: String? = nil
         ) {
             self.modeRawValue = mode.rawValue
-            self.modeTitle = isSleepNight ? "Sleep Night" : mode.title
+            self.modeTitle = isSleepNight ? "Sleep Night" : title ?? mode.title
             self.modeSymbol = isSleepNight ? "moon.stars.fill" : mode.systemImage
             self.circadianPhase = circadianPhase
             self.isPlaying = isPlaying

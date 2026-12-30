@@ -94,6 +94,7 @@ REFLECT = (
     "testAMoodOnTodayStartsACheckIn",
 )
 SLEEP = (
+    "testAnOwnSoundIsMixedSavedGivenASceneAndDeleted",
     "testLargeTextLibraryOpensNightPlanWithoutArmingIt",
     "testSoundSettingsAndAlarmDoNotStartPlaybackOrArmTimer",
     "testSyncShowsPeerPlayingOnThePlayer",

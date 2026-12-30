@@ -28,7 +28,8 @@ public enum SoundscapeSyncDomains {
     public static func live(player: SoundscapePlayer, night: SleepCycleController) -> SyncLiveStatus {
         SyncLiveStatus(mode: player.mode, isPlaying: player.isPlaying,
                        sessionEndDate: player.isPlaying ? player.sessionEndDate : nil,
-                       night: night.currentNightMarker)
+                       night: night.currentNightMarker,
+                       ownTitle: player.isOwnSound ? player.soundTitle : nil)
     }
 
     /// Union by record ID, newest first, capped at `SleepCycleController.historyLimit`.

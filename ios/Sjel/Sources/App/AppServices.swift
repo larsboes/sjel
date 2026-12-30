@@ -297,7 +297,7 @@ final class AppServices {
         wristLink.sendSoundscapeState(
             isPlaying: soundscape.isPlaying,
             modeRawValue: soundscape.mode.rawValue,
-            modeTitle: soundscape.mode.title
+            modeTitle: soundscape.soundTitle
         )
     }
 

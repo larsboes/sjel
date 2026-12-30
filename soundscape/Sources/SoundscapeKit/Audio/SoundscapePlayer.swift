@@ -17,12 +17,15 @@ import AppKit
 public final class SoundscapePlayer {
     public var mode: SoundscapeMode = .adaptive {
         didSet {
-            if oldValue != mode {
+            // Choosing the mode under an own sound leaves that sound too.
+            if oldValue != mode || (own != nil && !isRestoringState) {
                 if !isRestoringState {
                     Self.playbackLog.notice("mode \(oldValue.rawValue, privacy: .public) -> \(self.mode.rawValue, privacy: .public)")
                 }
                 if !isRestoringState { offerUndo(of: oldValue) }
                 heldChord = nil
+                ownID = nil
+                if own != nil { own = nil }
                 comparison.close()
                 if arrival != nil { arrival = nil }
                 if coast != nil { coast = nil }
@@ -244,6 +247,33 @@ public final class SoundscapePlayer {
             savePlayerState()
         }
     }
+    /// The own sound that plays in place of the mode. Nil plays the mode.
+    package var own: OwnSound? {
+        didSet {
+            guard own != oldValue else { return }
+            if oldValue == nil { seekMusic(.init()) }
+            syncKernel()
+            savePlayerState()
+        }
+    }
+    /// The saved sound that `own` came from. Nil while it is not saved.
+    package private(set) var ownID: UUID?
+    private var looks: [SoundscapeMode: MotionLook] = [:]
+
+    /// The scene of the sound that plays, saved for each sound.
+    package var look: MotionLook {
+        get { own?.look ?? looks[mode] ?? MotionLook(for: mode) }
+        set {
+            guard own != nil else {
+                looks[mode] = newValue
+                return savePlayerState()
+            }
+            own?.look = newValue
+            // The picture is a setting like the ones of a mode. Only the parts wait for **Save changes**.
+            if let ownID, ownPreset?.own?.look != newValue { changePreset(ownID) { $0.own?.look = newValue } }
+        }
+    }
+
     package var arrival: Date? {
         didSet {
             syncKernel()
@@ -377,6 +407,8 @@ public final class SoundscapePlayer {
     /// Session time not yet in `session`. Views read `session`, so it changes once a second, not on each tick.
     @ObservationIgnored private var unpublishedSeconds: TimeInterval = 0
     private var sessionStartedAt: Date?
+    /// The own sound that a Flow break interrupts. It returns with the next focus block.
+    @ObservationIgnored private var flowSound: (sound: OwnSound, id: UUID?, mode: SoundscapeMode)?
     private var breathElapsed: TimeInterval = 0
     private var lastBreathPhase: BreathPhase?
     private var lastIntervalBellIndex: Int = 0
@@ -475,7 +507,7 @@ public final class SoundscapePlayer {
         idleStopTask?.cancel()
         idleStopTask = nil
         if session.isFinished {
-            if coast != nil { seekMusic(.init()) }
+            if coast != nil || own != nil { seekMusic(.init()) }
             session.elapsedSeconds = 0
         }
         guard startAudioEngine() else { return }
@@ -529,7 +561,7 @@ public final class SoundscapePlayer {
     public func startTimedSession(minutes: Int, dawnEnabled: Bool = false) {
         let duration = TimeInterval(max(1, minutes) * 60)
         session = SoundscapeSession(durationSeconds: duration, elapsedSeconds: 0, dawnEnabled: dawnEnabled)
-        if coast != nil { seekMusic(.init()) }
+        if coast != nil || own != nil { seekMusic(.init()) }
         sessionStartedAt = Date()
         lastIntervalBellIndex = 0
         breathElapsed = 0
@@ -539,7 +571,9 @@ public final class SoundscapePlayer {
             bedsideRoom: bedsideRoom,
             params: params,
             durationSeconds: duration,
-            dawnEnabled: dawnEnabled
+            dawnEnabled: dawnEnabled,
+            own: own,
+            ownID: ownID
         )
         play()
         if mode == .meditate && meditation.enabled {
@@ -567,6 +601,7 @@ public final class SoundscapePlayer {
         if coast != nil { seekMusic(.init()) }
         bedsideRoom = saved.bedsideRoom
         params = saved.params
+        if let sound = saved.own { playOwn(sound, id: saved.ownID) }
         session = SoundscapeSession(
             durationSeconds: saved.durationSeconds,
             elapsedSeconds: 0,
@@ -624,7 +659,7 @@ public final class SoundscapePlayer {
     }
 
     package var canCompare: Bool {
-        mode.supportsCoast && !isPlaying && !wakeChimeActive && headphoneAlarmTargetDate == nil && visualsActive
+        mode.supportsCoast && own == nil && !isPlaying && !wakeChimeActive && headphoneAlarmTargetDate == nil && visualsActive
     }
 
     package func prepareComparison() async {
@@ -688,7 +723,7 @@ public final class SoundscapePlayer {
         guard !session.isFinished else { return nil }
         return SessionTransfer(id: UUID(), capturedAt: now, mode: mode, params: params, layers: layerMix,
                                coast: coast, cursor: musicPosition, heldChord: heldChord,
-                               session: session, arrival: arrival, volume: volume)
+                               session: session, arrival: arrival, volume: volume, own: own, ownID: ownID)
     }
 
     var canReceivePlayback: Bool {
@@ -713,6 +748,7 @@ public final class SoundscapePlayer {
         layerMix = incoming
         heldChord = transfer.heldChord
         coast = transfer.coast
+        if let sound = transfer.own { playOwn(sound, id: transfer.ownID) }
         arrival = transfer.arrival
         session = resumed
         sessionStartedAt = now.addingTimeInterval(-resumed.elapsedSeconds)
@@ -729,6 +765,10 @@ public final class SoundscapePlayer {
         package let params: SoundscapeParams
         package let layers: SoundscapeLayerMix
         package let heldChord: UInt16?
+        var own: OwnSound?
+        var ownID: UUID?
+
+        package var title: String { own == nil ? "\(mode.title) mix" : "own sound" }
     }
 
     /// How long the undo stays on the screen.
@@ -739,11 +779,15 @@ public final class SoundscapePlayer {
         // Adaptive changes its own tone during the day, so only its layers count.
         let ownTone = previous != .adaptive && params != personalProfile.tunedParams(for: previous, health: healthSummary)
         undoTask?.cancel()
-        guard ownTone || layerMix.isCustomActive || layerMix.detail != nil || heldChord != nil else {
+        // A saved own sound is one tap away, so only unsaved changes count.
+        let discards = own == nil ? ownTone || layerMix.isCustomActive || layerMix.detail != nil || heldChord != nil
+            : ownHasChanges
+        guard discards else {
             discardedMix = nil
             return
         }
-        discardedMix = DiscardedMix(mode: previous, params: params, layers: layerMix, heldChord: heldChord)
+        discardedMix = DiscardedMix(mode: previous, params: params, layers: layerMix, heldChord: heldChord,
+                                    own: own, ownID: ownID)
         undoTask = Task { [weak self] in
             try? await Task.sleep(for: Self.undoOffer)
             guard !Task.isCancelled else { return }
@@ -758,6 +802,7 @@ public final class SoundscapePlayer {
         params = mix.params
         layerMix = mix.layers
         heldChord = mix.heldChord
+        if let sound = mix.own { playOwn(sound, id: mix.ownID) }
         undoTask?.cancel()
         discardedMix = nil
         syncKernel()
@@ -769,7 +814,7 @@ public final class SoundscapePlayer {
         if heldChord != nil {
             heldChord = nil
         } else {
-            guard isPlaying, !wakeChimeActive, mode.supportsHold, let kernel else { return }
+            guard isPlaying, !wakeChimeActive, own == nil, mode.supportsHold, let kernel else { return }
             heldChord = kernel.soundingChord
         }
         syncKernel()
@@ -790,8 +835,10 @@ public final class SoundscapePlayer {
         } else {
             preset.detail = layerMix.detail
         }
+        preset.own = own
         customPresets.insert(preset, at: 0)
         try? presetStore.save(customPresets)
+        if own != nil { ownID = preset.id; savePlayerState() }
     }
 
     public func applyPreset(_ preset: SoundscapeCustomPreset) {
@@ -808,12 +855,86 @@ public final class SoundscapePlayer {
             layerMix.detail = preset.detail
         }
         params = preset.params
+        if let sound = preset.own { playOwn(sound, id: preset.id) }
     }
 
+    /// The parts of an own sound that is deleted while it plays stay, as an unsaved sound.
     public func deletePreset(_ preset: SoundscapeCustomPreset) {
         guard loadPresets() else { return }
         customPresets.removeAll { $0.id == preset.id }
         try? presetStore.save(customPresets)
+        if ownID == preset.id { ownID = nil; savePlayerState() }
+    }
+
+    package func renamePreset(_ preset: SoundscapeCustomPreset, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        changePreset(preset.id) { $0.name = trimmed }
+    }
+
+    package func duplicatePreset(_ preset: SoundscapeCustomPreset) {
+        guard loadPresets(), let index = customPresets.firstIndex(where: { $0.id == preset.id }) else { return }
+        var copy = SoundscapeCustomPreset(name: "\(preset.name) copy", mode: preset.mode,
+                                          bedsideRoom: preset.bedsideRoom, params: preset.params)
+        copy.coast = preset.coast
+        copy.detail = preset.detail
+        copy.moment = preset.moment
+        copy.own = preset.own
+        customPresets.insert(copy, at: index + 1)
+        try? presetStore.save(customPresets)
+    }
+
+    private func changePreset(_ id: UUID, _ change: (inout SoundscapeCustomPreset) -> Void) {
+        guard loadPresets(), let index = customPresets.firstIndex(where: { $0.id == id }) else { return }
+        change(&customPresets[index])
+        try? presetStore.save(customPresets)
+    }
+
+    // MARK: - Own sounds
+
+    package var ownSounds: [SoundscapeCustomPreset] { customPresets.filter { $0.own != nil } }
+
+    private var ownPreset: SoundscapeCustomPreset? { customPresets.first { $0.id == ownID && $0.own != nil } }
+
+    /// True for a new sound and for a saved one that differs from its saved form.
+    package var ownHasChanges: Bool { own != nil && own != ownPreset?.own }
+
+    /// The name of what plays: the own sound or the mode.
+    public var soundTitle: String { own == nil ? mode.title : ownPreset?.name ?? "New sound" }
+
+    public var soundSubtitle: String {
+        own != nil ? "Own sound" : mode == .adaptive ? circadianPhaseName : mode.subtitle
+    }
+
+    public var isOwnSound: Bool { own != nil }
+
+    /// Starts a new sound from a tone and a pad. It keeps the colour of the current mode.
+    package func startOwnSound() {
+        let base = mode == .adaptive || mode.anchor == .sleep ? SoundscapeMode.relax : mode
+        // A second new sound starts from the beginning too, so leave the current one first.
+        if own != nil || mode != base { mode = base }
+        playOwn(OwnSound(), id: nil)
+    }
+
+    /// Writes the changes of a saved own sound over its saved form.
+    package func saveOwnChanges() {
+        guard let own, let ownID else { return }
+        changePreset(ownID) {
+            $0.own = own
+            $0.params = params
+        }
+    }
+
+    /// The mode is set already. Nothing of it may stay switched on behind the own sound.
+    private func playOwn(_ sound: OwnSound, id: UUID?) {
+        heldChord = nil
+        if coast != nil { coast = nil }
+        ownID = id
+        own = sound.bounded
+        seekMusic(.init())
+        syncKernel()
+        updateNowPlaying()
+        savePlayerState()
     }
 
     // MARK: - Headphone Alarm Bridge
@@ -917,6 +1038,9 @@ public final class SoundscapePlayer {
         var spatialRoomPreset: SpatialRoomPreset?
         var meditation: MeditationSettings?
         var coast: CoastalMix?
+        var looks: [String: MotionLook]?
+        var own: OwnSound?
+        var ownID: UUID?
     }
 
     // MARK: - Sync
@@ -999,6 +1123,13 @@ public final class SoundscapePlayer {
         params = state.params
         layerMix = state.layerMix
         coast = mode.supportsCoast ? state.coast : nil
+        for (raw, look) in state.looks ?? [:] {
+            if let sound = SoundscapeMode(rawValue: raw) { looks[sound] = look }
+        }
+        if mode.anchor != .sleep {
+            ownID = state.ownID
+            own = state.own
+        }
         if let savedPreset = state.spatialRoomPreset {
             spatialRoomPreset = savedPreset
         } else {
@@ -1029,7 +1160,10 @@ public final class SoundscapePlayer {
             spatialAudioEnabled: spatialAudioEnabled,
             spatialRoomPreset: spatialRoomPreset,
             meditation: meditation,
-            coast: coast
+            coast: coast,
+            looks: looks.isEmpty ? nil : Dictionary(uniqueKeysWithValues: looks.map { ($0.key.rawValue, $0.value) }),
+            own: own,
+            ownID: ownID
         )
         if let data = try? JSONEncoder().encode(state) {
             defaults.set(data, forKey: Self.playerStateKey)
@@ -1152,6 +1286,7 @@ public final class SoundscapePlayer {
         state.start = startPosition
         state.revision = musicRevision
         state.coast = coast
+        state.own = own
         state.progress = session.durationSeconds == nil ? nil : session.progress
         kernel?.updateControl(state)
         let sessionEndDate: Date? = (isPlaying && session.remainingSeconds != nil)
@@ -1164,11 +1299,12 @@ public final class SoundscapePlayer {
             healthSummary: healthSummary,
             sessionEndDate: sessionEndDate,
             headphoneAlarmTargetDate: headphoneAlarmTargetDate,
-            pinnedModes: pinnedModes
+            pinnedModes: pinnedModes,
+            ownTitle: own == nil ? nil : soundTitle
         )
         let endDelta = abs((shared.sessionEndDate?.timeIntervalSince1970 ?? 0) - (lastShared?.sessionEndDate?.timeIntervalSince1970 ?? 0))
         // syncKernel runs on every clock tick; write the shared file only when meaningful state changes.
-        if shared.mode != lastShared?.mode || shared.isPlaying != lastShared?.isPlaying
+        if shared.mode != lastShared?.mode || shared.ownTitle != lastShared?.ownTitle || shared.isPlaying != lastShared?.isPlaying
             || shared.circadianPhase != lastShared?.circadianPhase || shared.healthSummary != lastShared?.healthSummary
             || shared.headphoneAlarmTargetDate != lastShared?.headphoneAlarmTargetDate
             || shared.pinnedModes != lastShared?.pinnedModes
@@ -1235,10 +1371,15 @@ public final class SoundscapePlayer {
                         if self.flowCycle.isBreak {
                             self.flowCycle.isBreak = false
                             self.mode = .focus
+                            if let work = self.flowSound {
+                                self.mode = work.mode
+                                self.playOwn(work.sound, id: work.id)
+                            }
                             self.startTimedSession(minutes: self.flowCycle.focusMinutes)
                         } else {
                             self.flowCycle.completedFocusBlocks += 1
                             self.flowCycle.isBreak = true
+                            self.flowSound = self.own.map { ($0, self.ownID, self.mode) }
                             self.mode = .relax
                             self.startTimedSession(minutes: self.flowCycle.breakMinutes)
                         }
@@ -1535,7 +1676,7 @@ public final class SoundscapePlayer {
     private func updateNowPlaying() {
         guard !isRunningTests else { return }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "Soundscape · \(mode.title)",
+            MPMediaItemPropertyTitle: "Soundscape · \(soundTitle)",
             MPMediaItemPropertyArtist: mode == .adaptive ? "Sjel · \(circadianPhaseName)" : "Sjel · \(mode.anchor.title)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyIsLiveStream: session.durationSeconds == nil,

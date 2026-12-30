@@ -22,6 +22,9 @@ struct SessionTransfer: Codable, Equatable, Sendable {
     let session: SoundscapeSession
     let arrival: Date?
     let volume: Double
+    /// Nil from an older version or for a sound of the library.
+    var own: OwnSound?
+    var ownID: UUID?
 
     /// A transfer pauses music, not the deadline. Reject malformed or expired positions before
     /// converting seconds to sample indices on the render thread.

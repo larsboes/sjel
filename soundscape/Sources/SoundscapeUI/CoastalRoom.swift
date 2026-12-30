@@ -127,12 +127,12 @@ struct TransitControls: View {
 /// Read the audio cursor directly. A hidden scene needs no animation clock or event backlog.
 struct CoastalZen: View {
     let player: SoundscapePlayer
+    @ArtworkMoves private var moves
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let moving = !reduceMotion && phase == .active && player.isPlaying
+        let moving = moves && player.isPlaying
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { _ in
             scene(at: reduceMotion ? 0 : player.musicPosition.seconds, reduced: reduceMotion)
         }

@@ -64,12 +64,78 @@ struct VisualClock: Equatable {
     }
 }
 
+/// Says when moving artwork must stand still: nobody sees it, or the owner or the system asks for less.
+@MainActor
+@propertyWrapper
+struct ArtworkMoves: DynamicProperty {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.systemPrefersReducedResourceUsage) private var reducedResources
+    @State private var device = DeviceState.shared
+
+    var wrappedValue: Bool {
+        Self.allowed(visible: scenePhase == .active && !device.screenIsDark, reduceMotion: reduceMotion,
+                     reducedResources: reducedResources, lowPower: device.savesPower)
+    }
+
+    static func allowed(visible: Bool, reduceMotion: Bool, reducedResources: Bool, lowPower: Bool) -> Bool {
+        visible && !reduceMotion && !reducedResources && !lowPower
+    }
+}
+
+/// What the device says about its battery and its screen.
+@MainActor
+@Observable
+final class DeviceState {
+    static let shared = DeviceState()
+    private(set) var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// A Mac keeps its windows active while the display is off. An iPhone tells the scene phase instead.
+    private(set) var screenIsDark = false
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
+            Task { @MainActor in DeviceState.shared.savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled }
+        }
+        #if os(macOS)
+        for (name, dark) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in DeviceState.shared.screenIsDark = dark }
+            }
+        }
+        #endif
+    }
+}
+
+/// Reads the levels of the sound only while the artwork moves. A still picture does not need them.
+private struct ReadsLevels: ViewModifier {
+    let player: SoundscapePlayer
+    @ArtworkMoves private var moves
+    @State private var reads = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: moves, initial: true) { set(moves) }
+            .onDisappear { set(false) }
+    }
+
+    private func set(_ wanted: Bool) {
+        guard wanted != reads else { return }
+        reads = wanted
+        if wanted { player.beginVisualizing() } else { player.endVisualizing() }
+    }
+}
+
+extension View {
+    func readsLevels(of player: SoundscapePlayer) -> some View { modifier(ReadsLevels(player: player)) }
+}
+
 /// A single canvas and clock drive the whole scene.
 public struct SoundscapeVisualizer: View {
-    @Environment(\.scenePhase) private var scenePhase
+    @ArtworkMoves private var moves
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var clock: VisualClock?
+    @State private var pace: MotionPace?
     @State private var settled = true
     public let mode: SoundscapeMode
     public let isPlaying: Bool
@@ -80,6 +146,9 @@ public struct SoundscapeVisualizer: View {
     /// The point to center the orb on, in global coordinates. `nil` uses the middle of the view.
     /// The view ignores the safe area, so its middle can sit under a sidebar or toolbar.
     public let focus: CGPoint?
+    public let look: MotionLook
+    /// Controls lie on the scene. It steps back, so that their text stays easy to read.
+    public let dimmed: Bool
 
     public init(
         mode: SoundscapeMode,
@@ -88,9 +157,13 @@ public struct SoundscapeVisualizer: View {
         phase: ArcPhase,
         progress: Double? = nil,
         breathScale: Double? = nil,
-        focus: CGPoint? = nil
+        focus: CGPoint? = nil,
+        look: MotionLook = MotionLook(),
+        dimmed: Bool = false
     ) {
         self.focus = focus
+        self.look = look
+        self.dimmed = dimmed
         self.mode = mode
         self.isPlaying = isPlaying
         self.snapshot = snapshot
@@ -101,7 +174,57 @@ public struct SoundscapeVisualizer: View {
 
     public var body: some View {
         ZStack {
-            // Static hardware-composited ambient backdrop (adapts smoothly to Light/Dark & mode)
+            backdrop
+
+            // Capped at 30 fps: uncapped, a ProMotion screen redraws this Canvas up to 120 times a second.
+            // The clock keeps the canvas running through the fade after a pause, then stops it.
+            let running = moves && (isPlaying || !settled)
+            GeometryReader { geometry in
+                let origin = geometry.frame(in: .global).origin
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !running)) { timeline in
+                    let now = timeline.date.timeIntervalSinceReferenceDate
+                    let clock = clock ?? VisualClock(playing: isPlaying, at: now)
+                    ZStack {
+                        artwork(at: clock.sceneTime(at: now), energy: clock.energy(at: now),
+                                origin: origin, animated: moves)
+                            .id(Picture(mode: mode, scene: look.scene))
+                            .transition(.opacity)
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.9), value: Picture(mode: mode, scene: look.scene))
+                }
+                .opacity(dimmed && look.scene != .original ? 0.72 : 1)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .onAppear {
+            if clock == nil { clock = VisualClock(playing: isPlaying, at: Date.timeIntervalSinceReferenceDate) }
+            if pace == nil { pace = MotionPace(speed: look.speed) }
+        }
+        .onChange(of: look.speed) { _, speed in
+            let now = Date.timeIntervalSinceReferenceDate
+            pace?.setSpeed(speed, at: clock?.sceneTime(at: now) ?? 0)
+        }
+        .onChange(of: isPlaying) { _, playing in
+            clock?.retarget(playing: playing, at: Date.timeIntervalSinceReferenceDate)
+        }
+        .task(id: isPlaying) {
+            settled = false
+            try? await Task.sleep(for: .seconds(VisualClock.fade + 0.1))
+            if !Task.isCancelled { settled = true }
+        }
+    }
+
+    private struct Picture: Hashable {
+        let mode: SoundscapeMode
+        let scene: MotionScene
+    }
+
+    /// The still ground behind the canvas. It follows the sound and light or dark.
+    @ViewBuilder
+    private var backdrop: some View {
+        if look.scene == .original {
             RadialGradient(
                 colors: colorScheme == .dark
                     ? [
@@ -120,55 +243,41 @@ public struct SoundscapeVisualizer: View {
             )
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: mode)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: isPlaying)
-
-            // Capped at 30 fps: uncapped, a ProMotion screen redraws this Canvas up to 120 times a second.
-            // The clock keeps the canvas running through the fade after a pause, then stops it.
-            let motion = scenePhase == .active && !reduceMotion
-            let running = motion && (isPlaying || !settled)
-            GeometryReader { geometry in
-                let origin = geometry.frame(in: .global).origin
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !running)) { timeline in
-                    let now = timeline.date.timeIntervalSinceReferenceDate
-                    let clock = clock ?? VisualClock(playing: isPlaying, at: now)
-                    ZStack {
-                        artwork(at: clock.sceneTime(at: now), energy: clock.energy(at: now),
-                                origin: origin, animated: motion)
-                            .id(mode)
-                            .transition(.opacity)
-                    }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.9), value: mode)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .onAppear {
-            if clock == nil { clock = VisualClock(playing: isPlaying, at: Date.timeIntervalSinceReferenceDate) }
-        }
-        .onChange(of: isPlaying) { _, playing in
-            clock?.retarget(playing: playing, at: Date.timeIntervalSinceReferenceDate)
-        }
-        .task(id: isPlaying) {
-            settled = false
-            try? await Task.sleep(for: .seconds(VisualClock.fade + 0.1))
-            if !Task.isCancelled { settled = true }
+        } else {
+            // The motion scenes need a calm, almost empty ground.
+            LinearGradient(colors: [MotionArtwork.ground(dark: colorScheme == .dark),
+                                    MotionArtwork.ground(dark: colorScheme == .dark).mix(with: mode.accentColor, by: colorScheme == .dark ? 0.10 : 0.13)],
+                           startPoint: .top, endPoint: .bottom)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: mode)
         }
     }
 
     /// One frame of the scene. Without motion the frame ignores time and audio, so it stays still.
+    @ViewBuilder
     func artwork(at time: TimeInterval, energy: Double = 1, origin: CGPoint, animated: Bool) -> some View {
-        SoundscapeArtwork(
-            mode: mode,
-            dark: colorScheme == .dark,
-            time: animated ? time : 0,
-            energy: animated ? energy : (isPlaying ? 1 : 0),
-            reactive: animated,
-            snapshot: snapshot,
-            progress: progress,
-            breathScale: breathScale,
-            focus: focus.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
-        )
+        let shown = animated ? energy : (isPlaying ? 1 : 0)
+        let center = focus.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+        if look.scene == .original {
+            SoundscapeArtwork(
+                mode: mode,
+                dark: colorScheme == .dark,
+                time: animated ? time : 0,
+                energy: shown,
+                reactive: animated,
+                snapshot: snapshot,
+                progress: progress,
+                breathScale: breathScale,
+                focus: center
+            )
+        } else {
+            let phase = animated ? (pace ?? MotionPace(speed: look.speed)).phase(at: time) : MotionField.stillPhase
+            MotionArtwork(
+                look: look, mode: mode, dark: colorScheme == .dark,
+                field: MotionField(phase: phase, density: look.density, snapshot: snapshot,
+                                   response: animated ? look.reaction * energy : 0),
+                energy: shown, progress: progress, breathScale: breathScale, focus: center, asynchronous: animated
+            )
+        }
     }
 }
 
@@ -260,35 +369,9 @@ struct SoundscapeArtwork: View {
         }
 
         if let progress, progress > 0 {
-            drawProgress(in: &context, center: center, radius: orbRadius * 1.48, progress: min(progress, 1))
+            SessionRing(mode: mode, dark: dark, energy: energy)
+                .draw(in: &context, center: center, radius: orbRadius * 1.48, progress: min(progress, 1))
         }
-    }
-
-    // MARK: - Session ring
-
-    private func drawProgress(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat, progress: Double) {
-        var track = Path()
-        track.addArc(center: center, radius: radius, startAngle: .zero, endAngle: .degrees(360), clockwise: false)
-        context.stroke(track, with: .color(Color.primary.opacity(dark ? 0.10 : 0.12)), lineWidth: 1.5)
-
-        let end = Angle.degrees(-90 + 360 * progress)
-        var arc = Path()
-        arc.addArc(center: center, radius: radius, startAngle: .degrees(-90), endAngle: end, clockwise: false)
-        // The arc brightens towards its head, so the elapsed time reads as a direction.
-        let gradient = Gradient(stops: [
-            .init(color: mode.accentColor.opacity(0.30), location: 0),
-            .init(color: mode.accentColor.opacity(0.90), location: max(progress, 0.001))
-        ])
-        context.stroke(arc, with: .conicGradient(gradient, center: center, angle: .degrees(-90)),
-                       style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-
-        let head = CGPoint(x: center.x + cos(end.radians) * radius, y: center.y + sin(end.radians) * radius)
-        let glow: CGFloat = 9
-        context.fill(Path(ellipseIn: CGRect(x: head.x - glow, y: head.y - glow, width: 2 * glow, height: 2 * glow)),
-                     with: .radialGradient(Gradient(colors: [mode.accentColor.opacity(blend(0.35, 0.65)), .clear]),
-                                           center: head, startRadius: 0, endRadius: glow))
-        context.fill(Path(ellipseIn: CGRect(x: head.x - 2.4, y: head.y - 2.4, width: 4.8, height: 4.8)),
-                     with: .color(dark ? .white.opacity(0.9) : mode.accentColor))
     }
 
     // MARK: - Fields
@@ -573,10 +656,41 @@ struct SoundscapeArtwork: View {
     }
 }
 
+/// The elapsed part of a timed session, around the orb. Every scene shows it.
+struct SessionRing {
+    let mode: SoundscapeMode
+    let dark: Bool
+    let energy: Double
+
+    func draw(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat, progress: Double) {
+        var track = Path()
+        track.addArc(center: center, radius: radius, startAngle: .zero, endAngle: .degrees(360), clockwise: false)
+        context.stroke(track, with: .color(Color.primary.opacity(dark ? 0.10 : 0.12)), lineWidth: 1.5)
+
+        let end = Angle.degrees(-90 + 360 * progress)
+        var arc = Path()
+        arc.addArc(center: center, radius: radius, startAngle: .degrees(-90), endAngle: end, clockwise: false)
+        // The arc brightens towards its head, so the elapsed time reads as a direction.
+        let gradient = Gradient(stops: [
+            .init(color: mode.accentColor.opacity(0.30), location: 0),
+            .init(color: mode.accentColor.opacity(0.90), location: max(progress, 0.001))
+        ])
+        context.stroke(arc, with: .conicGradient(gradient, center: center, angle: .degrees(-90)),
+                       style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+
+        let head = CGPoint(x: center.x + cos(end.radians) * radius, y: center.y + sin(end.radians) * radius)
+        let glow: CGFloat = 9
+        context.fill(Path(ellipseIn: CGRect(x: head.x - glow, y: head.y - glow, width: 2 * glow, height: 2 * glow)),
+                     with: .radialGradient(Gradient(colors: [mode.accentColor.opacity(0.35 + 0.30 * energy), .clear]),
+                                           center: head, startRadius: 0, endRadius: glow))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 2.4, y: head.y - 2.4, width: 4.8, height: 4.8)),
+                     with: .color(dark ? .white.opacity(0.9) : mode.accentColor))
+    }
+}
+
 /// Compact animated orb badge for Menu Bar, Mini-Bar, and Home Dashboard cards.
 public struct SoundscapeMiniOrb: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ArtworkMoves private var moves
     @Environment(\.colorScheme) private var colorScheme
     public let mode: SoundscapeMode
     public let isPlaying: Bool
@@ -589,7 +703,7 @@ public struct SoundscapeMiniOrb: View {
     }
 
     public var body: some View {
-        let shouldAnimate = isPlaying && scenePhase == .active && !reduceMotion
+        let shouldAnimate = isPlaying && moves
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let pulse = shouldAnimate ? (1.0 + sin(t * 1.4) * 0.04 + Double(rms) * 0.10) : 1.0

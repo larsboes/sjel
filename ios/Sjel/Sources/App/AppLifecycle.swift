@@ -81,7 +81,7 @@ struct AppLifecycle: ViewModifier {
                 services.updateLiveActivity()
                 services.sendSoundscapeToWatch()
             }
-            .onChange(of: soundscape.mode) { _, _ in
+            .onChange(of: soundscape.soundTitle) { _, _ in
                 services.updateLiveActivity()
                 services.sendSoundscapeToWatch()
             }

@@ -2,7 +2,7 @@
 
 [SoundscapePlayer](Sources/SoundscapeKit/Audio/SoundscapePlayer.swift) runs the shared Mac and
 iPhone player. An AVAudioSourceNode calls the [stereo kernel](Sources/SoundscapeKit/Audio/SoundscapeKernel.swift).
-It generates the audio on the device without a network connection. The canvas reads band levels only while visible.
+It generates the audio on the device without a network connection. The canvas reads band levels only while it moves on screen.
 
 ## Picking a mode, Flow and breathing
 
@@ -22,7 +22,7 @@ On iPhone and in narrow windows they open in a sheet. Changes take effect immedi
 - In Unwind, open **Breath & mix** for guided breathing and layers. Bowls mark phase
   changes. The interval bell plays only during timed Meditate sessions.
 - Tune adjusts tone, saves mixes and shows suggestions. **Zen** hides controls.
-  Reduce Motion holds the artwork still.
+  [Scene](#scenes) changes the picture.
 
 On iPhone, Control Center can start a Focus session. The Live Activity shows the mode,
 timer, Flow block and Headphone Alarm target. On Mac, the menu bar also controls Flow.
@@ -30,6 +30,35 @@ timer, Flow block and Headphone Alarm target. On Mac, the menu bar also controls
 Binaural audio requires verified stereo headphones. The player bypasses spatial processing
 to keep the two carriers separate. On speaker, mono or disconnect, only that layer fades out.
 The iPhone speaker mix raises the pads an octave and lowers the noise beds.
+
+### Own sounds
+
+Choose **New sound** under **My sounds** in the sound library. The mixer opens in the **Sound** tab. It layers five
+[parts](Sources/SoundscapeKit/Model/OwnSound.swift), each with a level: tone, pad, noise, nature and rhythm.
+
+- **Pitch** moves the tone in semitones. The pad and the rhythm stay in tune with it.
+- **Opens slowly** lets the upper partials of the pad in over the chosen minutes, at the same loudness.
+  **Warmth** sets how far it opens. The tone starts alone and the pad follows after a few seconds.
+- **Save sound…** asks for a name and stores the parts and the scene as a saved mix, which syncs like the others. Changed parts of a saved sound stay
+  unsaved until you choose **Save changes**. A changed scene is saved at once. The options button of its tile renames, duplicates or deletes it.
+
+An own sound keeps the colour and the breathing guide of the mode that played before it. Choosing a mode leaves the own sound.
+**Undo** brings unsaved parts back. An older app version plays a synced own sound as its mode.
+
+[OwnVoice](Sources/SoundscapeKit/Audio/OwnVoice.swift) renders the parts. Loud parts share the headroom,
+so a full mix stays near the level of a single part.
+
+### Scenes
+
+**Scene** in the panel offers the original artwork and four [motion scenes](Sources/SoundscapeUI/MotionArtwork.swift):
+Flow, Arcs, Rings and Drift. The original is the default of each mode. The scene that suits the mode comes next in the list.
+The choice and its density, speed, warmth and reaction are saved for each sound.
+
+- The scenes follow the band levels of the sound that plays, never the microphone. The sound changes only size and brightness.
+- A scene is a function of its loop phase. Each movement fits into `MotionPace.loop` a whole number of times, so the loop has no seam.
+- The drawing stops while the app is not active or playback is paused. Reduce Motion, Low Power Mode and the system's
+  reduced resource use show a still picture. This also applies to the original artwork and to Zen.
+- They use Canvas, not a `.metal` file, because a shader needs the separate Metal toolchain on each Mac that builds Sjel.
 
 ### Stay here
 
@@ -239,6 +268,18 @@ SJEL_LISTEN_DIR="$PWD/soundscape/.build/listening/rooms" \
 
 Each pair uses two shipping kernels. Compare `current` with `trial`. Speaker voicing only
 simulates the mix. Check the actual speaker and the transition to the alarm separately.
+
+### Look at the scenes and measure them
+
+```sh
+SJEL_SCENE_DIR=/tmp/sjel-scenes swift test -Xswiftc -O --package-path soundscape --filter MotionSceneTests/testWritePictures
+SJEL_SCENE_COST=1 swift test -Xswiftc -O --package-path soundscape --filter MotionSceneTests/testSceneCost
+SJEL_LISTEN_DIR="$PWD/soundscape/.build/listening/own" \
+    swift test -Xswiftc -O --package-path soundscape --filter OwnSoundTests/testRenderLoudnessComparison
+```
+
+The cost test draws each scene in an almost transparent window and prints the processor and graphics time next to the original artwork.
+Compare two rounds before you call a difference real. The last command writes own sounds and modes for the loudness measurement below.
 
 ### Compare Focus and the coastal observatory
 

@@ -19,12 +19,16 @@ public struct SyncLiveStatus: Codable, Equatable, Sendable {
     public var sessionEndDate: Date?
     /// Set while a night or nap runs on that device.
     public var night: NightMarker?
+    /// The name of the own sound that plays in place of `mode`.
+    public var ownTitle: String?
 
-    public init(mode: SoundscapeMode, isPlaying: Bool, sessionEndDate: Date? = nil, night: NightMarker? = nil) {
+    public init(mode: SoundscapeMode, isPlaying: Bool, sessionEndDate: Date? = nil, night: NightMarker? = nil,
+                ownTitle: String? = nil) {
         self.mode = mode
         self.isPlaying = isPlaying
         self.sessionEndDate = sessionEndDate
         self.night = night
+        self.ownTitle = ownTitle
     }
 }
 

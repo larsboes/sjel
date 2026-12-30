@@ -73,9 +73,13 @@ public struct KernelControlState: Sendable, Equatable {
     public var analysisEnabled: Bool
     var heldChord: UInt16?
     var coast: CoastalMix?
+    var own: OwnSound?
     var progress: Double?
     var start = MusicPosition()
     var revision: UInt64 = 0
+
+    /// The alarm always plays its own sound.
+    fileprivate var playedOwn: OwnSound? { wakeChimeActive ? nil : own }
 
     fileprivate var usesCoast: Bool { coast != nil && mode.supportsCoast && !wakeChimeActive }
 
@@ -155,6 +159,10 @@ public final class SoundscapeKernel: @unchecked Sendable {
     private var detailGain: Float = 0
     private var coast: CoastalScore
     private var coastGain: Float = 0
+    private var ownVoice: OwnVoice
+    private var ownGain: Float = 0
+    /// What fades out after the owner leaves an own sound.
+    private var lastOwn = OwnSound()
     private var musicFrame = 0
     private var revision: UInt64 = 0
     private let publishedPosition = OSAllocatedUnfairLock(initialState: (cursor: MusicPosition(), notes: 0, drops: 0))
@@ -289,6 +297,7 @@ public final class SoundscapeKernel: @unchecked Sendable {
         self.srDouble = Double(sr)
         self.details = NatureVoice(rate: sr)
         self.coast = CoastalScore(rate: sr)
+        self.ownVoice = OwnVoice(rate: sr)
         self.sympathetic = SympatheticBowls(rate: Double(sr))
         self.oneSecond = max(1, Int(sr))
         self.gainCoeff = 1.0 - exp(-1.0 / (0.045 * sr))
@@ -800,9 +809,14 @@ public final class SoundscapeKernel: @unchecked Sendable {
                 || nextControl.params.brightness != control.params.brightness
                 || nextControl.params.warmth != control.params.warmth
             let enteringCoast = !control.usesCoast && nextControl.usesCoast
+            let enteringOwn = control.playedOwn == nil && nextControl.playedOwn != nil
             control = nextControl
             details.configure(control.natureDetail)
             if enteringCoast { coast.seek(frame: musicFrame) }
+            if enteringOwn { ownVoice.seek(frame: musicFrame) }
+            if let own = control.playedOwn { lastOwn = own }
+            // Nothing sounds yet, so there is nothing to fade from.
+            if masterGain < 0.0001 { ownGain = control.playedOwn == nil ? 0 : 1 }
             if !wasCrystalBowls && control.usesCrystalBowls {
                 bowlSamplesUntilStrike = max(64, Int(0.35 * sampleRate))
             }
@@ -828,6 +842,7 @@ public final class SoundscapeKernel: @unchecked Sendable {
             let cursor = control.start
             musicFrame = Int((cursor.seconds * srDouble).rounded())
             coast.seek(frame: musicFrame)
+            ownVoice.seek(frame: musicFrame)
             stepIndex = cursor.step
             chordIndex = Int(cursor.chord)
             rng = XorShift32(seed: cursor.seed)
@@ -841,11 +856,12 @@ public final class SoundscapeKernel: @unchecked Sendable {
         }
         let coastalMix = control.usesCoast ? control.coast : nil
         let targetCoast: Float = coastalMix == nil ? 0 : 1
+        let usesOwn = control.playedOwn != nil
         let alarmMaster = max(control.volume, 0.50 + 0.50 * control.alarmLevel)
         let targetMaster = control.wakeChimeActive
             ? alarmMaster
             : (control.isPlaying ? (control.volume * control.arcEnvelope) : 0.0)
-        let binauralActive = control.isPlaying && !control.wakeChimeActive && control.layerMix.binauralEnabled && control.isStereoHeadphones
+        let binauralActive = control.isPlaying && !control.wakeChimeActive && !usesOwn && control.layerMix.binauralEnabled && control.isStereoHeadphones
         let targetBinauralGain: Float = binauralActive ? Float(control.layerMix.binauralLevel) * 0.14 : 0.0
         let carrierHz = min(max(control.layerMix.binauralCarrierHz, 90), 360)
         let beatHz = min(max(control.layerMix.binauralBeatHz, 1), 24)
@@ -877,144 +893,161 @@ public final class SoundscapeKernel: @unchecked Sendable {
         var blockPeak: Float = 0
 
         for frame in 0..<frameCount {
-            if samplesUntilNextStep <= 0 {
-                advanceStep()
-                samplesUntilNextStep = stepDurationSamples()
-            }
-            samplesUntilNextStep -= 1
-
-            var bedGainMod: Float = 1.0
-            if isNightTrain {
-                if richTrain && trainPhase < trainStep { wood.strike(rate: sampleRate) }
-                trainPhase += trainStep
-                if trainPhase >= 1.0 { trainPhase -= 1.0 }
-                // The bump is zero in the second half of the turn, so the doubled phase stays below 1.
-                let bump = trainPhase < 0.5 ? sine(turns: trainPhase) * max(0, sine(turns: trainPhase * 2)) : 0
-                bedGainMod = 0.82 + 0.36 * bump
-            } else if isOcean {
-                // Dual incommensurate LFOs (golden-ratio offset) produce natural non-metronomic surf swells.
-                oceanPhase += 0.115 / srDouble
-                if oceanPhase >= 1.0 { oceanPhase -= 1.0 }
-                oceanDriftPhase += 0.0439 / srDouble
-                if oceanDriftPhase >= 1.0 { oceanDriftPhase -= 1.0 }
-                let wave = 0.5 + 0.5 * sine(turns: oceanPhase)
-                let swell = 0.72 + 0.28 * sine(turns: oceanDriftPhase)
-                bedGainMod = 0.40 + 0.88 * wave * wave * swell
-            } else if isForest {
-                breezePhase += 0.085 / srDouble
-                if breezePhase >= 1.0 { breezePhase -= 1.0 }
-                breezeDriftPhase += 0.0325 / srDouble
-                if breezeDriftPhase >= 1.0 { breezeDriftPhase -= 1.0 }
-                let gust = 0.5 + 0.5 * sine(turns: breezePhase)
-                let canopy = 0.75 + 0.25 * sine(turns: breezeDriftPhase)
-                bedGainMod = 0.62 + 0.56 * gust * canopy
-            }
-
-            let thunder: Float
-            if thunderEnvelope > 1e-5 {
-                thunder = thunderBed.nextSample() * thunderEnvelope
-                thunderEnvelope *= thunderDecay
-            } else {
-                thunder = 0
-                thunderEnvelope = 0
-            }
-
-            let rawTexture = textureBed.nextSample()
-            let crackleSample: Float
-            if isFireplace {
-                crackleSample = rawTexture * (0.35 + crackleEnvelope * 3.8)
-                crackleEnvelope *= crackleDecay
-            } else {
-                crackleSample = 0
-            }
-
-            let bedL = mainBed.nextSample() * bedGainMod + thunder * 0.9 + crackleSample * 0.7
-            let texture = rawTexture * 0.55
-            let bedR = bedL * 0.92 + texture + thunder * 0.85 + crackleSample * 0.9
-
-            // Speaker- & headphone-safe gentle amplitude modulation (10 Hz alpha / 14 Hz focus / 40 Hz gamma).
-            amDepthCurrent += amCoeff * (targetAMDepth - amDepthCurrent)
-            let amMod: Float
-            if amDepthCurrent > 0.0002 {
-                amPhase += amRateHz / srDouble
-                if amPhase >= 1.0 { amPhase -= 1.0 }
-                let env = 0.5 + 0.5 * sine(turns: amPhase)
-                amMod = 1.0 - amDepthCurrent * (1.0 - env)
-            } else {
-                amMod = 1.0
-            }
-
-            var sumL = bedL + (usesWarmRainVoicing ? texture : 0)
-            var sumR = bedR
-
-            for i in 0..<pads.count {
-                let (pL, pR) = pads[i].nextStereo(sampleRate: srDouble, brightness: brightness, warmth: warmth, motion: motion)
-                sumL += pL * amMod
-                sumR += pR * amMod
-            }
-
-            for i in 0..<pulses.count {
-                let (plL, plR) = pulses[i].nextStereo(sampleRate: srDouble, brightness: brightness)
-                sumL += plL
-                sumR += plR
-            }
-
-            bowlBusGain += bowlBusCoeff * (targetBowlBus - bowlBusGain)
-            if usesCrystalBowls {
-                if bowlSamplesUntilStrike <= 0 {
-                    triggerCrystalBowlStrike(speakerVoicing: speakerVoicing)
-                    bowlSamplesUntilStrike = max(64, Int((5.5 + Double(bowlRng.nextUnit()) * 6.0) * srDouble))
+            var sumL: Float = 0, sumR: Float = 0
+            var bells: (Float, Float) = (0, 0)
+            // An own sound replaces the sound of the mode. The mode stands still behind it and costs nothing.
+            // The bells of the breathing guide ring over both.
+            let ownOnly = ownGain >= 1
+            if !ownOnly {
+                if samplesUntilNextStep <= 0 {
+                    advanceStep()
+                    samplesUntilNextStep = stepDurationSamples()
                 }
-                bowlSamplesUntilStrike -= 1
-            }
-            var excitation: Float = 0
-            if bowlBusGain > 0.0001 {
-                for i in 0..<bowls.count {
-                    let (bL, bR) = bowls[i].nextStereo(sampleRate: srDouble)
-                    sumL += bL * bowlBusGain
-                    sumR += bR * bowlBusGain
-                    if richBowls { excitation += (bL + bR) * 0.5 }
+                samplesUntilNextStep -= 1
+
+                var bedGainMod: Float = 1.0
+                if isNightTrain {
+                    if richTrain && trainPhase < trainStep { wood.strike(rate: sampleRate) }
+                    trainPhase += trainStep
+                    if trainPhase >= 1.0 { trainPhase -= 1.0 }
+                    // The bump is zero in the second half of the turn, so the doubled phase stays below 1.
+                    let bump = trainPhase < 0.5 ? sine(turns: trainPhase) * max(0, sine(turns: trainPhase * 2)) : 0
+                    bedGainMod = 0.82 + 0.36 * bump
+                } else if isOcean {
+                    // Dual incommensurate LFOs (golden-ratio offset) produce natural non-metronomic surf swells.
+                    oceanPhase += 0.115 / srDouble
+                    if oceanPhase >= 1.0 { oceanPhase -= 1.0 }
+                    oceanDriftPhase += 0.0439 / srDouble
+                    if oceanDriftPhase >= 1.0 { oceanDriftPhase -= 1.0 }
+                    let wave = 0.5 + 0.5 * sine(turns: oceanPhase)
+                    let swell = 0.72 + 0.28 * sine(turns: oceanDriftPhase)
+                    bedGainMod = 0.40 + 0.88 * wave * wave * swell
+                } else if isForest {
+                    breezePhase += 0.085 / srDouble
+                    if breezePhase >= 1.0 { breezePhase -= 1.0 }
+                    breezeDriftPhase += 0.0325 / srDouble
+                    if breezeDriftPhase >= 1.0 { breezeDriftPhase -= 1.0 }
+                    let gust = 0.5 + 0.5 * sine(turns: breezePhase)
+                    let canopy = 0.75 + 0.25 * sine(turns: breezeDriftPhase)
+                    bedGainMod = 0.62 + 0.56 * gust * canopy
                 }
-            } else if targetBowlBus == 0 {
-                bowlBusGain = 0
+
+                let thunder: Float
+                if thunderEnvelope > 1e-5 {
+                    thunder = thunderBed.nextSample() * thunderEnvelope
+                    thunderEnvelope *= thunderDecay
+                } else {
+                    thunder = 0
+                    thunderEnvelope = 0
+                }
+
+                let rawTexture = textureBed.nextSample()
+                let crackleSample: Float
+                if isFireplace {
+                    crackleSample = rawTexture * (0.35 + crackleEnvelope * 3.8)
+                    crackleEnvelope *= crackleDecay
+                } else {
+                    crackleSample = 0
+                }
+
+                let bedL = mainBed.nextSample() * bedGainMod + thunder * 0.9 + crackleSample * 0.7
+                let texture = rawTexture * 0.55
+                let bedR = bedL * 0.92 + texture + thunder * 0.85 + crackleSample * 0.9
+
+                // Speaker- & headphone-safe gentle amplitude modulation (10 Hz alpha / 14 Hz focus / 40 Hz gamma).
+                amDepthCurrent += amCoeff * (targetAMDepth - amDepthCurrent)
+                let amMod: Float
+                if amDepthCurrent > 0.0002 {
+                    amPhase += amRateHz / srDouble
+                    if amPhase >= 1.0 { amPhase -= 1.0 }
+                    let env = 0.5 + 0.5 * sine(turns: amPhase)
+                    amMod = 1.0 - amDepthCurrent * (1.0 - env)
+                } else {
+                    amMod = 1.0
+                }
+
+                sumL = bedL + (usesWarmRainVoicing ? texture : 0)
+                sumR = bedR
+
+                for i in 0..<pads.count {
+                    let (pL, pR) = pads[i].nextStereo(sampleRate: srDouble, brightness: brightness, warmth: warmth, motion: motion)
+                    sumL += pL * amMod
+                    sumR += pR * amMod
+                }
+
+                bells = nextPulses(brightness: brightness)
+                sumL += bells.0
+                sumR += bells.1
+
+                bowlBusGain += bowlBusCoeff * (targetBowlBus - bowlBusGain)
+                if usesCrystalBowls {
+                    if bowlSamplesUntilStrike <= 0 {
+                        triggerCrystalBowlStrike(speakerVoicing: speakerVoicing)
+                        bowlSamplesUntilStrike = max(64, Int((5.5 + Double(bowlRng.nextUnit()) * 6.0) * srDouble))
+                    }
+                    bowlSamplesUntilStrike -= 1
+                }
+                var excitation: Float = 0
+                if bowlBusGain > 0.0001 {
+                    for i in 0..<bowls.count {
+                        let (bL, bR) = bowls[i].nextStereo(sampleRate: srDouble)
+                        sumL += bL * bowlBusGain
+                        sumR += bR * bowlBusGain
+                        if richBowls { excitation += (bL + bR) * 0.5 }
+                    }
+                } else if targetBowlBus == 0 {
+                    bowlBusGain = 0
+                }
+
+                if targetDetail > 0 || detailGain > 0 {
+                    detailGain += gainCoeff * (targetDetail - detailGain)
+                    if targetDetail == 0 && detailGain < 0.0001 { detailGain = 0 }
+                    let (l, r) = details.sample(movement: bedGainMod)
+                    sumL += l * detailGain
+                    sumR += r * detailGain
+                }
+                if richBowls || resonanceGain > 0 {
+                    resonanceGain += bowlBusCoeff * ((richBowls ? 1 : 0) - resonanceGain)
+                    let tail = sympathetic.sample(excitation) * resonanceGain
+                    sumL += tail
+                    sumR += tail
+                    if !richBowls && resonanceGain < 0.0001 {
+                        resonanceGain = 0
+                        sympathetic.reset()
+                    }
+                }
+                if richTrain || woodGain > 0 {
+                    woodGain += gainCoeff * ((richTrain ? 1 : 0) - woodGain)
+                    let (l, r) = wood.sample(rate: srDouble)
+                    sumL += l * woodGain
+                    sumR += r * woodGain
+                    if !richTrain && woodGain < 0.0001 {
+                        woodGain = 0
+                        wood = WoodenKnock()
+                    }
+                }
+
+                if coastalMix != nil || coastGain > 0.0001 {
+                    coastGain += gainCoeff * (targetCoast - coastGain)
+                    let (l, r) = coast.sample(frame: musicFrame + frame, mode: control.mode,
+                                              mix: coastalMix ?? CoastalMix(), progress: control.progress,
+                                              pulse: Float(control.params.pulse))
+                    let level = speakerVoicing ? coastGain * 0.55 : coastGain
+                    sumL = sumL * (1 - 0.46 * coastGain) + l * level
+                    sumR = sumR * (1 - 0.46 * coastGain) + r * level
+                }
+                sumL *= 1 - ownGain
+                sumR *= 1 - ownGain
             }
 
-            if targetDetail > 0 || detailGain > 0 {
-                detailGain += gainCoeff * (targetDetail - detailGain)
-                if targetDetail == 0 && detailGain < 0.0001 { detailGain = 0 }
-                let (l, r) = details.sample(movement: bedGainMod)
-                sumL += l * detailGain
-                sumR += r * detailGain
-            }
-            if richBowls || resonanceGain > 0 {
-                resonanceGain += bowlBusCoeff * ((richBowls ? 1 : 0) - resonanceGain)
-                let tail = sympathetic.sample(excitation) * resonanceGain
-                sumL += tail
-                sumR += tail
-                if !richBowls && resonanceGain < 0.0001 {
-                    resonanceGain = 0
-                    sympathetic.reset()
-                }
-            }
-            if richTrain || woodGain > 0 {
-                woodGain += gainCoeff * ((richTrain ? 1 : 0) - woodGain)
-                let (l, r) = wood.sample(rate: srDouble)
-                sumL += l * woodGain
-                sumR += r * woodGain
-                if !richTrain && woodGain < 0.0001 {
-                    woodGain = 0
-                    wood = WoodenKnock()
-                }
-            }
-
-            if coastalMix != nil || coastGain > 0.0001 {
-                coastGain += gainCoeff * (targetCoast - coastGain)
-                let (l, r) = coast.sample(frame: musicFrame + frame, mode: control.mode,
-                                          mix: coastalMix ?? CoastalMix(), progress: control.progress,
-                                          pulse: Float(control.params.pulse))
-                let level = speakerVoicing ? coastGain * 0.55 : coastGain
-                sumL = sumL * (1 - 0.46 * coastGain) + l * level
-                sumR = sumR * (1 - 0.46 * coastGain) + r * level
+            if usesOwn || ownGain > 0 {
+                ownGain += gainCoeff * ((usesOwn ? 1 : 0) - ownGain)
+                if usesOwn && ownGain > 0.9999 { ownGain = 1 }
+                if !usesOwn && ownGain < 0.0001 { ownGain = 0 }
+                let (l, r) = ownVoice.sample(lastOwn, frame: musicFrame + frame, speaker: speakerVoicing)
+                if ownOnly { bells = nextPulses(brightness: brightness) }
+                sumL += (l + bells.0) * ownGain
+                sumR += (r + bells.1) * ownGain
             }
 
             // Subtle warm tape saturation before spatial network
@@ -1079,6 +1112,17 @@ public final class SoundscapeKernel: @unchecked Sendable {
         if control.analysisEnabled {
             analyser.processBlock(left: left, right: right, count: frameCount)
         }
+    }
+
+    @inline(__always)
+    private func nextPulses(brightness: Float) -> (Float, Float) {
+        var sum: (Float, Float) = (0, 0)
+        for i in 0..<pulses.count {
+            let (l, r) = pulses[i].nextStereo(sampleRate: srDouble, brightness: brightness)
+            sum.0 += l
+            sum.1 += r
+        }
+        return sum
     }
 
     private func triggerCrystalBowlStrike(speakerVoicing: Bool) {

@@ -816,6 +816,8 @@ public struct SavedSessionPreset: Codable, Equatable, Sendable {
     public let params: SoundscapeParams
     public let durationSeconds: TimeInterval
     public let dawnEnabled: Bool
+    var own: OwnSound?
+    var ownID: UUID?
 }
 
 /// User-saved custom mix preset.
@@ -833,6 +835,8 @@ public struct SoundscapeCustomPreset: Codable, Equatable, Sendable, Identifiable
     package var coast: CoastalMix?
     package var detail: NatureDetail?
     package var moment: Moment?
+    /// The parts of an own sound. Nil is a saved mix of the mode. Files from before own sounds have no such key.
+    public var own: OwnSound?
 
     public init(
         id: UUID = UUID(),

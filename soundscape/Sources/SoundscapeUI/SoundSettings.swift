@@ -9,7 +9,10 @@ struct SoundSettings: View {
         switch player.mode {
         case .relax, .meditate, .nightSky:
             breathing
-            layers
+            if !player.isOwnSound { layers }
+        // The own sound has its own mixer. Only the breathing guide works with it too.
+        case _ where player.isOwnSound:
+            EmptyView()
         case .focus, .binaural, .study, .energize, .cafe:
             pulse
             if player.mode == .study || player.mode == .cafe { layers }

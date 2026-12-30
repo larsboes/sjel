@@ -75,7 +75,7 @@ struct SoundscapeTunePanel: View {
                 .accessibilityIdentifier("soundscape.tune.showSavePreset")
             }
 
-            ForEach(player.customPresets) { preset in
+            ForEach(player.customPresets.filter { $0.own == nil }) { preset in
                 Divider()
                 HStack {
                     Button {

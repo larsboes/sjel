@@ -17,8 +17,7 @@ public struct SoundscapeLiveOrb: View {
             isPlaying: player.isPlaying,
             rms: player.visualSnapshot.rms
         )
-        .onAppear { player.beginVisualizing() }
-        .onDisappear { player.endVisualizing() }
+        .readsLevels(of: player)
     }
 }
 
@@ -46,7 +45,7 @@ public struct SoundscapeMiniBar: View {
                 .frame(width: 28, height: 28)
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(player.mode.title)
+                    Text(player.soundTitle)
                         .font(.caption.weight(.semibold))
                     SoundscapeMiniSubtitle(player: player)
                 }
@@ -110,9 +109,7 @@ private struct SoundscapeMiniSubtitle: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         } else {
-            Text(player.isPlaying
-                 ? (player.mode == .adaptive ? player.circadianPhaseName : player.mode.subtitle)
-                 : "Paused")
+            Text(player.isPlaying ? player.soundSubtitle : "Paused")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

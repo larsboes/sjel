@@ -40,7 +40,7 @@ struct SoundscapeHomeView: View {
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(sleep.phase == .idle ? soundscape.mode.title : "Sleep Night")
+                                Text(sleep.phase == .idle ? soundscape.soundTitle : "Sleep Night")
                                     .font(.headline)
                                 if let health = soundscape.healthSummary {
                                     Text("\(health.recoveryState.rawValue) \(health.recoveryScore)%")
@@ -167,7 +167,7 @@ struct SoundscapeHomeView: View {
     }
 
     private func quickModeChip(_ mode: SoundscapeMode) -> some View {
-        SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: soundscape.mode == mode) {
+        SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: soundscape.mode == mode && !soundscape.isOwnSound) {
             if mode == .sleep {
                 player.page = .sleep
                 showingPlayer = true
@@ -182,8 +182,7 @@ struct SoundscapeHomeView: View {
         switch sleep.phase {
         case .idle:
             if soundscape.isPlaying {
-                let label = soundscape.mode == .adaptive ? soundscape.circadianPhaseName : soundscape.mode.subtitle
-                return "\(label) · Playing"
+                return "\(soundscape.soundSubtitle) · Playing"
             }
             return soundscape.healthSummary?.adaptiveInsight ?? "Tap to listen, or set up tonight's wake window"
         case .windDown, .asleep:

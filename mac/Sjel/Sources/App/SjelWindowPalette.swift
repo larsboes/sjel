@@ -47,7 +47,7 @@ extension SjelWindow {
                 tool = .appsInventory
             },
             openAction(.soundscape), openAction(.sonyHeadphones), openAction(.systemPermissions),
-            PaletteAction(id: "sound.toggle", title: soundscape.isPlaying ? "Pause Soundscape" : "Play Soundscape", subtitle: "Current mode: \(soundscape.mode.title)", systemImage: soundscape.isPlaying ? "pause.circle" : "play.circle", category: "Soundscape", shortcut: SjelShortcut.playPause.label) { soundscape.togglePlayPause() },
+            PaletteAction(id: "sound.toggle", title: soundscape.isPlaying ? "Pause Soundscape" : "Play Soundscape", subtitle: "Current sound: \(soundscape.soundTitle)", systemImage: soundscape.isPlaying ? "pause.circle" : "play.circle", category: "Soundscape", shortcut: SjelShortcut.playPause.label) { soundscape.togglePlayPause() },
             PaletteAction(id: "sound.popout", title: "Pop Out Soundscape", subtitle: "Open a separate player window", systemImage: "macwindow", category: "Soundscape", shortcut: SjelShortcut.popOut.label) { onPopOutSoundscape() },
             PaletteAction(id: "sound.flow", title: soundscape.flowCycle.isEnabled ? "Stop Flow 25/5" : "Start Flow 25/5", subtitle: "Pomodoro focus timer", systemImage: "timer", category: "Soundscape", shortcut: SjelShortcut.flow.label) { soundscape.toggleFlowCycle() },
             PaletteAction(id: "sound.25m", title: "Start 25m Focus Session", subtitle: "Switch to Focus and start a 25-minute timer", systemImage: "timer.circle", category: "Soundscape") {

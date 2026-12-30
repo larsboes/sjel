@@ -491,7 +491,7 @@ struct MenuBarControlCenter: View {
                             .frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: SjelSpacing.xs) {
-                                Text(soundscape.mode.title).font(.headline)
+                                Text(soundscape.soundTitle).font(.headline)
                                 if soundscape.routeStatus.isHeadphones {
                                     Image(systemName: "headphones")
                                         .font(.footnote)
@@ -509,7 +509,7 @@ struct MenuBarControlCenter: View {
                 }
                 .buttonStyle(.plain)
                 .help(soundscape.healthSummary?.adaptiveInsight ?? soundscape.mode.subtitle)
-                .accessibilityLabel("Open Soundscape in Sjel: \(soundscape.mode.title), \(soundStatus)")
+                .accessibilityLabel("Open Soundscape in Sjel: \(soundscape.soundTitle), \(soundStatus)")
 
                 Spacer(minLength: 0)
 
@@ -539,7 +539,7 @@ struct MenuBarControlCenter: View {
                     GlassEffectContainer(spacing: 0) {
                         HStack(spacing: SjelSpacing.xs) {
                             ForEach(soundscape.quickModes) { mode in
-                                SjelChip(mode.title, size: .compact, isSelected: soundscape.mode == mode) { chooseMode(mode) }
+                                SjelChip(mode.title, size: .compact, isSelected: soundscape.mode == mode && !soundscape.isOwnSound) { chooseMode(mode) }
                             }
                         }
                     }
