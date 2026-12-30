@@ -172,7 +172,7 @@
 	<header>
 		<div class="top">
 			<div class="title">
-				{#if !offline}<a class="back" href="/trips"><Icon name="left" /><span>Trips</span></a> <a class="small" data-sveltekit-reload href="/explore?at=trip:{encodeURIComponent(view.id)}">Connections</a>{/if}
+				{#if !offline}<a class="back" href="/trips"><Icon name="left" /><span>Trips</span></a>{/if}
 				<h1>{plan.title}</h1>
 				<p class="meta muted">
 					<span>{plan.start || !plan.windows.length ? formatRange(plan.start, plan.end) : windowsText(plan.windows)}</span>
@@ -180,6 +180,7 @@
 					{#if phase.state !== 'undated'}<span class={{ live: phase.state === 'running' }}>{phase.text}</span>{/if}
 					{#if plan.status && phase.state !== 'running'}<span class="status">{plan.status}</span>{/if}
 					<span>{view.home === 'vault' ? 'Vault' : 'Sjel'}<span class="visually-hidden"> holds this trip</span></span>
+					{#if !offline}<a data-sveltekit-reload href="/explore?at=trip:{encodeURIComponent(view.id)}">Connections</a>{/if}
 				</p>
 			</div>
 			<div class="actions">

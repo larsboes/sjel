@@ -34,7 +34,7 @@ enum SjelNavigationTests {
     @Test static func webPagesAreToolsOfTheirOwn() {
         for area in SjelWebArea.allCases {
             let place = SjelRoute.web(area).macPlace
-            if [.finance, .mac].contains(area) {
+            if [.finance, .security, .packages, .mac].contains(area) {
                 #expect(place.tool.webArea == nil, "the Mac has its own \(area)")
             } else {
                 #expect(place.tool.webArea == area, "\(area)")

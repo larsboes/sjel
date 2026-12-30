@@ -21,7 +21,7 @@ struct TravelTab: View {
                     ExplorePage(model: services.explore, trips: services.trips, tracker: services.tripTracker)
                 }
                 .navigationDestination(isPresented: $showingPlaces) {
-                    PlacesPage(store: Vault.records)
+                    PlacesPage(store: Vault.records).webPage(.places)
                 }
                 .sheet(item: $alarmLeg) { leg in
                     NavigationStack {

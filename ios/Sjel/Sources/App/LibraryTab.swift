@@ -19,14 +19,14 @@ struct LibraryTab: View {
                     case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
                     case .flat(let name): FlatRoomsHubView(flat: name)
                     case .homelab: HomelabPage()
-                    case .projects: ProjectsPage(model: services.projects)
+                    case .projects: ProjectsPage(model: services.projects).webPage(.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)
-                    case .security: SecurityPage(model: services.projects)
+                    case .security: SecurityPage(model: services.projects).webPage(.security)
                     case .tools: ToolsPage(model: services.tools)
                     case .tool(let name): ToolsPage(model: services.tools, open: name)
-                    case .packages: PackagesPage(model: services.tools)
+                    case .packages: PackagesPage(model: services.tools).webPage(.packages)
                     case .repositories: RepositoriesPage(model: services.tools)
-                    case .map(let id): MapPage(model: services.map, screen: services.mapScreen, open: { navigator.libraryPath.append($0) }, chosen: id)
+                    case .map(let id): MapPage(model: services.map, screen: services.mapScreen, open: { navigator.libraryPath.append($0) }, chosen: id).webPage(.map)
                     }
                 }
         }
@@ -101,6 +101,18 @@ private struct LibraryView: View {
         NavigationLink(value: page) { SjelGroupRow(title, detail: detail, systemImage: symbol, value: value) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("sjel.library.\(page.id)")
+    }
+}
+
+extension View {
+    /// A button to the page of the web app that still does something better than this native one.
+    func webPage(_ area: SjelWebArea) -> some View {
+        toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { WebAreaPage(area: area) } label: { Label(area.title, systemImage: area.symbol) }
+                    .accessibilityIdentifier("sjel.web.\(area.rawValue)")
+            }
+        }
     }
 }
 

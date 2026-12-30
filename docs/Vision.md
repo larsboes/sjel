@@ -2,7 +2,7 @@
 type: reference
 status: active
 summary: "What Sjel is for, and how to tell whether a change fits."
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 # Vision
@@ -11,7 +11,7 @@ Only the owner changes this page.
 
 Sjel exists so that its owner's information, devices and media work for them, in apps shaped around one person.
 The code is public, and each push publishes it. It stays just as personal, but it holds only code and invented examples.
-It owns one thing: the tools around the owner's life, and the screens where they see and plan it. The homelab keeps the records and runs the work. The owner opens the Swift apps, and new screens in them start as web pages.
+It owns one thing: the tools around the owner's life, and the screens where they see and plan it. The homelab keeps the records and runs the work. The owner opens the Swift apps. A web page is a screen in them where it does the job better.
 
 ## Knowledge in the vault, life in Sjel
 
@@ -39,8 +39,9 @@ It owns one thing: the tools around the owner's life, and the screens where they
 
 ## Web screens inside the Swift apps
 
-- Native is preferred. A new screen still starts as a web page, because a Swift change takes long to build and to release. The Swift apps show the page.
-- Native screens stay, and a web page is added beside them, also for the same job. A settled page may move to Swift later.
+- The best fit decides. Native where it shows something better or has better functions. Web where a library, the technique or the interface gives a better result, and for quick trials.
+- The apps show single web pages beside their native screens, never the whole web app with its own menu.
+- A web page stays until its native version is really good enough. A native screen also stays.
 - The iPhone comes first, then the Mac. Both show the same records and share their parts. The Watch and widgets carry the moments that need no app.
 - The apps do what only native ones can: open at once, look at home on the device, and use sensors, sleep, sound, live travel and Photos.
 - What the owner needs on the way also works without a network, from a copy that shows its age. That part starts small and grows.

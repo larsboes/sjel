@@ -24,19 +24,20 @@ Look here before you make something new. The global section "Use what exists" ha
 
 ## Web or Swift
 
-Native is the goal for settled workflows. Use the [web app](web/README.md) to prototype quickly.
-Choose the surface for each feature.
+The best fit decides, for each screen. Use as much native as makes sense.
 
 | Build it in | When |
 |---|---|
-| Swift | The workflow is clear, especially for daily use, offline access and device features. Improve the existing native screen first. |
-| Web | The interaction still needs rapid experiments, or a specialist web library does the job better than native tools. |
+| Swift | Native shows it better or has better functions for it: daily use, offline, sensors, sound, widgets, Siri, a system look. This is the default for a settled workflow. |
+| Web, shown inside the apps | A web library or another advantage in technique, interface or use gives a better result, such as a map, a graph, 3D or a free canvas. |
+| Web first | The interaction still needs quick trials. Move it to Swift when it settles and native does it better. |
 
-- Keep the existing web app stable and usable. Maintain access, data compatibility and fixes.
-- Move proven workflows into Swift as they settle. Share the server and records. Avoid building two parallel interfaces by default.
-- Keep a specialist web view where it helps, such as an interactive graph. Document the reason in the tool README.
-- Both apps expose the whole app through [Web](web/README.md#the-web-app-in-the-apps). Do not add a switch for each page.
-- Keep native screens and their defaults unless the owner asks for a change.
+- **One page at a time.** The apps show a web page as a screen [beside its native neighbour](web/README.md#single-web-screens), without the menu of the web app. Do not add an entry for the whole web app again.
+- **A web page stays until its native screen is really good enough.** That holds for every page. Compare both side by side: looks, functions, speed, offline. Port what the web page does better first. Then the owner decides.
+- **A native screen also stays** until the owner asks for its removal.
+- **Say why a page is web** in the table of [Single web screens](web/README.md#single-web-screens). A page without a reason is the next one to port.
+- Share the server and the records. A rule about the records lives on the server.
+- The browser keeps the whole web app with its menu, for prototypes and other computers.
 
 Personal data and settings never go into this repository, also not as an example or a default. [This repository is public](#this-repository-is-public) names their homes.
 

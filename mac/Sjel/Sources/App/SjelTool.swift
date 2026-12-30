@@ -13,9 +13,9 @@ extension Notification.Name {
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
     case today
-    case photoReview, calendarReview, week, tasks, documents, finance, investments
+    case photoReview, calendarReview, week, tasks, projects, documents, finance, investments
     case life, people, soundscape, sonyHeadphones, trip, planner, graph, places, rooms, roomsWeb, gear, wishlist, media
-    case appsInventory, services, homelab, atlas, agents
+    case appsInventory, services, homelab, atlas, techMap, agents
     /// Opens the Settings window.
     case systemPermissions
 
@@ -88,7 +88,9 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .places: page(.places, .home)
         case .roomsWeb: page(.rooms, .home)
         case .wishlist: page(.wishlist, .home)
+        case .projects: page(.projects, .review)
         case .atlas: page(.atlas, .system)
+        case .techMap: page(.map, .system)
         case .systemPermissions:
             // The Sjel menu already has Settings.
             SjelToolInfo(name: "permissions", title: "Settings", symbol: "gearshape", group: nil, shortcut: SjelShortcut(","), route: .today,
@@ -120,6 +122,7 @@ enum SjelTool: String, Hashable, CaseIterable {
                 SjelRowTab(title: "Graph", tool: .graph), SjelRowTab(title: "Places", tool: .places)],
         .rooms: [SjelRowTab(title: "Scans", tool: .rooms), SjelRowTab(title: "3D", tool: .roomsWeb)],
         .gear: [SjelRowTab(title: "Gear", tool: .gear), SjelRowTab(title: "Wishlist", tool: .wishlist)],
+        .atlas: [SjelRowTab(title: "Atlas", tool: .atlas), SjelRowTab(title: "Technology Map", tool: .techMap)],
         .soundscape: [SjelRowTab(title: "Soundscape", tool: .soundscape), SjelRowTab(title: "Headphones", tool: .sonyHeadphones)],
         .appsInventory: AppInventoryView.TopSection.allCases.map { SjelRowTab(title: $0.rawValue, tool: .appsInventory, section: $0) },
     ]

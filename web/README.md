@@ -457,14 +457,37 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 the fields of a record from [fields.ts](src/lib/server/records/fields.ts). `ABOUT` in [data.ts](src/lib/server/atlas/data.ts) adds only the
 names, and the links that the database does not enforce. A test fails when a table has no entry there. The page shows no value of a record.
 
-## The web app in the apps
+## Single web screens
 
-**Web** in Sjel for Mac and in the Library of the iPhone shows this whole app, with its own menu. A new page here needs no new version of the apps.
-[`SjelWebScreen`](../sjel-kit/Sources/SjelKit/SjelWebScreen.swift) draws it.
+The iPhone and Mac apps show single pages of this app as screens beside their native ones. The [rule](../AGENTS.md#web-or-swift) says when.
+[`SjelWebArea`](../sjel-kit/Sources/SjelKit/SjelWebArea.swift) lists the pages, and [`SjelWebScreen`](../sjel-kit/Sources/SjelKit/SjelWebScreen.swift) draws them.
 
-- **After a release** the [layout](src/routes/+layout.svelte) loads the new version when the owner comes back to the window, or with the next page.
+| Page | iPhone | Mac | Why web |
+|---|---|---|---|
+| Life | Library | Sidebar | The board is a free canvas (Svelte Flow). Goals and the review have no native screen yet |
+| Calendar | Today → Calendar | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
+| Tasks | Today → Tasks | Sidebar | Create, steps, search and filters. Native only lists and ticks |
+| Trips | Travel | Trip → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
+| Explore | Travel → Explore | Trip → Graph | Graph and path search |
+| Places | Travel → Saved Places | Trip → Places | Create and edit |
+| People | Library | Sidebar | No native screen yet |
+| Rooms | Library → Rooms | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
+| Wishlist | Library → Gear | Gear → Wishlist | Decide on one wish after the other |
+| Finance, Investments | Library | Finance → Investments | No native Finance on the iPhone. The Mac has no line of value against paid in |
+| Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
+| Map | Library → Map | Atlas → Technology Map | Groups with counts that open in place |
+| Atlas | Library | Sidebar | Own drawing, rarely used |
+| Security, Packages | Button on the native page | Native | The iPhone lacks finding details and all places of a package |
+| Mac | Library | Native | The iPhone has no other view of ports, packages and storage |
+
+Not shown in the apps, because native is as good or better: Home, Tools, Repositories, Gear.
+
+- **Without the menu:** the apps add `SjelScreen/` to their user agent. The [layout](src/routes/+layout.svelte) then leaves out the menu, the search
+  and the choice of light or dark ([embedded.ts](src/lib/screens/embedded.ts)). A browser and an app from before 2026-12-30 get the menu.
+  So release the web app before an app that shows a new page.
+- **Start:** each page opens where the owner left it, until the app quits. A link to a record, such as a trip, always opens that record.
+- **After a release** the layout loads the new version when the owner comes back to the window, or with the next page.
   It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
-- **Start:** it opens the page that was open last, until the app quits.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
 - **Access:** the device signs in through Tailscale, as in a browser. The view says when the homelab is away or refuses the device.
 - **Without a connection** the view shows only that message. A page that must open offline is a [screen](#screens-in-the-apps).

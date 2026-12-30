@@ -36,5 +36,8 @@ export default defineConfig({
 			}
 		})
 	],
+	// Safari 26 and Chrome 140 know light-dark(). For older ones the build replaces it with variables of the root,
+	// and then `.pane` cannot turn its own text light.
+	build: { cssTarget: ['safari26', 'chrome140'] },
 	server: { host: '127.0.0.1', port: 5180, strictPort: true }
 });

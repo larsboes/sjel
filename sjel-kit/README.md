@@ -138,7 +138,7 @@ Mac and keeps the current tab on the iPhone.
 | `sjel://vault`, `sjel://transit` | The iPhone tabs Vault and Travel |
 | `sjel://bike` | The Bike page inside Travel (iPhone) |
 | `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
-| `sjel://web` | Web: the whole [web app](../web/README.md#the-web-app-in-the-apps), a sidebar tool on the Mac, a page of the Library on the iPhone |
+| `sjel://web/<area>` | One page of the [web app](../web/README.md#single-web-screens), such as `sjel://web/life`. [`SjelWebArea`](Sources/SjelKit/SjelWebArea.swift) has the names. |
 | `sjel://homelab` | Homelab: a sidebar tool on the Mac, a sheet on the iPhone ([HomelabKit](../homelab/README.md)) |
 | `sjel://media?url=<link>` | Media, with the link in the Video tab |
 | `sjel://mac/<section>` | `needs-you`, `projects`, `stack`, `security`, `inventory`, `services`, `agents` |

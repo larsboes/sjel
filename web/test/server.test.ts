@@ -245,6 +245,13 @@ test('a journey search reaches the search service only with its header and a sma
 	}
 });
 
+test('the build keeps light-dark(), so a pane on a picture has light text also in light mode', async () => {
+	const styles = [...new Bun.Glob('client/_app/immutable/assets/*.css').scanSync(release)];
+	const all = (await Promise.all(styles.map((path) => Bun.file(join(release, path)).text()))).join('');
+	expect(all).toContain('--text:light-dark(');
+	expect(all).not.toContain('--lightningcss-');
+});
+
 test('a page inside the Swift apps has no menu', async () => {
 	const menu = 'aria-label="Areas"';
 	const page = async (agent: string) => (await get('/life', { headers: { ...ME, 'User-Agent': agent } })).text();
