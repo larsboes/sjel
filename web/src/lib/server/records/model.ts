@@ -1,0 +1,110 @@
+/**
+ * The kinds of things that this app knows, how they connect, and what may be done with them. Everything comes from the
+ * tables that the app itself uses: the fields of a record, the links of Explore and the actions. Only the names are here.
+ */
+import { connections, relations } from '#lib/explore/relations.js';
+import { ACTIONS, type Param } from './actions.js';
+import { FIELDS, KINDS, type Field, type RecordKind } from './fields.js';
+
+type About = {
+	title: string;
+	summary: string;
+	/** The records behind it: `<kind>` in `/api/records/<kind>`. The others come from plans, scans and snapshots. */
+	records?: RecordKind;
+};
+/** By the kinds of Explore. A test fails when Explore shows a kind without an entry. */
+export const ABOUT_KINDS: Record<string, Record<string, About>> = {
+	Life: {
+		trip: { title: 'Trip', summary: 'A plan with days, stops and a packing list.' },
+		event: { title: 'Event', summary: 'Something to go to, with my verdict.', records: 'events' },
+		person: { title: 'Person', summary: 'Somebody I know. Shown only when I ask for it.', records: 'people' },
+		circle: { title: 'Circle', summary: 'A company, interest or skill that people share.' },
+		goal: { title: 'Goal', summary: 'Something that I want.', records: 'goals' },
+		pin: { title: 'Pin', summary: 'A picture, line or link on the board.', records: 'pins' },
+		task: { title: 'Task', summary: 'Something to do, or an idea.', records: 'tasks' }
+	},
+	'Places and films': {
+		place: { title: 'Place', summary: 'Somewhere to go, with its position.', records: 'places' },
+		city: { title: 'City', summary: 'The city that saved places name.' },
+		country: { title: 'Country', summary: 'The country that saved places name.' },
+		destination: { title: 'Destination', summary: 'An approximate centre from a title.' },
+		film: { title: 'Film', summary: 'A film project on the Mac.' },
+		footage: { title: 'Film location', summary: 'A rounded area where a camera was.' }
+	},
+	Things: {
+		gear: { title: 'Item', summary: 'A thing that I own or want.', records: 'items' },
+		outfit: { title: 'Outfit', summary: 'Clothes that go together.', records: 'outfits' },
+		room: { title: 'Room', summary: 'Where an item is kept.' },
+		flat: { title: 'Flat', summary: 'The scans of one home.' },
+		scan: { title: 'Room scan', summary: 'What the phone measured.' }
+	},
+	Technology: {
+		project: { title: 'Project', summary: 'A repository or a project note.' },
+		technology: { title: 'Technology', summary: 'Something that projects are built with, with a verdict.' },
+		package: { title: 'Package', summary: 'An installed package with its findings.' },
+		mac: { title: 'Device', summary: 'A machine with its own packages.' }
+	}
+};
+
+export type ModelKind = {
+	id: string;
+	title: string;
+	summary: string;
+	group: string;
+	records: RecordKind | null;
+	fields: ({ name: string } & Field)[];
+	/** The names of the actions, and the address that takes them. */
+	actions: string[];
+	address: string;
+};
+export type ModelLink = {
+	relation: string;
+	label: string;
+	from: string[];
+	to: string[];
+	/** Who says so: a stored record, the app that worked it out, an inventory of the Mac, or the owner in Explore. */
+	source: 'record' | 'found' | 'inventory' | 'confirmed';
+	/** The fields that hold it, such as `goals.pins`. */
+	fields: string[];
+	explore: boolean;
+};
+export type ModelAction = { name: string; label: string; summary: string; kinds: RecordKind[]; takesFields: boolean; reversible: boolean; params: ({ name: string } & Param)[] };
+export type Model = { schema: 1; groups: string[]; kinds: ModelKind[]; links: ModelLink[]; actions: ModelAction[] };
+
+/** Every link that a field of a record makes to another record. */
+const fieldLinks = KINDS.flatMap((kind) =>
+	Object.entries(FIELDS[kind]).flatMap(([name, field]) => {
+		const to = field.of ?? (field.type === 'shelf' ? 'items' : undefined);
+		return to ? [{ kind, name, label: field.label, to }] : [];
+	})
+);
+
+export function model(): Model {
+	const about = Object.entries(ABOUT_KINDS).flatMap(([group, kinds]) => Object.entries(kinds).map(([id, one]) => ({ id, group, ...one })));
+	const nodeOf = new Map(about.flatMap(({ id, records }) => (records ? [[records, id] as const] : [])));
+	const links: ModelLink[] = [
+		...Object.entries(relations).map(([relation, rule]) => ({
+			relation, label: rule.label, from: [...rule.from], to: [...rule.to], source: rule.source, fields: 'fields' in rule ? [...rule.fields] : [], explore: true
+		})),
+		...connections.map(({ relation, label, from, to }) => ({ relation, label, from: [from], to: [to], source: 'confirmed' as const, fields: [], explore: true }))
+	];
+	// Explore does not draw these, such as the pieces of an outfit.
+	const drawn = new Set(links.flatMap((l) => l.fields));
+	for (const { kind, name, label, to } of fieldLinks)
+		if (!drawn.has(`${kind}.${name}`))
+			links.push({ relation: name, label, from: [nodeOf.get(kind)!], to: [nodeOf.get(to)!], source: 'record', fields: [`${kind}.${name}`], explore: false });
+
+	const actions = Object.entries(ACTIONS).map(([name, action]): ModelAction => ({
+		name, label: action.label, summary: action.summary, kinds: [...action.kinds], takesFields: 'fields' in action, reversible: action.reversible,
+		params: Object.entries(action.params as Record<string, Param>).map(([param, shape]) => ({ name: param, ...shape }))
+	}));
+	const kinds = about.map(({ id, title, summary, group, records = null }): ModelKind => ({
+		id, title, summary, group, records,
+		fields: records ? Object.entries(FIELDS[records]).map(([name, field]) => ({ name, ...field })) : [],
+		actions: actions
+			.filter((a) => (a.kinds.length ? records !== null && a.kinds.includes(records) : connections.some((c) => c.from === id || c.to === id)))
+			.map((a) => a.name),
+		address: id === 'person' ? '/api/records/people/actions' : '/api/actions'
+	}));
+	return { schema: 1, groups: Object.keys(ABOUT_KINDS), kinds, links, actions };
+}

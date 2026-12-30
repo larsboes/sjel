@@ -1,10 +1,18 @@
 <script lang="ts">
-	// The tables in columns. The lines only repeat what the text beside them says, so a phone and a screen reader do without.
-	import type { DataModel } from '#lib/atlas/data.js';
+	// The tables or the kinds in columns. The lines only repeat what the text beside them says, so a phone and a screen reader do without.
+	import type { Chart } from '#lib/atlas/data.js';
 
-	let { model, at, near }: { model: DataModel; at: string | null; near: ReadonlySet<string> | null } = $props();
+	let { chart, at, near, href, unit }: {
+		chart: Chart;
+		at: string | null;
+		near: ReadonlySet<string> | null;
+		/** The address that selects a box, or that selects nothing. */
+		href: (id: string | null) => string;
+		/** What a number counts, for a screen reader. */
+		unit: [one: string, many: string];
+	} = $props();
 
-	type Line = { id: string; d: string; enforced: boolean; lit: boolean };
+	type Line = { d: string; solid: boolean; lit: boolean };
 	type Box = { left: number; right: number; y: number; column: number };
 
 	let width = $state(0);
@@ -25,7 +33,7 @@
 	});
 
 	const lines = $derived(
-		model.links.flatMap((l): Line[] => {
+		chart.links.flatMap((l): Line[] => {
 			const [a, b] = [boxes.get(l.from), boxes.get(l.to)];
 			if (!a || !b || a === b) return [];
 			const lit = l.from === at || l.to === at;
@@ -38,7 +46,7 @@
 				const middle = (x + to) / 2;
 				d = `M${x} ${a.y}C${middle} ${a.y} ${middle} ${b.y} ${to} ${b.y}`;
 			}
-			return [{ id: `${l.from} ${l.to} ${l.via}`, d, enforced: l.enforced, lit }];
+			return [{ d, solid: l.solid, lit }];
 		})
 	);
 </script>
@@ -50,24 +58,26 @@
 				<path d="M1 1 7 4 1 7" fill="none" stroke="context-stroke" stroke-width="1.4" />
 			</marker>
 		</defs>
-		{#each lines as line (line.id)}
-			<path class={['line', { lit: line.lit, dim: at && !line.lit, loose: !line.enforced }]} d={line.d} marker-end="url(#data-end)" />
+		{#each lines as line, i (i)}
+			<path class={['line', { lit: line.lit, dim: at && !line.lit, loose: !line.solid }]} d={line.d} marker-end="url(#data-end)" />
 		{/each}
 	</svg>
-	{#each model.groups as group (group)}
+	{#each chart.groups as group (group)}
 		<section>
 			<h2>{group}</h2>
 			<ul role="list" data-sveltekit-reset="false">
-				{#each model.tables.filter((t) => t.group === group) as t (t.id)}
+				{#each chart.boxes.filter((t) => t.group === group) as t (t.id)}
 					<li>
 						<a
 							class={['table', { strong: t.id === at, dim: at && t.id !== at && !near?.has(t.id) }]}
-							href={t.id === at ? '/atlas/data' : `/atlas/data?at=${t.id}`}
+							href={href(t.id === at ? null : t.id)}
 							aria-current={t.id === at ? 'true' : undefined}
 							data-table={t.id}
 						>
 							<span class="name">{t.title}</span>
-							<span class="muted small number">{t.rows}<span class="visually-hidden">{t.rows === 1 ? ' row' : ' rows'}</span></span>
+							{#if t.count !== undefined}
+								<span class="muted small number">{t.count}<span class="visually-hidden"> {unit[t.count === 1 ? 0 : 1]}</span></span>
+							{/if}
 						</a>
 					</li>
 				{/each}
@@ -109,7 +119,8 @@
 		padding: 0.375rem 0.75rem;
 		border: 1px solid transparent;
 		border-radius: var(--radius-small);
-		background: var(--card);
+		/* The lines behind it do not run through the name. */
+		background: linear-gradient(var(--card), var(--card)), var(--bg);
 		box-shadow: var(--raise);
 		color: var(--text);
 		font-size: 0.9375rem;
@@ -125,7 +136,7 @@
 	}
 	.strong {
 		border-color: var(--accent);
-		background: var(--accent-soft);
+		background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg);
 	}
 	.table.dim {
 		color: var(--muted);
@@ -135,6 +146,7 @@
 		fill: none;
 		stroke: var(--control-line);
 		stroke-width: 1.25;
+		opacity: 0.7;
 	}
 	.loose {
 		stroke-dasharray: 4 4;
@@ -142,6 +154,7 @@
 	.line.lit {
 		stroke: var(--accent);
 		stroke-width: 2;
+		opacity: 1;
 	}
 	.line.dim {
 		opacity: 0.25;

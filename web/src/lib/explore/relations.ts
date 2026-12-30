@@ -1,3 +1,4 @@
+/** The links that the owner adds and removes in Explore. `explore_changes` keeps them. */
 export const connections = [
 	{ from: 'trip', to: 'person', relation: 'companion', label: 'Travelled with' },
 	{ from: 'person', to: 'place', relation: 'meeting', label: 'Met here' },
@@ -7,5 +8,42 @@ export const connections = [
 	{ from: 'trip', to: 'place', relation: 'savedPlace', label: 'Saved for trip' },
 	{ from: 'trip', to: 'place', relation: 'visit', label: 'Visited' },
 	{ from: 'room', to: 'scan', relation: 'scan', label: 'Room in scan' }
-];
+] as const;
+
+/** `record`: a field, a plan or a list says it. `found`: the app worked it out. `inventory`: a snapshot of the Mac says it. */
+type Rule = { label: string; from: readonly string[]; to: readonly string[]; source: 'record' | 'found' | 'inventory'; fields?: readonly string[] };
+/** Every other link that Explore draws. `fields` names the fields of the records that hold it. */
+export const relations = {
+	stop: { label: 'Stop', from: ['trip'], to: ['place'], source: 'record' },
+	alternative: { label: 'Alternative', from: ['trip'], to: ['place'], source: 'record' },
+	saved: { label: 'Saved for trip', from: ['trip'], to: ['place'], source: 'record' },
+	packing: { label: 'Packing list', from: ['trip'], to: ['gear'], source: 'record' },
+	goal: { label: 'Step towards', from: ['task'], to: ['goal'], source: 'record', fields: ['tasks.goal'] },
+	project: { label: 'Part of', from: ['task'], to: ['project'], source: 'record', fields: ['tasks.project'] },
+	pin: { label: 'On board', from: ['goal'], to: ['pin'], source: 'record', fields: ['goals.cover', 'goals.pins'] },
+	reference: {
+		label: 'Referenced', from: ['trip', 'place', 'person', 'gear', 'goal'],
+		to: ['trip', 'place', 'person', 'gear', 'task', 'goal', 'pin', 'event', 'scan', 'project'], source: 'record', fields: ['goals.links']
+	},
+	circle: { label: 'Shared circle', from: ['person'], to: ['circle'], source: 'found', fields: ['people.company', 'people.interests', 'people.skills'] },
+	city: { label: 'In city', from: ['place'], to: ['city'], source: 'record', fields: ['places.city'] },
+	country: { label: 'In country', from: ['place', 'city'], to: ['country'], source: 'record', fields: ['places.country'] },
+	room: { label: 'Stored in', from: ['gear'], to: ['room'], source: 'record', fields: ['items.location'] },
+	container: { label: 'Inside', from: ['gear'], to: ['gear'], source: 'record', fields: ['items.container'] },
+	object: { label: 'Measured in', from: ['gear'], to: ['scan'], source: 'record', fields: ['items.scan_object'] },
+	flat: { label: 'Scan of', from: ['scan'], to: ['flat'], source: 'record' },
+	destination: { label: 'Named destination', from: ['trip', 'film'], to: ['destination'], source: 'found' },
+	mentions: { label: 'Place mentioned', from: ['trip', 'film'], to: ['place'], source: 'found' },
+	footage: { label: 'Footage near', from: ['film'], to: ['footage'], source: 'found' },
+	mapArea: { label: 'Shown on map', from: ['film'], to: ['footage'], source: 'found' },
+	nearCity: { label: 'Near city centre', from: ['city', 'footage'], to: ['destination'], source: 'found' },
+	near: { label: 'Near area centre', from: ['footage'], to: ['place'], source: 'found' },
+	uses: { label: 'Uses', from: ['project', 'mac'], to: ['technology', 'package'], source: 'inventory' },
+	connects: { label: 'Works with', from: ['technology'], to: ['technology'], source: 'inventory' },
+	instead: { label: 'Instead of', from: ['technology'], to: ['technology'], source: 'inventory' },
+	includes: { label: 'Includes', from: ['technology'], to: ['package'], source: 'inventory' }
+} satisfies Record<string, Rule>;
+/** Explore can draw no link without a rule here, so /atlas/data and `GET /api/model` know all of them. */
+export type Relation = keyof typeof relations | (typeof connections)[number]['relation'];
+
 export const other = (edge: { from: string; to: string }, id: string) => (edge.from === id ? edge.to : edge.from);

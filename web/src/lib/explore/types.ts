@@ -1,3 +1,5 @@
+import type { Relation } from './relations.js';
+
 export type ExploreNode = {
 	id: string;
 	kind: string;
@@ -17,7 +19,7 @@ export type ExploreNode = {
 export type ExploreLink = {
 	from: string;
 	to: string;
-	relation: string;
+	relation: Relation;
 	label: string;
 	day?: string;
 	order?: number;

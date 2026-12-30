@@ -6,7 +6,7 @@ import { proposals } from './proposals.js';
 test('a possible trip is explained, and a conflicting date rules it out', () => {
 	const film = { id: 'film:b', kind: 'film', label: 'East coast', start: '2025-03', detail: '' };
 	const trip = { id: 'trip:a', kind: 'trip', label: 'East coast by rail', detail: '' };
-	const links = [
+	const links: ExploreLink[] = [
 		{ from: film.id, to: 'x', relation: 'footage', label: 'Area' },
 		{ from: 'x', to: 'p', relation: 'near', label: 'Near' },
 		{ from: trip.id, to: 'p', relation: 'stop', label: 'Stop' }

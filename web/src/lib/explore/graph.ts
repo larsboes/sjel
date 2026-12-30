@@ -1,3 +1,4 @@
+import type { Relation } from './relations.js';
 import type { ExploreLink, ExploreNode } from './types.js';
 
 /** Connections can be traced in either direction. A path is not a dependency claim. */
@@ -28,16 +29,19 @@ export function pathBetween(links: ExploreLink[], from: string, to: string): str
 	return [];
 }
 
-const priority = (e: ExploreLink) => ['film', 'companion', 'meeting'].includes(e.relation) ? 0 : e.order ?? Infinity;
+const priority = (e: Line) => ['film', 'companion', 'meeting'].includes(e.relation) ? 0 : e.order ?? Infinity;
 
+/** The kinds as the graphs group them. */
 const categories: Record<string, string> = {
 	trip: 'Trips', place: 'Places', person: 'People', circle: 'People', destination: 'Geography', city: 'Geography', country: 'Geography', film: 'Films', footage: 'Film locations',
-	room: 'Rooms', flat: 'Rooms', scan: 'Rooms', gear: 'Gear', goal: 'Goals', pin: 'Goals', task: 'Tasks',
+	room: 'Rooms', flat: 'Rooms', scan: 'Rooms', gear: 'Gear', goal: 'Goals', pin: 'Goals', task: 'Tasks', event: 'Events',
 	project: 'Projects', mac: 'Devices', technology: 'Technologies', package: 'Packages'
 };
+export const categoryOf = (kind: string) => categories[kind] ?? kind;
 
 export type Mark = ExploreNode & { count?: number };
-type Line = ExploreLink & { count: number };
+/** A spoke of an open group is no link of a record. */
+type Line = Omit<ExploreLink, 'relation'> & { relation: Relation | 'group'; count: number };
 export const PER_PAGE = 8;
 
 /** Keep the drawing small even on an installation with thousands of packages.
@@ -49,7 +53,7 @@ export function graphScene(nodes: ExploreNode[], links: ExploreLink[], selected:
 	const tracing = path.length > 1 && path.every((id) => index.has(id));
 	const clustered = !selectedNode && !tracing && nodes.length > PER_PAGE + 1;
 	const groups = new Map<string, Mark>();
-	const category = (node: ExploreNode) => '@' + (categories[node.kind] ?? node.kind);
+	const category = (node: ExploreNode) => '@' + categoryOf(node.kind);
 	if (clustered) {
 		for (const node of nodes) {
 			const id = category(node);

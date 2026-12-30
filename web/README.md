@@ -367,8 +367,8 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 ## Explore
 
-Open `/explore` from Search. Select a record and switch between Graph, Map and List. **Find a path** follows up to four links.
-Open `/explore?view=map` for locations or `/explore?tools=1` for the technology graph. The [grouped technology map](#map) still has versions and findings.
+Open `/explore` from Search. Select a record and switch between Graph, Space, Map and List. **Find a path** follows up to four links.
+Open `/explore?view=map` for locations, `/explore?view=space` for the graph in 3D or `/explore?tools=1` for the technology graph. The [grouped technology map](#map) still has versions and findings.
 
 - On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
@@ -383,6 +383,18 @@ Open `/explore?view=map` for locations or `/explore?tools=1` for the technology 
   **Named destinations** shows approximate city and country centres from titles. An itinerary mention and a nearby area remain separate.
   The interactive graph stays on the web so both apps can use the same graph layout and path search.
   Use the native iPhone map for travel, offline viewing and reviewing links.
+
+### Space
+
+Space shows every record at once and groups them by kind. Graph shows one record and its neighbours, and stays the default.
+
+- **Move:** drag to turn, scroll or pinch to zoom, drag with Shift or with two fingers to shift the picture. **Fit** shows everything again.
+- **Keyboard:** the arrow keys go to the next record, along a link where there is one. Enter selects it and Escape goes back.
+  List has the same records and links for a screen reader.
+- **Kinds** hides kinds, and can leave out records without a link. A broken ring is a finding, a ring with a dot is an urgent one.
+- [layout.ts](src/lib/explore/space/layout.ts) works out the places in a worker. The same records always get the same places.
+- [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows Graph and says why.
+- `SJEL_DEMO_LARGE=1300 bun run demo` fills the technology graph with that many invented packages.
 
 ### Film index on the Mac
 
@@ -455,7 +467,8 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 
 [types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
 
-`/atlas/data` is a class diagram of this app's database. The tables, columns, row counts and foreign keys come from the database itself, and
+`/atlas/data` shows the kinds of records, how they connect and the [actions](#actions) of each kind.
+**Tables** there is a class diagram of this app's database. The tables, columns, row counts and foreign keys come from the database itself, and
 the fields of a record from [fields.ts](src/lib/server/records/fields.ts). `ABOUT` in [data.ts](src/lib/server/atlas/data.ts) adds only the
 names, and the links that the database does not enforce. A test fails when a table has no entry there. The page shows no value of a record.
 
@@ -546,6 +559,29 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
 - **Pages:** `/people`, `/places` and `/events` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+
+### Actions
+
+An agent or a script can change records through named actions. [model.ts](src/lib/server/records/model.ts) derives the kinds, links and actions
+from the fields, the links of Explore and [actions.ts](src/lib/server/records/actions.ts). `/atlas/data` shows them.
+
+| Request | Body or answer |
+|---|---|
+| `GET /api/model` | `{ schema, groups, kinds, links, actions }`. Each kind names its fields, its actions and the address that takes them. |
+| `POST /api/actions/<name>` | `{ kind?, id, revision?, values?, preview? }`. The answer is `{ action, preview, changes, revision?, undo }`. |
+
+- **Preview is the default.** It lists each field before and after, and saves nothing. Send `"preview": false` to save.
+- **Undo:** the answer of a saved change has `undo`, an action with its body that takes the change back.
+- **The revision** is the one of the record. For `connect` and `disconnect` it is the one of the link, in `edits` of `GET /api/explore`, or 0 for a new link.
+- **People** have their own address, `/api/records/people/actions/<name>`. The other one answers 404 for them.
+- Actions use the same functions as the requests above, so ownership, revisions and history are the same.
+
+With `bun run demo 5198`, this shows what finishing an invented task changes:
+
+```sh
+curl http://127.0.0.1:5198/api/actions/finish -H 'X-Sjel: 1' -H 'Content-Type: application/json' \
+  -d '{"kind": "tasks", "id": "33333333-3333-4333-8333-333333333333", "revision": "<revision of the task>"}'
+```
 
 ## Tasks
 

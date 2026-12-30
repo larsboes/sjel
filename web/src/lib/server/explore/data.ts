@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { Places } from '#lib/gear/lists.js';
-import { connections } from '#lib/explore/relations.js';
+import { connections, relations, type Relation } from '#lib/explore/relations.js';
 import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
 import { asText, linkTarget, readItems, type Fields } from '../gear/items.js';
 import { graph } from '../map/map.js';
@@ -30,7 +30,6 @@ function pointOf(row: Row): { lat?: number; lon?: number } {
 export function technology(snapshots: SnapshotStore) {
 	const sources = loadAll(snapshots);
 	const { nodes, edges } = graph(sources);
-	const verbs = { uses: 'Uses', connects: 'Works with', instead: 'Instead of', includes: 'Includes' };
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
 	return {
 		schema: 1,
@@ -40,7 +39,7 @@ export function technology(snapshots: SnapshotStore) {
 			href: '/map?at=' + url(n.id),
 			status: n.kind === 'technology' ? verdicts.get(n.label) : undefined
 		})),
-		links: edges.map((e) => ({ ...e, source: 'Inventory', label: join(verbs[e.relation], e.version) })),
+		links: edges.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) })),
 		ages: [sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter(
 			(a) => a.state !== 'ok'
 		)
@@ -62,7 +61,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		nodes.set(id, { id, kind, label, detail, ...options });
 		return id;
 	}
-	function link(from: string, to: string, relation: string, label: string, more: Partial<ExploreLink> = {}) {
+	function link(from: string, to: string, relation: Relation, label: string, more: Partial<ExploreLink> = {}) {
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
 	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people'] : [])]) {
@@ -236,7 +235,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	for (const e of edits)
 		if (e.active) {
 			const definition = connections.find((c) => c.relation === e.relation && c.to === nodes.get(e.to)?.kind);
-			if (definition) link(e.from, e.to, e.relation, definition.label, { source: 'Confirmed' });
+			if (definition) link(e.from, e.to, definition.relation, definition.label, { source: 'Confirmed' });
 		}
 	const seen = new Set<string>();
 	const links = edges.filter((e) => {

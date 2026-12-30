@@ -2,9 +2,10 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
-	import { around, type DataField, type DataLink } from '#lib/atlas/data.js';
+	import { around, type Chart, type DataField, type DataLink } from '#lib/atlas/data.js';
 	import { href } from '#lib/atlas/view.js';
 	import { counted } from '#lib/ui/text.js';
+	import Kind from './Kind.svelte';
 	import Diagram from './Diagram.svelte';
 
 	let { data } = $props();
@@ -13,19 +14,46 @@
 	const at = $derived(byId.get(page.url.searchParams.get('at') ?? '') ?? null);
 	const lost = $derived(page.url.searchParams.has('at') && !at);
 	const links = $derived(at ? around(data.model, at.id) : null);
+	const kind = $derived(data.kinds.kinds.find((k) => k.id === page.url.searchParams.get('kind')) ?? null);
+	const noKind = $derived(page.url.searchParams.has('kind') && !kind);
+	const tables = $derived(page.url.searchParams.has('at') || page.url.searchParams.get('view') === 'tables');
+	const charts = $derived({
+		tables: {
+			groups: data.model.groups,
+			boxes: data.model.tables.map(({ id, title, group, rows }) => ({ id, title, group, count: rows })),
+			links: data.model.links.map(({ from, to, enforced }) => ({ from, to, solid: enforced }))
+		},
+		kinds: {
+			groups: data.kinds.groups,
+			boxes: data.kinds.kinds.map(({ id, title, group }) => ({ id, title, group })),
+			links: kindLinks(data.kinds)
+		}
+	} satisfies Record<string, Chart>);
+	/** One line for each pair, also when several links lead from one kind to the other. */
+	function kindLinks({ links }: typeof data.kinds): Chart['links'] {
+		const lines = new Map<string, Chart['links'][number]>();
+		for (const link of links)
+			for (const from of link.from)
+				for (const to of link.to) {
+					const line = lines.get(`${from} ${to}`) ?? { from, to, solid: false };
+					line.solid ||= link.source === 'record';
+					lines.set(`${from} ${to}`, line);
+				}
+		return [...lines.values()];
+	}
 	const title = (id: string) => byId.get(id)?.title ?? id;
 
 	let heading = $state<HTMLElement>();
 	// The answer stands above the diagram on a phone, so a choice moves there.
 	afterNavigate(async ({ from, to }) => {
-		if (!at || from?.url.pathname !== to?.url.pathname) return;
+		if (!(at || kind) || from?.url.pathname !== to?.url.pathname) return;
 		await tick();
 		heading?.focus({ preventScroll: true });
 		heading?.scrollIntoView({ block: 'nearest' });
 	});
 </script>
 
-<svelte:head><title>{at ? `${at.title} · ` : ''}Data · Atlas · Sjel</title></svelte:head>
+<svelte:head><title>{at || kind ? `${(at ?? kind)!.title} · ` : ''}Data · Atlas · Sjel</title></svelte:head>
 
 {#snippet fields(list: DataField[])}
 	<ul class="fields" role="list">
@@ -57,12 +85,35 @@
 		<p class="small"><a href="/atlas">Atlas</a></p>
 		<h1>Data</h1>
 		<p class="muted">
-			What this app keeps, read from its own database: {counted(data.model.tables.length, 'table')} and how they connect.
+			{#if tables}
+				What this app keeps, read from its own database: {counted(data.model.tables.length, 'table')} and how they connect.
+			{:else}
+				{counted(data.kinds.kinds.length, 'kind')} of things, how they connect, and what you or an agent can do with them.
+			{/if}
 		</p>
+		<nav class="segments" aria-label="What the diagram shows" data-sveltekit-reset="false">
+			<a href="/atlas/data" aria-current={tables ? undefined : 'page'}>Kinds</a>
+			<a href="/atlas/data?view=tables" aria-current={tables ? 'page' : undefined}>Tables</a>
+		</nav>
 	</header>
 
 	{#if lost}<p class="notice">There is no table with this name.</p>{/if}
+	{#if noKind}<p class="notice">There is no kind with this name.</p>{/if}
 
+	{#if !tables}
+	<div class="board">
+		<aside aria-label="Details">
+			{#if kind}
+				<h2 bind:this={heading} tabindex="-1">{kind.title}</h2>
+				<Kind model={data.kinds} {kind} />
+			{:else}
+				<h2>Pick a kind</h2>
+				<p class="muted">It shows its links, its fields and its actions. A solid line is in the records. A dashed line comes from a scan or an inventory, or you confirm it in Explore.</p>
+			{/if}
+		</aside>
+		<Diagram chart={charts.kinds} at={kind?.id ?? null} near={kind && around(charts.kinds, kind.id).near} href={(id) => (id ? `/atlas/data?kind=${id}` : '/atlas/data')} unit={['', '']} />
+	</div>
+	{:else}
 	<div class="board">
 		<aside aria-label="Details">
 			{#if at && links}
@@ -79,14 +130,15 @@
 				{/if}
 				<h3>Columns <span class="muted number">{at.fields.length}</span></h3>
 				{@render fields(at.fields)}
-				<p><a href="/atlas/data" data-sveltekit-reset="false">Show all tables</a></p>
+				<p><a href="/atlas/data?view=tables" data-sveltekit-reset="false">Show all tables</a></p>
 			{:else}
 				<h2>Pick a table</h2>
 				<p class="muted">It shows its fields and what it points to. A dashed line is a link that only the app knows.</p>
 			{/if}
 		</aside>
-		<Diagram model={data.model} at={at?.id ?? null} near={links?.near ?? null} />
+		<Diagram chart={charts.tables} at={at?.id ?? null} near={links?.near ?? null} href={(id) => (id ? `/atlas/data?at=${id}` : '/atlas/data?view=tables')} unit={['row', 'rows']} />
 	</div>
+	{/if}
 
 	{#if data.stores.length}
 	<section class="block">
@@ -114,10 +166,14 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.75rem;
 	}
+	nav {
+		width: fit-content;
+		margin-top: 1rem;
+	}
 	aside {
 		min-width: 0;
 	}
-	aside > p {
+	aside > :global(p) {
 		margin-top: 0.5rem;
 	}
 	aside h2 {
@@ -126,18 +182,18 @@
 	aside h2:not(:focus-visible) {
 		outline: none;
 	}
-	aside h3 {
+	aside :global(h3) {
 		margin: 1.25rem 0 0.25rem;
 		font-size: 0.875rem;
 	}
-	aside li {
+	aside :global(li) {
 		padding-block: 0.25rem;
 	}
-	aside li a {
+	aside :global(li a) {
 		display: inline-block;
 		padding-block: 0.125rem;
 	}
-	.fields li {
+	aside :global(.fields li) {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
@@ -145,7 +201,7 @@
 		border-top: 1px solid var(--line);
 	}
 	@media (pointer: coarse) {
-		aside li a {
+		aside :global(li a) {
 			padding-block: 0.625rem;
 		}
 	}

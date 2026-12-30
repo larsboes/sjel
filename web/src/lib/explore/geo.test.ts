@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { frame, markers } from './geo.js';
 import { journey } from './journey.js';
+import type { ExploreLink } from './types.js';
 
 const a = { id: 'a', kind: 'place', label: 'East', detail: '', lat: 20, lon: 179.8 };
 const b = { ...a, id: 'b', label: 'West', lon: -179.9 };
@@ -13,8 +14,8 @@ test('cluster nearby markers without moving a date-line trip across the globe', 
 });
 test('a repeated stop has two visits and an alternative never enters the itinerary', () => {
 	const nodes = [a, b, { id: 't', kind: 'trip', label: 'Trip', start: '2025-01-02', detail: '' }];
-	const stop = { from: 't', to: 'a', label: 'Stop', relation: 'stop' };
-	const links = [
+	const stop: ExploreLink = { from: 't', to: 'a', label: 'Stop', relation: 'stop' };
+	const links: ExploreLink[] = [
 		{ ...stop, order: 1, day: '2025-01-02' },
 		{ ...stop, order: 2, day: '2025-01-03' },
 		{ ...stop, to: 'b', relation: 'alternative' }
@@ -28,11 +29,11 @@ test('a confirmed film shares the route of a single trip, never an inferred one'
 	const trip = { id: 'trip:a', kind: 'trip', label: 'Journey', detail: '' };
 	const film = { id: 'film:a', kind: 'film', label: 'Film', detail: '' };
 	const nodes = [a, b, trip, film];
-	const links = [
+	const links: ExploreLink[] = [
 		{ from: trip.id, to: a.id, label: 'First', relation: 'stop', order: 1 },
 		{ from: film.id, to: b.id, label: 'Area', relation: 'footage' }
 	];
-	const link = { from: film.id, to: trip.id, label: 'Film of trip', relation: 'film' };
+	const link: ExploreLink = { from: film.id, to: trip.id, label: 'Film of trip', relation: 'film' };
 	expect(journey(nodes, [...links, { ...link, inferred: true }], film.id, '', '', '').places).toEqual([b]);
 	for (const id of [trip.id, film.id]) {
 		const map = journey(nodes, [...links, link], id, '', '', '');
@@ -45,7 +46,7 @@ test('named destinations fill gaps without adding a scheduled stop', () => {
 	const trip = { id: 'trip:a', kind: 'trip', label: 'East', detail: '' };
 	const dest = { ...a, kind: 'destination' };
 	const nodes = [dest, b, trip];
-	const links = [{ from: trip.id, to: a.id, label: 'Named', relation: 'destination' }];
+	const links: ExploreLink[] = [{ from: trip.id, to: a.id, label: 'Named', relation: 'destination' }];
 	const show = (layer: string) => journey(nodes, links, trip.id, '', layer, '');
 	expect(show('').places).toEqual([dest]);
 	expect(show('').line).toEqual([]);
