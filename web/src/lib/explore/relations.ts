@@ -54,4 +54,8 @@ export type Source = (typeof SOURCES)[number];
 export const sourceOf = ({ relation, inferred }: { relation: Relation; inferred?: boolean }): Source =>
 	inferred ? 'found' : Object.hasOwn(relations, relation) ? relations[relation as keyof typeof relations].source : 'confirmed';
 
+/** The reason, the day and the source of a link, as the details and the graph write it. */
+export const reason = (e: { label: string; day?: string; inferred?: boolean; source?: string }): string =>
+	[e.label, e.day, e.inferred ? 'Suggested' : e.source === 'Record' ? '' : e.source].filter(Boolean).join(' · ');
+
 export const other = (edge: { from: string; to: string }, id: string) => (edge.from === id ? edge.to : edge.from);

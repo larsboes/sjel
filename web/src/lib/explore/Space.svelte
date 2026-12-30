@@ -1,49 +1,61 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { Direction } from '../../routes/map/scene.js';
 	import Graph from './Graph.svelte';
+	import './hues.css';
+	import { reason } from './relations.js';
 	import type { Colours, Glance, SpaceScene } from './space/scene.js';
-	import { bodiesOf, weave, type Web } from './space/view.js';
+	import { bodiesOf, weave, type Point, type Web } from './space/view.js';
 	import type { ExploreLink, ExploreNode } from './types.js';
 
-	let { nodes, links, selected, path, onselect, onback }: {
+	let { nodes, links, shown, sources, found, selected, path, flat = $bindable(), onselect, onback, children }: {
 		nodes: ExploreNode[];
 		links: ExploreLink[];
+		/** The records and the sources of links that the filters let through. The others keep their places. */
+		shown: ReadonlySet<string>;
+		sources: number;
+		/** What a search found. The rest recedes. */
+		found?: ReadonlySet<string>;
 		selected: string;
 		path: string[];
+		flat: boolean;
 		onselect: (id: string) => void;
 		onback: () => void;
+		/** What the page puts into the upper left corner. */
+		children?: Snippet;
 	} = $props();
 
-	/** Pixels of the picture from which the legend has room beside it. */
+	/** Pixels of the picture from which the buttons do not cover it. */
 	const WIDE = 640;
+	/** Names in the list of a drawn area before its last line counts the rest. */
+	const LISTED = 60;
 	let canvas = $state<HTMLCanvasElement>();
 	let names = $state<HTMLElement>();
 	let probe = $state<HTMLElement>();
 	let card = $state<HTMLElement>();
+	let controls = $state<HTMLElement>();
+	let depth = $state<HTMLElement>();
+	let corner = $state<HTMLElement>();
+	let list = $state<HTMLElement>();
 	let scene = $state.raw<SpaceScene>();
-	let placed = $state.raw<{ web: Web; places: Float32Array }>();
+	let placed = $state.raw<{ web: Web; places: Float32Array; flat: boolean }>();
 	let problem = $state('');
-	let hidden = $state.raw<ReadonlySet<string>>(new Set());
-	let linkedOnly = $state(false);
-	let open = $state(false);
-	let legend = $state<HTMLElement>();
-	let at = $state(-1);
+	let glance = $state.raw<Glance | null>(null);
+	let drawing = $state(false);
+	let shape = $state.raw<Point[]>([]);
+	/** The records inside of the drawn area. */
+	let area = $state.raw<string[]>([]);
 
 	const web = $derived(weave(nodes, links));
-	const areas = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const area of web.areas) counts.set(area, (counts.get(area) ?? 0) + 1);
-		return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-	});
-	const alone = $derived(web.around.some((a) => !a.length));
-	const findings = $derived(nodes.some((n) => n.findings && !n.urgent));
-	const urgent = $derived(nodes.some((n) => n.urgent));
+	const kinds = $derived([...new Set(web.areas)]);
 	/** The scene counts in the records that it shows, which can be older than the ones that are still being arranged. */
 	const drawn = $derived(placed?.web ?? web);
-	const pointed = $derived(drawn.nodes[at]);
-	const empty = $derived(areas.length > 0 && areas.every((a) => hidden.has(a.name)));
+	const pointed = $derived(glance && 'node' in glance ? drawn.nodes[glance.node] : undefined);
+	const held = $derived(glance && 'line' in glance ? drawn.links[glance.line] : undefined);
+	const around = $derived(pointed ? drawn.around[drawn.index.get(pointed.id)!]!.filter(({ line }) => drawn.sources[line]! & sources).length : 0);
+	const inside = $derived(area.flatMap((id) => { const at = web.index.get(id); return at === undefined || !shown.has(id) ? [] : [{ ...web.nodes[at]!, area: web.areas[at]! }]; }));
 	const linked = (count: number) => (count === 1 ? '1 link' : `${count} links`);
+	const labelOf = (id: string) => drawn.nodes[drawn.index.get(id)!]?.label;
 
 	/** The browser resolves light and dark. The scene needs plain numbers. */
 	function colours(): Colours {
@@ -54,7 +66,7 @@
 		};
 		return {
 			accent: read('var(--accent)'), warn: read('var(--warn)'), danger: read('var(--danger)'), text: read('var(--text)'),
-			areas: new Map(areas.map(({ name }) => [name, read('var(--hue)', name)])),
+			areas: new Map(kinds.map((name) => [name, read('var(--hue)', name)])),
 			dark: read('light-dark(#ffffff, #000000)') === 'rgb(0, 0, 0)'
 		};
 	}
@@ -66,7 +78,6 @@
 
 	onMount(() => {
 		let gone = false;
-		open = canvas!.clientWidth >= WIDE;
 		const dark = matchMedia('(prefers-color-scheme: dark)');
 		const repaint = () => scene?.setColours(colours());
 		const theme = new MutationObserver(repaint);
@@ -76,13 +87,15 @@
 			scene = new SpaceScene(canvas!, names!, colours(), {
 				select: (id) => onselect(id),
 				glance: show,
-				lost: () => fail('The graphics card stopped the 3D view, so this is the flat graph.')
+				drawing: (points) => (shape = [...points]),
+				drawn: (ids) => ([area, drawing] = [ids, false]),
+				lost: () => fail('The graphics card stopped the picture, so this is the small graph.')
 			});
 			dark.addEventListener('change', repaint);
 			theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 		})().catch((error) => {
 			console.warn(error);
-			if (!gone) fail('This browser cannot draw in 3D, so this is the flat graph.');
+			if (!gone) fail('This browser cannot draw the whole graph, so this is the small one.');
 		});
 		return () => {
 			gone = true;
@@ -92,41 +105,52 @@
 		};
 	});
 
+	/** The places of the plane and of the space, so that a change between them does not work them out again. */
+	const known = new WeakMap<Web, Map<boolean, Float32Array>>();
 	/** The places come from a worker, so the page answers while it works. The same records keep their places. */
 	$effect(() => {
-		const now = web;
+		const [now, plane] = [web, flat];
+		const places = known.get(now)?.get(plane);
+		if (places) {
+			placed = { web: now, places, flat: plane };
+			return;
+		}
 		const worker = new Worker(new URL('./space/layout.worker.ts', import.meta.url), { type: 'module' });
-		worker.onmessage = ({ data }: MessageEvent<Float32Array>) => (placed = { web: now, places: data });
-		worker.onerror = () => fail('The 3D view could not arrange the records, so this is the flat graph.');
-		worker.postMessage({ bodies: bodiesOf(now), pairs: now.pairs });
+		worker.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+			known.set(now, (known.get(now) ?? new Map()).set(plane, data));
+			placed = { web: now, places: data, flat: plane };
+		};
+		worker.onerror = () => fail('The page could not arrange the records, so this is the small graph.');
+		worker.postMessage({ bodies: bodiesOf(now), pairs: now.pairs, flat: plane });
 		return () => worker.terminate();
 	});
 	$effect(() => {
 		if (!scene || !placed) return;
 		scene.setColours(colours());
-		scene.setWeb(placed.web, placed.places);
+		scene.setWeb(placed.web, placed.places, placed.flat);
 	});
-	/** An open legend beside the picture needs its own room. On a phone it lies over it, and the buttons get the room. */
+	/** On a phone the buttons lie over the picture, so it leaves them some room. A selection can change them. */
 	$effect(() => {
-		if (!scene || !legend || !canvas) return;
-		const wide = canvas.clientWidth >= WIDE;
-		scene.setInset({ left: wide && open ? legend.offsetLeft + legend.offsetWidth : 0, bottom: wide ? 0 : 52 });
+		if (!scene || !controls || !depth || !corner) return;
+		const box = ({ offsetLeft, offsetTop, offsetWidth: w, offsetHeight: h }: HTMLElement, key: string) => ({ key, x: offsetLeft + w / 2, y: offsetTop, w, h });
+		void [flat, selected];
+		scene.setCovered(canvas!.clientWidth >= WIDE ? 76 : 124, [box(controls, '@controls'), box(depth, '@depth'), box(list ?? corner, '@corner')]);
 	});
-	$effect(() => scene?.setLook({ selected, path, hidden, linkedOnly }));
+	$effect(() => scene?.setLook({ selected, path, shown, sources, found: area.length ? new Set(area) : found }));
+	$effect(() => scene?.setDrawing(drawing && flat));
 
-	/** Follows the record while the view turns. */
-	function show(glance: Glance | null) {
-		at = glance?.node ?? -1;
-		if (!glance || !card || !canvas) return;
+	/** Follows the record while the view moves. */
+	function show(next: Glance | null) {
+		glance = next;
+		if (!next || !card || !canvas) return;
 		const { clientWidth: width, clientHeight: height } = canvas;
-		const left = glance.x + glance.r + 12 + 240 > width;
-		const x = left ? Math.max(8, glance.x - glance.r - 12) : glance.x + glance.r + 12;
-		card.style.transform = `translate(${x.toFixed(1)}px, ${Math.min(height - 60, Math.max(48, glance.y)).toFixed(1)}px) translate(${left ? '-100%' : '0'}, -50%)`;
+		const left = next.x + next.r + 12 + 260 > width;
+		const x = left ? Math.max(8, next.x - next.r - 12) : next.x + next.r + 12;
+		card.style.transform = `translate(${x.toFixed(1)}px, ${Math.min(height - 60, Math.max(48, next.y)).toFixed(1)}px) translate(${left && next.x > 280 ? '-100%' : '0'}, -50%)`;
 	}
-	function toggle(area: string) {
-		const next = new Set(hidden);
-		if (!next.delete(area)) next.add(area);
-		hidden = next;
+	function choose(id: string) {
+		area = [];
+		onselect(id);
 	}
 
 	const ways: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
@@ -140,132 +164,109 @@
 		else if (event.key === '+' || event.key === '=') scene.zoom(1.4);
 		else if (event.key === '-') scene.zoom(1 / 1.4);
 		else if (event.key === '0') scene.reset();
-		else if (event.key === 'Escape') onback();
-		else return;
+		else if (event.key === 'Escape') {
+			if (drawing || area.length) [drawing, area] = [false, []];
+			else onback();
+		} else return;
 		event.preventDefault();
 		event.stopPropagation();
 	}
 </script>
 
 {#if problem}
-	<div class="flat">
+	<div class="small-graph">
 		<p class="small" role="status">{problem}</p>
-		<Graph {nodes} {links} {selected} {path} {onselect} />
+		<Graph nodes={nodes.filter((n) => shown.has(n.id))} links={links.filter((l) => shown.has(l.from) && shown.has(l.to))} {selected} {path} {onselect} />
 	</div>
 {:else}
-	<div class="space" data-ready={scene && placed ? '' : undefined}>
+	<div class="space hues" data-ready={scene && placed ? '' : undefined}>
 		<span bind:this={probe} hidden></span>
 		<!-- An application, so that a screen reader leaves the arrow keys to it. The list has the same records and links. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_interactive_element_to_noninteractive_role -->
-		<canvas bind:this={canvas} tabindex="0" role="application" aria-label="{nodes.length} records and their links in 3D" aria-describedby="space-help" onkeydown={key}></canvas>
+		<canvas bind:this={canvas} tabindex="0" role="application" aria-label="{nodes.length} records and their links{flat ? '' : ' in 3D'}" aria-describedby="space-help" onkeydown={key}></canvas>
 		<div class="names" bind:this={names} aria-hidden="true"></div>
-		<div class={['card glass', { on: pointed && pointed.id !== selected }]} bind:this={card} aria-hidden="true">
+		{#if shape.length}<svg class="shape" aria-hidden="true"><path d="M{shape.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}Z" /></svg>{/if}
+		<div class={['card glass', { on: held || (pointed && pointed.id !== selected) }]} bind:this={card} aria-hidden="true">
 			{#if pointed}
 				<strong>{pointed.label}</strong>
-				<span class="small"><i data-area={drawn.areas[at]}></i>{pointed.kind}{#if pointed.detail}&ensp;{pointed.detail}{/if}</span>
+				<span class="small"><i data-area={drawn.areas[drawn.index.get(pointed.id)!]}></i>{pointed.kind}{#if pointed.detail}&ensp;{pointed.detail}{/if}</span>
 				<span class="small muted">
-					{linked(drawn.around[at]!.length)}{#if pointed.findings}&ensp;·&ensp;{pointed.findings} {pointed.findings === 1 ? 'finding' : 'findings'}{pointed.urgent ? ', urgent' : ''}{/if}
+					{linked(around)}{#if pointed.findings}&ensp;·&ensp;{pointed.findings} {pointed.findings === 1 ? 'finding' : 'findings'}{pointed.urgent ? ', urgent' : ''}{/if}
 				</span>
+			{:else if held}
+				{#each held.slice(0, 4) as link}<strong>{reason(link)}</strong>{/each}
+				{#if held.length > 4}<span class="small muted">and {held.length - 4} more</span>{/if}
+				<span class="small muted">{labelOf(held[0]!.from)} → {labelOf(held[0]!.to)}</span>
 			{/if}
 		</div>
 		{#if !placed}<p class="over small muted" role="status">Arranging {nodes.length} records…</p>
-		{:else if empty}<p class="over small muted" role="status">Every kind is hidden.</p>{/if}
+		{:else if !shown.size}<p class="over small muted" role="status">The filter hides every record.</p>
+		{:else if drawing}<p class="hint small glass" role="status">Draw around records</p>{/if}
 
-		<details class="legend glass" bind:open bind:this={legend}>
-			<summary>Kinds{#if hidden.size}<span class="muted small">{hidden.size} hidden</span>{/if}</summary>
-			<div class="kinds" role="group" aria-label="Kinds to show">
-				{#each areas as { name, count } (name)}
-					<button type="button" aria-pressed={!hidden.has(name)} onclick={() => toggle(name)}>
-						<i data-area={name}></i><span>{name}</span><span class="number muted">{count}</span>
+		<div class="corner" bind:this={corner}>{#if !area.length}{@render children?.()}{/if}</div>
+		{#if area.length}
+			<section class="inside glass" bind:this={list} aria-label="Inside the drawn area">
+				<header>
+					<h3>{inside.length} {inside.length === 1 ? 'record' : 'records'}</h3>
+					<button class="button icon" aria-label="Close the list" onclick={() => (area = [])}>
+						<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
 					</button>
-				{/each}
-			</div>
-			{#if alone || findings || urgent}
-				<div class="more">
-					{#if alone}
-						<label><input type="checkbox" bind:checked={linkedOnly} />Only linked records</label>
-					{/if}
-					{#if findings || urgent}
-						<p class="small muted">
-							{#if findings}<span><svg viewBox="0 0 16 16" class="warn" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke-dasharray="3.6 2.7" /></svg>Finding</span>{/if}
-							{#if urgent}<span><svg viewBox="0 0 16 16" class="danger" aria-hidden="true"><circle cx="8" cy="8" r="6" /><circle cx="12.4" cy="3.6" r="2" class="full" /></svg>Urgent</span>{/if}
-						</p>
-					{/if}
-				</div>
+				</header>
+				<ul>
+					{#each inside.slice(0, LISTED) as one (one.id)}
+						<li><button onclick={() => choose(one.id)}><i data-area={one.area}></i><span>{one.label}</span></button></li>
+					{/each}
+					{#if inside.length > LISTED}<li class="small muted">and {inside.length - LISTED} more</li>{/if}
+				</ul>
+			</section>
+		{/if}
+		<div class="segments glass depth" bind:this={depth} role="radiogroup" aria-label="Dimensions">
+			<label><input type="radio" name="depth" value={true} bind:group={flat} />2D</label>
+			<label><input type="radio" name="depth" value={false} bind:group={flat} />3D</label>
+		</div>
+		<div class="controls glass" bind:this={controls}>
+			{#if flat}
+				<button class="button icon" aria-label="Draw around records" title="Draw around records (Shift and drag)" aria-pressed={drawing} onclick={() => (drawing = !drawing)}>
+					<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><ellipse cx="12.5" cy="10" rx="8.5" ry="5.5" stroke-dasharray="3.2 2.6" /><path d="M7 14.5c-2 .6-2.6 2-1.3 2.8s2.3.9 1.800 3.200" /></svg>
+				</button>
 			{/if}
-		</details>
-		<div class="controls">
-			<div class="glass zoom">
-				<button class="button icon" aria-label="Zoom out" onclick={() => scene?.zoom(1 / 1.5)}>−</button>
-				<button class="button quiet" onclick={() => scene?.reset()}>Fit</button>
-				<button class="button icon" aria-label="Zoom in" onclick={() => scene?.zoom(1.5)}>+</button>
-			</div>
+			<button class="button icon" aria-label="Zoom out" onclick={() => scene?.zoom(1 / 1.6)}>−</button>
+			<button class="button quiet" onclick={() => scene?.reset()}>Fit</button>
+			<button class="button icon" aria-label="Zoom in" onclick={() => scene?.zoom(1.6)}>+</button>
 		</div>
 		<p id="space-help" class="visually-hidden">
 			The arrow keys go to the next record along the links, Enter selects it and Escape goes back. Plus, minus and 0 zoom. The List view has the same records.
 		</p>
-		<p class="visually-hidden" role="status">{pointed ? `${pointed.label}, ${pointed.kind}, ${linked(drawn.around[at]!.length)}` : ''}</p>
+		<p class="visually-hidden" role="status">{pointed ? `${pointed.label}, ${pointed.kind}, ${linked(around)}` : ''}</p>
 	</div>
 {/if}
 
 <style>
-	.flat {
+	.small-graph {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
 		height: 100%;
 	}
-	.flat p {
+	.small-graph p {
 		padding: 0.75rem 1rem;
 	}
 	.space {
+		/* What surrounds a name, so that it reads on points and lines. */
+		--halo: light-dark(#f4f9fa, #0b1a20);
 		position: relative;
 		overflow: hidden;
 		height: 100%;
 		border-radius: var(--radius);
-		background: radial-gradient(ellipse 75% 70% at 50% 46%, light-dark(rgb(255 255 255 / 0.62), rgb(86 150 160 / 0.13)), transparent),
-			light-dark(rgb(255 255 255 / 0.2), rgb(3 10 14 / 0.42));
+		background: radial-gradient(ellipse 75% 70% at 50% 46%, light-dark(rgb(255 255 255 / 0.62), rgb(70 140 170 / 0.12)), transparent),
+			linear-gradient(155deg, light-dark(rgb(255 255 255 / 0.2), rgb(6 34 42 / 0.62)), light-dark(rgb(255 255 255 / 0.2), rgb(13 14 38 / 0.66)));
 		box-shadow: var(--raise);
-	}
-	/* Calm colours beside the one accent. They name a kind and never a state. The legend and the names say the same. */
-	.space :global([data-area]) {
-		--hue: light-dark(#6d8591, #a5bac4);
-	}
-	.space :global(:is([data-area='Trips'], [data-area='Projects'])) {
-		--hue: light-dark(#12757c, #7fe0dd);
-	}
-	.space :global(:is([data-area='Places'], [data-area='Devices'])) {
-		--hue: light-dark(#478a62, #97d6a6);
-	}
-	.space :global([data-area='People']) {
-		--hue: light-dark(#b5627d, #f2abc0);
-	}
-	.space :global(:is([data-area='Films'], [data-area='Technologies'])) {
-		--hue: light-dark(#6f63b8, #b9aef5);
-	}
-	.space :global([data-area='Film locations']) {
-		--hue: light-dark(#9187b0, #a79fc6);
-	}
-	.space :global(:is([data-area='Gear'], [data-area='Packages'])) {
-		--hue: light-dark(#4a7fb0, #97c1ea);
-	}
-	.space :global([data-area='Rooms']) {
-		--hue: light-dark(#a07a47, #dcbe90);
-	}
-	.space :global([data-area='Goals']) {
-		--hue: light-dark(#b08222, #eccb7c);
-	}
-	.space :global([data-area='Tasks']) {
-		--hue: light-dark(#76873a, #c5d48a);
-	}
-	.space :global([data-area='Events']) {
-		--hue: light-dark(#a05a99, #dfa6da);
 	}
 	canvas {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
-		/* A finger turns the view. The page around it scrolls, and the stage always leaves some of it. */
+		/* A finger moves the view. The page around it scrolls, and the stage always leaves some of it. */
 		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
@@ -301,32 +302,27 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		opacity: 0;
-		text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg);
+		text-shadow: 0 0 2px var(--halo), 0 0 5px var(--halo), 0 0 9px var(--halo);
 	}
 	.names :global(span[data-on]) {
 		opacity: 1;
 	}
+	.names :global(span[data-on][data-quiet]) {
+		opacity: 0.45;
+	}
 	.names :global(span[data-group]) {
-		background: light-dark(rgb(250 253 253 / 0.72), rgb(10 20 25 / 0.62));
-		color: color-mix(in oklab, var(--hue) 45%, var(--text));
+		color: color-mix(in oklab, var(--hue) 38%, var(--text));
 		font-size: 0.875rem;
-		font-weight: 640;
-		line-height: 1.5rem;
-		text-shadow: none;
+		font-weight: 660;
+		line-height: 1.5;
+		letter-spacing: -0.015em;
+		text-shadow: 0 0 2px var(--halo), 0 0 5px var(--halo), 0 0 9px var(--halo), 0 0 16px var(--halo);
 	}
 	.names :global(span[data-chosen]) {
 		background: var(--accent);
 		color: var(--on-accent);
 		font-weight: 620;
 		text-shadow: none;
-	}
-	i {
-		display: inline-block;
-		flex: none;
-		width: 0.625rem;
-		height: 0.625rem;
-		border-radius: 50%;
-		background: radial-gradient(circle at 34% 30%, color-mix(in oklab, var(--hue), white 55%), var(--hue) 62%);
 	}
 	.card {
 		position: absolute;
@@ -363,124 +359,110 @@
 		text-align: center;
 		pointer-events: none;
 	}
-	.legend {
+	.shape {
 		position: absolute;
-		bottom: 0.625rem;
-		left: 0.625rem;
-		max-width: calc(100% - 1.25rem);
-		max-height: calc(100% - 1.25rem);
-		overflow: auto;
-		border-radius: 1.375rem;
-		background: var(--glass);
-		box-shadow: var(--raise);
-		font-size: 0.875rem;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
 	}
-	summary {
+	.shape path {
+		fill: color-mix(in oklab, var(--accent) 9%, transparent);
+		stroke: var(--accent);
+		stroke-width: 1.5;
+		stroke-dasharray: 5 4;
+		stroke-linejoin: round;
+	}
+	.hint {
+		position: absolute;
+		top: 0.625rem;
+		left: 50%;
+		translate: -50%;
+		padding: 0.375rem 0.875rem;
+		border-radius: 2rem;
+		background: var(--glass-strong);
+		box-shadow: var(--raise);
+	}
+	.inside {
+		position: absolute;
+		top: 0.625rem;
+		bottom: 4rem;
+		left: 0.625rem;
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		width: min(15.5rem, 62%);
+		height: fit-content;
+		max-height: calc(100% - 4.625rem);
+		border-radius: 1.375rem;
+		background: var(--glass-strong);
+		box-shadow: var(--shadow);
+	}
+	.inside header {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		min-height: 2.75rem;
-		padding: 0 1rem 0 0.875rem;
-		font-weight: 580;
-		cursor: pointer;
+		justify-content: space-between;
+		padding: 0.25rem 0.25rem 0 1rem;
 	}
-	.legend[open] {
-		width: 12.5rem;
-		background: var(--glass-strong);
+	.inside ul {
+		overflow: auto;
+		padding: 0 0.375rem 0.5rem;
+		scrollbar-width: thin;
 	}
-	.kinds {
-		display: grid;
-		padding: 0 0.375rem 0.375rem;
+	.inside li.small {
+		padding: 0.5rem 0.625rem;
 	}
-	.kinds button {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+	.inside li button {
+		display: flex;
 		align-items: center;
 		gap: 0.625rem;
-		min-height: max(1.75rem, calc(var(--target) - 0.5rem));
-		padding: 0 0.625rem;
+		width: 100%;
+		min-height: var(--target);
+		padding: 0.25rem 0.625rem;
 		border: 0;
 		border-radius: 0.875rem;
 		background: none;
 		text-align: left;
+		font-size: 0.9375rem;
+		line-height: 1.25;
 		cursor: pointer;
 	}
-	.kinds button[aria-pressed='false'] {
-		color: var(--muted);
+	.inside li button:hover {
+		background: var(--fill);
 	}
-	.kinds button[aria-pressed='false'] i {
-		background: none;
-		box-shadow: inset 0 0 0 1.5px var(--control-line);
+	.corner {
+		position: absolute;
+		top: 0.625rem;
+		left: 0.625rem;
+		max-width: calc(100% - 9.5rem);
 	}
-	.kinds button[aria-pressed='false'] span:nth-child(2) {
-		text-decoration: line-through;
-		text-decoration-color: var(--control-line);
-	}
-	@media (hover: hover) {
-		.kinds button:hover {
-			background: var(--fill);
-		}
-	}
-	.more {
-		display: grid;
-		gap: 0.375rem;
-		margin: 0 1rem;
-		padding: 0.625rem 0 0.75rem;
-		border-top: 1px solid var(--line);
-	}
-	.more label {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: calc(var(--target) - 0.5rem);
-		cursor: pointer;
-	}
-	.more input {
-		accent-color: var(--accent);
-	}
-	.more p {
-		display: flex;
-		gap: 1rem;
-	}
-	.more p span {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-	}
-	.more svg {
-		width: 1rem;
-		height: 1rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.75;
-	}
-	.warn {
-		color: var(--warn);
-	}
-	.danger {
-		color: var(--danger);
-	}
-	.full {
-		fill: currentColor;
+	.depth {
+		position: absolute;
+		top: 0.625rem;
+		right: 0.625rem;
+		border-radius: 1.5rem;
+		background: var(--glass);
+		box-shadow: var(--raise);
 	}
 	.controls {
 		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
-	}
-	.zoom {
+		right: 0.625rem;
+		bottom: 0.625rem;
 		display: flex;
 		align-items: center;
 		border-radius: 1.625rem;
-		background: var(--glass-strong);
+		background: var(--glass);
 		box-shadow: var(--raise);
 	}
-	.zoom .button {
+	.controls .button {
 		min-width: var(--target);
 		padding: 0 0.625rem;
 	}
-	.zoom .icon {
+	.controls .icon {
 		font-size: 1.25rem;
+	}
+	.controls [aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 	.names :global(span),
 	.card {

@@ -2,7 +2,7 @@
 	import Workspace from './Workspace.svelte';
 	let { data } = $props();
 </script>
-<svelte:head><title>{data.tools ? 'Technology graph' : 'Explore'} · Sjel</title></svelte:head>
-{#key JSON.stringify([data.tools, data.at, data.version, data.view])}
+<svelte:head><title>Explore · Sjel</title></svelte:head>
+{#key JSON.stringify([data.scope, data.at, data.version, data.view, data.flat])}
 	<Workspace {data}/>
 {/key}

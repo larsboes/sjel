@@ -1,44 +1,56 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
-	import Graph from '#lib/explore/Graph.svelte';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
 	import LocalFilm from '#lib/explore/LocalFilm.svelte';
 	import { located } from '#lib/explore/geo.js';
-	import { pathBetween } from '#lib/explore/graph.js';
+	import { EVERY_SOURCE, filtered, search as searchIn } from '#lib/explore/filter.js';
+	import { categoryOf, pathBetween } from '#lib/explore/graph.js';
 	import { journey, neighbours } from '#lib/explore/journey.js';
-	import { connections } from '#lib/explore/relations.js';
+	import { join, SCOPES, type Scope } from '#lib/explore/ontology.js';
+	import { connections, reason, SOURCES } from '#lib/explore/relations.js';
 	import type { ExploreData, ExploreNode, ExploreLink } from '#lib/explore/types.js';
 	import type { life } from '#lib/server/explore/data.js';
 
 	let { data }: { data: PageData } = $props();
 	type Life = ReturnType<typeof life>;
 	type Edit = Life['edits'][number];
-	const tools = $derived(data.tools);
+	let scope = $state<Scope>(untrack(() => data.scope));
+	const tools = $derived(scope === 'Technology');
+	/** With every package, after somebody asked for them. */
+	let inventory = $state.raw<ExploreData>();
 	let local = $state.raw<Life>();
 	let people = $state(false),
 		busy = $state(false),
 		error = $state('');
 	let undo = $state<Edit>();
 	const dataset: ExploreData = $derived(local ?? data.dataset);
-	const nodes = $derived(dataset.nodes);
-	const links = $derived(dataset.links);
+	const graph = $derived(join(dataset, inventory ?? data.technology, data.bridge, scope));
+	const nodes = $derived(graph.nodes);
+	const links = $derived(graph.links);
 	const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
-	const kinds = $derived([...new Set(nodes.map((n) => n.kind))].sort());
 	const initial = untrack(() => data.at);
 	let mode = $state<string>(untrack(() => data.view));
-	/** The drawing that a record from the list opens in. */
-	let drawing = $state(untrack(() => (data.view === 'Space' ? 'Space' : 'Graph')));
-	const drawn = $derived(mode === 'Graph' || mode === 'Space');
+	let flat = $state(untrack(() => data.flat));
+	const drawn = $derived(mode === 'Graph');
+	/** The graph loads when somebody opens it, and then stays as it was left. */
+	let opened = $state(untrack(() => data.view === 'Graph'));
+	$effect(() => {
+		if (drawn) opened = true;
+	});
 	let selected = $state(initial);
 	let trip = $state(initial.startsWith('trip:') || initial.startsWith('film:') ? initial : '');
 	let year = $state(''),
 		day = $state(''),
 		layer = $state('');
+	// The search and these filters apply to every view.
 	let search = $state(''),
-		kind = $state(''),
-		filter = $state(''),
+		searching = $state(false),
+		hidden = $state.raw<ReadonlySet<string>>(new Set()),
+		sources = $state(EVERY_SOURCE),
+		linkedOnly = $state(false);
+	let filter = $state(''),
 		destination = $state(''),
 		finding = $state(false);
 	let linking = $state(false),
@@ -76,12 +88,21 @@
 	const rule = $derived(available[action]);
 	const linksHere = $derived(new Set(links.flatMap((e) => [e.from, e.to])));
 	const sorted = $derived([...nodes].sort((a, b) => a.label.localeCompare(b.label)));
+	const visible = $derived(filtered(nodes, links, { hidden, sources, linkedOnly }));
+	const hits = $derived(searchIn(nodes.filter((n) => visible.shown.has(n.id)), search));
+	/** What the search found, until somebody chooses a record. */
+	const found = $derived(searching && search.trim() ? new Set(hits.map((n) => n.id)) : undefined);
+	const areas = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const n of nodes) counts.set(categoryOf(n.kind), (counts.get(categoryOf(n.kind)) ?? 0) + 1);
+		return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+	});
+	const filters = $derived(areas.filter((a) => hidden.has(a.name)).length + SOURCES.filter((_, i) => !(sources & (1 << i))).length + Number(linkedOnly) + Number(people) + Number(Boolean(inventory)));
+	const mapped = $derived(regionPoints.filter((p) => visible.shown.has(p.id) && (!found || found.has(p.id))));
 	const matching = $derived(
-		sorted.filter(
+		(search.trim() ? hits : sorted).filter(
 			(n) =>
-				(!kind || n.kind === kind) &&
-				(!search.trim() ||
-					[n.label, n.detail, n.kind, n.status, n.group].join(' ').toLowerCase().includes(search.trim().toLowerCase())) &&
+				visible.shown.has(n.id) &&
 				(!filter ||
 					(filter === 'unlinked'
 						? !linksHere.has(n.id)
@@ -98,11 +119,14 @@
 	);
 	const linkedFilms = $derived(new Set(links.filter((e) => e.relation === 'film').map((e) => e.from)));
 	const route = $derived(journey(nodes, links, trip, year, layer, day));
-	const path = $derived(destination ? pathBetween(links, selected, destination) : []);
+	const path = $derived(destination ? pathBetween(visible.links, selected, destination) : []);
 	const proposed = $derived((dataset.suggestions ?? []).flatMap(s => {
 		const node = byId.get(s.from === selected ? s.to : s.to === selected ? s.from : '');
 		return node ? [{ ...s, node }] : [];
 	}));
+	/** How the filter names the sources of links. */
+	const KNOWN = { record: 'Written down', found: 'Worked out', inventory: 'Inventory', confirmed: 'Confirmed' };
+	let filtering = $state(false);
 	const endpoint = (withPeople: boolean) => (withPeople ? '/api/records/people/explore' : '/api/explore');
 	const choices = $derived(
 		sorted.filter((n) => n.id !== selected && n.kind === (rule?.from === record?.kind ? rule?.to : rule?.from))
@@ -143,7 +167,8 @@
 				}
 			}
 		}
-		if (fromList) mode = drawing;
+		if (fromList) mode = 'Graph';
+		searching = false;
 		empty();
 		inspector?.scrollTo(0, 0);
 	}
@@ -180,7 +205,6 @@
 			undo = undefined;
 			if (region.startsWith('person:')) region = '';
 			if (selected.startsWith('person:') || selected.startsWith('circle:')) selected = '';
-			kind = '';
 			search = '';
 			if (['meeting', 'people', 'hosts'].includes(layer)) layer = '';
 		}
@@ -225,15 +249,56 @@
 			busy = false;
 		}
 	}
+	function find() {
+		searching = true;
+		if (mode === 'Map' && hits.length) mapTrip('');
+	}
+	/** Goes to the best record, and with the next Return to the one after it. */
+	function next() {
+		const list = mode === 'List' ? matching : hits;
+		const to = list[(list.findIndex((n) => n.id === selected) + 1) % (list.length || 1)];
+		if (to) pick(to.id, mode === 'List');
+	}
+	function toggle(area: string) {
+		const rest = new Set(hidden);
+		if (!rest.delete(area)) rest.add(area);
+		hidden = rest;
+	}
+	function clearFilters() {
+		hidden = new Set();
+		sources = EVERY_SOURCE;
+		linkedOnly = false;
+	}
+	/** A record that the new scope does not have cannot stay selected. */
+	function narrow() {
+		if (selected && !byId.has(selected)) selected = '';
+		if (tools && mode === 'Map') mode = 'Graph';
+		history = [];
+		hidden = new Set();
+		filter = '';
+		empty();
+	}
+	async function togglePackages() {
+		if (inventory) return void (inventory = undefined);
+		error = '';
+		busy = true;
+		try {
+			const response = await fetch('/api/explore?technology=all', { cache: 'no-store' });
+			if (!response.ok) throw new Error('Cannot load the packages. Check the connection and try again.');
+			inventory = (await response.json()) as ExploreData;
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
 	function linkSelected() {
 		if (!target || !rule || !record) return;
 		const forward = rule.from === record.kind;
 		connect(forward ? target : selected, forward ? selected : target, rule.relation);
 	}
 	function edgeLabel(e: ExploreLink) {
-		return [e.from === selected ? '→' : '←', e.label, e.day, e.inferred ? 'Suggested' : e.source === 'Record' ? '' : e.source]
-			.filter(Boolean)
-			.join(' · ');
+		return (e.from === selected ? '→ ' : '← ') + reason(e);
 	}
 	const recent = $derived(
 		nodes.filter((n) => n.kind === 'trip' || n.kind === 'film').sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
@@ -242,11 +307,10 @@
 		tools ? nodes.filter((n) => n.findings).sort((a, b) => (b.findings ?? 0) - (a.findings ?? 0)) : recent
 	);
 	const notices = $derived(
-		'ages' in data.dataset
-			? data.dataset.ages.map((a) => a.label + ' ' + a.state).join(' · ')
-			: (local?.filmDate ?? data.dataset.filmDate)
-				? ''
-				: 'Film index unavailable'
+		[
+			...(scope === 'Life' ? [] : data.technology.ages.map((a) => a.label + ' ' + a.state)),
+			...(tools || (local?.filmDate ?? data.dataset.filmDate) ? [] : ['Film index unavailable'])
+		].join(' · ')
 	);
 </script>
 
@@ -258,35 +322,82 @@
 	</button>
 {/snippet}
 
+<svelte:window
+	onpointerdown={(e) => {
+		if (filtering && !(e.target as Element).closest('.filter')) filtering = false;
+	}}
+	onkeydown={(e) => {
+		if (filtering && e.key === 'Escape') filtering = false;
+	}}
+/>
 <div data-wide data-sveltekit-reload class="explore">
 	<div class="top">
-		<h1>{tools ? 'Technology graph' : 'Explore'}</h1>
-		<div class="segments">
-			{#each tools ? ['Graph', 'Space', 'List'] : ['Graph', 'Space', 'Map', 'List'] as v}
-				<label><input name="view" type="radio" value={v} bind:group={mode} onchange={() => drawn && (drawing = mode)} />{v}</label>
+		<h1>Explore</h1>
+		<div class="segments views">
+			{#each tools ? ['Graph', 'List'] : ['Graph', 'Map', 'List'] as v}
+				<label><input name="view" type="radio" value={v} bind:group={mode} />{v}</label>
 			{/each}
 		</div>
-		{#if tools}
-			<a href="/map">Groups</a>
-		{:else}
-			<button class="button" aria-pressed={people} disabled={busy} onclick={togglePeople}>
-				{people ? 'Hide people' : 'Show people'}
-			</button>
-		{/if}
 	</div>
 	{#if notices}<p class="muted small">{notices}</p>{/if}
 	<div class="bar">
-		<input
-			class="input"
-			type="search"
-			aria-label="Find a record"
-			placeholder={tools ? 'Find a project or package' : 'Find a record'}
-			bind:value={search}
-			oninput={() => (mode = 'List')}
-			onkeydown={(e) => {
-				if (e.key === 'Enter' && matching[0]) pick(matching[0].id, true);
-			}}
-		/>
+		<div class="find">
+			<input
+				class="input"
+				type="search"
+				aria-label="Find a record"
+				placeholder={tools ? 'Find a project or package' : 'Find a record'}
+				bind:value={search}
+				oninput={find}
+				onkeydown={(e) => {
+					if (e.key === 'Enter') next();
+				}}
+			/>
+			{#if search.trim()}<span class="small muted number" role="status">{hits.length} found</span>{/if}
+		</div>
+		<details class="filter hues" bind:open={filtering}>
+			<summary class="button" aria-label="Filter">
+				<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+				<span class="word">Filter</span>{#if filters}<span class="badge number">{filters}</span>{/if}
+			</summary>
+			<div class="sheet glass">
+				<div class="kinds" role="group" aria-label="Kinds to show">
+					{#each areas as { name, count } (name)}
+						<button type="button" aria-pressed={!hidden.has(name)} onclick={() => toggle(name)}>
+							<i data-area={name}></i><span>{name}</span><span class="number muted">{count}</span>
+						</button>
+					{/each}
+				</div>
+				<div class="sources" role="group" aria-labelledby="known">
+					<h2 id="known" class="small muted">Links</h2>
+					{#each SOURCES as source, i}
+						<label class="check"><input type="checkbox" checked={(sources & (1 << i)) !== 0} onchange={() => (sources ^= 1 << i)} />{KNOWN[source]}</label>
+					{/each}
+				</div>
+				<label class="check"><input type="checkbox" bind:checked={linkedOnly} />Only linked records</label>
+				{#if scope !== 'Life'}
+					<label class="check"><input type="checkbox" checked={Boolean(inventory)} disabled={busy} onchange={togglePackages} />Packages without findings too</label>
+				{/if}
+				{#if nodes.some((n) => n.findings || n.urgent)}
+					<p class="small muted marks">
+						<span><svg viewBox="0 0 16 16" class="warn" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke-dasharray="3.6 2.7" /></svg>Finding</span>
+						<span><svg viewBox="0 0 16 16" class="danger" aria-hidden="true"><circle cx="8" cy="8" r="6" /><circle cx="12.4" cy="3.6" r="2" class="full" /></svg>Urgent</span>
+					</p>
+				{/if}
+				<div class="actions">
+					{#if !tools}
+						<button class="button" aria-pressed={people} disabled={busy} onclick={togglePeople}>{people ? 'Hide people' : 'Show people'}</button>
+					{/if}
+					{#if scope !== 'Life'}<a class="button quiet" href="/map">Groups</a>{/if}
+					{#if hidden.size || sources !== EVERY_SOURCE || linkedOnly}<button class="button quiet" onclick={clearFilters}>Show all</button>{/if}
+				</div>
+			</div>
+		</details>
+		<div class="segments scope">
+			{#each SCOPES as v}
+				<label><input name="scope" type="radio" value={v} bind:group={scope} onchange={narrow} />{v}</label>
+			{/each}
+		</div>
 		{#if mode === 'Map'}
 			<select
 				class="input"
@@ -323,10 +434,6 @@
 				</select>
 			{/if}
 		{:else if mode === 'List'}
-			<select class="input" aria-label="Record type" bind:value={kind}>
-				<option value="">Every type</option>
-				{#each kinds as k}<option value={k}>{k}</option>{/each}
-			</select>
 			<select class="input" aria-label="Review" bind:value={filter}>
 				<option value="">All records</option>
 				<option value="unlinked">Without links</option>
@@ -337,61 +444,39 @@
 					<option value="missing">Missing coordinates</option><option value="films">Films to link</option>
 				{/if}
 			</select>
-		{:else}
-			<select class="input" aria-label="Focus record" value={selected} onchange={(e) => pick(e.currentTarget.value)}>
-				<option value="">All connections</option>
-				{#each kinds as k}
-					<optgroup label={k}>
-						{#each sorted.filter((n) => n.kind === k) as n}<option value={n.id}>
-								{n.label}{n.start ? ' · ' + n.start : ''}
-							</option>{/each}
-					</optgroup>
-				{/each}
-			</select>
-			{#if selected}
-				<button
-					class="button"
-					onclick={() => {
-						finding = !finding;
-						destination = '';
-					}}
-				>
-					{finding ? 'End path' : 'Find a path'}
-				</button>
-			{/if}
 		{/if}
 	</div>
-	{#if finding && drawn}
-		<div class="bar">
-			<select aria-label="Path destination" class="input" bind:value={destination}>
-				<option value="">Connect to…</option>
-				{#each sorted.filter((n) => n.id !== selected) as n}<option value={n.id}>{n.label} · {n.kind}</option>{/each}
-			</select>
-			{#if destination && !path.length}<p role="status">No path within four links.</p>{/if}
-		</div>
-	{/if}
 	{#if error}<p role="alert">{error}</p>{/if}
 	{#if undo}<div role="status">
 			Link {undo.active ? 'removed' : 'saved'}
 			<button class="button" disabled={busy} onclick={() => undo && save(undo)}>Undo</button>
 		</div>{/if}
 	<div class="workspace">
-		<section class={['stage panel', { turns: mode === 'Space' }]} aria-label={mode}>
-			<div hidden={mode !== 'Graph'} class="view">
-				{#if nodes.length}<Graph {nodes} {links} {selected} {path} onselect={(id) => pick(id)} />{:else}<p class="empty">
-						No records available.
-					</p>{/if}
+		<section class="stage panel" aria-label={mode}>
+			<!-- It stays while another view is open, so it is where somebody left it. -->
+			<div hidden={!drawn} class="view">
+				{#if opened && nodes.length}
+					<Space {nodes} {links} shown={visible.shown} {sources} {found} {selected} {path} bind:flat onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
+						{#if selected}
+							<div class="trace">
+								{#if finding}
+									<select aria-label="Path destination" class="input glass" bind:value={destination}>
+										<option value="">Connect to…</option>
+										{#each sorted.filter((n) => n.id !== selected) as n}<option value={n.id}>{n.label} · {n.kind}</option>{/each}
+									</select>
+								{/if}
+								<button class="button glass" onclick={() => ([finding, destination] = [!finding, ''])}>{finding ? 'End path' : 'Find a path'}</button>
+								{#if destination && !path.length}<p class="small glass" role="status">No path within four links.</p>{/if}
+							</div>
+						{/if}
+					</Space>
+				{:else if !nodes.length}<p class="empty">No records available.</p>{/if}
 			</div>
-			{#if mode === 'Space' && nodes.length}
-				<div class="view">
-					<Space {nodes} {links} {selected} {path} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))} />
-				</div>
-			{/if}
 			{#if !tools}
 				<div hidden={mode !== 'Map'} class="view">
-					{#if regionPoints.length}<World
+					{#if mapped.length}<World
 							{meetings}
-							points={regionPoints}
+							points={mapped}
 							stops={route.line}
 							{selected}
 							onselect={(id) => pick(id)}
@@ -402,6 +487,8 @@
 								onclick={() => {
 									mapTrip('');
 									year = '';
+									search = '';
+									clearFilters();
 								}}
 							>
 								All locations
@@ -417,8 +504,8 @@
 							class="button"
 							onclick={() => {
 								search = '';
-								kind = '';
 								filter = '';
+								clearFilters();
 							}}
 						>
 							Clear search and filters
@@ -548,10 +635,6 @@
 		line-height: 1.15;
 		letter-spacing: -0.04em;
 	}
-	.top button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--surface);
-	}
 	.bar .input {
 		border-radius: 1.4rem;
 		background-color: var(--glass);
@@ -561,8 +644,157 @@
 		width: 0;
 		max-width: 100%;
 	}
-	.bar input {
-		flex-basis: 13rem;
+	/* It floats, so that a selection does not move the picture. */
+	.trace {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.trace > * {
+		border-radius: 1.5rem;
+		background-color: var(--glass);
+		box-shadow: var(--raise);
+	}
+	.trace select {
+		width: 12rem;
+		max-width: 100%;
+		min-height: var(--target);
+		border: 0;
+		font-size: 0.9375rem;
+	}
+	.trace p {
+		padding: 0.5rem 0.875rem;
+	}
+	.find {
+		position: relative;
+		display: flex;
+		flex: 1 1 13rem;
+		min-width: 0;
+	}
+	.find .input {
+		padding-inline: 1.125rem;
+	}
+	.find span {
+		position: absolute;
+		top: 50%;
+		right: 2.75rem;
+		translate: 0 -50%;
+		pointer-events: none;
+	}
+	.filter {
+		position: relative;
+	}
+	.badge {
+		min-width: 1.25rem;
+		padding: 0 0.375rem;
+		border-radius: 1rem;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 0.8125rem;
+		line-height: 1.25rem;
+		text-align: center;
+	}
+	.sheet {
+		position: absolute;
+		z-index: 5;
+		top: calc(100% + 0.5rem);
+		right: 0;
+		display: grid;
+		gap: 0.75rem;
+		width: min(25rem, calc(100vw - 2 * var(--gutter)));
+		max-height: min(36rem, 72svh);
+		overflow: auto;
+		padding: 0.875rem;
+		border-radius: 1.5rem;
+		background: var(--glass-strong);
+		box-shadow: var(--shadow);
+		scrollbar-width: thin;
+	}
+	.kinds {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+	.kinds button {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.625rem;
+		min-height: var(--target);
+		padding: 0 0.625rem;
+		border: 0;
+		border-radius: 0.875rem;
+		background: none;
+		font-size: 0.9375rem;
+		text-align: left;
+		cursor: pointer;
+	}
+	.kinds button:hover {
+		background: var(--fill);
+	}
+	.kinds button[aria-pressed='false'] {
+		color: var(--muted);
+	}
+	.kinds button[aria-pressed='false'] i {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--control-line);
+	}
+	.kinds button[aria-pressed='false'] span:nth-child(2) {
+		text-decoration: line-through;
+		text-decoration-color: var(--control-line);
+	}
+	.sources {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		padding-top: 0.625rem;
+		border-top: 1px solid var(--line);
+	}
+	.sources h2 {
+		grid-column: 1 / -1;
+		margin: 0;
+		padding: 0 0.625rem;
+		font-size: 0.875rem;
+		letter-spacing: 0;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		min-height: calc(var(--target) - 0.375rem);
+		padding: 0 0.625rem;
+		font-size: 0.9375rem;
+		cursor: pointer;
+	}
+	.check input {
+		accent-color: var(--accent);
+	}
+	.marks,
+	.marks span {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.marks {
+		gap: 1rem;
+		padding: 0 0.5rem;
+	}
+	.marks svg {
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+	}
+	.marks .warn {
+		color: var(--warn);
+	}
+	.marks .danger {
+		color: var(--danger);
+	}
+	.marks .full {
+		fill: currentColor;
+	}
+	.sheet .actions {
+		margin: 0;
 	}
 	.workspace {
 		display: grid;
@@ -671,11 +903,15 @@
 		}
 	}
 	@media (width < 40rem) {
-		.top .segments {
-			order: 3;
+		.scope {
+			order: -1;
 			flex: 1 0 100%;
 			min-width: 0;
-			flex-wrap: wrap;
+		}
+		/* The badge still says that a filter is on. */
+		.word {
+			position: absolute;
+			clip-path: inset(50%);
 		}
 		.segments label {
 			flex: 1;
@@ -684,9 +920,6 @@
 		}
 		.bar .input {
 			flex-basis: 8rem;
-		}
-		.bar .button {
-			min-height: 2.4rem;
 		}
 		.heading {
 			min-height: 1.6rem;
@@ -705,11 +938,11 @@
 			gap: 0.4rem;
 		}
 		.stage {
-			height: clamp(23.75rem, calc(100svh - 29rem), 34rem);
+			height: clamp(23.75rem, calc(100svh - 25.5rem), 38rem);
 		}
 	}
-	/* A finger on it turns the picture, so the page keeps some room to scroll. */
-	.stage.turns {
+	/* A finger on it moves the picture, so the page keeps some room to scroll. */
+	.stage {
 		max-height: calc(100svh - 7rem);
 	}
 </style>

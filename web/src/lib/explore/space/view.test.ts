@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import type { ExploreLink, ExploreNode } from '../types.js';
-import { AWAY, fit, Follow, hit, light, LIT, PLAIN, step, weave, type Look } from './view.js';
+import { AWAY, fit, Follow, hit, inside, light, lineAt, LIT, PLAIN, step, weave, type Look } from './view.js';
 
 const record = (id: string, kind = 'place'): ExploreNode => ({ id, kind, label: id, detail: '' });
 const link = (from: string, to: string, more: Partial<ExploreLink> = {}): ExploreLink => ({ from, to, relation: 'stop', label: 'Stop', ...more });
-const plain: Look = { selected: '', path: [], hidden: new Set(), linkedOnly: false };
+const plain: Look = { selected: '', path: [], sources: 15 };
 const web = weave(
 	[record('trip', 'trip'), record('port'), record('hill'), record('film', 'film'), record('alone')],
 	[link('trip', 'port'), link('port', 'trip'), link('trip', 'hill', { inferred: true }), link('film', 'trip'), link('port', 'port'), link('port', 'missing')]
@@ -35,11 +35,23 @@ test('a path lights only its own records and lines', () => {
 	expect(way.focus).toEqual([1, 0, 3]);
 });
 
-test('the filters hide kinds and what has no visible link, but never the selection', () => {
-	expect(shown({ hidden: new Set(['Places']) })).toEqual(['trip', 'film']);
-	expect(shown({ linkedOnly: true })).toEqual(['trip', 'port', 'hill', 'film']);
-	expect(shown({ linkedOnly: true, hidden: new Set(['Trips']) })).toEqual([]);
-	expect(shown({ selected: 'port', hidden: new Set(['Places']) })).toEqual(['trip', 'port', 'film']);
+test('the filters hide records and lines, but never the selection', () => {
+	const some = new Set(['trip', 'film']);
+	expect(shown({ shown: some })).toEqual(['trip', 'film']);
+	expect(shown({ shown: some, selected: 'port' })).toEqual(['trip', 'port', 'film']);
+	expect(light(web, { ...plain, shown: some, selected: 'trip' }).focus).toEqual([0, 3]);
+	// Without what the app only worked out, the hill is no neighbour any more.
+	const sure = light(web, { ...plain, sources: 1, selected: 'trip' });
+	expect(sure.focus).toEqual([0, 1, 3]);
+	expect([...sure.lines]).toEqual([LIT, AWAY, LIT]);
+	expect([...light(web, { ...plain, sources: 1 }).lines]).toEqual([PLAIN, AWAY, PLAIN]);
+});
+
+test('a search dims the rest in its place, also with a selection', () => {
+	const some = light(web, { ...plain, selected: 'trip', found: new Set(['hill', 'gone']) });
+	expect([...some.nodes]).toEqual([AWAY, AWAY, PLAIN, AWAY, AWAY]);
+	expect([...some.shown]).toEqual([1, 1, 1, 1, 1]);
+	expect(some.focus).toEqual([]);
 });
 
 const spot = (x: number, y: number, far = 100) => ({ x, y, r: 5, far });
@@ -51,7 +63,7 @@ test('an arrow key follows a link first, then goes to any record, and stays when
 	expect(step(web, all, spots, 0, 'left')).toBe(3);
 	expect(step(web, all, spots, 0, 'up')).toBe(-1);
 	expect(step(web, all, spots, 4, 'right')).toBe(1);
-	expect(step(web, light(web, { ...plain, hidden: new Set(['Places']) }), spots, 0, 'right')).toBe(-1);
+	expect(step(web, light(web, { ...plain, shown: new Set(['trip', 'film']) }), spots, 0, 'right')).toBe(-1);
 	expect(step(web, all, spots.with(1, null as never), 0, 'right')).toBe(4);
 });
 
@@ -61,6 +73,24 @@ test('a tap finds the record in front, with some slack, and prefers what leads',
 	expect(hit(light(web, plain), spots, 152, 100, 5)).toBe(-1);
 	expect(hit(light(web, plain), spots, 152, 100, 18)).toBe(2);
 	expect(hit(light(web, { ...plain, selected: 'hill' }), spots, 102, 100, 5)).toBe(0);
+});
+
+test('only a lit line answers, and the line knows its links', () => {
+	const spots = [spot(100, 100), spot(300, 100), spot(100, 300), spot(0, 0), spot(500, 500)];
+	const chosen = light(web, { ...plain, selected: 'port' });
+	expect(lineAt(web, chosen, spots, 200, 104, 7)).toBe(0);
+	expect(lineAt(web, chosen, spots, 200, 120, 7)).toBe(-1);
+	expect(lineAt(web, chosen, spots, 100, 200, 7)).toBe(-1);
+	expect(lineAt(web, light(web, plain), spots, 200, 100, 7)).toBe(-1);
+	expect(web.links[0]!.map((l) => l.from)).toEqual(['trip', 'port']);
+});
+
+test('a drawn area has what is inside, also when it bends', () => {
+	const shape = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 50, y: 20 }, { x: 0, y: 100 }];
+	expect(inside(shape, { x: 10, y: 50 })).toBe(true);
+	expect(inside(shape, { x: 50, y: 60 })).toBe(false);
+	expect(inside(shape, { x: 150, y: 50 })).toBe(false);
+	expect(inside([], { x: 0, y: 0 })).toBe(false);
 });
 
 test('labels keep apart, inside the picture and off the large records', () => {
@@ -73,6 +103,9 @@ test('labels keep apart, inside the picture and off the large records', () => {
 	expect(keys(9, [label('x', 300, 110)])).toEqual(['a']);
 	expect(keys(9, [label('c', 300, 110)])).toEqual(['a', 'c']);
 	expect(fit([{ ...label('a', 100, 100), leads: true }], 9, space, [label('x', 100, 100)])).toHaveLength(1);
+	// The second place counts only when the first one has no room.
+	const places = fit([label('b', 100, 100), label('a', 100, 105), label('a', 100, 130), label('a', 100, 160)], 9, space);
+	expect(places.map((l) => [l.key, l.y])).toEqual([['b', 100], ['a', 130]]);
 });
 
 test('the camera arrives without going past its goal, and can turn on the way', () => {

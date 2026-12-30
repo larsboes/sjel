@@ -36,6 +36,22 @@ test('a group stays together, and no two records lie on each other', () => {
 	expect(inside / pairsInside).toBeLessThan((outside / pairsOutside) * 0.7);
 });
 
+test('in the plane every record stays at the depth 0, and the same records get the same places', () => {
+	const { bodies, pairs } = groups(20);
+	const places = settle(bodies, pairs, true);
+	expect(settle(bodies, pairs, true)).toEqual(places);
+	expect(bodies.every((_, i) => at(places, i)[2] === 0)).toBe(true);
+	let nearest = Infinity;
+	for (let a = 0; a < bodies.length; a++) for (let b = a + 1; b < bodies.length; b++) nearest = Math.min(nearest, apart(places, a, b));
+	expect(nearest).toBeGreaterThan(1.5);
+	const heart = (area: number) => [0, 1].map((k) => bodies.reduce((sum, b, i) => sum + (b.area === `area ${area}` ? at(places, i)[k]! / 20 : 0), 0));
+	const own = bodies.filter((_, i) => {
+		const far = [0, 1, 2].map((area) => Math.hypot(...[0, 1].map((k) => at(places, i)[k]! - heart(area)[k]!)));
+		return Math.min(...far) === far[i % 3];
+	});
+	expect(own.length).toBeGreaterThan(bodies.length * 0.95);
+});
+
 test('nothing, one record, and records with the same ID have a finite place', () => {
 	expect(settle([], new Uint32Array())).toHaveLength(0);
 	const one = { id: 'a', area: 'Trips', group: '' };
