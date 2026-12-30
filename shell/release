@@ -23,6 +23,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CHECKOUT = Path.home() / ".local/state/sjel/release/sjel"
 TAGS = "v20[0-9][0-9].*"
+# Only where someone installed them once, as shell/verify-all.
+PACKAGES = {
+    "web": ["bun", "install", "--frozen-lockfile"],
+    "gatherings": ["npm", "ci"],
+}
 
 
 class ReleaseError(Exception):
@@ -164,6 +169,11 @@ def prepare_checkout(root: Path, commit: str) -> None:
     check_checkout()
     # Git rewrites only the files that differ, so the next build stays incremental.
     git(CHECKOUT, "checkout", "--quiet", "--detach", commit)
+    # The packages of the release before can lack a new one, and then the web check fails.
+    for folder, install in PACKAGES.items():
+        if (CHECKOUT / folder / "node_modules").is_dir():
+            if not step(CHECKOUT, "env", "-C", folder, *install):
+                raise ReleaseError(f"The packages of {folder}/ do not install.")
 
 
 def tag_name(existing: list[str], today: date) -> str:

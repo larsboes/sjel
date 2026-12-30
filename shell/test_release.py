@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,13 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(len(self.tags()), 1)
         self.assertEqual(self.tags(self.origin), self.tags())
+
+        (self.checkout / "web/node_modules").mkdir(parents=True)
+        self.steps.clear()
+        release.prepare_checkout(self.repo, self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.steps, ["-C web bun install --frozen-lockfile"])
+        shutil.rmtree(self.checkout / "web")
+        self.steps.clear()
 
         # The same commit again: install only.
         self.steps.clear()
