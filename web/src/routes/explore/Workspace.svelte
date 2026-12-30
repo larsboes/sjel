@@ -3,7 +3,7 @@
 	import type { PageData } from './$types.js';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
-	import LocalFilm from '#lib/explore/LocalFilm.svelte';
+	import Inspector from '#lib/explore/map/Inspector.svelte';
 	import { located } from '#lib/explore/geo.js';
 	import { EVERY_SOURCE, filtered, search as searchIn } from '#lib/explore/filter.js';
 	import { categoryOf, pathBetween } from '#lib/explore/graph.js';
@@ -514,90 +514,21 @@
 			{/if}
 		</section>
 		<aside class="panel" bind:this={inspector} aria-label="Details">
-			<div class="heading">
-				<span class="small">{record?.kind ?? (tools ? 'Workshop' : 'Life')}</span>
-				{#if history.length}<button class="button quiet" onclick={back}>‹ Back</button>{/if}
-			</div>
-			{#if record}
-				<h2>{record.label}</h2>
-				<p class="muted">{record.detail}</p>
-				{#if record.kind === 'destination' && !record.id.startsWith('destination:film-area-')}
-					<p class="muted small">Approximate location from <a href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> and CountryInfo.</p>
-				{/if}
-				{#if record.kind === 'film' && 'filmDate' in data.dataset && data.dataset.filmDate}
-					<p class="muted small">Indexed {data.dataset.filmDate.slice(0, 10)}</p>
-				{/if}
-				{#if record.kind === 'place' && record.lat === undefined}<p class="small">
-						No coordinates yet. Open the place to add its position.
-					</p>{/if}
-				{#if record.findings}<p>{record.findings} {record.findings === 1 ? 'finding' : 'findings'} across versions</p>{/if}
-				<div class="actions">
-					{#if record.href}<a class="button primary" href={address(record)} data-sveltekit-reload>
-							{record.kind === 'scan' && record.detail === 'Gaussian splat' ? 'Walk inside' : 'Open ' + record.kind}
-						</a>{/if}
-					{#if available.length}
-						<button class="button" onclick={() => (linking = !linking)}>{linking ? 'Cancel' : 'Add link'}</button>
-					{/if}
-				</div>
-				{#if linking}
-					<div class="editor">
-						<select aria-label="Relationship" class="input" bind:value={action} onchange={() => (target = '')}>
-							{#each available as c, i}<option value={i}>{c.from} → {c.to} · {c.label}</option>{/each}
-						</select>
-						<select aria-label="Link to" class="input" bind:value={target}>
-							<option value="">Choose a {rule?.from === record.kind ? rule?.to : rule?.from}</option>
-							{#each choices as n}<option value={n.id}>{n.label} {n.start ?? ''}</option>{/each}
-						</select>
-						<button class="button primary" disabled={!target || busy} onclick={linkSelected}>Confirm link</button>
-					</div>
-				{/if}
-				{#if record.kind === 'film'}{#key record.id}<LocalFilm />{/key}{/if}
-				{#if path.length && drawn}
-					<h3>How they connect</h3>
-					{#each path as id, i}
-						{const previous = $derived(path[i - 1])}
-						{const step = $derived(
-							links.find((e) => (e.from === id && e.to === previous) || (e.to === id && e.from === previous))
-						)}
-						{@render row(byId.get(id)!, step ? (step.from === id ? '← ' : '→ ') + step.label : 'Start')}
-					{/each}
-				{:else}
-					<h3>Connections · {adjacent.length}</h3>
-					{#each adjacent as { edge, id }}
-						<div class="link">
-							{@render row(byId.get(id)!, edgeLabel(edge))}
-							{#if edge.source === 'Confirmed'}
-								<button
-									class="button quiet"
-									disabled={busy}
-									aria-label={'Remove link to ' + byId.get(id)?.label}
-									onclick={() => connect(edge.to, edge.from, edge.relation, false)}
-								>
-									Remove
-								</button>
-							{/if}
-						</div>
-					{:else}<p class="muted small">No links in this view.</p>{/each}
-				{/if}
-				{#if proposed.length}
-					<h3>Possible links · check first</h3>
-					{#each proposed as { node: n, reason, from, to, relation }}
-						<button
-							class="row"
-							disabled={busy}
-							onclick={() => connect(to, from, relation)}
-						>
-							<span>Confirm link to {n.label}{n.start ? ' · ' + n.start : ''}<small>{reason}</small></span>
-						</button>
-					{/each}
-				{/if}
-			{:else}
+			<Inspector
+				{nodes} {links} suggestions={dataset.suggestions} {selected} path={drawn ? path : []} {people} {busy} {address}
+				trail={history.map((step) => byId.get(step.id)?.label ?? (tools ? 'Workshop' : 'Life'))}
+				indexed={'filmDate' in data.dataset ? data.dataset.filmDate : ''}
+				overview={tools ? 'Workshop' : 'Life'}
+				onselect={(id) => pick(id)}
+				onback={back}
+				onconnect={(from, to, relation, active) => connect(to, from, relation, active)}
+			>
 				<h2>{tools ? 'Findings' : 'Journeys & films'}</h2>
 				<p class="small muted">{nodes.length} records · {links.length} connections</p>
 				{#each overview as n}
 					{@render row(n, [n.kind, n.detail].filter(Boolean).join(' · '))}
 				{:else}<p class="muted">Nothing here yet. Open the list for all records.</p>{/each}
-			{/if}
+			</Inspector>
 			<footer class="small">
 				<a href={tools ? '/explore' : '/explore?tools=1'}>{tools ? 'Explore life' : 'Technology graph'}</a>
 				{#if !tools}<a href={endpoint(false)} download="connections.json">Export without people</a>{/if}
@@ -607,8 +538,7 @@
 </div>
 
 <style>
-	.explore,
-	.editor {
+	.explore {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.8rem;
@@ -616,9 +546,6 @@
 	}
 	.top,
 	.bar,
-	.actions,
-	.heading,
-	.link,
 	footer {
 		display: flex;
 		align-items: center;
@@ -626,7 +553,6 @@
 		flex-wrap: wrap;
 	}
 	.top,
-	.heading,
 	footer {
 		justify-content: space-between;
 	}
@@ -821,38 +747,17 @@
 	.list {
 		height: 100%;
 	}
-	.heading {
-		min-height: 2rem;
-		color: var(--accent);
-		font-weight: 620;
-		text-transform: capitalize;
-	}
 	h2 {
 		font-size: 1.52rem;
 		letter-spacing: -0.035em;
 		margin: 0.2rem 0;
 		overflow-wrap: anywhere;
 	}
-	h3,
 	footer {
 		border-top: 1px solid var(--line);
 		margin-top: 1rem;
 		padding-top: 1rem;
 		font-size: 0.95rem;
-	}
-	.actions,
-	.editor {
-		margin: 0.8rem 0;
-	}
-	.editor > * {
-		width: 100%;
-		min-width: 0;
-	}
-	.link {
-		flex-wrap: nowrap;
-	}
-	.link > .row {
-		flex: 1;
 	}
 	.row {
 		flex-wrap: nowrap;
@@ -921,18 +826,12 @@
 		.bar .input {
 			flex-basis: 8rem;
 		}
-		.heading {
-			min-height: 1.6rem;
-		}
 		.explore,
 		.workspace {
 			gap: 0.55rem;
 		}
 		aside {
 			padding: 0.75rem;
-		}
-		.actions {
-			margin: 0.5rem 0;
 		}
 		.bar {
 			gap: 0.4rem;
