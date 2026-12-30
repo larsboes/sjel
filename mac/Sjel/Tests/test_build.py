@@ -359,7 +359,7 @@ class InstallerTests(unittest.TestCase):
         def compile_tests(args):
             self.assertEqual(args[-1], "build-for-testing")
             run = self.work / ".build/UnitTestDD/Build/Products/tests.xctestrun"
-            run.parent.mkdir(parents=True)
+            run.parent.mkdir(parents=True, exist_ok=True)
             run.touch()
             return 0
 
@@ -369,13 +369,22 @@ class InstallerTests(unittest.TestCase):
             patch.object(build, "xcodebuild", compile_tests),
             patch.object(build, "run_tests", return_value=65) as run,
         ):
-            self.assertEqual(build.app_tests(), 65)
+            self.assertEqual(build.app_tests([]), 65)
             run.assert_called_once()
             self.assertEqual(run.call_args.kwargs["action"], "test-without-building")
             self.assertEqual(
                 run.call_args.args[1][-3:],
                 ["-parallel-testing-enabled", "NO", "-only-testing:SjelTests"],
             )
+            build.app_tests(["FirstTests"])
+            self.assertEqual(
+                run.call_args.args[1][-1], "-only-testing:SjelTests/FirstTests"
+            )
+            (self.work / "Tests").mkdir()
+            (self.work / "Tests/First.swift").write_text("final class FirstTests: X {}")
+            build.check_classes(["FirstTests"])
+            with self.assertRaisesRegex(build.BuildError, "MissingTests"):
+                build.check_classes(["FirstTests", "MissingTests"])
 
     def test_every_build_unregisters_its_copies_only(self) -> None:
         sys.path.insert(0, str(MAC))
