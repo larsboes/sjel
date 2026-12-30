@@ -171,6 +171,7 @@ Private media, app state and machine reports stay outside Git. Secrets stay in t
 2. **Settings.** Personal values are in `~/.config/sjel`, not in the code. Copy the example of each tool that you use
    ([list](shell/README.md#private-values)). Sjel copies this folder to your iCloud Drive. Turn that off with `shell/private-values off`.
 3. **Vault.** The tools use the iCloud vault named `Vault`. Set `SJEL_VAULT` to use another one.
+   The Mac app opened from Finder or the Dock does not see this variable and always uses `Vault`.
    Several tools write into the vault, so try them on a test vault first. They expect these folders:
 
    | Folder | Holds |
