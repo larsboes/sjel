@@ -334,6 +334,28 @@ class SmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(self.smoke.Failed, "no page for: /gone"):
             self.smoke.find_pages(routes, examples | {"/gone": ["/gone"]})
 
+    def test_focus_includes_variants_and_children_but_not_siblings(self):
+        for path in ("/life", "/life?year=1", "/life/board"):
+            self.assertTrue(self.smoke.page_matches(path, "/life"))
+        self.assertFalse(self.smoke.page_matches("/lifeboat", "/life"))
+        self.assertFalse(self.smoke.page_matches("/life", "/"))
+
+    def test_no_matching_flows_does_not_pass_or_run_the_layout_suite(self):
+        with (
+            mock.patch.object(self.smoke.shutil, "which", lambda _: "browser"),
+            mock.patch.object(self.smoke, "check_build"),
+            mock.patch.object(
+                self.smoke, "use", return_value={"count": 0, "problems": []}
+            ) as use,
+            mock.patch.object(self.smoke, "open_pages") as pages,
+            mock.patch.object(sys, "argv", ["smoke", "--flow", "unknown"]),
+            redirect_stderr(StringIO()) as err,
+        ):
+            self.assertEqual(self.smoke.main(), 2)
+        self.assertEqual(use.call_count, 2)
+        pages.assert_not_called()
+        self.assertIn("No phone flow", err.getvalue())
+
     def test_an_old_or_missing_build_is_not_checked(self):
         self.page("")
         (self.web / "vite.config.ts").touch()

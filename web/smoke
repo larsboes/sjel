@@ -4,7 +4,8 @@
 # ///
 """Open every page of the built web app in a browser, work in it, and report what is broken.
 
-Usage: web/smoke     after `bun run build`, which it does not run itself
+Usage: web/smoke [--page /path] [--flow "name fragment"] after bun run build or bun run test.
+Without filters it checks every page and every flow. A page prefix includes child pages.
 
 It starts web/build on 127.0.0.1 with invented records in a temporary folder, and opens each page in each of the VIEWS.
 A page fails with sideways overflow, an uncaught error, a console error, a request to another origin, more or
@@ -16,6 +17,7 @@ The pages come from src/routes. A page with a parameter needs an address in EXAM
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import json
 import os
@@ -35,7 +37,8 @@ WEB = Path(__file__).resolve().parent
 ROUTES = WEB / "src/routes"
 BROWSER = "playwright-cli"
 # Pages that are open at the same time.
-WORKERS = 6
+WORKERS = 3
+FLOW_WORKERS = 2
 START_SECONDS = 15
 # The names of playwright-cli. WebKit is the engine of Safari, also on the iPhone.
 ENGINES = ("chromium", "webkit")
@@ -291,35 +294,70 @@ def open_pages(pages: list[dict]) -> dict:
         return browse(folder, "smoke", options)
 
 
-def use(engine: str) -> dict:
+def use(engine: str, flow: str) -> dict:
     with fresh() as (folder, origin, trip):
-        options = {"origin": origin, "trip": trip, "engine": engine}
+        options = {
+            "origin": origin,
+            "trip": trip,
+            "engine": engine,
+            "workers": FLOW_WORKERS,
+            "filter": flow,
+        }
         return browse(folder, "flows", options, engine)
 
 
+def page_matches(path: str, prefix: str) -> bool:
+    route = path.split("?", 1)[0]
+    return route == prefix or (prefix != "/" and route.startswith(prefix + "/"))
+
+
 def main() -> int:
-    if len(sys.argv) > 1:
-        print(__doc__)
-        return 0 if sys.argv[1] in ("-h", "--help") else 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--page", help="Check this route and its children, in all four views."
+    )
+    parser.add_argument(
+        "--flow", help="Run matching phone flows in Chromium and WebKit."
+    )
+    args = parser.parse_args()
+    focused = args.page is not None or args.flow is not None
+    if args.flow is not None and not args.flow.strip():
+        parser.error("Give part of a flow name.")
     started = time.monotonic()
     try:
         if not shutil.which(BROWSER):
             raise Failed(f"{BROWSER} is not installed.")
         check_build()
-        pages = [{"path": path, "status": 200} for path in find_pages(ROUTES, EXAMPLES)]
-        pages.append({"path": MISSING, "status": 404})
-        # Each run has an app of its own, because the flows change the records.
-        with ThreadPoolExecutor() as pool:
-            runs = [pool.submit(open_pages, pages)]
-            runs += [pool.submit(use, engine) for engine in ENGINES]
+        pages = []
+        if not focused or args.page is not None:
+            pages = [
+                {"path": path, "status": 200} for path in find_pages(ROUTES, EXAMPLES)
+            ]
+            pages.append({"path": MISSING, "status": 404})
+            if args.page is not None:
+                pages = [p for p in pages if page_matches(p["path"], args.page)]
+                if not pages:
+                    raise Failed("No test page matches this route.")
+        # Each run has an app of its own. A focused check needs only one browser at a time.
+        with ThreadPoolExecutor(max_workers=1 if focused else 3) as pool:
+            layout = pool.submit(open_pages, pages) if pages else None
+            runs = (
+                []
+                if focused and not args.flow
+                else [pool.submit(use, engine, args.flow or "") for engine in ENGINES]
+            )
             results = [run.result() for run in runs]
+            flows = sum(result["count"] for result in results)
+            if args.flow and not flows:
+                raise Failed("No phone flow matches this name.")
+            if layout:
+                results.append(layout.result())
     except Failed as error:
         print(f"The smoke check could not run. {error}", file=sys.stderr)
         return 2
     if problems := [one for result in results for one in result["problems"]]:
         print(describe(problems), file=sys.stderr)
         return 1
-    flows = sum(result["count"] for result in results[1:])
     print(
         f"{len(pages)} addresses in {len(VIEWS)} views and {flows} flows: no problem ({time.monotonic() - started:.0f} s)."
     )

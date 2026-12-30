@@ -34,6 +34,11 @@ must answer the same. After a wanted change, `SJEL_WRITE_EXAMPLES=1 bun test src
 A new thing that a person can do gets a flow in [flows-browser.js](test/flows-browser.js). The flows run in Chromium and in WebKit, the engine of
 Safari, with a stand-in for Google. When WebKit is missing, run `playwright-cli install-browser webkit`.
 
+For a quick check after a page edit, run `bun run build` once or use the build made by `bun run test`.
+Run `./smoke --page /life` for one route and its children, or `./smoke --flow "graph to map"` for matching flows in both engines.
+Combine both options to run them in turn. An empty match fails. These checks use invented data and never mark a gate as passed.
+The full run keeps at most three layout contexts and two flow contexts per engine active. Each web release builds once in the server tests.
+
 [smoke](smoke) opens each page of the build at the widths and colours in `VIEWS`, with invented records in a temporary folder.
 A page fails with sideways overflow, an uncaught error, a console error, a request to another origin, a wrong status or not exactly
 one main heading. It finds the pages from the route files. A route with a parameter needs an address in `EXAMPLES`.

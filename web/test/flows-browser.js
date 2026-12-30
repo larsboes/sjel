@@ -4,7 +4,7 @@
  * Each flow has a fresh phone context, changes something, loads the page again and looks for the change.
  * It returns the problems as { path, view, problem }, where `path` is the name of the flow.
  */
-async (page, { origin, trip, engine }) => {
+async (page, { origin, trip, engine, workers, filter }) => {
 	const TIMEOUT = 10_000;
 	const browser = page.context().browser();
 	const problems = [];
@@ -692,29 +692,35 @@ async (page, { origin, trip, engine }) => {
 		is('the status of the write', (await answer).status(), 200);
 	}
 
-	await Promise.all(
-		Object.entries(flows).map(async ([name, flow]) => {
-			const report = (problem) => problems.push({ path: name, view: engine, problem });
-			const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-			try {
-				await context.route('**/*', (route) => {
-					const url = new URL(route.request().url());
-					if (url.origin === origin) return route.continue();
-					if (url.href.startsWith('https://maps.googleapis.com/maps/api/js?')) return route.fulfill({ contentType: 'text/javascript', body: google });
-					report(`asks another origin: ${url.origin}`);
-					return route.abort();
-				});
-				const tab = await context.newPage();
-				tab.setDefaultTimeout(TIMEOUT);
-				tab.on('pageerror', (error) => report(`uncaught error: ${error.message}`));
-				await flow(tab);
-			} catch (error) {
-				report(error.message.split('\n').slice(0, 3).join(' '));
-			} finally {
-				await context.close();
-			}
-		})
-	);
+	const matches = (name) => name.toLowerCase().includes(filter.toLowerCase());
+	const pending = Object.entries(flows).filter(([name]) => matches(name));
+	const count = pending.length;
+	// Each flow needs a separate browser context. Retire one before starting the next.
+	async function run([name, flow]) {
+		const report = (problem) => problems.push({ path: name, view: engine, problem });
+		const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+		try {
+			await context.route('**/*', (route) => {
+				const url = new URL(route.request().url());
+				if (url.origin === origin) return route.continue();
+				if (url.href.startsWith('https://maps.googleapis.com/maps/api/js?')) return route.fulfill({ contentType: 'text/javascript', body: google });
+				report(`asks another origin: ${url.origin}`);
+				return route.abort();
+			});
+			const tab = await context.newPage();
+			tab.setDefaultTimeout(TIMEOUT);
+			tab.on('pageerror', (error) => report(`uncaught error: ${error.message}`));
+			await flow(tab);
+		} catch (error) {
+			report(error.message.split('\n').slice(0, 3).join(' '));
+		} finally {
+			await context.close();
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(count, workers) }, async () => {
+		while (pending.length) await run(pending.shift());
+	}));
+	if (!matches('offline packing')) return { count, problems };
 	// Run after the other flows: a tick changes the same trip without changing its revision.
 	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 	try {
@@ -756,5 +762,5 @@ async (page, { origin, trip, engine }) => {
 	} finally {
 		await context.close();
 	}
-	return { count: Object.keys(flows).length + 1, problems };
+	return { count: count + 1, problems };
 }

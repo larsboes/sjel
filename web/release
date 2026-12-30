@@ -32,9 +32,8 @@ RAIL_FILES = ("service.py", "rail.py", "imtakt.py", "connection_risk.py")
 STEPS = (
     ("bun", "install", "--frozen-lockfile"),
     ("bun", "run", "check"),
-    ("bun", "run", "build"),
     ("bun", "run", "test"),
-    # The tests build the app again, and this opens every page of that build.
+    # The server tests build the production app. Open every page of that same build.
     ("./smoke",),
     ("uv", "run", "--directory", "../rail", "--locked", "pytest", "-q"),
 )
