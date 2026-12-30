@@ -72,6 +72,7 @@ struct Room3DViewer: View {
                 }
                 .allowsHitTesting(false)
             }
+            .onGeometryChange(for: CGSize.self, of: \.size) { scene.resize($0) }
             .gesture(dragGesture)
             .simultaneousGesture(magnifyGesture)
             .focusable(isRoom)
@@ -399,7 +400,9 @@ struct Room3DViewer: View {
         }
         splatState = .loading
         do {
-            let (cloud, refused) = try await Self.showLargest(splat.url, in: scene)
+            let start = await splat.startCamera(modelURL: modelURL)
+            try Task.checkCancellation()
+            let (cloud, refused) = try await Self.showLargest(splat.url, start: start, in: scene)
             var notes: [String] = []
             if cloud.droppedFaint > 0 {
                 let total = (cloud.count + cloud.droppedFaint).formatted()
@@ -410,6 +413,7 @@ struct Room3DViewer: View {
                 notes.append("\(cloud.droppedInvalid.formatted()) damaged splats are left out.")
             }
             splatState = .ready(note: notes.isEmpty ? nil : notes.joined(separator: " "))
+            if isRoom && preferredMode != .model { inside = true }
         } catch {
             guard !Task.isCancelled else { return }
             splatState = .failed(error.localizedDescription)
@@ -417,13 +421,13 @@ struct Room3DViewer: View {
     }
 
     /// RealityKit does not publish its splat limit. When it refuses a cloud, half of the splats are tried.
-    private static func showLargest(_ url: URL, in scene: RoomScene) async throws -> (cloud: SplatCloud, refused: Bool) {
+    private static func showLargest(_ url: URL, start: WalkCamera?, in scene: RoomScene) async throws -> (cloud: SplatCloud, refused: Bool) {
         var limit = SplatPLY.defaultLimit
         while true {
             let cloud = try await SplatPLY.load(url, limit: limit)
             try Task.checkCancellation()
             do {
-                try scene.setSplat(cloud)
+                try scene.setSplat(cloud, start: start)
                 return (cloud, limit < SplatPLY.defaultLimit)
             } catch where cloud.count > 100_000 {
                 limit = cloud.count / 2

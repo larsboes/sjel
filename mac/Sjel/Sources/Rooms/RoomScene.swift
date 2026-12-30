@@ -69,6 +69,8 @@ final class RoomScene {
     private var inside = false
     private var mode = RoomDisplayMode.model
     private var modelBounds: BoundingBox?
+    private var photoStart: WalkCamera?
+    private var photoFieldOfView: Float = 70
     private var lastPlacement: PlacementPreviewBox?
     private var lastAdditionalPlacements: [PlacementPreviewBox] = []
     private var lastHighlight: DetectedObjectVolume?
@@ -138,7 +140,7 @@ final class RoomScene {
         let normalizedScale = Float(2.6 / maxExtent)
         contentContainer.scale = SIMD3<Float>(repeating: normalizedScale)
         contentContainer.position = -bounds.center * normalizedScale
-        walk = WalkCamera(in: bounds)
+        resetWalk()
 
         applyMode()
         rebuildOverlays()
@@ -156,17 +158,22 @@ final class RoomScene {
     }
 
     /// The splat is in the coordinates of the room model, so it needs no transform of its own.
-    func setSplat(_ cloud: SplatCloud?) throws {
+    func setSplat(_ cloud: SplatCloud?, start: WalkCamera? = nil) throws {
         splatHolder.children.removeAll()
+        photoStart = nil
         guard let cloud else { return }
         let entity = Entity()
         entity.components.set(GaussianSplatComponent(try Self.resource(cloud)))
         splatHolder.addChild(entity)
+        photoStart = start
+        if mode != .model { resetWalk() }
     }
 
     func setMode(_ next: RoomDisplayMode) {
         guard next != mode else { return }
+        let changesCamera = mode == .model || next == .model
         mode = next
+        if changesCamera { resetWalk() }
         applyMode()
         rebuildOverlays()
     }
@@ -249,7 +256,20 @@ final class RoomScene {
     }
 
     func resetWalk() {
-        walk = modelBounds.map { WalkCamera(in: $0) } ?? WalkCamera()
+        if mode != .model, let photoStart, modelBounds?.contains(photoStart.position) == true {
+            walk = photoStart
+        } else {
+            walk = modelBounds.map { WalkCamera(in: $0) } ?? WalkCamera()
+        }
+    }
+
+    /// Keep a wide window within the photographed area. RealityKit takes the vertical angle.
+    func resize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let aspect = Float(size.width / size.height)
+        let horizontal: Float = 72 * .pi / 180
+        photoFieldOfView = min(70, 2 * atan(tan(horizontal / 2) / aspect) * 180 / .pi)
+        if inside { applyWalkCamera() }
     }
 
     func step(forward distance: Float) {
@@ -262,7 +282,7 @@ final class RoomScene {
     }
 
     private func applyWalkCamera() {
-        camera.camera.fieldOfViewInDegrees = 70
+        camera.camera.fieldOfViewInDegrees = mode == .model ? 70 : photoFieldOfView
         let eye = stagePosition(of: walk.position)
         camera.look(at: eye + walk.forward, from: eye, relativeTo: nil)
     }
