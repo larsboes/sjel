@@ -3,6 +3,7 @@
 import base64
 import contextlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -21,6 +22,85 @@ import deploy
 PHONE, WATCH = "PHONE-UDID", "WATCH-UDID"
 LOCKED = "ERROR: The device is still locked."
 DROPPED = "ERROR: The tunnel was interrupted. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))"
+
+
+class SimulatorSelectionTests(unittest.TestCase):
+    def setUp(self):
+        newest = "com.apple.CoreSimulator.SimRuntime.iOS-27-10"
+        older = "com.apple.CoreSimulator.SimRuntime.iOS-27-9"
+        model = "com.apple.CoreSimulator.SimDeviceType.iPhone-Example"
+        self.runtime = newest
+        self.model = model
+        phone = {
+            "deviceTypeIdentifier": model,
+            "state": "Shutdown",
+            "isAvailable": True,
+            "udid": "NEW",
+        }
+        self.phones = [
+            dict(phone, deviceTypeIdentifier="SimDeviceType.iPad-Pro", udid="PAD"),
+            dict(phone, isAvailable=False, udid="MISSING"),
+        ]
+        self.inventory = {
+            "runtimes": [
+                {
+                    "identifier": newest,
+                    "version": "27.10",
+                    "isAvailable": True,
+                    "supportedDeviceTypes": [
+                        {"identifier": model, "productFamily": "iPhone", "name": "Demo"}
+                    ],
+                },
+                {"identifier": older, "version": "27.9", "isAvailable": True},
+                {
+                    "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-28",
+                    "version": "28",
+                    "isAvailable": False,
+                },
+                {
+                    "identifier": "com.apple.CoreSimulator.SimRuntime.tvOS-29",
+                    "version": "29",
+                    "isAvailable": True,
+                },
+            ],
+            "devices": {
+                newest: self.phones,
+                older: [dict(phone, state="Booted", udid="OLD")],
+            },
+        }
+        self.phone = phone
+
+    def test_latest_available_ios_wins_over_a_running_older_phone(self):
+        self.phones.extend([self.phone, dict(self.phone, state="Booted", udid="OPEN")])
+        with patch.object(
+            deploy.subprocess, "check_output", return_value=json.dumps(self.inventory)
+        ) as call:
+            self.assertEqual(deploy.select_simulator(), "OPEN")
+            call.assert_called_once_with(["xcrun", "simctl", "list", "--json"])
+
+    def test_create_only_when_the_latest_runtime_has_no_usable_iphone(self):
+        with patch.object(
+            deploy.subprocess,
+            "check_output",
+            side_effect=[json.dumps(self.inventory), "CREATED\n"],
+        ) as call:
+            self.assertEqual(deploy.select_simulator(), "CREATED")
+            self.assertEqual(
+                call.call_args.args[0],
+                ["xcrun", "simctl", "create", "Sjel Demo", self.model, self.runtime],
+            )
+
+    def test_no_ios_runtime_explains_what_to_install(self):
+        self.inventory["runtimes"] = self.inventory["runtimes"][2:]
+        with (
+            patch.object(
+                deploy.subprocess,
+                "check_output",
+                return_value=json.dumps(self.inventory),
+            ),
+            self.assertRaisesRegex(deploy.DeployError, "Install an iOS"),
+        ):
+            deploy.select_simulator()
 
 
 class DeployTests(unittest.TestCase):
@@ -46,6 +126,7 @@ class DeployTests(unittest.TestCase):
 
         for name, value in {
             "HERE": self.root,
+            "select_simulator": lambda: "SIM",
             "APPS_CONFIG": self.root / "apps.json",
             "WEB_URL": self.root / "web-url",
             "WATCH_RETRY_SECONDS": 0,
@@ -64,7 +145,7 @@ class DeployTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         # cli() extends PATH and changes the working directory; restore both.
-        environment = patch.dict("os.environ", {})
+        environment = patch.dict(os.environ, SJEL_BUILD_STATE=str(self.root / "state"))
         environment.start()
         self.addCleanup(environment.stop)
         self.addCleanup(os.chdir, os.getcwd())
@@ -100,13 +181,15 @@ class DeployTests(unittest.TestCase):
         with (
             patch.object(deploy, "xcodegen"),
             patch.object(deploy, "xcodebuild", return_value=0) as build,
-            patch.object(deploy, "boot_simulator", return_value=False),
+            patch.object(deploy, "boot_simulator"),
             patch.object(deploy, "run_tests", return_value=0) as run,
             patch.object(deploy, "passed_flows", return_value=set()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
             self.assertEqual(deploy.unit_tests(["ExploreTests"]), 1)
             self.assertEqual(build.call_args.args[0][-1], "build-for-testing")
+            self.assertIn("platform=iOS Simulator,id=SIM", build.call_args.args[0])
+            self.assertIn("platform=iOS Simulator,id=SIM", run.call_args.args[1])
             self.assertEqual(run.call_args.args[2], "test-without-building")
             self.assertEqual(run.call_args.args[3], build.call_args.args[1])
             self.assertEqual(Path(run.call_args.args[3][0]).name, "build-slot")
@@ -123,15 +206,58 @@ class DeployTests(unittest.TestCase):
                 run.side_effect = [
                     subprocess.CompletedProcess([], code) for code in (status, 0)
                 ]
-                self.assertEqual(deploy.boot_simulator(), status == 0)
+                with (
+                    patch.object(deploy, "shutdown_simulator") as shutdown,
+                    deploy.simulator_session() as udid,
+                ):
+                    deploy.boot_simulator(udid)
+                self.assertEqual(shutdown.call_count, int(status == 0))
                 self.assertEqual(
                     [call.args[0] for call in run.call_args_list],
                     [
-                        ["xcrun", "simctl", action, deploy.SIMULATOR_NAME]
+                        ["xcrun", "simctl", action, "SIM"]
                         for action in ("boot", "bootstatus")
                     ],
                 )
                 self.assertEqual(run.call_args.kwargs["timeout"], deploy.TEST_SECONDS)
+
+    def test_last_session_closes_the_phone_even_if_the_starter_left_first(self):
+        with (
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "shutdown_simulator") as shutdown,
+            contextlib.ExitStack() as second,
+        ):
+            run.return_value = subprocess.CompletedProcess([], 0)
+            with deploy.simulator_session() as udid:
+                deploy.boot_simulator(udid)
+                second.enter_context(deploy.simulator_session())
+            shutdown.assert_not_called()
+        shutdown.assert_called_once_with("SIM")
+
+    def test_cancelled_session_releases_its_phone(self):
+        with (
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "shutdown_simulator") as shutdown,
+            self.assertRaises(SystemExit),
+            deploy.simulator_session() as udid,
+        ):
+            run.return_value = subprocess.CompletedProcess([], 0)
+            deploy.boot_simulator(udid)
+            deploy.stop_tests(15, None)
+        shutdown.assert_called_once_with("SIM")
+
+    def test_stale_ownership_does_not_close_a_manual_boot(self):
+        state = deploy.build_state() / "simulators"
+        state.mkdir(parents=True)
+        (state / "SIM.owned").touch()
+        with (
+            patch.object(deploy.subprocess, "run") as run,
+            patch.object(deploy, "shutdown_simulator") as shutdown,
+            deploy.simulator_session() as udid,
+        ):
+            run.side_effect = [subprocess.CompletedProcess([], code) for code in (1, 0)]
+            deploy.boot_simulator(udid)
+        shutdown.assert_not_called()
 
     def test_failed_or_stalled_start_only_closes_the_simulator_we_booted(self):
         for status in (0, 1):
@@ -145,29 +271,31 @@ class DeployTests(unittest.TestCase):
                     patch.object(deploy, "shutdown_simulator") as shutdown,
                 ):
                     run.side_effect = [subprocess.CompletedProcess([], status), failure]
-                    with self.assertRaisesRegex(
-                        deploy.DeployError, "Simulator startup"
+                    with (
+                        self.assertRaisesRegex(deploy.DeployError, "Simulator startup"),
+                        deploy.simulator_session() as udid,
                     ):
-                        deploy.boot_simulator()
+                        deploy.boot_simulator(udid)
                     self.assertEqual(shutdown.call_count, int(status == 0))
 
     def test_unit_build_failure_never_boots_and_only_our_simulator_stops(self):
         with (
             patch.object(deploy, "xcodegen"),
             patch.object(deploy, "xcodebuild", side_effect=[65, 0, 0]),
-            patch.object(deploy, "boot_simulator", side_effect=[False, True]) as boot,
             patch.object(deploy, "run_tests", return_value=1),
             patch.object(deploy.subprocess, "run") as call,
         ):
+            call.side_effect = [
+                subprocess.CompletedProcess([], code) for code in (1, 0, 0, 0, 0)
+            ]
             self.assertEqual(deploy.unit_tests([]), 65)
-            boot.assert_not_called()
-            self.assertEqual(deploy.unit_tests([]), 1)
-            boot.assert_called_once_with()
             call.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
-            call.assert_called_once_with(
-                ["xcrun", "simctl", "shutdown", deploy.SIMULATOR_NAME],
-                capture_output=True,
+            self.assertEqual(call.call_count, 2)
+            self.assertEqual(deploy.unit_tests([]), 1)
+            self.assertEqual(call.call_count, 5)
+            self.assertEqual(
+                call.call_args.args[0], ["xcrun", "simctl", "shutdown", "SIM"]
             )
 
     def test_one_ui_test_by_name(self):
@@ -307,6 +435,7 @@ class DeployTests(unittest.TestCase):
         runs, results = [], iter(statuses)
 
         def xcodebuild(args, before=None):
+            self.assertIn("platform=iOS Simulator,id=SIM", args)
             names = [a.split("/")[-1] for a in args if "-only-testing" in a]
             runs.append((args[-1], Path(before[0]).name, names))
             return next(results, 0)
@@ -314,7 +443,7 @@ class DeployTests(unittest.TestCase):
         with (
             patch.object(deploy, "xcodebuild", xcodebuild),
             patch.object(deploy, "xcodegen"),
-            patch.object(deploy, "boot_simulator"),
+            patch.object(deploy.subprocess, "run") as simctl,
             patch.object(deploy, "passed_flows", lambda _: set(passed)),
             patch.object(
                 deploy, "flow_mark", lambda f: self.root / f"passed/{mark}{f}"
@@ -323,7 +452,12 @@ class DeployTests(unittest.TestCase):
             patch.dict(os.environ, SJEL_BUILD_STATE=str(self.root / "state")),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            return deploy.ui_flows(*given), runs
+            simctl.return_value = subprocess.CompletedProcess([], 0)
+            status = deploy.ui_flows(*given)
+            actions = [call.args[0][2] for call in simctl.call_args_list]
+            expected = ["boot", "bootstatus", "shutdown"] if len(runs) > 1 else []
+            self.assertEqual(actions, expected)
+            return status, runs
 
     def test_the_flows_build_once_and_run_in_groups_in_the_build_slot(self):
         # A failure in the first group does not stop the others, and the run still fails.

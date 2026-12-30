@@ -312,11 +312,14 @@ Set `SJEL_DISPLAY_NAME` in `project.yml` or prefix `deploy.sh` with
 `SJEL_DISPLAY_NAME='Your Name'` to choose the iPhone and Watch labels without changing their
 install identity. The `Sjel` scheme and product names remain stable.
 
-Run the device-discovery and deploy tests (`tests/test_*.py`) and the app unit tests (`SjelTests` on the iPhone 18 Pro simulator):
-`bash deploy.sh --test`.
-Unit and UI tests build before starting the simulator. Both wait for it to finish booting at normal priority.
+Run the device-discovery and deploy tests (`tests/test_*.py`) and app unit tests (`SjelTests`) with `bash deploy.sh --test`.
+Unit and UI tests use the newest installed iOS runtime available to the active Xcode.
+They reuse an iPhone on that runtime or create one if none is available.
+Each run builds and tests against the same simulator ID. It waits for the build to pass before starting the simulator.
+Both commands wait for it to finish booting at normal priority.
 The [build slot](../../shell/README.md#build-load) serializes Xcode jobs. macOS manages temperature.
-The unit test command shuts down the simulator only if it started it.
+Sjel tracks simulator use across worktrees, including the gaps between UI test groups.
+The last test session shuts down the simulator if Sjel started it. A simulator you started stays open.
 With the English speech model installed on a Mac, `bash tests/check-quick-note-transcription.sh`
 checks the same transcription code with synthetic speech. Test the microphone and permission
 flow separately on an iPhone.
