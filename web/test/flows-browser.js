@@ -470,6 +470,13 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.waitForURL(`${origin}${trip}?view=packing`);
 			const sum = tab.getByText(/^\d+ of \d+ packed$/);
 			const [done, all] = (await sum.innerText()).match(/\d+/g).map(Number);
+			await tab.getByText(/Prepare this trip/).tap();
+			await tab.getByText('Beach morning', { exact: true }).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: /Add selected to packing \(1\)/ }).tap());
+			await tab.getByText('Swim Shorts · On list').waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo last addition' }).tap());
+			await tab.getByRole('checkbox', { name: 'Swim Shorts' }).waitFor();
+			await tab.getByText(/Prepare this trip/).tap();
 			await saved(tab, () => tab.getByRole('checkbox', { name: 'USB-C Charger' }).check());
 			await tab.getByRole('button', { name: 'Choose gear' }).click();
 			await saved(tab, () => tab.getByRole('button', { name: 'Add Headphones' }).first().click());
@@ -632,10 +639,22 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			await tab.locator('#funding [role="status"]').filter({ hasText: /A minus B\s+−150,00/ }).waitFor();
 			await tab.getByText(/Only in A · Print my own poster/).waitFor();
+			await tab.getByText(/Portfolio vs plan/).first().tap();
+			await tab.getByText(/This manual plan has no linked accounts|Compare this manual start/).first().waitFor();
 			await tab.getByRole('button', { name: 'Archive A', exact: true }).tap();
 			await tab.getByText('Archived scenarios (1)').tap();
 			await tab.getByRole('button', { name: /Restore With poster/ }).tap();
 			await tab.getByText('A · With poster', { exact: true }).waitFor();
+		},
+		async 'review changes and commitments'(tab) {
+			await tab.goto(`${origin}/life`);
+			await tab.getByText(/Weekly review/).first().tap();
+			await tab.getByRole('heading', { name: 'Next seven days' }).waitFor();
+			const edits = tab.getByText(/Last seven days · \d+ changed/);
+			if (!await tab.getByRole('button', { name: 'Mark reviewed' }).isVisible()) await edits.tap();
+			await tab.getByRole('button', { name: 'Mark reviewed' }).waitFor();
+			await tab.getByText(/Projects with security findings/).tap();
+			await tab.getByRole('link', { name: 'Review security findings' }).waitFor();
 		},
 		async 'work on a goal'(tab) {
 			await tab.goto(`${origin}/life`);

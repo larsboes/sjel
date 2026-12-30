@@ -9,7 +9,7 @@ import { changeRecords, createRecord } from '../records/edit.js';
 import { records } from '../records/migrations.js';
 import { finance } from './migrations.js';
 import { planning } from './planning.js';
-import { saveScenario, scenarios, setArchived } from './scenarios.js';
+import { fundingReview, saveScenario, scenarios, setArchived } from './scenarios.js';
 
 const login = 'test@example.com';
 const goal = '77777777-1111-4111-8111-111111111111';
@@ -57,6 +57,7 @@ test('same-name saves keep their original goals, assumptions and balances after 
 	expect(copies[1]!.withdrawals[0]!.amount).toBe(250);
 	expect(copies[0]).toMatchObject({ id: second, last: 0, gap: 160 });
 	expect(copies[1]!.balances.at(-1)).toBe(9000);
+	expect(fundingReview(db)).toEqual({ saved: copies[0]!.savedAt, gap: copies[0]!.firstGap });
 	expect(differences(copies[0]!, copies[1]!)).toEqual([expect.stringMatching(/Course.*250,00.*500,00/)]);
 	expect(JSON.stringify(copies)).not.toContain(login);
 });
@@ -67,6 +68,7 @@ test('archive and restore append events and reject an outdated revision', () => 
 	setArchived(db, login, archive);
 	const hidden = scenarios(db)[0]!;
 	expect(hidden.archived).toBe(true);
+	expect(fundingReview(db)).toBeNull();
 	expect(() => setArchived(db, login, { ...archive, archived: false })).toThrow('changed');
 	setArchived(db, login, { id, revision: hidden.revision, archived: false });
 	expect(scenarios(db)[0]).toMatchObject({ archived: false, last: 90 });

@@ -7,7 +7,11 @@
 	import type { Planning } from '#lib/server/finance/planning.js';
 	import type { SavedScenario } from '#lib/server/finance/scenarios.js';
 
-	let { plan, saved, choices, reuse }: {
+	import type { ValueDay } from '#lib/server/finance/history.js';
+	import Observations from './Observations.svelte';
+
+	let { plan, saved, choices, reuse, history }: {
+		history: ValueDay[];
 		plan: Planning;
 		saved: SavedScenario[];
 		choices: Choices | null;
@@ -76,6 +80,9 @@
 		<p class="small">{formatEur(s.initial)} {s.broker ? 'in securities on ' + formatDay(s.broker.day) : 'entered manually'} · {formatEur(s.monthly)}/month · {s.annual}% assumed</p>
 		<p class="small">{formatEur(s.last)} left in {month(s.end)} · {formatEur(s.gap)} total shortfall</p>
 		{#if s.firstGap !== null}<p class="small">First gap · {month(s.firstGap)}</p>{/if}
+		{#key s.id}
+			<Observations scenario={s} {history} today={plan.today} currentScope={plan.scope} />
+		{/key}
 		<details>
 			<summary>Goals and assumptions</summary>
 			<p class="small">From {month(s.start)} · At 0% · {formatEur(s.flat.last)} left · {formatEur(s.flat.gap)} short</p>

@@ -11,6 +11,7 @@
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import { counted } from '#lib/ui/text.js';
 	import YearPlan from './YearPlan.svelte';
+	import Week from './Week.svelte';
 
 	let { data } = $props();
 	const saved = new Saved();
@@ -65,6 +66,8 @@
 		{#if open.some((goal) => goal.target)}<a class="button quiet" href="/finance/investments#funding">Compare funding scenarios</a>{/if}
 	</div>
 {/if}
+
+<Week />
 
 {#if data.waiting}
 	<ul class="rows" role="list">

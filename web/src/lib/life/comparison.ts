@@ -1,7 +1,30 @@
 import type { SavedScenario } from '#lib/server/finance/scenarios.js';
 import type { Target } from '#lib/server/finance/planning.js';
-import { formatEur, formatMonth } from '#lib/finance-format.js';
-import { monthName } from './scenario.js';
+import type { ValueDay } from '#lib/server/finance/history.js';
+import { formatEur, formatMonth, toNumber } from '#lib/finance-format.js';
+import { monthIndex, monthName } from './scenario.js';
+
+/** Match by calendar month. Refuse to substitute an earlier reading for an incomplete latest one. */
+export function observed(plan: Series & { today: string }, history: ValueDay[], scope: string, today: string) {
+	const byMonth = new Map<number, ValueDay>();
+	for (const point of history) {
+		if (point.day <= plan.today || point.day > today) continue;
+		const month = monthIndex(point.day);
+		if (month < plan.start || month > plan.end || !Number.isInteger(month)) continue;
+		if ((byMonth.get(month)?.day ?? '') < point.day) byMonth.set(month, point);
+	}
+	const end = Math.min(monthIndex(today), plan.end);
+	return Array.from({ length: Math.max(0, end - plan.start + 1) }, (_, index) => {
+		const month = plan.start + index;
+		const point = byMonth.get(month);
+		const value = toNumber(point?.value_eur);
+		const issue = !point ? 'No later reading' : !point.scope ? 'Coverage unknown'
+			: point.scope !== scope ? 'Different accounts' : value === null ? 'Missing value' : '';
+		const actual = issue || value === null ? null : Math.round(value * 100);
+		const expected = plan.balances[index]!;
+		return { month, day: point?.day, issue, actual, expected, difference: actual === null ? null : actual - expected };
+	});
+}
 
 type Series = Pick<SavedScenario, 'start' | 'end' | 'balances'>;
 

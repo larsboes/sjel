@@ -12,6 +12,7 @@ import { localTime } from '#lib/trips/time.js';
 import { blankPlan, completePlan, nameOf, type Change, type Original, type Packed, type PackingChange, type Plan, type TripSummary, type TripView } from '#lib/trips/model.js';
 import type { NewTrip } from './shapes.js';
 import { gearFor, itemExists } from './gear.js';
+import { outfitPreview } from './preparation.js';
 import { originalOf, placeExists, placesOf, planOf, tripHeads, tripRecord } from './vault.js';
 
 const VAULT_OWNS = 'This trip lives in the vault, so it is read-only here. Change it in Obsidian.';
@@ -316,8 +317,15 @@ export function changePacking(db: Database, id: string, change: PackingChange): 
 	return db
 		.transaction(() => {
 			needUnlocked(db, id);
-			current(db, id);
-			if (change.type === 'add') {
+			const { plan } = current(db, id);
+			if (change.type === 'outfit') {
+				const preview = outfitPreview(db, plan);
+				const allowed = new Set(preview.sets.flatMap((s) => s.pieces.filter((p) => p.available).map((p) => p.id)));
+				if (preview.revision !== change.revision || change.entries.some((e) =>
+					!e.item_id || !allowed.has(e.item_id) || e.count !== 1 || e.packed || e.name))
+					throw new RequestError(409, 'The outfit preview changed. Reload the trip to review it.');
+			}
+			if (change.type === 'add' || change.type === 'outfit') {
 				const add = db.query(
 					`insert into trip_packing (trip_id, id, position, item_id, name, count, packed)
 					values (?, ?, (select coalesce(max(position), 0) + 1 from trip_packing where trip_id = ?), ?, ?, ?, ?)
@@ -328,8 +336,16 @@ export function changePacking(db: Database, id: string, change: PackingChange): 
 						throw new RequestError(422, 'A line needs either an item or a text.');
 					if (entry.item_id !== null && !itemExists(db, entry.item_id))
 						throw new RequestError(422, 'A line points to an item that is not stored.');
-					add.run(id, entry.id, id, entry.item_id, entry.name, entry.count, Number(entry.packed));
+					const result = add.run(id, entry.id, id, entry.item_id, entry.name, entry.count, Number(entry.packed));
+					if (change.type === 'outfit' && !result.changes)
+						throw new RequestError(409, 'The packing list changed. Review the missing pieces again.');
 				}
+			} else if (change.type === 'undo-outfit') {
+				const undo = db.query(`delete from trip_packing where trip_id = ? and id = ? and item_id = ?
+					and name = '' and packed = 0 and count = 1`);
+				for (const entry of change.entries)
+					if (!undo.run(id, entry.id, entry.item_id).changes)
+						throw new RequestError(409, 'A piece changed. Nothing was removed. Review the packing list.');
 			} else if (change.type === 'set') {
 				const { changes } = db
 					.query(

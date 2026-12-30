@@ -17,6 +17,9 @@ import { readAllShared, readShared } from '../records/store.js';
 import { taskForm } from '../tasks.js';
 import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
+import { createTrip, deleteTrip, undeleteTrip } from '../trips/service.js';
+import { settings } from '../settings/migrations.js';
+import { markWeek, week } from './week.js';
 import { exportLife, toCanvas } from './export.js';
 import { areasOf, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
 import { readPicture, storePicture, storeSmall, withoutNotes } from './pictures.js';
@@ -36,6 +39,31 @@ const add = (kind: RecordKind, n: number, name: string, values: Record<string, u
 const fields = (kind: RecordKind, n: number) => readShared(db, kind, idOf(n))!.fields;
 const edit = (kind: RecordKind, n: number, values: Record<string, unknown>) => ({ id: idOf(n), revision: readShared(db, kind, idOf(n))!.revision, values });
 const change = (kind: RecordKind, n: number, values: Record<string, unknown>) => changeRecords(db, kind, ME, [edit(kind, n, values)]);
+
+test('review checkpoints cover only seen changes, survive a reload and undo independently per login', () => {
+	migrate(db, [settings]);
+	add('goals', 1, 'Garden', { by: '2030' });
+	const trip = createTrip(db, { title: 'Coast', start: null, end: null, timezone: 'Europe/Lisbon', currency: 'EUR' });
+	deleteTrip(db, trip);
+	const hidden = week(db, ME);
+	expect(hidden.entries).toHaveLength(1);
+	undeleteTrip(db, trip);
+	const save = (revision: string, undo = false) => markWeek(db, ME, { revision, undo });
+	expect(() => save(hidden.revision)).toThrow('Refresh');
+	const initial = week(db, ME);
+	expect(initial.entries.map((e) => e.kind).sort()).toEqual(['Goal', 'Trip']);
+	save(initial.revision);
+	expect(week(db, ME).entries).toEqual([]);
+	expect(week(db, 'second@example.com').entries).toHaveLength(2);
+	change('goals', 1, { by: '2032' });
+	const newer = week(db, ME);
+	expect(newer.entries[0]!.detail).toContain('2030 → 2032');
+	add('tasks', 2, 'Book');
+	expect(() => save(newer.revision)).toThrow('Refresh');
+	const done = save(week(db, ME).revision);
+	expect(save(done.revision, true).entries.map((e) => e.kind).sort()).toEqual(['Goal', 'Task']);
+});
+
 function refused(status: number, work: () => unknown) {
 	const dump = () => (['goals', 'pins', 'tasks'] as const).map((kind) => readAllShared(db, kind));
 	const before = dump();

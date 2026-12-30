@@ -11,10 +11,13 @@ import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
 import { life, technology } from '../explore/data.js';
 import { linkable } from '../life/views.js';
+import { commitments } from '../life/commitments.js';
+import { finance } from '../finance/migrations.js';
+import { preparation } from '../trips/preparation.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
-import { createTrip } from '../trips/service.js';
+import { createTrip, readTrip } from '../trips/service.js';
 import { act, ACTIONS, type ActionName, type Answer } from './actions.js';
 import { createRecord, undoChange } from './edit.js';
 import { FIELDS, KINDS, type RecordKind } from './fields.js';
@@ -97,8 +100,9 @@ test('the model has every kind and link that Explore shows, and every kind and f
 	}
 	expect(links.find((l) => l.relation === 'pieces')).toMatchObject({ from: ['outfit'], to: ['gear'], fields: ['outfits.pieces'], explore: true });
 	expect(life(db, snapshots).links).toContainEqual(expect.objectContaining({ from: 'outfit:' + id(5), to: 'gear:' + id(4), relation: 'pieces' }));
-	expect(links.filter((l) => l.from.includes('scenario')).map((l) => l.explore)).toEqual([false, false]);
-	expect(byId.get('task')!.actions).toEqual(['create', 'change', 'finish', 'reopen', 'make-task', 'undo']);
+	expect(links.filter((l) => l.from.includes('scenario')).map((l) => [l.relation, l.explore]))
+		.toEqual([['budgeted', false], ['basedOn', false], ['observed', false]]);
+	expect(byId.get('task')!.actions).toEqual(['create', 'change', 'finish', 'reopen', 'make-task', 'connect', 'disconnect', 'undo']);
 	expect(byId.get('film')!.actions).toEqual(['connect', 'disconnect']);
 });
 
@@ -113,7 +117,21 @@ test('a goal can reference an event, its venue and gear without implying attenda
 	const graph = life(db, snapshots);
 	expect(graph.links.filter((e) => e.from === 'goal:' + id(7) && e.relation === 'reference')).toHaveLength(3);
 	expect(graph.links.filter((e) => e.from === 'event:' + id(2)).map((e) => e.relation).sort()).toEqual(['considered', 'venue']);
+	const prep = preparation(db, trip, readTrip(db, trip).plan);
+	expect(prep.events[0]).toMatchObject({ title: 'Lantern concert', venues: [{ name: 'Glass Pier', href: paths[1] }] });
 	expect(graph.nodes.some((n) => n.kind === 'person')).toBe(false);
+});
+
+test('a film deadline comes from a linked task and never from the shoot month', () => {
+	migrate(db, [finance]);
+	snapshots.put('films', Buffer.from(JSON.stringify({ schema_version: 1, generated: '2030-01-01',
+		films: [{ id: 'a', title: 'Night lights', month: '2029-01', status: 'Project', points: [] }] })));
+	run('change', { kind: 'tasks', id: id(1), revision: revision('tasks', id(1)),
+		values: { status: 'open', due: '2030-01-05', project: 'Collection', minutes: '90' } });
+	const first = () => commitments(db, snapshots, Date.parse('2030-01-01T10:00Z')).deadlines[0]!;
+	expect(first().deliveries).toEqual([]);
+	run('connect', { id: 'task:' + id(1), revision: 0, values: { relation: 'delivery', to: 'film:a' } });
+	expect(first()).toMatchObject({ due: '2030-01-05', minutes: 90, deliveries: [{ title: 'Night lights' }] });
 });
 
 /** One case for each action, on the records above. */

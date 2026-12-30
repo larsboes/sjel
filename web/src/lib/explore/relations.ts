@@ -1,5 +1,6 @@
 /** The links that the owner adds and removes in Explore. `explore_changes` keeps them. */
 export const connections = [
+	{ from: 'task', to: 'film', relation: 'delivery', label: 'Film deadline' },
 	{ from: 'trip', to: 'person', relation: 'companion', label: 'Travelled with' },
 	{ from: 'person', to: 'place', relation: 'meeting', label: 'Met here' },
 	{ from: 'person', to: 'person', relation: 'introduced', label: 'Introduced by' },

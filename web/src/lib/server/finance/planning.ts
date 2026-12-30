@@ -6,6 +6,7 @@ import { goalsOf } from '../life/views.js';
 import { hashOf } from '../records/import.js';
 import type { FinanceSnapshot } from '../overview/finance.js';
 import type { Freshness } from '../overview/views.js';
+import { verifiedScope } from './history.js';
 
 export type Target = {
 	source: 'life' | 'policy';
@@ -34,10 +35,10 @@ export function planning(db: Database, finance: FinanceSnapshot | null, age: Fre
 	const broker = worth?.securities;
 	const value = toNumber(broker?.value_eur);
 	const day = broker?.as_of;
-	const accounts = worth?.accounts.filter((a) => a.kind === 'securities') ?? [];
+	const scope = verifiedScope(worth);
 	const problem = !day || !broker?.accounts.length || value === null || value < 0 ? 'No dated securities total.'
-		: age.state !== 'ok' || day > today || accounts.some((a) => a.stale || a.as_of !== day) ? 'Portfolio dates differ or are out of date.'
-		: broker.missing.length || accounts.some((a) => a.value_eur === null) ? 'The portfolio is incomplete.'
+		: age.state !== 'ok' || day > today ? 'Portfolio dates differ or are out of date.'
+		: !scope ? 'The portfolio is incomplete or its account dates differ.'
 		: '';
 	const crashes = (!problem && risk?.complete && toNumber(risk.securities_eur) === value ? risk.crashes : []).flatMap((c) => {
 		const after = toNumber(c.securities_after_eur);
@@ -45,7 +46,7 @@ export function planning(db: Database, finance: FinanceSnapshot | null, age: Fre
 	});
 	const inputs = {
 		today, targets, problem, day, value, crashes, riskDay: risk?.as_of,
-		scope: !problem && broker ? hashOf(broker.accounts.toSorted()) : null,
+		scope: !problem ? scope : null,
 		monthly: policy?.ready && age.state === 'ok' && policy.decided && policy.decided.review_by >= today ? toNumber(policy.decided.monthly_eur) : null
 	};
 	return { ...inputs, revision: hashOf(inputs) };

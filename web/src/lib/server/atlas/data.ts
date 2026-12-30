@@ -16,6 +16,7 @@ type About = {
 export const ABOUT: Record<string, Record<string, About>> = {
 	Finance: {
 		securities_days: { title: 'Broker values', summary: 'The value and cost of the portfolio on each valuation date.' },
+		securities_coverage: { title: 'Verified accounts', summary: 'The set of securities accounts that reported complete values for the same day.' },
 		finance_scenarios: { title: 'Funding scenarios', summary: 'A dated copy of selected goals, assumptions and monthly results.' },
 		finance_scenario_events: { title: 'Scenario history', summary: 'Each time a saved comparison was archived or restored.' }
 	},

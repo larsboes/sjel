@@ -91,6 +91,7 @@ export function model(): Model {
 	const links: ModelLink[] = [
 		{ relation: 'budgeted', label: 'Included goal at save time', from: ['scenario'], to: ['goal'], source: 'record', fields: [], explore: false },
 		{ relation: 'basedOn', label: 'Started from broker value', from: ['scenario'], to: ['valuation'], source: 'inventory', fields: [], explore: false },
+		{ relation: 'observed', label: 'Compared with a later reading of the same accounts', from: ['scenario'], to: ['valuation'], source: 'found', fields: [], explore: false },
 		...Object.entries(relations).map(([relation, rule]) => ({
 			relation, label: rule.label, from: [...rule.from], to: [...rule.to], source: rule.source, fields: 'fields' in rule ? [...rule.fields] : [], explore: true
 		})),

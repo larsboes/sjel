@@ -10,7 +10,8 @@
 	import ScenarioHistory from './ScenarioHistory.svelte';
 	import type { SavedScenario } from '#lib/server/finance/scenarios.js';
 
-	let { plan, saved }: { plan: Planning; saved: SavedScenario[] } = $props();
+	import type { ValueDay } from '#lib/server/finance/history.js';
+	let { plan, saved, history }: { plan: Planning; saved: SavedScenario[]; history: ValueDay[] } = $props();
 	const start = $derived(monthIndex(plan.today));
 	const year = $derived(Math.floor(start / 12));
 	const targets = $derived(plan.targets.map((t) => ({ ...t, month: deadline(t, plan.today) })));
@@ -176,7 +177,7 @@
 				{/if}
 			</div>
 		</div>
-		<ScenarioHistory {plan} {saved} {reuse} choices={result ? choices : null} />
+		<ScenarioHistory {plan} {saved} {reuse} {history} choices={result ? choices : null} />
 		<details>
 			<summary>How the comparison works</summary>
 			<p class="small muted">The return is an assumption. Each month uses the same growth factor. Contributions arrive at month-end, starting next month. Life costs come out at year-end. Policy costs come out before their month starts, or now if due this month. A missed cost stays short. Later savings remain available for later goals. The model omits taxes, fees and inflation.</p>

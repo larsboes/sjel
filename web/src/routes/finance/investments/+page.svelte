@@ -43,7 +43,7 @@
 
 <div class="inv-page" data-wide>
 	<FinanceHead age={data.age} heading="Investments" />
-	<Funding plan={data.planning} saved={data.saved} />
+	<Funding plan={data.planning} saved={data.saved} history={data.history} />
 
 	{#if !data.finance}
 		<section class="panel">

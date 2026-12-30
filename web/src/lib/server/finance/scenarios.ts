@@ -36,11 +36,22 @@ function capture(plan: Planning, input: ReturnType<typeof parseSave>) {
 export type SavedScenario = ReturnType<typeof capture> & { id: string; savedAt: string; revision: number; archived: boolean };
 type Row = { id: string; saved_at: string; snapshot: string; revision: number; archived: number };
 
-export function scenarios(db: Database): SavedScenario[] {
-	return db.query<Row, []>(`select s.id, s.saved_at, s.snapshot, coalesce(e.revision, 0) as revision, coalesce(e.archived, 0) as archived
+const fromScenarios = `
 		from finance_scenarios s left join finance_scenario_events e on e.revision = (
 			select max(revision) from finance_scenario_events where scenario = s.id
-		) order by s.rowid desc`).all().map(({ id, saved_at, snapshot, revision, archived }) =>
+		)`;
+const newest = ' order by s.saved_at desc, s.rowid desc';
+
+/** The weekly review never loads or returns balances. */
+export function fundingReview(db: Database) {
+	return db.query<{ saved: string; gap: number | null }, []>(
+		`select s.saved_at as saved, s.snapshot ->> 'firstGap' as gap ${fromScenarios}
+		 where coalesce(e.archived, 0) = 0 ${newest} limit 1`).get();
+}
+
+export function scenarios(db: Database): SavedScenario[] {
+	return db.query<Row, []>(`select s.id, s.saved_at, s.snapshot, coalesce(e.revision, 0) as revision, coalesce(e.archived, 0) as archived
+		${fromScenarios} ${newest}`).all().map(({ id, saved_at, snapshot, revision, archived }) =>
 		({ ...JSON.parse(snapshot), id, savedAt: saved_at, revision, archived: !!archived }));
 }
 

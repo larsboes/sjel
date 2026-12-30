@@ -97,7 +97,10 @@ The comparison excludes taxes, fees and inflation. Leaving the page discards uns
 **Save a copy** keeps the assumptions, goal amounts and dates, starting value and monthly projections in the app database.
 Reusing a name adds a dated version. Choose A and B in **Scenario history**.
 Move the slider across their shared calendar months to compare projected balances. The list shows input changes from B to A.
-These balances are projections. The broker history above tracks observations separately.
+**Portfolio vs plan** shows the last broker reading of each month after the save date beside the projected month-end balance.
+The date matters. An early reading can precede a contribution or a withdrawal. The difference measures balances, not returns.
+Only complete, dated readings with the same securities accounts qualify. A manual plan needs an explicit choice of current accounts.
+Older readings without coverage evidence stay in **How it develops**. Another upload for the same day replaces its coverage evidence.
 **Use assumptions** starts a draft with current goals and a fresh portfolio when available.
 Review skipped goals and any change of accounts before saving. Archiving hides a version until you restore it.
 
@@ -227,6 +230,11 @@ On a narrow screen the first click opens the page.
 
 `/trips` holds the plan, ideas, packing list, costs and notes of each trip. The code is in [src/lib/trips](src/lib/trips),
 [src/lib/server/trips](src/lib/server/trips) and the routes below `/trips` and `/api/trips`.
+
+**Prepare this trip** shows events linked in Explore, their venues and matching trip days. Confirming a link leaves the itinerary unchanged.
+The packing preview matches outfits by date. Review their pieces and storage locations before adding missing items.
+Each item enters once. **Undo last addition** removes that batch only if all its lines still match and remain unticked.
+The preview stays out of the offline copy. Sample trips and trips with packing hidden omit outfit suggestions.
 
 - **Owner:** a trip with a vault record is read-only while `record_owners` gives trips to the `vault`. A trip that was
   made in the app has no vault record, so the app owns it from its first revision. An import with the ID of such a trip gets status 409.
@@ -683,6 +691,15 @@ The server never opens the link, because it has no way out to the internet. The 
 An outfit is a [record](#records) that names its `pieces`, which are items of [Gear](#gear). `worn` holds the days, the newest first. The apps have the screen.
 
 ## Goals and the board
+
+Open **Weekly review** on Life for changes to goals, tasks and trip plans. The first review covers seven calendar days.
+**Mark reviewed** saves a checkpoint per login. Undo restores the previous one. New edits require a refresh before marking.
+`GET /api/life/week` returns the review and commitments. Send `revision` and `undo` as JSON with `X-Sjel: 1` to POST a change.
+
+The review compares cumulative task estimates with free time through each deadline, including overdue work.
+It uses the native free-time rules and waits for all calendars. Missing estimates remain visible.
+Link a dated task to a film with **Film deadline** in Explore. The shoot month never sets a deadline.
+Project findings link to their source projects. The latest active scenario supplies the first projected gap. Amounts stay in Investments.
 
 A goal, and a pin on the board, is a [record](#records) that the app owns. Life shows them:
 
