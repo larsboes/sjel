@@ -43,7 +43,7 @@
 		dialog.showModal();
 	}
 
-	const isList = (type: FormField['type']) => type === 'words' || type === 'list';
+	const isList = (type: FormField['type']) => type === 'words' || type === 'list' || type === 'days';
 	function changes(): Record<string, unknown> {
 		const changed = form.filter((f) => (values[f.name] ?? '').trim() !== f.value.trim() || start[f.name] !== f.value);
 		return Object.fromEntries(changed.map((f) => [f.name, isList(f.type) ? (values[f.name] ?? '').split('\n') : (values[f.name] ?? '')]));
@@ -75,7 +75,7 @@
 	const remove = () => run('DELETE', `${path}/${encodeURIComponent(id)}`, { revision: from!.revision });
 
 	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
-	const TYPES: Partial<Record<FormField['type'], string>> = { date: 'date', address: 'url' };
+	const TYPES: Partial<Record<FormField['type'], string>> = { date: 'date', time: 'time', moment: 'datetime-local', address: 'url' };
 </script>
 
 <dialog bind:this={dialog} class="sheet" aria-labelledby="record-title">

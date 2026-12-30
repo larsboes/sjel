@@ -59,6 +59,12 @@ export const recordTasks = (db: Database, origin = ''): OpenTask[] =>
 		}];
 	});
 
+/** Written down and not decided. Home, Today and the counts leave them out. */
+export const ideas = (db: Database) =>
+	readAllShared(db, 'tasks').flatMap(({ id, name, revision, fields }) =>
+		fields.status === 'idea' ? [{ id, revision, title: name, project: typeof fields.project === 'string' ? fields.project : '', href: taskPage(id) }] : []
+	);
+
 /** Finished and cancelled tasks, the last change first. */
 export function closedTasks(db: Database, limit: number) {
 	return db

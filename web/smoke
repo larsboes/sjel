@@ -70,6 +70,8 @@ EXAMPLES = {
         "/atlas?story=order&step=2",
     ],
     "/atlas/data": ["/atlas/data?at=trip_stops"],
+    "/events": ["/events?sort=recent"],
+    "/events/[id]": ["/events/77777777-0000-4000-8000-000000000000"],
     "/gear": ["/gear?view=grid&state=all"],
     "/gear/[id]": ["/gear/g-jacket"],
     "/people": ["/people?sort=recent"],

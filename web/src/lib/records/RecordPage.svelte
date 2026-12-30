@@ -36,7 +36,7 @@
 
 <div class="block">
 	<p><a class="back" href="/{data.kind}">{data.title}</a>
-		{#if data.kind === 'places' || data.kind === 'tasks'}
+		{#if ['places', 'tasks', 'events'].includes(data.kind)}
 			· <a data-sveltekit-reload href="/explore?at={data.kind.slice(0, -1)}:{encodeURIComponent(record.id)}">Connections</a>
 		{/if}
 	</p>

@@ -68,6 +68,9 @@ export function journey(nodes: ExploreNode[], links: ExploreLink[], route: strin
 	const places = nodes.filter(located).filter((n) => {
 		if (!route && !year && !layer && n.kind === 'destination' && !included.has(n.id)) return false;
 		if (layer === 'places') return n.kind === 'place';
+		if (layer === 'events') return n.kind === 'event' && n.status !== 'not';
+		if (layer === 'people') return n.kind === 'person';
+		if (layer === 'hosts') return n.kind === 'person' && (n.status === 'yes' || n.status === 'ask');
 		return route || year || layer ? included.has(n.id) : true;
 	});
 	const line = selected

@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { Places } from '#lib/gear/lists.js';
 import { connections } from '#lib/explore/relations.js';
 import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
-import { asText, readItems, type Fields } from '../gear/items.js';
+import { asText, linkTarget, readItems, type Fields } from '../gear/items.js';
 import { graph } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { notePage } from '../overview/notes.js';
@@ -18,6 +18,13 @@ import { decisions } from './changes.js';
 type Row = { id: string; name: string; fields: string; links: string };
 const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 const url = encodeURIComponent;
+export const HOSTS: Record<string, string> = { yes: 'I can stay there', ask: 'Ask to stay there' };
+export const VERDICTS: Record<string, string> = { go: 'Go', maybe: 'Maybe', not: 'Not' };
+/** The position of a record, or nothing. */
+function pointOf(row: Row): { lat?: number; lon?: number } {
+	const { lat, lon } = placeOf(row);
+	return lat === null || lon === null ? {} : { lat, lon };
+}
 
 /** Same technology inventory as /map. Keep the existing detail page as the authority for version findings. */
 export function technology(snapshots: SnapshotStore) {
@@ -47,6 +54,8 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	const circles = new Map<string, { name: string; label: string; members: Set<string> }>();
 	const targets = new Map<string, string>();
 	const imported: [string, string][] = [];
+	/** Where each person lives, as the record says it. */
+	const homes = new Map<string, string>();
 	const references: [string, string][] = [];
 	function add(kind: string, raw: string, label: string, detail: string, options: Partial<ExploreNode> = {}) {
 		const id = kind + ':' + raw;
@@ -56,21 +65,28 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	function link(from: string, to: string, relation: string, label: string, more: Partial<ExploreLink> = {}) {
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
-	for (const table of ['places', 'tasks', 'goals', 'pins', ...(people ? ['people'] : [])]) {
+	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people'] : [])]) {
 		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
 			const f = JSON.parse(row.fields) as Fields;
 			const kind = table === 'people' ? 'person' : table.slice(0, -1);
 			const href = kind === 'goal' ? '/life/goals/' + url(row.id)
 				: kind === 'pin' ? '/life/board?pin=' + url(row.id)
-				: ['places', 'tasks'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
-			const status = asText(f.status);
+				: ['places', 'tasks', 'events'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
+			const status = asText(kind === 'event' ? f.verdict : kind === 'person' ? f.can_host : f.status);
 			const detail =
 				kind === 'place'
 					? join(asText(f.kind), asText(f.city), asText(f.country))
 					: kind === 'person'
-						? asText(f.relation)
+						? join(asText(f.relation), HOSTS[status] ?? '')
+						: kind === 'event'
+							? join(VERDICTS[status] ?? 'Not judged', asText(f.day), asText(f.venue), asText(f.city))
 						: join(asText(f.area), status);
 			const id = add(kind, row.id, row.name, detail, { href, status });
+			if (kind === 'event') Object.assign(nodes.get(id)!, { start: asText(f.day) || undefined, end: asText(f.end_day) || undefined }, pointOf(row));
+			if (kind === 'person') {
+				homes.set(id, linkTarget(f.home_base) || asText(f.home_base));
+				Object.assign(nodes.get(id)!, pointOf(row));
+			}
 			if (kind === 'person') {
 				// A shared field describes a circle. It never asserts two people know each other.
 				for (const [field, label] of [
@@ -95,8 +111,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				if (area) link(id, area, 'city', 'In city');
 				if (country)
 					link(area || id, add('country', country.toLowerCase(), country, 'Saved places'), 'country', 'In country');
-				const { lat, lon } = placeOf(row);
-				if (lat !== null && lon !== null) Object.assign(nodes.get(id)!, { lat, lon });
+				Object.assign(nodes.get(id)!, pointOf(row));
 			}
 			if (table === 'people' || table === 'places') {
 				targets.set(row.id, id);
@@ -216,7 +231,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				}
 			}
 		}
-	geography(nodes,edges,tripText,films.state==='ok'?films.data.destinations:[]);
+	geography(nodes,edges,tripText,films.state==='ok'?films.data.destinations:[],homes);
 	const edits = decisions(db, people).filter((e) => nodes.has(e.from) && nodes.has(e.to));
 	for (const e of edits)
 		if (e.active) {

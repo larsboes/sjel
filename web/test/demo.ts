@@ -161,7 +161,7 @@ sample.items.push(
 );
 sample.people.push(
 	record('People', 'h-ada', 'Ada Example', { relation: 'Friend', role: 'Engineer', company: 'Example Works', last_contact: '2026-05-01', interests: ['Maps', 'Boats'], linkedin: 'https://people.example/ada', summary: 'Invented person.' }),
-	record('People', 'h-ben', 'Ben Sample', { role: 'Baker' })
+	record('People', 'h-ben', 'Ben Sample', { role: 'Baker', can_host: 'yes', coordinates: ['38.78', '-9.35'] })
 );
 importBundle(db, parseBundle(sample), () => {});
 // The trip of the vault stays read-only. The other kinds belong to the app.
@@ -239,6 +239,14 @@ const step = (n: number, of: number, name: string, status = 'open') => createRec
 step(0, 0, 'Book the first two huts');
 step(1, 0, 'Choose the week', 'done');
 step(2, 1, 'Measure the wall for the shelf');
+createRecord(db, 'tasks', 'demo', { id: idOf(6, 3), name: 'A shelf that folds away', values: { status: 'idea', summary: 'Seen in an invented shop.' }, text: '' });
+// Invented events, one for each verdict and one that waits for it.
+const event = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'events', 'demo', { id: idOf(7, n), name, values, text: '' });
+event(0, 'Lantern concert', { verdict: 'go', day: addDays(today, 3), time: '20:00', venue: 'Tide Hall', city: 'Salt Coast', coordinates: '38.72, -9.43', price: '18 €', url: 'https://events.example/lantern', reason: 'Small room, good sound.' });
+event(1, 'Harbour design fair', { verdict: 'maybe', day: addDays(today, 20), end_day: addDays(today, 22), venue: 'Dock 4', city: 'Salt Coast', coordinates: '38.68, -9.38', url: 'https://events.example/fair' });
+event(2, 'Early run', { verdict: 'not', day: addDays(today, 9), time: '06:30', coordinates: '38.75, -9.5', reason: 'Too early.' });
+event(3, 'Night of open studios', { day: addDays(today, 30), url: 'https://events.example/studios' });
+createRecord(db, 'outfits', 'demo', { id: idOf(8, 0), name: 'Rain in the city', values: { pieces: ['g-shirt', 'g-jacket', 'g-boots'], occasion: 'city', worn: [addDays(today, -4)] }, text: '' });
 // Invented broker days, with a deposit and one day without a run.
 for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {
 	const cost = back > 15 ? 26000 : 29500;

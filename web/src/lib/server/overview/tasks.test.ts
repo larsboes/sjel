@@ -12,7 +12,7 @@ import { readShared } from '../records/store.js';
 import { today } from '../../../routes/api/today/today.js';
 import { notePlan } from './notes.js';
 import { SnapshotStore } from './snapshots.js';
-import { closedTasks, priorities, recordTasks, task } from './tasks.js';
+import { closedTasks, priorities, recordTasks, task, ideas } from './tasks.js';
 import { loadAll } from './views.js';
 
 const NOW = Date.parse('2030-01-05T12:00:00Z');
@@ -74,4 +74,13 @@ test('a tick changes only its own line', () => {
 	expect(lines).toEqual([2, 3, undefined]);
 	expect(tick(text, 2, true)).toBe('Intro\n\n- [x] One [ ]\n1. [x] Two\n- Three');
 	expect(tick(text, 3, false)).toBe('Intro\n\n- [ ] One [ ]\n1. [ ] Two\n- Three');
+});
+
+test('an idea is no open task until it becomes one', () => {
+	add(8, 'Folding shelf', { status: 'idea', project: 'Home' });
+	expect(ideas(db)).toMatchObject([{ id: id(8), title: 'Folding shelf', project: 'Home', href: `/tasks/${id(8)}` }]);
+	expect(recordTasks(db).some((task) => task.title === 'Folding shelf')).toBe(false);
+	set(8, 'open');
+	expect(ideas(db)).toEqual([]);
+	expect(recordTasks(db).some((task) => task.title === 'Folding shelf')).toBe(true);
 });

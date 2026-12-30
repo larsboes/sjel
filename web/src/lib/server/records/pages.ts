@@ -1,4 +1,4 @@
-/** What the list and the page of a place or a person show. Another kind needs only a line in VIEWS. */
+/** What the list and the page of a place, a person or an event show. Another kind needs only a line in VIEWS. */
 import type { Database } from 'bun:sqlite';
 import { plain, type RecordRow } from '#lib/records/list.js';
 import { asText, linkTarget, type Fields } from '../gear/items.js';
@@ -25,10 +25,18 @@ export const VIEWS = {
 		filter: { field: 'relation', all: 'Everyone' },
 		recent: { field: 'last_contact', label: 'Last contact' }
 	},
-	places: { title: 'Places', one: 'place', detail: ['kind', 'neighborhood', 'city'], filter: { field: 'city', all: 'All cities' } }
+	places: { title: 'Places', one: 'place', detail: ['kind', 'neighborhood', 'city'], filter: { field: 'city', all: 'All cities' } },
+	events: {
+		title: 'Events',
+		one: 'event',
+		detail: ['verdict', 'day', 'venue', 'city'],
+		filter: { field: 'verdict', all: 'Every verdict' },
+		recent: { field: 'day', label: 'Latest day' }
+	}
 } satisfies Partial<Record<RecordKind, View>>;
 export type Listed = keyof typeof VIEWS;
 
+const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const valueOf = (kind: Listed, record: SharedRecord, name: string) => shown(FIELDS[kind][name]!, record.fields[name]);
 
 export const recordRows = (db: Database, kind: Listed): RecordRow[] => {
@@ -37,7 +45,7 @@ export const recordRows = (db: Database, kind: Listed): RecordRow[] => {
 	return readAllShared(db, kind).map((r) => ({
 		id: r.id,
 		name: r.name,
-		detail: view.detail.map((name) => valueOf(kind, r, name)).filter(Boolean).join(' · '),
+		detail: view.detail.map((name) => (FIELDS[kind][name]!.type === 'choice' ? upper(valueOf(kind, r, name)) : valueOf(kind, r, name))).filter(Boolean).join(' · '),
 		group: valueOf(kind, r, view.filter.field),
 		date: view.recent ? valueOf(kind, r, view.recent.field) : '',
 		words: [...new Set(plain([r.name, r.text, ...names.map((name) => valueOf(kind, r, name))].join('\n')).split(/\s+/))].join('\n')
@@ -53,7 +61,7 @@ export function formOf(kind: RecordKind, fields: Fields = {}, only?: string[]) {
 export type FormField = ReturnType<typeof formOf>[number];
 function formValue(field: Field, value: unknown): string {
 	const text = shown(field, value);
-	return field.type === 'words' || field.type === 'list' ? (JSON.parse(text) as string[]).join('\n') : text;
+	return ['words', 'list', 'days'].includes(field.type) ? (JSON.parse(text) as string[]).join('\n') : text;
 }
 
 /** Every value of a record as text, also the ones without a form. */

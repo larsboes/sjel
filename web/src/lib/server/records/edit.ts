@@ -13,12 +13,17 @@ const STALE = 'This changed in the meantime. Nothing was saved. Load it again to
 
 // --- Values ----------------------------------------------------------------------------------------
 
-const LONGEST: Partial<Record<Field['type'], number>> = { long: 4000 };
+const LONGEST: Partial<Record<Field['type'], number>> = { long: 4000, address: 2000 };
 const LONGEST_VALUE = 500;
 const LONGEST_NAME = 200;
 export const LONGEST_TEXT = 200_000;
 /** Types whose stored value is a list. */
-const LISTS = new Set<Field['type']>(['words', 'list', 'point', 'records', 'links']);
+const LISTS = new Set<Field['type']>(['words', 'list', 'point', 'records', 'links', 'days']);
+const isDay = (text: string) => {
+	const date = new Date(`${text}T00:00:00Z`);
+	return /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+};
+const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
 /** A page of the app, such as `/trips/7`. `//` would name another site. */
 const isPage = (text: string) => /^\/(?![/\\])[^\s\\]*$/.test(text);
 
@@ -46,6 +51,12 @@ function check(field: Field, value: unknown, stored: unknown, recordName: string
 		if (type === 'links' && !entries.every((v) => isPage(v) || webAddress(v))) return refuse(422, `${label} takes pages of the app and web addresses.`);
 		return entries.length ? entries : undefined;
 	}
+	if (type === 'days') {
+		if (!Array.isArray(value) || value.length > 1000 || !value.every((v) => typeof v === 'string')) return refuse(422, `${label} must be a list of dates.`);
+		const days = [...new Set(value.map((v) => v.trim()).filter(Boolean))].sort().reverse();
+		if (!days.every(isDay)) return refuse(422, `${label} must be a list of dates.`);
+		return days.length ? days : undefined;
+	}
 	if (typeof value !== 'string') return refuse(422, `${label} must be a text.`);
 	const text = value.trim();
 	if (text.length > (LONGEST[type] ?? LONGEST_VALUE)) return refuse(422, `${label} is too long.`);
@@ -69,10 +80,13 @@ function check(field: Field, value: unknown, stored: unknown, recordName: string
 			return isPictureId(text) ? text : refuse(422, `${label} must be the ID of a picture.`);
 		case 'number':
 			return /^\d{1,7}([.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : refuse(422, `${label} must be a number.`);
-		case 'date': {
-			const date = new Date(`${text}T00:00:00Z`);
-			const real = /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
-			return real ? text : refuse(422, `${label} must be a date.`);
+		case 'date':
+			return isDay(text) ? text : refuse(422, `${label} must be a date.`);
+		case 'time':
+			return isTime(text) ? text : refuse(422, `${label} must be a time, such as 19:30.`);
+		case 'moment': {
+			const [day = '', time = '', ...rest] = text.split('T');
+			return isDay(day) && isTime(time) && !rest.length ? text : refuse(422, `${label} must be a date with a time.`);
 		}
 		case 'point': {
 			const parts = /^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(text);

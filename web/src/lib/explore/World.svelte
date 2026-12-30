@@ -15,6 +15,7 @@
 		selected: string;
 		onselect: (id: string) => void;
 	} = $props();
+	const MARKS: Record<string, string> = { footage: '▶', person: '⌂', event: '★' };
 	let canvas: HTMLCanvasElement;
 	let width = $state(0),
 		height = $state(0);
@@ -173,14 +174,14 @@
 		{const chosen = $derived(item.id === selected)}
 		{const many = $derived(g.members.length > 1)}
 		<button
-			class={['dot', { chosen, many, film: item.kind === 'footage' }]}
+			class={['dot', { chosen, many, film: item.kind === 'footage', person: !many && item.kind === 'person' }, !many && item.kind === 'event' && `event ${item.status}`]}
 			style:left={g.x + 'px'}
 			style:top={g.y + 'px'}
 			aria-label={many ? g.members.length + ' nearby locations' : item.label}
 			title={item.label}
 			onclick={() => open(g.members)}
 		>
-			<span>{many ? g.members.length : (order ?? (meetings.has(item.id) ? '◎' : item.kind === 'footage' ? '▶' : '•'))}</span>
+			<span>{many ? g.members.length : (order ?? (meetings.has(item.id) ? '◎' : MARKS[item.kind] ?? '•'))}</span>
 			{#if chosen || (!many && groups.length < 10 && !groups.some((o) => o !== g && Math.abs(o.x - g.x) < 86 && o.y > g.y && o.y - g.y < 62))}
 				<b style:left={Math.max(-g.x + 64, Math.min(width - g.x - 64, 0)) + 22 + 'px'}>
 					{meetings.has(item.id) ? 'Met ' + meetings.get(item.id) : item.label}
@@ -267,6 +268,22 @@
 	.film span {
 		border-radius: 9px;
 		font-size: 0.8rem;
+	}
+	.person span {
+		border-style: double;
+		border-width: 4px;
+	}
+	/* The verdict of an event. The star tells it from a place without the colour. */
+	.go span {
+		color: var(--surface);
+		background: var(--ok, var(--accent));
+		border-color: transparent;
+	}
+	.maybe span {
+		border-style: dashed;
+	}
+	.not span {
+		opacity: 0.55;
 	}
 	.many span,
 	.chosen span {

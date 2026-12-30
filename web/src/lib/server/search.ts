@@ -30,6 +30,7 @@ function actions(db: Database): Entry[] {
 		}] : []),
 		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
 		make('New task', '/tasks#new'),
+		make('New event', '/events#new'),
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
 	];
 }
@@ -47,6 +48,7 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 			.filter((trip) => !trip.newer)
 			.map((trip): Entry => ({ kind: 'trip', title: trip.title, detail: formatRange(trip.start, trip.end), href: `/trips/${encodeURIComponent(trip.id)}` })),
 		...recordRows(db, 'places').map(({ id, name, detail }): Entry => ({ kind: 'place', title: name, detail, href: `/places/${encodeURIComponent(id)}` })),
+		...recordRows(db, 'events').map(({ id, name, detail }): Entry => ({ kind: 'event', title: name, detail, href: `/events/${encodeURIComponent(id)}` })),
 		...items.map(
 			(item): Entry => ({
 				kind: 'item',

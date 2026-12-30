@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
@@ -22,6 +22,12 @@ export type FieldType =
 	| 'whole'
 	| 'number'
 	| 'date'
+	/** `19:30` */
+	| 'time'
+	/** `2027-01-05T09:00`, in the time of the owner's place. */
+	| 'moment'
+	/** Several dates, the newest first. */
+	| 'days'
 	| 'address'
 	/** `50.7, 7.1`, stored as a list of two numbers. */
 	| 'point'
@@ -102,17 +108,22 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		company: { label: 'Company', type: 'text' },
 		role: { label: 'Role', type: 'text' },
 		home_base: { label: 'Lives in', type: 'text', linked: true },
+		can_host: { label: 'I can stay there', type: 'choice', choices: ['', 'yes', 'ask', 'no'] },
+		coordinates: { label: 'Position (latitude, longitude)', type: 'point' },
 		last_contact: { label: 'Last contact', type: 'date' },
 		interests: { label: 'Interests', type: 'list' },
 		skills: { label: 'Skills', type: 'list' },
 		linkedin: { label: 'LinkedIn', type: 'address' }
 	},
 	tasks: {
-		status: { label: 'State', type: 'choice', choices: ['open', 'doing', 'done', 'cancelled'], unset: 'open' },
+		status: { label: 'State', type: 'choice', choices: ['idea', 'open', 'doing', 'done', 'cancelled'], unset: 'open' },
 		project: { label: 'Project', type: 'text' },
 		priority: { label: 'Priority', type: 'choice', choices: ['now', 'soon', 'later'], unset: 'later' },
 		due: { label: 'Due', type: 'date' },
+		remind_at: { label: 'Remind me', type: 'moment' },
+		minutes: { label: 'Minutes to plan', type: 'whole' },
 		goal: { label: 'Goal', type: 'record', of: 'goals' },
+		url: { label: 'Link', type: 'address' },
 		summary
 	},
 	goals: {
@@ -138,6 +149,30 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		width: { label: 'Width', type: 'whole' },
 		height: { label: 'Height', type: 'whole' },
 		order: { label: 'Order', type: 'whole' }
+	},
+	/** Something to go to, from a link. The verdict is the owner's. The day and the times are the ones at the venue. */
+	events: {
+		verdict: { label: 'Verdict', type: 'choice', choices: ['', 'go', 'maybe', 'not'] },
+		day: { label: 'Day', type: 'date' },
+		time: { label: 'Starts at', type: 'time' },
+		end_day: { label: 'Last day', type: 'date' },
+		end_time: { label: 'Ends at', type: 'time' },
+		venue: { label: 'Venue', type: 'text' },
+		city: { label: 'City', type: 'text' },
+		country: { label: 'Country', type: 'text' },
+		coordinates: { label: 'Position (latitude, longitude)', type: 'point' },
+		price: { label: 'Price', type: 'text' },
+		url: { label: 'Link', type: 'address' },
+		reason: { label: 'Reason', type: 'long' },
+		summary
+	},
+	/** Clothes that go together. The pieces are items. */
+	outfits: {
+		pieces: { label: 'Pieces', type: 'records', of: 'items' },
+		occasion: { label: 'Occasion', type: 'word' },
+		planned: { label: 'Planned for', type: 'date' },
+		worn: { label: 'Worn on', type: 'days' },
+		summary
 	}
 };
 /** More goals than this are a list, not a focus. */

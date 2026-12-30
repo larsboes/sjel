@@ -129,7 +129,7 @@
 				year = '';
 				day = '';
 				layer = '';
-			} else if (node?.kind === 'place' || node?.kind === 'footage' || node?.kind === 'destination') {
+			} else if (node?.kind === 'place' || node?.kind === 'footage' || node?.kind === 'destination' || node?.kind === 'event') {
 				if (!regionPoints.some((p) => p.id === id)) {
 					region = '';
 					trip = '';
@@ -178,7 +178,7 @@
 			if (selected.startsWith('person:') || selected.startsWith('circle:')) selected = '';
 			kind = '';
 			search = '';
-			if (layer === 'meeting') layer = '';
+			if (['meeting', 'people', 'hosts'].includes(layer)) layer = '';
 		}
 		try {
 			await reload(includePeople);
@@ -309,10 +309,10 @@
 			{/if}
 			{#if !trip && !year}
 				<select class="input" aria-label="Layer" bind:value={layer}>
-					<option value="">All locations</option><option value="places">Saved places</option><option value="stop">
+					<option value="">All locations</option><option value="places">Saved places</option><option value="events">Events</option><option value="stop">
 						Scheduled
 					</option>
-					{#if people}<option value="meeting">Meeting places</option>{/if}
+					{#if people}<option value="hosts">Where I can stay</option><option value="people">Where people live</option><option value="meeting">Meeting places</option>{/if}
 					<option value="destination">Named destinations</option><option value="visit">Visited</option><option value="alternative">Alternatives</option><option value="footage">
 						Film locations
 					</option>

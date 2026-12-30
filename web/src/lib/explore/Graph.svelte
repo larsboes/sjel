@@ -16,7 +16,7 @@
 	const areas = new Map(groupsWith(false).flatMap((g) => g.areas.map((a) => [a.href, a.icon])));
 	const icons: Record<string, string> = {
 		trip: areas.get('/trips')!, place: areas.get('/places')!, person: areas.get('/people')!, gear: areas.get('/gear')!,
-		project: areas.get('/projects')!, technology: areas.get('/tools')!, mac: areas.get('/mac')!, task: areas.get('/tasks')!,
+		project: areas.get('/projects')!, technology: areas.get('/tools')!, mac: areas.get('/mac')!, task: areas.get('/tasks')!, event: areas.get('/events')!,
 		room: areas.get('/rooms')!, flat: areas.get('/')!, footage: areas.get('/places')!,
 		scan: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M4 12h16',
 		film: 'M3 5h18v14H3zM7 5v14m10-14v14M3 10h4m10 0h4M3 14h4m10 0h4',

@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto, refreshAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
+	import { send } from '#lib/records/send.js';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { matcher } from '#lib/ui/filter.js';
@@ -28,6 +29,18 @@
 			replaceState('', {});
 		});
 	});
+	let busy = $state('');
+	/** An idea becomes a task and keeps its ID, so its links stay. */
+	async function start(idea: (typeof data.ideas)[number]) {
+		if (busy) return;
+		busy = idea.id;
+		const answer = await send<{ batch: string }>('PATCH', `/api/records/tasks/${encodeURIComponent(idea.id)}`, { revision: idea.revision, values: { status: 'open' } });
+		busy = '';
+		const failed = 'problem' in answer;
+		message = failed ? answer.problem : `“${idea.title}” is a task now.`;
+		batch = failed ? '' : answer.done.batch;
+		if (!failed) await refreshAll();
+	}
 	const deleted = $derived(page.state.deleted);
 	let message = $derived(deleted ? `Deleted “${deleted.name}”.` : '');
 	let batch = $derived(deleted?.batch ?? '');
@@ -56,6 +69,23 @@
 {/if}
 <div class="block"><TaskRows tasks={found} empty={data.tasks.length ? 'Nothing matches.' : 'No open tasks.'} /></div>
 
+{#if data.ideas.length}
+	<section class="panel" aria-labelledby="ideas">
+		<h2 id="ideas">Ideas <span class="count">{data.ideas.length}</span></h2>
+		<ul class="rows" role="list">
+			{#each data.ideas as idea (idea.id)}
+				<li class="row opens">
+					<a class="name" href={idea.href}>{idea.title}</a>
+					<span class="facts">
+						{#if idea.project}<span>{idea.project}</span>{/if}
+						<button type="button" class="button quiet above" disabled={busy === idea.id} aria-label="Make “{idea.title}” a task" onclick={() => start(idea)}>Make a task</button>
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 {#if data.closed.length}
 	<details>
 		<summary>Finished <span class="count">{data.closed.length}</span></summary>
@@ -76,6 +106,11 @@
 <RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={project ? { project } : {}} saved={({ id }) => goto(`/tasks/${id}`)} />
 
 <style>
+	/* Over the link that fills the row. */
+	.above {
+		position: relative;
+		z-index: 1;
+	}
 	summary {
 		width: fit-content;
 		line-height: var(--target);

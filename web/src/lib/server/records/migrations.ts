@@ -89,6 +89,10 @@ export const records: Area = {
 				login text not null
 			) strict;
 			create index explore_pair on explore_changes (source, target, relation, revision);`
+		},
+		{
+			name: 'events and outfits',
+			sql: `${['events', 'outfits'].map(recordTable).join('')} insert into record_owners values ('events', 'app'), ('outfits', 'app');`
 		}
 	]
 };

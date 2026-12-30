@@ -229,3 +229,29 @@ test('the list searches names, fields and notes, and the form shows a list line 
 	expect(names('', '', true)).toEqual(['Ben', 'Zoë', 'Name of person-1']);
 	expect(formOf('people', readShared(db, 'people', ID)!.fields, ['interests'])).toMatchObject([{ name: 'interests', value: 'Maps\nBoats' }]);
 });
+
+test('events and outfits check their times, days and pieces', () => {
+	createRecord(db, 'events', ME, { id: ID, name: 'Concert', values: { verdict: 'go', day: '2027-02-28', time: '20:00', url: 'https://events.example/a' }, text: '' });
+	const revision = () => readShared(db, 'events', ID)!.revision;
+	const set = (values: Record<string, unknown>) => changeRecords(db, 'events', ME, [{ id: ID, revision: revision(), values }]);
+	refused(422, () => set({ time: '24:00' }));
+	refused(422, () => set({ day: '2027-02-29' }));
+	refused(422, () => set({ verdict: 'perhaps' }));
+	set({ verdict: '', time: '' });
+	expect(readShared(db, 'events', ID)!.fields).toEqual({ day: '2027-02-28', url: 'https://events.example/a' });
+
+	const piece = readAllShared(db, 'items')[0]!.id;
+	createRecord(db, 'outfits', ME, { id: OTHER, name: 'Rain', values: { pieces: [piece], worn: ['2027-01-02', '2027-01-05', '2027-01-02'] }, text: '' });
+	expect(readShared(db, 'outfits', OTHER)!.fields).toEqual({ pieces: [piece], worn: ['2027-01-05', '2027-01-02'] });
+	refused(422, () => createRecord(db, 'outfits', ME, { id: crypto.randomUUID(), name: 'Gone', values: { pieces: ['nothing'] }, text: '' }));
+	refused(422, () => createRecord(db, 'outfits', ME, { id: crypto.randomUUID(), name: 'Bad', values: { worn: ['soon'] }, text: '' }));
+});
+
+test('an idea becomes a task with the same ID, and a reminder needs a date with a time', () => {
+	createRecord(db, 'tasks', ME, { id: ID, name: 'A folding shelf', values: { status: 'idea', minutes: '45' }, text: '' });
+	const set = (values: Record<string, unknown>) => changeRecords(db, 'tasks', ME, [{ id: ID, revision: readShared(db, 'tasks', ID)!.revision, values }]);
+	refused(422, () => set({ remind_at: '2027-01-05' }));
+	refused(422, () => set({ remind_at: '2027-01-05T09:00T10:00' }));
+	set({ status: 'open', remind_at: '2027-01-05T09:00' });
+	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'open', minutes: 45, remind_at: '2027-01-05T09:00' });
+});

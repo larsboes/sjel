@@ -375,8 +375,10 @@ Open `/explore?view=map` for locations or `/explore?tools=1` for the technology 
 - Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
   The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
 - `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
-  Only an explicit meeting marks a person on the map. A shared company, interest or skill connects people through a group.
+  A person stands at `coordinates`, or near the centre of `home_base` when only one city has that name. **Where I can stay** shows
+  the people with `can_host`. Only an explicit meeting says that you met there. A shared company, interest or skill connects people through a group.
   POST a link change to the same endpoint as the view that showed both records.
+- **Events** show with their [verdict](#events). A filled star is Go, a dashed one Maybe. The layer **Events** leaves out Not.
 - Use **Saved for trip** for a place you want to keep. Only a confirmed visit counts as a visit.
   **Named destinations** shows approximate city and country centres from titles. An itinerary mention and a nearby area remain separate.
   The interactive graph stays on the web so both apps can use the same graph layout and path search.
@@ -518,9 +520,10 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places, people, tasks, goals and pins have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals, pins, events and outfits have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
 A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
+The Swift apps get the same table: after a change, run `bun src/lib/server/records/swift.ts`. A test compares both.
 
 | Request | Body or answer |
 |---|---|
@@ -542,12 +545,15 @@ A record can hold other fields, and an edit keeps them. `<kind>` is one of `KIND
 - **Stale revision:** nothing changes, and several records change together or not at all.
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
-- **Pages:** `/people` and `/places` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+- **Pages:** `/people`, `/places` and `/events` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
 
 ## Tasks
 
 `/tasks` shows every open task in the order of [Home](#home), with a search and a menu of projects. A task is a [record](#records) that the app owns.
-Small errands without steps belong in Apple Reminders.
+It is the only task list. Small errands belong here too.
+
+- **Ideas:** a task with the state `idea` is written down and not decided. It stands under **Ideas** and never on Home or Today. **Make a task** keeps its ID.
+- **Reminder:** `remind_at` is a local date with a time. The iPhone alerts. `due` stays a day.
 
 - **Project:** the task names it, and shows on the page of the project note with that name. A project needs no note.
 - **Steps:** a line `- [ ] …` in the text is a box that the page can tick. A link can lead to a web address, a note (`obsidian://`) or a page of the app (`/tasks/…`).
@@ -555,6 +561,17 @@ Small errands without steps belong in Apple Reminders.
 - **Names:** two tasks can have the same name, unlike other records.
 - **Notes of the vault:** they stand in the same list, marked **In the vault**, and change only there.
 - **Native apps:** `GET /api/today` and `GET /api/projects` hold both. A task of the app has the address of its page, so the iPhone opens it there.
+
+## Events
+
+An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `maybe` or `not`, or empty until I judge it). `/events` lists them, and
+[Explore](#explore) shows them on the map. `day` and `time` are local at the venue.
+
+The server never opens the link, because it has no way out to the internet. The app that receives the link reads the page.
+
+## Outfits
+
+An outfit is a [record](#records) that names its `pieces`, which are items of [Gear](#gear). `worn` holds the days, the newest first. The apps have the screen.
 
 ## Goals and the board
 

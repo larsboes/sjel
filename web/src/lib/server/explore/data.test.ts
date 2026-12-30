@@ -10,6 +10,8 @@ import { records } from '../records/migrations.js';
 import { trips } from '../trips/migrations.js';
 import { rooms } from '../rooms/migrations.js';
 import { SnapshotStore } from '../overview/snapshots.js';
+import { journey } from '#lib/explore/journey.js';
+import { createRecord } from '../records/edit.js';
 import { life } from './data.js';
 import { changeLink } from './changes.js';
 
@@ -106,4 +108,21 @@ test('a saved place can be undone without changing the itinerary', () => {
 	expect(() => changeLink(db, data, 'demo', edit)).toThrow('changed');
 	changeLink(db, data, 'demo', { ...edit, ...result, active: false });
 	expect(life(db, store).links).toEqual(data.links);
+});
+
+test('events and people who can host me are on the map, and people only when they are asked for', () => {
+	createRecord(db, 'events', 'demo', { id: '77777777-0000-4000-8000-000000000001', name: 'Concert', values: { verdict: 'go', day: '2030-01-02', coordinates: '3.1, 12.9' }, text: '' });
+	db.query("update people set fields = json_set(fields, '$.can_host', 'yes', '$.home_base', '[[Glass Bay]]') where id = 'person-1'").run();
+	const place = (id: string, name: string) => ({ id, name, lat: 3.14, lon: 12.99, level: 'city', country: 'XX', terms: [name.toLowerCase()] });
+	const save = (destinations: object[]) => store.put('films', Buffer.from(JSON.stringify({ schema_version: 1, generated: '2030-01-01', films: [], destinations })));
+	save([place('one', 'Glass Bay')]);
+	const all = life(db, store, true);
+	expect(all.nodes.find((n) => n.kind === 'event')).toMatchObject({ status: 'go', start: '2030-01-02', lat: 3.1, lon: 12.9, href: '/events/77777777-0000-4000-8000-000000000001' });
+	expect(all.nodes.find((n) => n.id === 'person:person-1')).toMatchObject({ status: 'yes', lat: 3.14, lon: 12.99 });
+	expect(JSON.stringify(life(db, store))).not.toContain('I can stay there');
+	const hosts = journey(all.nodes, all.links, '', '', 'hosts', '').places.map((n) => n.id);
+	expect(hosts).toEqual(['person:person-1']);
+	// Two cities with the name would be a guess.
+	save([place('one', 'Glass Bay'), place('two', 'Glass Bay')]);
+	expect(life(db, store, true).nodes.find((n) => n.id === 'person:person-1')?.lat).toBeUndefined();
 });

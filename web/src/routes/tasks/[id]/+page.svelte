@@ -52,11 +52,15 @@
 		{#if value('project')}<span>{#if data.project}<a href={data.project}>{value('project')}</a>{:else}{value('project')}{/if}</span>{/if}
 		<span>Priority: {value('priority')}</span>
 		{#if value('due')}<span>Due {value('due')}</span>{/if}
+		{#if value('remind_at')}<span>Reminds {value('remind_at').replace('T', ' ')}</span>{/if}
+		{#if value('minutes')}<span>{value('minutes')} min</span>{/if}
 	</p>
 	{#if value('summary')}<p class="words">{value('summary')}</p>{/if}
 	<p class="actions">
 		{#if closed}
 			<button type="button" class="button" disabled={busy} onclick={() => move('open', 'Open again.')}>Open again</button>
+		{:else if status === 'idea'}
+			<button type="button" class="button primary" disabled={busy} onclick={() => move('open', 'A task now.')}>Make a task</button>
 		{:else}
 			<button type="button" class="button primary" disabled={busy} onclick={() => move('done', 'Done.')}>Done</button>
 			{#if status === 'open'}<button type="button" class="button" disabled={busy} onclick={() => move('doing', 'In progress.')}>Start</button>{/if}

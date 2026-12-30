@@ -20,7 +20,9 @@ export function geography(
 	nodes: Map<string, ExploreNode>,
 	edges: ExploreLink[],
 	trips: Map<string, TripText>,
-	directory: Location[]
+	directory: Location[],
+	/** Where people live, by the ID of the person. */
+	homes = new Map<string, string>()
 ) {
 	const all = [...nodes.values()];
 	const places = all.filter((n) => n.kind === 'place');
@@ -45,6 +47,16 @@ export function geography(
 				lon: d.lon
 			});
 		return id;
+	}
+	// Somebody without a position goes to the centre of the home city, when only one city has that name.
+	for (const [id, home] of homes) {
+		const person = nodes.get(id)!;
+		const name = key(home);
+		if (located(person) || !name) continue;
+		const place = saved.filter((p) => key(p.label) === name);
+		const found = place.length === 1 ? place : cities.filter((d) => key(d.name) === name || d.terms.includes(name));
+		if (found.length !== 1) continue;
+		Object.assign(person, { lat: found[0]!.lat, lon: found[0]!.lon, detail: [person.detail, 'Lives near here'].filter(Boolean).join(' · ') });
 	}
 	for (const n of all) {
 		if (n.kind === 'city') {
