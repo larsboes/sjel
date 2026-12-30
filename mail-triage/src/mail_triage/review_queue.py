@@ -199,8 +199,11 @@ def clock(text, match):
     """The time on the line of a date."""
     end = text.find("\n", match.end())
     found = CLOCK.search(text[match.end() : end if end >= 0 else len(text)])
-    if not found:
-        return None
+    return found and clock_text(found)
+
+
+def clock_text(found):
+    """A match of `CLOCK` as `HH:MM`."""
     hour, minute = int(found[1] or found[4]), int(found[2] or 0)
     if found[3]:
         hour = hour % 12 + (12 if found[3].lower() == "pm" else 0)
@@ -266,6 +269,174 @@ def record_name(text):
     return " ".join(UNSAFE_NAME.sub(" ", REPLY.sub("", text)).split())[:160]
 
 
+# --- A booking --------------------------------------------------------------------------------------
+
+# A subject names one kind, else the sender, else the text. Two kinds in one of them decide nothing.
+MODES = {
+    "train": re.compile(
+        r"\b(?:trains?|rail(?:way)?|zug|zugfahrt|bahn(?:reise|fahrt|ticket)?|eurostar)\b",
+        re.I,
+    ),
+    "flight": re.compile(
+        r"\b(?:flights?|flug(?:reise|ticket|buchung|nummer)?|airlines?|airways|abflug|boarding pass|bordkarte)\b",
+        re.I,
+    ),
+    "bus": re.compile(r"\b(?:bus|fernbus|busfahrt|flixbus)\b", re.I),
+    "ferry": re.compile(r"\b(?:ferry|fähre|crossing|überfahrt)\b", re.I),
+    "hotel": re.compile(
+        r"\b(?:hotel|hostel|guest ?house|apartment|ferienwohnung|unterkunft|accommodation|"
+        r"your stay|übernachtung(?:en)?|nights|check-?out|abreise)\b",
+        re.I,
+    ),
+}
+# In a hotel mail, the arrival is the start and the departure is the end.
+START, END = r"depart(?:ure|s)?|abfahrt|abflug", r"arriv(?:al|es)|ankunft"
+STAY_START = r"check-?in|arrival|anreise|ankunft"
+STAY_END = r"check-?out|departure|abreise"
+FROM, TO = r"from|von|origin|startbahnhof", r"to|nach|destination|zielbahnhof|ziel"
+HOTEL = r"hotel(?:name)?|property|accommodation|unterkunft"
+ADDRESS = r"where|location|address|ort|adresse"
+FORWARDED = re.compile(r"^\W*(?:subject|betreff|sent|gesendet)\s*:", re.I | re.M)
+REFERENCE = re.compile(
+    r"\b(?i:(?:booking|reservation|confirmation) (?:reference|code|number|no\.?|id)(?: (?:number|code))?|"
+    r"reference(?: (?:number|code|no\.?))?|record locator|pnr|buchungs(?:nummer|code|referenz)|"
+    r"reservierungs(?:nummer|code)|bestätigungsnummer|auftragsnummer)"
+    r"\s*(?i:is|ist|lautet)?\s*[:#]?\s*(?P<value>[A-Z0-9][A-Z0-9.-]{3,22}[A-Z0-9])\b"
+)
+NUMBERS = {
+    "train": re.compile(
+        r"\b(?P<value>(?:ICE|IC|ECE|EC|RJX|RJ|NJ|EN|TGV|FLX|IRE|RE|RB) ?\d{1,5})\b"
+    ),
+    "flight": re.compile(
+        r"\b(?i:flight(?: number| no\.?)?|flug(?:nummer)?)\s*[:#]?\s*(?P<value>(?:[A-Z]{2}|[A-Z]\d|\d[A-Z]) ?\d{1,4})\b"
+    ),
+}
+# Each word has a capital, so that the end of a sentence never counts as a place.
+PLACE = (
+    r"[A-ZÄÖÜ][^\W\d]+(?:[ -](?:(?:de|la|le|of|upon|der|den) )?[A-ZÄÖÜ][^\W\d]+){0,3}"
+)
+ROUTE = re.compile(
+    rf"(?:^|[:|–-] |\b(?:from|von|for|für) )(?P<start>{PLACE}) (?:to|nach|→|->) (?P<end>{PLACE})$"
+)
+TARGET = re.compile(
+    rf"\b(?i:flight|train|ferry|bus|flug|zugfahrt|fahrt|reise) (?:to|nach) (?P<end>{PLACE})$"
+)
+
+
+def single(values):
+    """The value when there is exactly one, however often the mail says it."""
+    found = set(values)
+    return found.pop() if len(found) == 1 else None
+
+
+def labelled(text, label, needs_colon=True):
+    """What stands after a label at the start of a line, or on the next line when the label stands alone."""
+    pattern = re.compile(
+        rf"^\W*(?:{label})(?: (?:date|time|datum))?\b(?P<colon>\W*?:)?(?P<rest>.*)$",
+        re.I,
+    )
+    lines = [line for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        if not (match := pattern.match(line)):
+            continue
+        rest = match["rest"].strip(" *_")
+        if not rest:
+            yield " ".join(lines[index + 1 : index + 2]).strip(" *_")
+        elif match["colon"] or not needs_colon:
+            yield rest
+
+
+def spot(text, label):
+    """The only place after a label. A line with a time, a mail address or a long text is none."""
+    return single(
+        " ".join(LONG_LINK.sub("", value).split())
+        for value in labelled(text, label)
+        if value and len(value) <= 80 and "@" not in value and not CLOCK.search(value)
+    )
+
+
+def moment(lines, sent):
+    """The only day and the only time in some lines, each one alone."""
+    lines = list(lines)
+    return (
+        single(day for line in lines for _, day in days(line, sent) if day >= sent),
+        single(
+            time
+            for line in lines
+            for match in CLOCK.finditer(line)
+            if (time := clock_text(match))
+        ),
+    )
+
+
+def travel_mode(subject, sender, text):
+    for part in (subject, sender, text):
+        if found := [mode for mode, words in MODES.items() if words.search(part)]:
+            return found[0] if len(found) == 1 else None
+    return None
+
+
+def booking_facts(message, subject, text):
+    """What the rules can read for a leg or a stay of a trip. Two journeys in one mail leave their fields empty."""
+    sent = date.fromisoformat(message["email_ts"][:10])
+    whole = f"{subject}\n{text}"
+    mode = travel_mode(subject, display_name(message["from_"]), text)
+    is_stay = mode == "hotel"
+    start = end = (None, None)
+    if mode:
+        # `Departure Saturday, 14 February` needs no colon, because only a day and a time count.
+        labels = (STAY_START, STAY_END) if is_stay else (START, END)
+        start, end = (moment(labelled(text, label, False), sent) for label in labels)
+    if not start[0] and not any(labelled(text, START, False)):
+        # Without a label, the only future day counts, unless it is a deadline.
+        found = [(match, day) for match, day in days(whole, sent) if day >= sent]
+        day = single(day for _, day in found)
+        if day and not due_day(whole, sent)[1]:
+            start = (
+                day,
+                start[1] or single(filter(None, (clock(whole, m) for m, _ in found))),
+            )
+    if start[0] and end[0] and end[0] < start[0]:
+        end = (None, None)
+
+    origin = target = name = None
+    if is_stay:
+        name = spot(text, HOTEL)
+        if not name and (words := BOOKING.search(subject)):
+            rest = re.sub(
+                r"^\W*(?:(?:at|for|bei|für)\b)?\W*", "", subject[words.end() :]
+            )
+            name = rest if re.fullmatch(PLACE, rest) else None
+    elif mode:
+        if not FORWARDED.search(text):
+            origin, target = spot(text, FROM), spot(text, TO)
+        if route := ROUTE.search(subject):
+            origin, target = origin or route["start"], target or route["end"]
+        elif route := TARGET.search(subject):
+            target = target or route["end"]
+    numbers = NUMBERS.get(mode)
+    return {
+        "mode": mode,
+        "number": numbers
+        and single(" ".join(m["value"].split()) for m in numbers.finditer(whole)),
+        "name": name,
+        "from": origin,
+        "to": target,
+        "address": spot(text, ADDRESS),
+        "day": start[0] and start[0].isoformat(),
+        "time": start[1],
+        "end_day": end[0] and end[0].isoformat(),
+        "end_time": end[1],
+        # Letters alone can be a word, so they count only as a code of six at the end of a line.
+        "reference": single(
+            match["value"]
+            for match in REFERENCE.finditer(whole)
+            if re.search(r"\d", match["value"])
+            or re.match(r"[A-Z]{6}[ .]*$", whole[match.start("value") :], re.M)
+        ),
+    }
+
+
 def suggest(message, text, action):
     """The record that this mail could become, or `none`, with the fields that a rule could read."""
     sent = date.fromisoformat(message["email_ts"][:10])
@@ -298,7 +469,12 @@ def suggest(message, text, action):
     if not CHANGED.search(subject):
         match, day = event_day(whole, sent)
         if BOOKING.search(subject):
-            return result("booking", match, day, place=place)
+            trip = booking_facts(message, record_name(subject), text)
+            found = result("booking", match, day, place=place, booking=trip)
+            # A hotel mail names its last day `Departure`, so the first day of the booking counts.
+            return found | (
+                trip["day"] and {key: trip[key] for key in ("day", "time")} or {}
+            )
         if PURCHASE.search(subject) and value:
             item = ITEM.search(text)
             name = record_name(item[1]) if item else ""

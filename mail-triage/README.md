@@ -51,6 +51,7 @@ plain-text preview and a suggested result. It reads the [sender rules](#sender-r
 | `proposal` | `keep`, `review`, `file` or `archive`, the most careful one of the thread. No rule proposes the Trash. `trash_blocked` says why the [preflight](#body-review-and-a-fixed-evaluation-sample) would refuse it |
 | `suggestion.kind` | `task`, `event`, `gear`, `booking`, `note` or `none` |
 | `day`, `time`, `amount`, `currency`, `place` | Only what a rule can read for sure. Two possible days or amounts leave the field empty. A date without a year is the next one after the mail |
+| `booking` | Only for a booking: `mode` (`train`, `flight`, `bus`, `ferry` or `hotel`), `number`, `from`, `to`, the `name` and `address` of a hotel, `day`, `time`, `end_day`, `end_time` and `reference`. The times are on the clock of the mail. A mail with two journeys leaves the fields empty that differ |
 | `is_hidden` | A login mail or a code. The row has no text and no suggestion. PINs in other mails show as dots |
 
 `apply` takes `archive`, `trash` and their ways back, `inbox` and `untrash`. It reads the live labels first and moves only messages that are

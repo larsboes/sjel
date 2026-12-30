@@ -90,7 +90,7 @@
       "link": "https://mail.google.com/mail/#all/t4",
       "proposal": "keep",
       "reason": "A booking",
-      "preview": "Your crossing is booked.\n\nDeparture: 14 February 2027, 09:05\nLocation: Pier 3, Lumen Bay\nTotal: EUR 58.00\nPIN: •••\n\nPlease be there 30 minutes before.",
+      "preview": "Your crossing is booked.\n\nDeparture: 14 February 2027, 09:05\nArrival: 14 February 2027, 10:40\nLocation: Pier 3, Lumen Bay\nBooking reference: SC-7KQ2\nTotal: EUR 58.00\nPIN: •••\n\nPlease be there 30 minutes before.",
       "is_hidden": false,
       "suggestion": {
         "kind": "booking",
@@ -99,7 +99,20 @@
         "amount": "58.00",
         "currency": "EUR",
         "day": "2027-02-14",
-        "time": "09:05"
+        "time": "09:05",
+        "booking": {
+          "mode": "ferry",
+          "number": null,
+          "name": null,
+          "from": "Lumen Bay",
+          "to": "Salt Coast",
+          "address": "Pier 3, Lumen Bay",
+          "day": "2027-02-14",
+          "time": "09:05",
+          "end_day": "2027-02-14",
+          "end_time": "10:40",
+          "reference": "SC-7KQ2"
+        }
       },
       "trash_blocked": "It can need an action or be a receipt",
       "trash_after_saving": false

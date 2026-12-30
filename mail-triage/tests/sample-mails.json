@@ -49,7 +49,7 @@
     ],
     "has_attachment": false,
     "email_ts": "2026-12-27T11:30:00+01:00",
-    "body": "Your crossing is booked.\n\nDeparture: 14 February 2027, 09:05\nLocation: Pier 3, Lumen Bay\nTotal: EUR 58.00\nPIN: 4821\n\nPlease be there 30 minutes before."
+    "body": "Your crossing is booked.\n\nDeparture: 14 February 2027, 09:05\nArrival: 14 February 2027, 10:40\nLocation: Pier 3, Lumen Bay\nBooking reference: SC-7KQ2\nTotal: EUR 58.00\nPIN: 4821\n\nPlease be there 30 minutes before."
   },
   {
     "id": "m5",

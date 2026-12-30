@@ -126,6 +126,115 @@ class QueueTests(TestCase):
         )
         self.assertEqual(gone["kind"], "task")
 
+    def booking(self, subject, body, sender="Salt Coast Desk <desk@example.com>"):
+        row = only(mail(subject, body, from_=sender))["suggestion"]
+        self.assertEqual(row["kind"], "booking")
+        return {key: value for key, value in row["booking"].items() if value}
+
+    def test_a_train_booking_names_its_ends_times_and_number(self):
+        body = (
+            "Buchungsnummer: 7KQ2XB\nVon: Lumen Bay Hbf\nNach: Salt Coast\nICE 512, 2. Klasse\n"
+            "Abfahrt: 14.02.2027, 09:05 Uhr\nAnkunft: 14.02.2027, 12:40 Uhr\nGesamtpreis: 39,90 €"
+        )
+        expected = {
+            "mode": "train",
+            "number": "ICE 512",
+            "from": "Lumen Bay Hbf",
+            "to": "Salt Coast",
+            "day": "2027-02-14",
+            "time": "09:05",
+            "end_day": "2027-02-14",
+            "end_time": "12:40",
+            "reference": "7KQ2XB",
+        }
+        self.assertEqual(
+            self.booking("Buchungsbestätigung für Ihre Bahnreise", body), expected
+        )
+        # The labels can stand alone on their lines.
+        self.assertEqual(
+            self.booking(
+                "Buchungsbestätigung für Ihre Bahnreise", body.replace(": ", "\n")
+            ),
+            expected,
+        )
+
+    def test_a_flight_and_a_bus(self):
+        flight = self.booking(
+            "Your flight to Salt Coast",
+            "Booking reference: XKQZPL\nFlight number: ZZ 101\nDeparture: 14 February 2027 at 9:05 pm\nArrival: 00:35",
+        )
+        self.assertEqual(
+            flight,
+            {
+                "mode": "flight",
+                "number": "ZZ 101",
+                "to": "Salt Coast",
+                "day": "2027-02-14",
+                "time": "21:05",
+                "end_time": "00:35",
+                "reference": "XKQZPL",
+            },
+        )
+        bus = self.booking(
+            "Your booking is confirmed",
+            "Your bus leaves on 14 February 2027, 07:30.\nBooking no. 300-4711",
+        )
+        self.assertEqual(
+            bus,
+            {
+                "mode": "bus",
+                "day": "2027-02-14",
+                "time": "07:30",
+                "reference": "300-4711",
+            },
+        )
+
+    def test_a_hotel_starts_with_its_arrival(self):
+        body = (
+            "Arrival: Sunday, 14 February 2027\nDeparture: Wednesday, 17 February 2027\n"
+            "Address: 3 Pier Road, Salt Coast\nConfirmation number: 81.204.7\nTotal: EUR 312.00"
+        )
+        expected = {
+            "mode": "hotel",
+            "name": "Harbour House",
+            "address": "3 Pier Road, Salt Coast",
+            "day": "2027-02-14",
+            "end_day": "2027-02-17",
+            "reference": "81.204.7",
+        }
+        subject = "Reservation confirmed: Harbour House"
+        sender = "Harbour House Hotel <stay@example.com>"
+        self.assertEqual(self.booking(subject, body, sender), expected)
+        row = only(mail(subject, body, from_=sender))["suggestion"]
+        self.assertEqual((row["day"], row["amount"]), ("2027-02-14", "312.00"))
+        # A range has no single time, and a hotel near a station is no train.
+        times = self.booking(
+            "Booking confirmation",
+            "Hotel: Harbour House\nBahnhofstraße 1\nCheck-in: 14.02.2027 from 15:00 to 22:00\nCheck-out: 17.02.2027 until 11:00",
+        )
+        self.assertEqual(
+            (times["mode"], times["name"], times.get("time"), times["end_time"]),
+            ("hotel", "Harbour House", None, "11:00"),
+        )
+
+    def test_a_booking_that_no_rule_can_read_stays_empty(self):
+        both_ways = self.booking(
+            "Booking confirmation: ferry",
+            "From: Lumen Bay\nTo: Salt Coast\nDeparture: 14.02.2027, 09:05\n\n"
+            "From: Salt Coast\nTo: Lumen Bay\nDeparture: 18.02.2027, 17:20",
+        )
+        self.assertEqual(both_ways, {"mode": "ferry"})
+        package = self.booking(
+            "Booking confirmation: flight and hotel",
+            "14.02.2027 to 18.02.2027\nReference: PLEASE keep it",
+        )
+        self.assertEqual(package, {})
+        forwarded = self.booking(
+            "Fwd: Booking confirmation: ferry",
+            "From: Mara Lind\nSubject: ferry\nTo: Jon\nFree cancellation until 10 February 2027",
+        )
+        self.assertEqual(forwarded, {"mode": "ferry"})
+
     def test_a_source_becomes_a_note_and_routine_mail_nothing(self):
         note = only(mail("The harbour whitepaper"))
         self.assertEqual(
