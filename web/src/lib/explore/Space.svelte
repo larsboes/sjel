@@ -179,7 +179,7 @@
 		<Graph nodes={nodes.filter((n) => shown.has(n.id))} links={links.filter((l) => shown.has(l.from) && shown.has(l.to))} {selected} {path} {onselect} />
 	</div>
 {:else}
-	<div class="space hues" data-ready={scene && placed ? '' : undefined}>
+	<div class="space hues" data-ready={scene && placed?.flat === flat ? '' : undefined}>
 		<span bind:this={probe} hidden></span>
 		<!-- An application, so that a screen reader leaves the arrow keys to it. The list has the same records and links. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_interactive_element_to_noninteractive_role -->

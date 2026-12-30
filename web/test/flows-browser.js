@@ -135,6 +135,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			if (await small.count()) return;
 			await tab.getByText('3D', { exact: true }).click();
 			await tab.getByRole('application', { name: /in 3D/ }).waitFor();
+			// The keys work on the new positions.
+			await tab.locator('.space[data-ready]').waitFor();
 			const start = await tab.locator('aside h2').first().textContent();
 			await space.focus();
 			await tab.keyboard.press('ArrowRight');
