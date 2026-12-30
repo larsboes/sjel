@@ -116,6 +116,11 @@ class GitHubCheckTests(unittest.TestCase):
         self.assertEqual(self.remembered(), ["mac-Sjel"])
         self.assertNotIn("check/", self.git("ls-remote", "--heads", "origin"))
 
+    def test_both_workflows_start_for_a_check_branch(self):
+        for name in ("apps", "check"):
+            file = TOOL.parent.parent / f".github/workflows/{name}.yml"
+            self.assertIn('branches: [main, "check/**"]', file.read_text(), name)
+
     def test_a_run_without_jobs_is_no_pass(self):
         self.assertEqual(self.check({**GOOD, "Apps": {}})[0], 1)
 
