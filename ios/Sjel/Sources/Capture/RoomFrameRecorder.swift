@@ -31,6 +31,7 @@ final class RoomFrameRecorder {
 
     /// Turning it off pauses recording and keeps the photos taken so far.
     var isEnabled = true
+    weak var walk: GuidedWalk?
     private(set) var hint: FrameSelector.Hint? = .start
     private(set) var photoCount = 0
     /// Why no more photos are taken, for the scan screen.
@@ -119,6 +120,7 @@ final class RoomFrameRecorder {
     func discard(segment: Int) {
         if segment == self.segment { stop() }
         discarded.insert(segment)
+        walk?.captured[segment] = nil
         countBySegment[segment] = nil
         updateCount()
         guard let writer else { return }
@@ -179,6 +181,8 @@ final class RoomFrameRecorder {
             lastTimestamp = frame.timestamp
             tally.seen += 1
             let camera = frame.camera
+            let goal = walk?.match(frame)
+            if walk?.aligned == false { return }
             let isTracking = if case .normal = camera.trackingState { true } else { false }
             let sample = CameraSample(
                 timestamp: frame.timestamp, isTracking: isTracking, pose: camera.transform,
@@ -199,27 +203,28 @@ final class RoomFrameRecorder {
             selector.markKept(sample)
             tally.handedOver += 1
             if recorded.depth != nil { tally.withDepth += 1 }
-            write(recorded)
+            write(recorded, goal: goal)
         }
     }
 
-    private func write(_ frame: RecordedFrame) {
+    private func write(_ frame: RecordedFrame, goal: Int?) {
         let writer = writer ?? RoomCaptureWriter()
         self.writer = writer
         let index = nextFrame
         nextFrame += 1
         writes[index] = Task(priority: .utility) { [weak self] in
             let result = await writer.add(frame, index: index)
-            self?.wrote(index, segment: frame.segment, result)
+            self?.wrote(index, segment: frame.segment, result, goal: goal)
         }
     }
 
-    private func wrote(_ index: Int, segment: Int, _ result: Result<Bool, any Error>) {
+    private func wrote(_ index: Int, segment: Int, _ result: Result<Bool, any Error>, goal: Int?) {
         writes[index] = nil
         switch result {
         case .success(true):
             writeFailures = 0
             guard !discarded.contains(segment) else { return }
+            if let goal { walk?.captured[segment, default: []].insert(goal) }
             countBySegment[segment, default: 0] += 1
             updateCount()
         case .success(false):

@@ -66,6 +66,28 @@ def alignment(primary, secondary):
     )
 
 
+def check_walk(primary, walk, transform):
+    """Check a relocalized partial outline against two axes of the old room."""
+    walls, centre, _, _ = layout(primary)
+    _, origin, _, samples = layout(walk)
+    level = moved(origin, transform)[1] - centre[1]
+    if abs(level) > 0.1 or transform[1, 1] < 0.999:
+        raise ValueError("Floor mismatch")
+    distances, index, _ = reg.nearest(moved(samples, transform), walls)
+    support = np.bincount(index[distances <= 0.1], minlength=len(walls))
+    axes = np.array([w.axes[[0, 2], 2] for w in walls])[support >= 8]
+    if len(axes) < 2 or np.min(np.abs(axes @ axes.T)) > 0.4:
+        raise ValueError("Need matching walls in two directions")
+    if np.mean(distances <= 0.1) < 0.80 or np.quantile(distances, 0.9) >= 0.20:
+        raise ValueError("Wall mismatch")
+    return dict(
+        method="worldmap",
+        within_10cm=float(np.mean(distances <= 0.1)),
+        p90_m=float(np.quantile(distances, 0.9)),
+        max_m=float(np.max(distances)),
+    )
+
+
 def from_draft(draft):
     """The first scan format stored floor and wall rectangles in one list."""
     surfaces = draft["room"]["surfaces"]

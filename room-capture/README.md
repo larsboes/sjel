@@ -80,6 +80,28 @@ If interrupted, repeat the command. It reuses the saved alignment. A completed r
 The refresh score can include views seen during earlier training. Compare it only on the same input set.
 Keep the older scan for comparison. The new one lives beside it.
 
+## Guided walks
+
+Run `uv run --locked guide.py "<flat>" <combined-stamp>` here for a trained apartment with a saved reference AR map.
+The [iPhone guide](../ios/Sjel/README.md#photo--scan) reads `walk-guide.json` beside the combined plan.
+It suggests camera positions from previous walks and unseen combinations of direction and height.
+These estimates use camera fields of view and walls. They cannot detect moved furniture or guarantee a clear path.
+
+Install the Mac worker from the repository root with `shell/schedules/install.sh local.sjel.room-refresh`.
+Check it with `launchctl print gui/$(id -u)/local.sjel.room-refresh`.
+Remove it with `shell/schedules/install.sh --uninstall local.sjel.room-refresh`.
+The worker checks for new `walk-request.json` files every three minutes. Only saving a guided walk with photos creates one.
+The Mac needs the synced plan and access to the paired iPhone. The phone keeps its photos until you remove them.
+
+The worker takes the shared build slot and pulls the requested walk.
+It checks the saved map, floor height and matching walls along two axes. A partial walk keeps the full reference plan.
+The Mac saves a separate combined capture and starts from the previous splat.
+It updates the guide and sends only the selected result through [send-scans](../web/send-scans).
+If sync fails, the worker retries that upload without training again.
+Check `walk-status.json` beside the new scan for progress.
+For `review`, check `~/Library/Logs/sjel-room-refresh.log` and the scan in Mac Rooms.
+A new guided walk can proceed without a rejected walk. Ordinary scans still use **Refresh Apartment**.
+
 ## Try a refinement without changing the active view
 
 Run `uv run --locked room_capture.py refine "<flat>" <stamp> --json` in `room-capture/`.

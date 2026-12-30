@@ -83,6 +83,14 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `objects.json` with room-labeled unique IDs to
   `Areas/Housing/<flat>/Scans/<yyyy-MM-dd_HHmm>/` and adds a line to the flat note's `## Scans`
   section.
+  - **Library → Rooms → a flat → Start Guided Scan** uses the [Mac guide](../../room-capture/README.md#guided-walks) for a trained apartment.
+    Choose a suggested angle. The dot marks a previous camera position. Aim at the ring.
+    1. Turn on Photos. Show a familiar corner until the phone recognizes the saved AR map.
+    2. Check your path before moving. Follow the distance, height and tilt cues. Pan slowly across each target.
+       The count advances after a photo saves. Choose **Next angle** or **Skip** to move on.
+    3. Include the floor and at least four walls in two directions. Tap **Done** and **Save Room**.
+    4. Connect and unlock the paired iPhone near the Mac. The Mac checks alignment and syncs the updated apartment automatically.
+       Pull down in the flat to check progress. If the map cannot match, go back and use **Add Apartment Scan**.
   - **Add Apartment Scan** starts a separate walk in **Library → Rooms → a flat** after the first scan.
     **Continue Latest Scan** opens the saved rooms for editing.
     1. Turn on Photos with the camera button. Include the floor, corners and walls from your earlier scan.

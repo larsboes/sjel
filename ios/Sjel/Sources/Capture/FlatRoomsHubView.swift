@@ -11,9 +11,39 @@ struct FlatRoomsHubView: View {
     @Environment(Vault.self) var vault
     @State private var scans: [SavedRoomScan] = []
     @State private var loading = true
+    @State private var guidance = WalkGuide.Info()
+    @State private var selected = 0
 
     var body: some View {
         SjelForm(hour: TodayClock.hour) {
+            if let message = guidance.message {
+                Section { Label(message, systemImage: "arrow.triangle.2.circlepath").font(.subheadline) }
+            }
+            if let guide = guidance.guide, guide.targets.indices.contains(selected),
+               let plan = scans.first(where: { $0.stamp == guide.source })?.floorPlan {
+                let target = guide.targets[selected]
+                Section {
+                    Picker("Suggested view", selection: $selected) {
+                        ForEach(guide.targets.indices, id: \.self) { i in
+                            Text("\(i + 1) · \(guide.targets[i].label.capitalized)").tag(i)
+                        }
+                    }
+                    PhoneFloorPlanCanvas(plan: plan, target: target)
+                        .frame(height: 200)
+                        .accessibilityLabel("Stand at the dot. Face the ring at the \(target.label).")
+                    WalkDirections(target: target, floor: guide.floor)
+                    NavigationLink {
+                        GuidedWalkStart(flat: flat, guide: guide, start: selected)
+                    } label: {
+                        Label("Start Guided Scan", systemImage: "scope")
+                    }
+                    .disabled(!RoomCaptureSession.isSupported)
+                } header: {
+                    Text("Missing angles")
+                } footer: {
+                    Text("Stand near the dot and aim at the ring. Check the floor is clear. Include the floor and four walls. Saving queues a merge and private 3D sync on your Mac.")
+                }
+            }
             Section {
                 NavigationLink {
                     RoomScanView(flat: flat, apartmentWalk: !scans.isEmpty)
@@ -100,9 +130,13 @@ struct FlatRoomsHubView: View {
         defer { loading = false }
         guard let root = vault.root else { scans = []; return }
         let flatName = flat
-        scans = await Task.detached(priority: .userInitiated) {
-            SavedRoomScan.loadAll(vaultRoot: root, flat: flatName)
+        let result = await Task.detached(priority: .userInitiated) {
+            let scans = SavedRoomScan.loadAll(vaultRoot: root, flat: flatName)
+            return (scans, WalkGuide.load(root: root, scans: scans))
         }.value
+        scans = result.0
+        if guidance.guide?.source != result.1.guide?.source { selected = 0 }
+        guidance = result.1
     }
 }
 
@@ -254,8 +288,9 @@ struct SavedRoomDetailView: View {
     }
 }
 
-private struct PhoneFloorPlanCanvas: View {
+struct PhoneFloorPlanCanvas: View {
     let plan: SavedRoomScan.FloorPlan
+    var target: WalkGuide.Target?
 
     var body: some View {
         Canvas { context, size in
@@ -310,6 +345,19 @@ private struct PhoneFloorPlanCanvas: View {
                 path.move(to: pt(seg.x1, seg.z1))
                 path.addLine(to: pt(seg.x2, seg.z2))
                 context.stroke(path, with: .color(.orange), style: StrokeStyle(lineWidth: 4))
+            }
+            if let target {
+                let from = pt(Double(target.stand.x), Double(target.stand.z))
+                let to = pt(Double(target.aim.x), Double(target.aim.z))
+                var line = Path()
+                line.move(to: from)
+                line.addLine(to: to)
+                context.stroke(line, with: .color(.accentColor), style: StrokeStyle(lineWidth: 3, dash: [4, 3]))
+                for (point, filled) in [(from, true), (to, false)] {
+                    let circle = Path(ellipseIn: CGRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16))
+                    context.fill(circle, with: .color(filled ? .accentColor : .white))
+                    context.stroke(circle, with: .color(filled ? .white : .accentColor), lineWidth: 3)
+                }
             }
         }
         .background(.primary.opacity(0.04))

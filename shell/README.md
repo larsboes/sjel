@@ -26,6 +26,8 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`audit-sjel-ui.sh`](audit-sjel-ui.sh) | Takes background screenshots of Sjel's main screens through Interceptor. | — |
 | [`ui-sheet`](ui-sheet) | Stitches screenshots into one labelled comparison sheet using ImageMagick (`magick montage`). | `shell/ui-sheet -o /tmp/sheet.png --columns 2 <folder>` (excludes the output on reruns) |
 
+The [guided room scan worker](../room-capture/README.md#guided-walks) is opt-in. Install it with `schedules/install.sh local.sjel.room-refresh`.
+
 ## Build load
 
 Several sessions work on this Mac at the same time. These rules keep their builds from slowing it down:

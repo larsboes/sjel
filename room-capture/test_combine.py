@@ -1,7 +1,10 @@
 """A rigid fit should recover both capture offsets, even for differently placed world origins."""
 
 import shutil
+import subprocess
 from unittest import mock
+import auto_refresh
+import guide
 import combine
 import numpy as np
 import room_capture as rc
@@ -119,6 +122,88 @@ class CombineTests(TemporaryRoot):
                 self.second / "splat.json", dict(format=rc.SPLAT_FORMAT, iterations=2)
             )
             rc.warm_start(self.first.parent / result["stamp"], self.root)
+
+    def test_guided_walk_keeps_the_apartment_and_retries_only_the_upload(self):
+        source = "2030-01-02_1250"
+        base = self.second.parent
+        rc.combine_rooms(base, self.vault, source)
+        original = base / source
+        (original / "splat.ply").write_bytes(b"existing")
+        rc.write_json(original / "splat.json", {"format": rc.SPLAT_FORMAT})
+        reference = self.scans / self.second.name
+        (reference / "worldmap.arworldmap").write_bytes(b"map")
+        guidance = guide.make(original, self.scans)
+        self.assertTrue(guidance["targets"])
+        self.assertEqual(guidance["primary"], self.second.name)
+        stamp = "2030-01-02_1300"
+        scan = self.scans / stamp
+        shutil.copytree(reference, scan)
+        plan = rc.read_json(scan / "room.json")
+        plan["walls"] = plan["walls"][:4]
+        rc.write_json(scan / "room.json", plan)
+        rc.write_json(scan / "labels.json", {})
+        rc.write_json(scan / "walk-request.json", guidance | {"photos": 16})
+        # A second walk with no matching photos must not block this one.
+        waiting = self.scans / "2030-01-02_1301"
+        shutil.copytree(scan, waiting)
+        rc.write_json(waiting / "walk-status.json", {"state": "review"})
+        with mock.patch.object(rc.Phone, "paired", return_value=[]):
+            auto_refresh.process(self.root, scan, {})
+        self.assertEqual(rc.read_json(scan / "walk-status.json")["state"], "waiting")
+        walk = base / stamp
+        shutil.copytree(self.second, walk)
+        rc.write_json(walk / "capture.json", rc.room_manifest(walk) | {"stamp": stamp})
+        for frame in rc.read_frames(walk):
+            with frame.image.open("ab") as file:
+                file.write(b"new")
+
+        def fake_train(root, folder, *args, **kwargs):
+            record = rc.read_json(folder / "merge.json")
+            self.assertEqual(record["seed"]["stamp"], source)
+            self.assertEqual(record["primary"], self.second.name)
+            self.assertEqual(record["unique_frames"][stamp], 16)
+            self.assertEqual(record["frames"], 32)
+            self.assertEqual(
+                len(rc.read_json(self.scans / folder.name / "room.json")["walls"]), 6
+            )
+            (folder / "splat.ply").write_bytes(b"new")
+            rc.write_json(folder / "splat.json", {"format": rc.SPLAT_FORMAT})
+            return {"stamp": folder.name}
+
+        with (
+            mock.patch.object(rc, "vault_root", return_value=self.vault),
+            mock.patch.object(rc, "train", side_effect=fake_train) as train,
+            mock.patch.object(
+                auto_refresh,
+                "sync",
+                side_effect=[subprocess.TimeoutExpired("send", 1), None],
+            ) as sync,
+        ):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                auto_refresh.process(self.root, *next(auto_refresh.pending(self.vault)))
+            queued, state = next(auto_refresh.pending(self.vault))
+            self.assertEqual(state["state"], "sync")
+            auto_refresh.process(self.root, queued, state)
+            train.assert_called_once()
+            self.assertEqual(sync.call_count, 2)
+            self.assertEqual(sync.call_args.args, (synthetic.FLAT, state["stamp"]))
+        self.assertFalse(list(auto_refresh.pending(self.vault)))
+        self.assertEqual((original / "splat.ply").read_bytes(), b"existing")
+        (reference / "worldmap.arworldmap").write_bytes(b"different")
+        with self.assertRaisesRegex(rc.CaptureError, "does not match"):
+            rc.walk_reference(scan, base)
+
+    def test_guided_walk_rejects_bad_alignment(self):
+        plan = l_shaped_scan()
+        for i in [0, 1, 2]:
+            delta = np.eye(4)
+            delta[i, 3] = 0.5
+            with self.assertRaises(ValueError):
+                combine.check_walk(plan, plan, delta)
+        with self.assertRaises(ValueError):
+            combine.check_walk(
+                plan, plan | {"walls": [plan["walls"][0]] * 4}, np.eye(4)
+            )
 
     def test_fixture(self):
         def item(key, category, height):

@@ -137,6 +137,40 @@ final class RoomCaptureTests: XCTestCase {
 
     // MARK: Intrinsics, transforms and points
 
+    @MainActor
+    func testGuidedAnglesAndRequest() throws {
+        let target = WalkGuide.Target(label: "table", stand: [0, 0, 0], aim: [0, 0, -2], angles: 1)
+        XCTAssertTrue(target.cue(camera: pose()).1)
+        XCTAssertTrue(target.cue(camera: pose(x: -1)).0.contains("right"))
+        XCTAssertTrue(target.cue(camera: pose(y: 0.4)).0.contains("Lower"))
+        XCTAssertTrue(target.cue(camera: pose(degrees: 30)).0.contains("right"))
+        let json = """
+        {"format":"sjel-walk/1","source":"combined","primary":"reference","floor":-1,"worldHash":"sample",
+         "roomFromMap":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+         "targets":[{"label":"table","stand":[0,0,0],"aim":[0,0,-2],"angles":1}]}
+        """
+        let guide = try JSONDecoder().decode(WalkGuide.self, from: Data(json.utf8))
+        XCTAssertTrue(guide.valid)
+        XCTAssertEqual(guide.targets.first?.aim, target.aim)
+        try FileManager.default.createDirectory(at: temp.appending(path: "walk"), withIntermediateDirectories: false)
+        try guide.request(files: VaultFiles(root: temp), folder: "walk", photos: 17)
+        let data = try Data(contentsOf: temp.appending(path: "walk/walk-request.json"))
+        let request = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(request["photos"] as? Int, 17)
+        XCTAssertEqual(request["primary"] as? String, "reference")
+        let plan = SavedRoomScan.FloorPlan(minX: -2, maxX: 2, minZ: -3, maxZ: 1,
+            widthCM: 400, depthCM: 400, heightCM: 250, walls: [], doors: [], windows: [], objects: [])
+        let content = VStack {
+            PhoneFloorPlanCanvas(plan: plan, target: target).frame(height: 200)
+            WalkDirections(target: target, floor: -1)
+        }.frame(width: 320)
+        let image = try XCTUnwrap(ImageRenderer(content: content).uiImage)
+        XCTAssertGreaterThan(image.size.height, 200)
+        let shot = XCTAttachment(image: image)
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testIntrinsicsScaleWithTheSavedImage() {
         let matrix = simd_float3x3(columns: ([1400, 0, 0], [0, 1410, 0], [959.5, 719.5, 1]))
         let full = CameraIntrinsics(arKit: matrix, width: 1920, height: 1440)

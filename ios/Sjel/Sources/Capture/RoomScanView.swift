@@ -103,6 +103,7 @@ struct RoomScanView: View {
     var resumeFromStamp: String? = nil
     /// A separate walk for the Mac to align. Loading the previous rooms would discard the current photos.
     var apartmentWalk = false
+    var walk: GuidedWalk?
     @Environment(Vault.self) var vault
     @Environment(\.dismiss) private var dismiss
 
@@ -133,7 +134,7 @@ struct RoomScanView: View {
     /// The saved map, only when rooms of that scan are part of this one. A fresh scan keeps one coordinate system
     /// for all its rooms. Loading the map for its second room would move the origin.
     private var worldMapForScan: ARWorldMap? {
-        capturedRooms.contains { $0.segment == nil } ? initialWorldMap : nil
+        walk?.map ?? (capturedRooms.contains { $0.segment == nil } ? initialWorldMap : nil)
     }
 
     private var newRooms: [LabeledCapturedRoom] { Self.scannedNow(capturedRooms, segment: \.segment) }
@@ -196,6 +197,24 @@ struct RoomScanView: View {
                         photoToggle
                         Spacer()
                     }
+                    if let walk, recordsPhotos, recorder.notice == nil, !recorder.isFull {
+                        VStack(spacing: 6) {
+                            WalkDirections(target: walk.current, floor: walk.guide.floor)
+                            Text(walk.instruction).font(.subheadline.monospacedDigit())
+                            HStack {
+                                Label("\(walk.finished.count) of \(walk.guide.targets.count) angles",
+                                      systemImage: walk.finished.contains(walk.index) ? "checkmark.circle.fill" : "scope")
+                                Spacer()
+                                Button(walk.finished.contains(walk.index) ? "Next angle" : "Skip") {
+                                    walk.index = (walk.index + 1) % walk.guide.targets.count
+                                }
+                                .buttonStyle(.glass)
+                            }
+                            .font(.caption.weight(.medium))
+                        }
+                        .padding(12)
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+                    }
                 }
 
                 Spacer()
@@ -217,7 +236,8 @@ struct RoomScanView: View {
         .holdsNavigation()
         .task {
             recorder.isEnabled = recordsPhotos
-            recorder.start(arSession, segment: captureSessionID, loadsWorldMap: false)
+            recorder.walk = walk
+            recorder.start(arSession, segment: captureSessionID, loadsWorldMap: walk != nil)
             if !apartmentWalk { loadPreviousScanRooms() }
         }
         .onChange(of: recordsPhotos) { recorder.isEnabled = recordsPhotos }
@@ -298,7 +318,7 @@ struct RoomScanView: View {
                         stopRequested = true
                     }
                     .buttonStyle(.sjelProminent)
-                    .disabled(finalizingRoom)
+                    .disabled(finalizingRoom || (walk != nil && recorder.photoCount == 0))
                 }
             }
 
@@ -335,10 +355,12 @@ struct RoomScanView: View {
                         }
                         .buttonStyle(.glass)
 
-                        Button("+ Room") {
-                            startAnotherRoom()
+                        if walk == nil {
+                            Button("+ Room") {
+                                startAnotherRoom()
+                            }
+                            .buttonStyle(.glass)
                         }
-                        .buttonStyle(.glass)
 
                         Button(capturedRooms.count > 1 ? "Save (\(capturedRooms.count))" : "Save Room") {
                             startSave()
@@ -647,13 +669,25 @@ struct RoomScanView: View {
             let saved = "Saved to \(folder): \(export.summaryMessage)."
             status = saved
             saveFailed = false
-            phase = .done
             // The scan is safe in the vault. Nothing below can fail it.
             let outcome = await recorder.finish(
                 segments: Set(rooms.compactMap(\.segment)), flat: flat, stamp: stamp,
                 roomFromCapture: export.roomFromCapture, alignmentError: export.alignmentError
             )
-            status = saved + Self.photoSummary(outcome, fitModel: export.photosFitModel)
+            if let walk, case .saved(let count) = outcome {
+                let guide = walk.guide
+                do {
+                    try await Task.detached {
+                        try guide.request(files: files, folder: folder, photos: count)
+                    }.value
+                    status = "\(count) photos saved. Connect and unlock this iPhone near your Mac. It will check alignment, merge and sync automatically."
+                } catch {
+                    status = saved + " Could not queue the merge." + Self.photoSummary(outcome, fitModel: export.photosFitModel)
+                }
+            } else {
+                status = saved + Self.photoSummary(outcome, fitModel: export.photosFitModel)
+            }
+            phase = .done
         } catch is CancellationError {
             return
         } catch let buildError as StructureBuilder.BuildError where buildError == .invalidRoomLocation {

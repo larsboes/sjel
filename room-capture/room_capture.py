@@ -26,7 +26,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -634,14 +634,58 @@ def photo_fits(base, reference, plans, captures, groups, moves):
     return fits
 
 
-def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
+def walk_reference(scan: Path, base: Path) -> Path:
+    request = read_json(scan / "walk-request.json")
+    if not all(
+        isinstance(request.get(k), str)
+        and re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{4}", request[k])
+        for k in ("source", "primary")
+    ):
+        raise CaptureError("Invalid guided walk reference.")
+    source = child(scan.parent, request["source"])
+    primary = child(scan.parent, request["primary"])
+    guide = read_json(source / "walk-guide.json")
+    seed = base / source.name
+    merge = read_json(seed / "merge.json")
+    world = primary / "worldmap.arworldmap"
+    if (
+        guide.get("format") != "sjel-walk/1"
+        or not splat_manifest(seed)
+        or merge != read_json(source / "merge.json")
+        or merge.get("primary") != primary.name
+        or any(p.is_symlink() for p in (source, primary, seed, base / primary.name))
+        or any(
+            request.get(k) != guide[k]
+            for k in ("format", "source", "primary", "worldHash")
+        )
+        or not world.is_file()
+        or world.is_symlink()
+        or digest(world) != guide["worldHash"]
+        or digest(base / primary.name / "capture.json")
+        != merge["combined_inputs"][primary.name]["capture"][0]
+    ):
+        raise CaptureError("The guided walk does not match the saved apartment.")
+    return primary
+
+
+def combine_rooms(
+    base: Path, vault: Path, save: str | None, *, requested: str | None = None
+) -> dict:
     """Align the original plans directly to one reference. Never feed an earlier output back in."""
     scans = child(vault / "Areas/Housing", base.name) / "Scans"
     plans, captures, inventory, previous = {}, {}, {}, []
+    pending = set()
     for source in reversed(subfolders(scans)):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(_\d{4})?", source.name):
             continue
         folder = base / source.name
+        if (source / "walk-request.json").is_file() and source.name != requested:
+            status = source / "walk-status.json"
+            state = read_json(status).get("state") if status.is_file() else None
+            # Another guided walk may still be on the phone or need a better wall match.
+            if requested and state not in ("sync", "synced"):
+                pending.add(folder)
+                continue
         if (source / "merge.json").is_file() and read_json(source / "merge.json").get(
             "combined_inputs"
         ):
@@ -687,6 +731,7 @@ def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
         for p in subfolders(base)
         if (p / "capture.json").is_file()
         and p not in previous
+        and p not in pending
         and scans / p.name not in captures
     ]
     if missing:
@@ -695,13 +740,29 @@ def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
         )
     if not captures or len(plans) < 2:
         raise CaptureError("Need two plans and at least one complete capture.")
+    guided = {}
+    for scan in plans:
+        request = scan / "walk-request.json"
+        if request.is_file():
+            guided[scan] = walk_reference(scan, base)
+            if scan not in captures or guided[scan] not in captures:
+                raise CaptureError(
+                    "Wait for the guided photos and reference on the Mac."
+                )
+            inventory[scan.name]["walk"] = digest(request)
+    if requested and scans / requested not in guided:
+        raise CaptureError("The requested scan has no usable guided outline.")
     reference = next(
-        (s for s in captures if captures[s].get("has_depth")), next(iter(captures))
+        (s for s in captures if s not in guided and captures[s].get("has_depth")), None
     )
+    if reference is None:
+        if guided:
+            raise CaptureError("Missing LiDAR reference for the guided walk.")
+        reference = next(iter(captures))
     moves = {reference: np.eye(4)}
     fits = {}
     for source, plan in plans.items():
-        if source == reference:
+        if source == reference or source in guided:
             continue
         try:
             moves[source], fit = combine.alignment(plans[reference], plan)
@@ -724,8 +785,26 @@ def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
                 f"The wall fit for {source.name} is weak or ambiguous. Nothing saved."
             )
         fits[source.name] = fit
+    for source, anchor in guided.items():
+        if anchor not in moves:
+            raise CaptureError("The reference must be an original scan.")
+        relative = room_from_capture(captures[anchor]) @ np.linalg.inv(
+            room_from_capture(captures[source])
+        )
+        try:
+            fits[source.name] = combine.check_walk(
+                plans[anchor], plans[source], relative
+            )
+        except (ValueError, KeyError, TypeError, IndexError) as error:
+            raise CaptureError(
+                "The guided walk does not match the floor and walls. Nothing saved."
+            ) from error
+        moves[source] = moves[anchor] @ relative
     seen, groups = set(), {}
-    for source in captures:
+    # Keep the original camera order. A repeated guided photo cannot take an older frame's place.
+    for source in sorted(
+        captures, key=lambda s: (s in guided, s.name if s in guided else "")
+    ):
         images = []
         for frame in read_frames(base / source.name):
             key = digest(frame.image)
@@ -743,6 +822,8 @@ def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
         unique_frames={s.name: len(groups.get(s, [])) for s in plans},
         empty=[k for k, v in inventory.items() if v.get("empty")],
     )
+    if any(not result["unique_frames"].get(s.name) for s in guided):
+        raise CaptureError("A guided walk has no distinct photos.")
     reuse = None
     for folder in previous:
         prior = read_json(scans / folder.name / "merge.json")
@@ -1697,7 +1778,13 @@ def refine(root: Path, folder: Path, report: Callable[..., None]) -> dict:
             return result | {"saved_version": saved.name}
 
 
-def refresh(root: Path, flat: str | None, report: Callable[..., None]) -> dict:
+def refresh(
+    root: Path,
+    flat: str | None,
+    report: Callable[..., None],
+    *,
+    requested: str | None = None,
+) -> dict:
     """One bounded Brush pass for new inputs. A retry reuses the saved alignment."""
     with exclusive(root, "combine", "Another merge is running"):
         if not flat:
@@ -1709,9 +1796,13 @@ def refresh(root: Path, flat: str | None, report: Callable[..., None]) -> dict:
             flat = choices[0].name
         base = child(root / "Rooms", flat)
         report("align", 0, 1)
-        result = combine_rooms(
-            base, vault_root(), datetime.now().strftime("%Y-%m-%d_%H%M")
-        )
+        scans = child(vault_root() / "Areas/Housing", base.name) / "Scans"
+        now = datetime.now()
+        for minute in range(60):
+            stamp = (now + timedelta(minutes=minute)).strftime("%Y-%m-%d_%H%M")
+            if not (base / stamp).exists() and not (scans / stamp).exists():
+                break
+        result = combine_rooms(base, vault_root(), stamp, requested=requested)
         report("align", 1, 1)
     folder = base / (result.get("saved") or result["unchanged"])
     if splat_manifest(folder):
