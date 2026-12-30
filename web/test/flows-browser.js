@@ -448,7 +448,12 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		async 'arrange the board, collect on it and make a goal'(tab) {
 			await tab.goto(`${origin}/life/board`);
 			const pin = tab.locator('.svelte-flow__node-pin', { hasText: 'Mornings like this' });
-			const place = () => pin.evaluate((node) => getComputedStyle(node).transform);
+			// A drag may still show fractional coordinates when the save finishes.
+			// Canvas.settle stores whole board units. Reload and undo must restore them exactly.
+			const place = (dragging = false) => pin.evaluate((node, round) => {
+				const { e, f } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+				return round ? Math.round(e) + ',' + Math.round(f) : e + ',' + f;
+			}, dragging);
 			await pin.waitFor();
 			await tab.waitForTimeout(300);
 			const drag = async (x, y) => {
@@ -465,8 +470,15 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('button', { name: 'Arrange' }).tap();
 			await saved(tab, () => drag(30, 60));
 			await tab.getByText('Moved.').waitFor();
-			const moved = await place();
+			const settled = () => tab.locator('.action button:enabled', { hasText: 'Tidy up' }).waitFor();
+			const moved = await place(true);
+			await settled();
 			is('the pin moved', moved === start, false);
+			const stored = await pin.evaluate(async (node) => {
+				const { fields } = await (await fetch('/api/records/pins/' + encodeURIComponent(node.dataset.id))).json();
+				return fields.x + ',' + fields.y;
+			});
+			is('the record has the dropped position', stored, moved);
 			await tab.reload();
 			await pin.waitFor();
 			is('the place is saved', await place(), moved);
@@ -475,13 +487,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText('Tidied up.').waitFor();
 			await tab.getByRole('button', { name: 'Undo' }).tap();
 			await tab.getByText('Undone.').waitFor();
+			await tab.waitForFunction(([id, expected]) => {
+				const node = document.querySelector('[data-id="' + id + '"]');
+				if (!node) return false;
+				const { e, f } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+				return e + ',' + f === expected;
+			}, [await pin.getAttribute('data-id'), moved]);
 			is('undo brings the place back', await place(), moved);
 			// A key moves a chosen pin too.
 			await pin.focus();
 			await tab.keyboard.press('Space');
 			await saved(tab, () => tab.keyboard.press('ArrowDown'));
+			await settled();
 			is('a key moved it', (await place()) === moved, false);
-			await tab.goto(`${origin}/life/board`);
+			await tab.getByRole('button', { name: 'Done', exact: true }).tap();
 			const pins = tab.locator('.svelte-flow__node-pin');
 			await pins.first().waitFor();
 			const before = await pins.count();
