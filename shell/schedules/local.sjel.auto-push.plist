@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.sjel.auto-push</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>{{REPO}}/shell/auto-push</string>
+    <string>{{HOME}}/Developer/sjel-private</string>
+  </array>
+  <key>WatchPaths</key>
+  <array>
+    <string>{{HOME}}/Developer/sjel-private/.git/logs/HEAD</string>
+  </array>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>{{HOME}}/Library/Logs/sjel-auto-push.log</string>
+  <key>StandardErrorPath</key><string>{{HOME}}/Library/Logs/sjel-auto-push.log</string>
+</dict>
+</plist>

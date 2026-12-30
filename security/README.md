@@ -254,6 +254,9 @@ least 20 hours after the last run, and on AC power or above 50 % battery. A run 
 a low battery happens at the next chance. It runs a full scan, then treats each project
 according to its group and update policy.
 
+Another job can put its own notices there with `autopilot.py notice --scope <name>` and a JSON list of `key`, `title` and `detail`.
+Each call replaces the notices of that scope. [`shell/auto-push`](../shell/README.md#automatic-push) uses it.
+
 **Project groups.** The first folder under `~/Developer` states who owns the code. The group
 decides the policy and the branch the autopilot may commit to (`FOLDER_GROUPS` and `GUEST_GROUPS`
 in `projects_overview.py`). `<guest>` is your own branch: `guest_branch` in `~/.config/sjel/update-policy.json`, or `DEFAULT_GUEST_BRANCH`:

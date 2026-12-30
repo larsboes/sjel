@@ -24,6 +24,7 @@ Usage:
   uv run autopilot.py run [--dry-run] [--skip-scan] [--offline] [--scheduled]
   uv run autopilot.py status
   uv run autopilot.py ack                              # mark all events as seen
+  uv run autopilot.py notice --scope SCOPE < LIST      # notices of another job, such as shell/auto-push
   uv run autopilot.py undo --repo PATH --commit SHA    # revert an autopilot commit, snooze it
   uv run autopilot.py prepare --key KEY               # let the agent prepare one manual fix
   uv run autopilot.py land --key KEY                  # bring a prepared fix into the checkout
@@ -2354,9 +2355,9 @@ def _actions_for_repo(
     events.append(ev)
 
 
-def load_state(path: Path = STATE_PATH) -> dict[str, Any]:
+def load_state(path: Path | None = None) -> dict[str, Any]:
     try:
-        return json.loads(path.read_text())
+        return json.loads((path or STATE_PATH).read_text())
     except (OSError, ValueError):
         return {"reported": {}, "events": [], "acked": ""}
 
@@ -2855,6 +2856,27 @@ def recheck_watch(out_dir: Path) -> dict[str, Any]:
         return write_output(state, out_dir)
 
 
+def set_notices(scope: str, notices: list[dict[str, str]], out_dir: Path) -> list[dict]:
+    """Make `notices` the only ones of `scope` in Needs You. Return the new ones.
+
+    For a job outside the autopilot, such as `shell/auto-push`. A repeated call without a change writes nothing.
+    """
+    prefix = f"{scope}:"
+    events = [
+        event(prefix + n["key"], "sync", "action", n["title"], n["detail"])
+        for n in notices
+    ]
+    with edit_state() as state:
+        held = {
+            e["key"] for e in state.get("events", []) if e["key"].startswith(prefix)
+        }
+        if held == {e["key"] for e in events}:
+            return []
+        fresh = merge_events(state, events, _now(), expire_auto=False, checked={prefix})
+        write_output(state, out_dir)
+    return fresh
+
+
 # --- scheduling ---------------------------------------------------------------------------
 
 RUN_AFTER_HOUR = 9
@@ -3067,6 +3089,12 @@ def main() -> None:
     p_ack.add_argument("--key", dest="event", help="Event key. Without it, all events.")
     p_ack.add_argument("--time", help="With --key: the time of the event that was seen")
     p_ack.add_argument("--out", type=Path, default=DEFAULT_SECURITY_DIR)
+    p_notice = sub.add_parser(
+        "notice",
+        help="Replace the notices of another job with the JSON list on standard input",
+    )
+    p_notice.add_argument("--scope", required=True, help="such as sync:notes")
+    p_notice.add_argument("--out", type=Path, default=DEFAULT_SECURITY_DIR)
     p_undo = sub.add_parser(
         "undo", help="Revert an autopilot commit and snooze its updates"
     )
@@ -3119,6 +3147,10 @@ def main() -> None:
                 state.pop("acked_keys", None)
             unseen = write_output(state, args.out)["unseen"]
         print(json.dumps({"unseen": unseen}))
+        return
+
+    if args.cmd == "notice":
+        notify(set_notices(args.scope, json.load(sys.stdin), args.out))
         return
 
     if args.cmd == "watch":

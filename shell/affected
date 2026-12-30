@@ -179,6 +179,7 @@ CHECKS = {
         ".git",
     ],
     "shell/clear-builds": ["shell/test_clear_builds.py", "shell/clear-builds"],
+    "shell/auto-push": ["shell/test_auto_push.py", "shell/auto-push"],
     "shell/background": ["shell/test_background.py", "shell/background"],
     "shell/agent-env": [
         "shell/test_agent_env.py",

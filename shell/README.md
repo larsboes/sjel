@@ -22,6 +22,7 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`github-check`](github-check) | [Runs the full app suites of a finished batch on GitHub](#build-load) before the merge. | `python3 -m unittest shell/test_github_check.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
 | [`release`](release) | Checks the pushed `main`, tags it and [installs native changes](../AGENTS.md#release-the-apps) on the Mac, iPhone and Watch. `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
+| [`auto-push`](auto-push) | Pushes the finished commits of a repository and [reports what does not get through](#automatic-push). | `python3 -m unittest shell/test_auto_push.py` |
 | [`background`](background) | Runs a long command apart from the session that starts it ([background tasks](#background-tasks)). | `python3 -m unittest shell/test_background.py` |
 | [`check-readme-index`](check-readme-index) | Fails when a top-level folder has no README or the root README does not link to it. | exits 0 |
 | [`audit-sjel-ui.sh`](audit-sjel-ui.sh) | Takes background screenshots of Sjel's main screens through Interceptor. | — |
@@ -156,6 +157,21 @@ Preview again after a failure. The next build recompiles removed products.
 Without a mode the existing low-space rule applies to one checkout.
 [`MIN_FREE_GB`](clear-builds) sets the threshold. `SJEL_MIN_FREE_GB` overrides it.
 This rule never clears external Cargo targets, simulator devices, game files or Docker data.
+
+## Automatic push
+
+The schedule `local.sjel.auto-push` runs [`auto-push`](auto-push) for `~/Developer/sjel-private` one minute after each commit and every hour.
+It sends commits only. It never commits, pulls or forces a push, because another session can have unfinished files there.
+
+| In **Needs You** | When |
+|---|---|
+| Both sides have new commits | At once. Rebase, then push. |
+| The push was refused | At once |
+| Commits wait | After a day, such as when the other side is not reachable |
+| Changes not committed | When a changed file was not touched for a day |
+
+A notice goes away by itself when its cause is gone. `shell/auto-push --check <repository>` shows the state and changes nothing.
+Install it with `shell/schedules/install.sh local.sjel.auto-push`. The log is `~/Library/Logs/sjel-auto-push.log`.
 
 ## Background tasks
 

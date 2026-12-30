@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Push the finished commits of a repository, and report in Needs You what does not get through.
+
+shell/auto-push REPOSITORY...           # push, then update the notices
+shell/auto-push --check REPOSITORY...   # print the state. It pushes nothing and changes no notice.
+
+It pushes the checked-out branch to its upstream. It never commits, pulls, merges or forces a push.
+A new commit waits SETTLE_SECONDS, so that a session can still amend it or push it itself.
+The schedule `local.sjel.auto-push` runs it after each commit and every hour.
+"""
+
+import argparse
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+AUTOPILOT = Path(__file__).resolve().parent.parent / "security/autopilot.py"
+SETTLE_SECONDS = 60
+LATE_SECONDS = 24 * 3600
+NAMES = 5
+
+
+def git(repo, *args):
+    env = {"GIT_TERMINAL_PROMPT": "0"} | dict(os.environ)
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    command = ["git", "-C", str(repo), *args]
+    try:
+        return subprocess.run(
+            command,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", "Timed out.")
+
+
+def read(repo, *args):
+    """The answer of a local Git command, or an empty text when it has none."""
+    result = git(repo, *args)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def distance(repo):
+    """How many commits the upstream lacks, and how many it has more."""
+    behind, ahead = read(
+        repo, "rev-list", "--left-right", "--count", "@{upstream}...HEAD"
+    ).split()
+    return int(ahead), int(behind)
+
+
+def left_files(repo, now):
+    """Files with uncommitted changes that nobody touched for LATE_SECONDS."""
+    fields = git(
+        repo, "status", "--porcelain=v1", "-z", "--untracked-files=all"
+    ).stdout.split("\0")
+    left = []
+    while fields:
+        field = fields.pop(0)
+        if not field:
+            continue
+        if "R" in field[:2] or "C" in field[:2]:
+            fields.pop(0)  # The old name of a renamed file.
+        path = Path(repo) / field[3:]
+        while not os.path.lexists(path):
+            path = path.parent  # The folder shows when a file was deleted.
+        if now - path.lstat().st_mtime > LATE_SECONDS:
+            left.append(field[3:])
+    return sorted(left)
+
+
+def problems(repo, push, now=None):
+    """Push what is ready. Return one notice for each thing that needs the owner."""
+    name = Path(repo).name
+    found = []
+
+    def report(key, title, detail):
+        found.append({"key": key, "title": f"{name}: {title}", "detail": detail})
+
+    branch = read(repo, "symbolic-ref", "--short", "-q", "HEAD")
+    if branch and not read(repo, "rev-parse", "--verify", "-q", "@{upstream}"):
+        report(
+            "no-upstream",
+            "no place to push to",
+            f"The branch {branch} has no upstream. Set it with git push -u.",
+        )
+    elif branch:  # Without a branch, a rebase is in progress.
+        reached = git(repo, "fetch", "-q")
+        ahead, behind = distance(repo)
+        refused = ""
+        if reached.returncode == 0 and ahead and not behind and push:
+            remote = read(repo, "config", f"branch.{branch}.remote")
+            target = read(repo, "config", f"branch.{branch}.merge")
+            sent = git(repo, "push", "-q", remote, f"HEAD:{target}")
+            if sent.returncode:
+                refused = sent.stderr.strip()
+                git(repo, "fetch", "-q")  # Another session can have pushed first.
+            waiting, behind = distance(repo)
+            print(f"{name}: pushed {ahead - waiting} of {ahead} commits")
+            ahead = waiting
+        else:
+            print(f"{name}: {ahead} commits to push, {behind} to take over")
+        if reached.returncode:
+            print(f"{name}: not reachable. {reached.stderr.strip()}")
+        oldest = read(repo, "log", "--reverse", "--format=%ct", "@{upstream}..HEAD")
+        if ahead and behind:
+            report(
+                "diverged",
+                "both sides have new commits",
+                f"{ahead} commits wait here and {behind} are only on the other side. Rebase, then push.",
+            )
+        elif ahead and refused:
+            report("refused", "the push was refused", refused[-600:])
+        elif ahead and (now or time.time()) - int(oldest.split()[0]) > LATE_SECONDS:
+            report(
+                "waiting",
+                "commits wait for more than a day",
+                f"{ahead} commits. {reached.stderr.strip()[-600:]}".strip(),
+            )
+    left = left_files(repo, now or time.time())
+    if left:
+        more = f"\n+{len(left) - NAMES} more" if len(left) > NAMES else ""
+        report(
+            "uncommitted",
+            "changes not committed for more than a day",
+            "\n".join(left[:NAMES]) + more,
+        )
+    return found
+
+
+def settle(repo):
+    """Wait until the last commit is old enough. A newer one starts the time again, but not without end."""
+    for _ in range(10):
+        made = read(repo, "log", "-1", "--format=%ct")
+        wait = int(made) + SETTLE_SECONDS - time.time() if made else 0
+        if wait <= 0:
+            return
+        time.sleep(min(wait, SETTLE_SECONDS))
+
+
+def publish(repo, found):
+    """Replace the notices of this repository in Needs You."""
+    uv = shutil.which("uv") or "/opt/homebrew/bin/uv"
+    subprocess.run(
+        [uv, "run", "-q", str(AUTOPILOT), "notice", "--scope", f"sync:{repo.name}"],
+        cwd=AUTOPILOT.parent,
+        input=json.dumps(found),
+        text=True,
+        check=True,
+        timeout=300,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("repositories", nargs="+", type=Path, metavar="REPOSITORY")
+    parser.add_argument("--check", action="store_true", help="only print the state")
+    args = parser.parse_args()
+    for path in args.repositories:
+        repo = path.expanduser().resolve()
+        folder = read(repo, "rev-parse", "--absolute-git-dir")
+        if not folder:
+            sys.exit(f"Not a Git repository: {repo}")
+        with open(Path(folder) / "sjel-auto-push.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not args.check:
+                settle(repo)
+            found = problems(repo, push=not args.check)
+            for notice in found:
+                print(f"{notice['title']}\n{notice['detail']}")
+            if not args.check:
+                publish(repo, found)
+
+
+if __name__ == "__main__":
+    main()

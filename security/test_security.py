@@ -3459,6 +3459,33 @@ class TestAutopilotScheduling(unittest.TestCase):
                 )  # the revert itself is not an autopilot commit
 
 
+class TestNoticesOfAnotherJob(unittest.TestCase):
+    def test_a_notice_comes_once_and_goes_with_its_cause(self) -> None:
+        other = autopilot.event("eol:demo", "eol", "action", "Demo is old")
+        waiting = {"key": "waiting", "title": "notes: commits wait", "detail": "2"}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            with mock.patch.object(autopilot, "STATE_PATH", Path(tmp) / "state.json"):
+                with autopilot.edit_state() as state:
+                    autopilot.merge_events(state, [other], autopilot._now())
+
+                def shown() -> list[str]:
+                    payload = json.loads((out / "autopilot.json").read_text())
+                    return sorted(e["key"] for e in payload["events"])
+
+                def publish(*notices: dict[str, str]) -> int:
+                    return len(autopilot.set_notices("sync:notes", [*notices], out))
+
+                now = dt.datetime.now().isoformat(timespec="seconds")
+                with mock.patch.object(autopilot, "_now", return_value=now):
+                    self.assertEqual(publish(waiting), 1)
+                    self.assertEqual(shown(), ["eol:demo", "sync:notes:waiting"])
+                    self.assertEqual(publish(waiting), 0)
+                    self.assertEqual(publish(), 0)
+                    self.assertEqual(shown(), ["eol:demo"])
+                    self.assertEqual(publish(waiting), 1, "it can come back")
+
+
 class TestAutopilotActions(unittest.TestCase):
     SHA_OLD = "a" * 40
     SHA_NEW = "b" * 40
