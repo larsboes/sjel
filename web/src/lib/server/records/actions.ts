@@ -9,7 +9,7 @@ import { RequestError } from '../body.js';
 import { changeLink, readChange } from '../explore/changes.js';
 import type { Fields } from '../gear/items.js';
 import { anything, flag, object, optional, record, text } from '../shape.js';
-import { changeRecords, createRecord, undoChange } from './edit.js';
+import { canEdit, changeRecords, createRecord, undoChange } from './edit.js';
 import { FIELDS, KINDS, type FieldType, type RecordKind } from './fields.js';
 import { checked, parseKind } from './requests.js';
 import { readShared, type SharedRecord } from './store.js';
@@ -24,8 +24,12 @@ export type Param = {
 	type: FieldType | 'id';
 	required?: true;
 	choices?: readonly string[];
+	/** An empty text takes the value away. */
+	clears?: true;
 	of?: string;
 };
+/** The states of a record in which an action makes sense, by field. */
+export type When = Record<string, readonly string[]>;
 export type Input = { id: string; revision: unknown; values: Record<string, unknown> };
 export type Context = {
 	db: Database;
@@ -45,6 +49,8 @@ type Action = {
 	params: Record<string, Param>;
 	/** It also takes every field of the kind. */
 	fields?: true;
+	/** The server refuses the action in any other state, and Explore does not offer it. */
+	when?: When;
 	reversible: boolean;
 	run: (context: Context, kind: RecordKind, input: Input) => Done;
 };
@@ -52,11 +58,11 @@ type Action = {
 const undoOf = (batch: string): Done => ({ batch, undo: batch ? { action: 'undo', body: { values: { batch }, preview: false } } : null });
 /** An action that changes the fields of one record. */
 const edit =
-	(change: (record: SharedRecord, values: Record<string, unknown>) => { values?: Record<string, unknown>; name?: string; text?: string }): Action['run'] =>
+	(change: (record: SharedRecord, values: Record<string, unknown>, kind: RecordKind) => { values?: Record<string, unknown>; name?: string; text?: string }): Action['run'] =>
 	({ db, login }, kind, { id, revision, values }) => {
 		const found = readShared(db, kind, id) ?? refuse(404, 'This record does not exist.');
 		if (typeof revision !== 'string' || !revision) return refuse(422, 'Give the revision of the record that you saw.');
-		return undoOf(changeRecords(db, kind, login, [{ id, revision, ...change(found, values) }]).batch);
+		return undoOf(changeRecords(db, kind, login, [{ id, revision, ...change(found, values, kind) }]).batch);
 	};
 const link =
 	(active: boolean): Action['run'] =>
@@ -68,10 +74,15 @@ const link =
 			undo: { action: active ? 'disconnect' : 'connect', body: { id, revision: saved.revision, values: { to, relation }, preview: false } }
 		};
 	};
-const stateOf = ({ fields }: SharedRecord) => (typeof fields.status === 'string' && fields.status) || FIELDS.tasks.status!.unset!;
-/** Moves a task to a state, from the states where that makes sense. */
-const move = (to: string, from: string[], otherwise: string) =>
-	edit((task) => (from.includes(stateOf(task)) ? { values: { status: to } } : refuse(409, otherwise)));
+/** A field as the pages show it: a record without the field has the value of `unset`. */
+const valueOf = (kind: RecordKind, fields: Fields, name: string) => (typeof fields[name] === 'string' && fields[name]) || (FIELDS[kind][name]?.unset ?? '');
+/** An edit that only makes sense in some states, and the sentence for the others. */
+const only = (when: When, otherwise: string, values: (given: Record<string, unknown>) => Record<string, unknown>) => ({
+	when,
+	run: edit(({ fields }, given, kind) =>
+		Object.entries(when).every(([name, allowed]) => allowed.includes(valueOf(kind, fields, name))) ? { values: values(given) } : refuse(409, otherwise)
+	)
+});
 /** The name and the note are no fields of a record. */
 const split = ({ name, text, ...values }: Record<string, unknown>) => {
 	for (const value of [name, text]) if (value !== undefined && typeof value !== 'string') refuse(422, 'The name and the note must be texts.');
@@ -101,17 +112,32 @@ export const ACTIONS = {
 	finish: {
 		label: 'Finish', summary: 'Marks a task as done.',
 		kinds: ['tasks'], params: {}, reversible: true,
-		run: move('done', ['idea', 'open', 'doing'], 'This task is finished already.')
+		...only({ status: ['idea', 'open', 'doing'] }, 'This task is finished already.', () => ({ status: 'done' }))
 	},
 	reopen: {
 		label: 'Open again', summary: 'Takes a finished or cancelled task back into the list.',
 		kinds: ['tasks'], params: {}, reversible: true,
-		run: move('open', ['done', 'cancelled'], 'This task is not finished.')
+		...only({ status: ['done', 'cancelled'] }, 'This task is not finished.', () => ({ status: 'open' }))
 	},
 	'make-task': {
 		label: 'Make a task', summary: 'Turns an idea into an open task. It keeps its ID.',
 		kinds: ['tasks'], params: {}, reversible: true,
-		run: move('open', ['idea'], 'This is a task already.')
+		...only({ status: ['idea'] }, 'This is a task already.', () => ({ status: 'open' }))
+	},
+	'set-due': {
+		label: 'Due date', summary: 'Sets the day when a task is due. An empty day takes it away.',
+		kinds: ['tasks'], params: { due: { label: 'Due', type: 'date', required: true, clears: true } }, reversible: true,
+		...only({ status: ['open', 'doing'] }, 'Only an open task has a due date. Open it again first.', ({ due }) => ({ due }))
+	},
+	focus: {
+		label: 'Put in focus', summary: 'Puts an open goal in focus. Only a few goals can be there.',
+		kinds: ['goals'], params: {}, reversible: true,
+		...only({ status: ['open'], focus: ['no'] }, 'This goal is in focus already, or it is not open.', () => ({ focus: 'yes' }))
+	},
+	unfocus: {
+		label: 'Take out of focus', summary: 'Takes a goal out of focus. The goal stays open.',
+		kinds: ['goals'], params: {}, reversible: true,
+		...only({ focus: ['yes'] }, 'This goal is not in focus.', () => ({ focus: 'no' }))
 	},
 	judge: {
 		label: 'Judge', summary: 'Says whether to go to an event. An empty verdict takes the answer back.',
@@ -148,6 +174,22 @@ export const ACTIONS = {
 	}
 } satisfies Record<string, Action>;
 export type ActionName = keyof typeof ACTIONS;
+
+/** The actions for one record that need no form of all its fields and can be taken back. Explore offers these. */
+export const offeredFor = (kind: RecordKind): [string, Action][] =>
+	kind === 'people' ? [] : Object.entries<Action>(ACTIONS).filter(([, action]) => action.reversible && !action.fields && action.kinds.includes(kind));
+
+/**
+ * What a page must know about a record to offer its actions: the choices and days that they read or set. Undefined when
+ * there is none, or when the vault owns the kind.
+ */
+export function actionState(db: Database, kind: RecordKind): ((fields: Fields) => Record<string, string>) | undefined {
+	const offered = offeredFor(kind);
+	if (!offered.length || !canEdit(db, kind)) return undefined;
+	const names = new Set(offered.flatMap(([, { when = {}, params }]) => [...Object.keys(when), ...Object.keys(params)]));
+	const read = [...names].filter((name) => ['choice', 'date'].includes(FIELDS[kind][name]?.type ?? ''));
+	return (fields) => Object.fromEntries(read.map((name) => [name, valueOf(kind, fields, name)]));
+}
 
 // --- What a change does, field by field -------------------------------------------------------------
 
@@ -232,9 +274,9 @@ function kindOf(action: Action, name: string, people: boolean, asked: string): R
 	return kinds.includes(kind) ? kind : refuse(422, `“${name}” is no action for ${kind}.`);
 }
 function checkValues(action: Action, kind: RecordKind | null, values: Record<string, unknown>): void {
-	for (const [name, { label, required, choices }] of Object.entries(action.params))
-		// An empty text is a value where it is one of the choices, such as no verdict.
-		if (required && (typeof values[name] !== 'string' || (!values[name] && !choices?.includes('')))) refuse(422, `Give a value for ${name}: ${label}.`);
+	for (const [name, { label, required, choices, clears }] of Object.entries(action.params))
+		// An empty text is a value where it is one of the choices, such as no verdict, or takes the value away.
+		if (required && (typeof values[name] !== 'string' || (!values[name] && !clears && !choices?.includes('')))) refuse(422, `Give a value for ${name}: ${label}.`);
 	for (const name of Object.keys(values))
 		if (!Object.hasOwn(action.params, name) && !(action.fields && kind && Object.hasOwn(FIELDS[kind], name))) refuse(422, `This action takes no value “${name}”.`);
 }

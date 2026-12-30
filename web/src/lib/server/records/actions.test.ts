@@ -19,7 +19,7 @@ import { createRecord, undoChange } from './edit.js';
 import { FIELDS, KINDS, type RecordKind } from './fields.js';
 import { importBundle, parseBundle } from './import.js';
 import { records } from './migrations.js';
-import { model } from './model.js';
+import { model, offered } from './model.js';
 import { readShared } from './store.js';
 
 const ME = 'me@example.com';
@@ -58,6 +58,7 @@ beforeEach(() => {
 	createRecord(db, 'places', ME, { id: id(3), name: 'Glass Pier', values: { city: 'Glass Bay' }, text: '' });
 	createRecord(db, 'items', ME, { id: id(4), name: 'Invented hat', values: {}, text: '' });
 	createRecord(db, 'outfits', ME, { id: id(5), name: 'Rain', values: { pieces: [id(4)], worn: ['2030-01-01'] }, text: '' });
+	createRecord(db, 'goals', ME, { id: id(8), name: 'Swim in a cold lake', values: {}, text: '' });
 	createRecord(db, 'people', ME, { id: id(6), name: 'Ada Hidden', values: { company: 'Secret works' }, text: '' });
 });
 afterEach(() => {
@@ -95,7 +96,7 @@ test('the model has every kind and link that Explore shows, and every kind and f
 		}
 	}
 	expect(links.find((l) => l.relation === 'pieces')).toMatchObject({ from: ['outfit'], to: ['gear'], explore: false });
-	expect(byId.get('task')!.actions).toEqual(['create', 'change', 'finish', 'reopen', 'make-task', 'undo']);
+	expect(byId.get('task')!.actions).toEqual(['create', 'change', 'finish', 'reopen', 'make-task', 'set-due', 'undo']);
 	expect(byId.get('film')!.actions).toEqual(['connect', 'disconnect']);
 });
 
@@ -106,6 +107,9 @@ const cases = (): Record<Exclude<ActionName, 'undo'>, object> => ({
 	'make-task': { id: id(1), revision: revision('tasks', id(1)) },
 	finish: { id: id(1), revision: revision('tasks', id(1)) },
 	reopen: { id: id(1), revision: revision('tasks', id(1)) },
+	'set-due': { id: id(1), revision: revision('tasks', id(1)), values: { due: '2030-03-04' } },
+	focus: { id: id(8), revision: revision('goals', id(8)) },
+	unfocus: { id: id(8), revision: revision('goals', id(8)) },
 	judge: { id: id(2), revision: revision('events', id(2)), values: { verdict: 'maybe', reason: 'Far away' } },
 	'save-for-trip': { id: id(3), revision: revision('places', id(3)), values: { trip } },
 	'mark-worn': { id: id(5), revision: revision('outfits', id(5)), values: { day: '2030-02-03' } },
@@ -121,6 +125,9 @@ test('a preview saves nothing and says exactly what the run then changes, and un
 		'make-task': [['status', 'idea', 'open']],
 		finish: [['status', 'idea', 'done'], ['closed_on', null, today]],
 		reopen: [['status', 'done', 'open'], ['closed_on', today, null]],
+		'set-due': [['due', null, '2030-03-04']],
+		focus: [['focus', null, 'yes']],
+		unfocus: [['focus', 'yes', 'no']],
 		judge: [['verdict', null, 'maybe'], ['reason', null, 'Far away']],
 		'save-for-trip': [['saved_for_trips', null, [trip]]],
 		'mark-worn': [['worn', ['2030-01-01'], ['2030-02-03', '2030-01-01']]],
@@ -130,8 +137,9 @@ test('a preview saves nothing and says exactly what the run then changes, and un
 	expect(Object.keys(ACTIONS).sort()).toEqual([...Object.keys(wanted), 'undo'].sort());
 	const content = () => JSON.stringify([life(db, snapshots, true).links, ...KINDS.map((kind) => db.query(`select id, name, fields, text, links, hash from ${kind} order by id`).all())]);
 	for (const name of Object.keys(wanted) as Exclude<ActionName, 'undo'>[]) {
-		// These two need what another action leaves.
-		if (name === 'reopen') run('finish', cases().finish);
+		// These need what another action leaves.
+		const first = ({ reopen: 'finish', 'set-due': 'make-task', unfocus: 'focus' } as const)[name as string];
+		if (first) run(first, cases()[first]);
 		const linked = name === 'disconnect' ? (run('connect', { ...cases().connect, revision: life(db, snapshots).edits[0]!.revision }).revision as number) : 0;
 		const input = name === 'disconnect' ? { ...cases()[name], revision: linked } : cases()[name];
 		const [before, all] = [content(), dump()];
@@ -150,7 +158,7 @@ test('a preview saves nothing and says exactly what the run then changes, and un
 		expect(back.changes.flatMap((c) => c.fields.map((f) => [f.name, f.after]))).toEqual(expect.arrayContaining(shown.changes.flatMap((c) => c.fields.map((f) => [f.name, f.before]))));
 		act(context(), undo.action, undo.body);
 		expect([name, content() === before]).toEqual([name, true]);
-		if (name === 'reopen') db.query("update tasks set fields = '{\"status\":\"idea\"}' where id = ?").run(id(1));
+		if (first) db.query("update tasks set fields = '{\"status\":\"idea\"}' where id = ?").run(id(1));
 	}
 });
 
@@ -188,6 +196,31 @@ test('an old revision, a wrong state, an unknown value and a kind of the vault c
 	const before = dump();
 	expect(act(context(), 'judge', { id: id(2), revision: revision('events', id(2)), values: { verdict: '' } }).changes).toEqual([]);
 	expect(dump()).toBe(before);
+});
+
+test('Explore offers what the model allows, never for people, and only while the app owns the kind', () => {
+	const offers = offered();
+	const names = (kind: string) => offers[kind]?.actions.map((a) => a.name);
+	expect(names('task')).toEqual(['finish', 'reopen', 'make-task', 'set-due']);
+	expect([names('event'), names('place'), names('goal')]).toEqual([['judge'], ['save-for-trip'], ['focus', 'unfocus']]);
+	expect([names('person'), names('pin'), names('trip')]).toEqual([undefined, undefined, undefined]);
+	const stateOf = (node: string) => life(db, snapshots, true).nodes.find((n) => n.id === node)?.state;
+	expect(stateOf('task:' + id(1))).toEqual({ status: 'idea', due: '' });
+	expect(stateOf('event:' + id(2))).toEqual({ verdict: '' });
+	expect(stateOf('goal:' + id(8))).toEqual({ status: 'open', focus: 'no' });
+	expect(stateOf('place:' + id(3))).toEqual({});
+	expect(stateOf('person:' + id(6))).toBeUndefined();
+	db.run("update record_owners set owner = 'vault' where kind = 'places'");
+	expect(stateOf('place:' + id(3))).toBeUndefined();
+});
+
+test('a due day needs an open task, and an empty day takes it away', () => {
+	const due = (day?: string) => run('set-due', { id: id(1), revision: revision('tasks', id(1)), values: day === undefined ? {} : { due: day } });
+	expect(refused(409, () => due('2030-03-04'))).toContain('Only an open task');
+	run('make-task', { id: id(1), revision: revision('tasks', id(1)) });
+	refused(422, () => due());
+	due('2030-03-04');
+	expect(due('').changes[0]!.fields).toEqual([{ name: 'due', label: 'Due', before: '2030-03-04', after: null }]);
 });
 
 test('people answer only at their own address, also in a preview, a link and an undo', () => {

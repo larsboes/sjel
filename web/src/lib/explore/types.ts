@@ -17,6 +17,8 @@ export type ExploreNode = {
 	group?: string;
 	/** What a place is for: somewhere to sleep, or the own home. The map gives these their own layer. */
 	use?: 'stay' | 'home';
+	/** The choices and days that the actions of the record read. Without it the record offers none. */
+	state?: Record<string, string>;
 };
 export type ExploreLink = {
 	from: string;

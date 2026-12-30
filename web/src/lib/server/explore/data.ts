@@ -15,6 +15,8 @@ import { placeOf } from '../trips/vault.js';
 import { geography, type TripText } from './geography.js';
 import { proposals } from './proposals.js';
 import { decisions } from './changes.js';
+import { actionState } from '../records/actions.js';
+import type { RecordKind } from '../records/fields.js';
 
 type Row = { id: string; name: string; fields: string; links: string };
 const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
@@ -92,7 +94,8 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	function link(from: string, to: string, relation: Relation, label: string, more: Partial<ExploreLink> = {}) {
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
-	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people'] : [])]) {
+	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
+		const stateOf = actionState(db, table);
 		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
 			const f = JSON.parse(row.fields) as Fields;
 			const kind = table === 'people' ? 'person' : table.slice(0, -1);
@@ -108,7 +111,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 						: kind === 'event'
 							? join(VERDICTS[status] ?? 'Not judged', asText(f.day), asText(f.venue), asText(f.city))
 						: join(asText(f.area), status);
-			const id = add(kind, row.id, row.name, detail, { href, status });
+			const id = add(kind, row.id, row.name, detail, { href, status, state: stateOf?.(f) });
 			if (kind === 'event') Object.assign(nodes.get(id)!, { start: asText(f.day) || undefined, end: asText(f.end_day) || undefined }, pointOf(row));
 			if (kind === 'person') {
 				homes.set(id, linkTarget(f.home_base) || asText(f.home_base));

@@ -3,7 +3,7 @@
  * tables that the app itself uses: the fields of a record, the links of Explore and the actions. Only the names are here.
  */
 import { connections, relations } from '#lib/explore/relations.js';
-import { ACTIONS, type Param } from './actions.js';
+import { ACTIONS, offeredFor, type Param, type When } from './actions.js';
 import { FIELDS, KINDS, type Field, type RecordKind } from './fields.js';
 
 type About = {
@@ -69,7 +69,7 @@ export type ModelLink = {
 	fields: string[];
 	explore: boolean;
 };
-export type ModelAction = { name: string; label: string; summary: string; kinds: RecordKind[]; takesFields: boolean; reversible: boolean; params: ({ name: string } & Param)[] };
+export type ModelAction = { name: string; label: string; summary: string; kinds: RecordKind[]; takesFields: boolean; reversible: boolean; when: When; params: ({ name: string } & Param)[] };
 export type Model = { schema: 1; groups: string[]; kinds: ModelKind[]; links: ModelLink[]; actions: ModelAction[] };
 
 /** Every link that a field of a record makes to another record. */
@@ -96,7 +96,7 @@ export function model(): Model {
 			links.push({ relation: name, label, from: [nodeOf.get(kind)!], to: [nodeOf.get(to)!], source: 'record', fields: [`${kind}.${name}`], explore: false });
 
 	const actions = Object.entries(ACTIONS).map(([name, action]): ModelAction => ({
-		name, label: action.label, summary: action.summary, kinds: [...action.kinds], takesFields: 'fields' in action, reversible: action.reversible,
+		name, label: action.label, summary: action.summary, kinds: [...action.kinds], takesFields: 'fields' in action, reversible: action.reversible, when: 'when' in action ? action.when : {},
 		params: Object.entries(action.params as Record<string, Param>).map(([param, shape]) => ({ name: param, ...shape }))
 	}));
 	const kinds = about.map(({ id, title, summary, group, records = null }): ModelKind => ({
@@ -108,4 +108,18 @@ export function model(): Model {
 		address: id === 'person' ? '/api/records/people/actions' : '/api/actions'
 	}));
 	return { schema: 1, groups: Object.keys(ABOUT_KINDS), kinds, links, actions };
+}
+
+export type Offered = Record<string, { address: string; records: RecordKind; actions: ModelAction[]; unset: Record<string, string> }>;
+/** The part of the model that Explore needs to offer actions for a selected record, by the kinds of Explore. */
+export function offered(): Offered {
+	const { kinds, actions } = model();
+	return Object.fromEntries(
+		kinds.flatMap(({ id, records, address, fields }) => {
+			const names = new Set(records ? offeredFor(records).map(([name]) => name) : []);
+			if (!records || !names.size) return [];
+			const unset = Object.fromEntries(fields.flatMap((field) => (field.unset ? [[field.name, field.unset]] : [])));
+			return [[id, { address, records, actions: actions.filter((a) => names.has(a.name)), unset }]];
+		})
+	);
 }
