@@ -121,7 +121,7 @@ class Affected(unittest.TestCase):
         self.assertEqual(reach("shell/verify-all"), set(affected.SUITES))
         self.assertEqual(affected.affected(ROOT, None), list(affected.SUITES))
 
-    def test_only_the_check_of_a_merge_leaves_out_the_flows(self):
+    def test_only_the_full_run_has_the_flows(self):
         def printed(*argv):
             output = io.StringIO()
             changed = mock.patch.object(affected, "changed_files", lambda _: None)
@@ -130,12 +130,12 @@ class Affected(unittest.TestCase):
                 self.assertEqual(affected.main(list(argv)), 0)
             return output.getvalue().split()
 
-        for mode in ("--release", "--all"):
-            self.assertEqual(printed(mode), list(affected.SUITES))
-            self.assertEqual(printed("--pending", mode), list(affected.SUITES))
+        self.assertEqual(printed("--all"), list(affected.SUITES))
+        self.assertEqual(printed("--pending", "--all"), list(affected.SUITES))
         rest = [suite for suite in affected.SUITES if suite != "ios/flows"]
-        self.assertEqual(printed("--changed"), rest)
-        self.assertEqual(printed("--pending", "--changed"), rest)
+        for mode in ("--changed", "--release"):
+            self.assertEqual(printed(mode), rest)
+            self.assertEqual(printed("--pending", mode), rest)
 
     def test_every_repo_folder_in_the_mac_tests_is_declared(self):
         text = "".join(p.read_text() for p in (ROOT / "mac/Sjel/Tests").glob("*.swift"))

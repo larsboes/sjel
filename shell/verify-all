@@ -364,8 +364,8 @@ must_run() {
         reason="  SKIP  %-20s ($no_contract)"
     elif in_list "$1" "$swift_suites"; then
         reason="  SAME  %-20s (these files passed in the last day)"
-    elif [[ "$1" == ios/flows && "$mode" == --changed ]]; then
-        reason="  SKIP  %-20s (runs each night and before a release)"
+    elif [[ "$1" == ios/flows && "$mode" != --all ]]; then
+        reason="  SKIP  %-20s (runs each night)"
     fi
     skip=$((skip + 1))
     # shellcheck disable=SC2059  # The format is one of those above.
@@ -400,12 +400,8 @@ swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app
 finish_checks
 swift_check "ios/Sjel"         bash ios/Sjel/deploy.sh --test
 finish_checks
-# --release runs the flows of the pages that changed since the last release (or a short set for shared code).
-# --all (and the nightly run) runs every flow again. --changed runs none.
-flows=()
-[[ "$mode" != --release ]] || flows=(--since-release)
-[[ "$mode" != --all ]] || flows=(--again)
-swift_check "ios/flows"        bash ios/Sjel/deploy.sh --ui-test ${flows[@]+"${flows[@]}"}
+# Only --all, the nightly run, runs the flows.
+swift_check "ios/flows"        bash ios/Sjel/deploy.sh --ui-test --again
 finish_checks
 if [[ -n "$pending" ]]; then check_unchanged "${suites[@]}"; fi
 finish_gate

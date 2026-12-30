@@ -45,7 +45,7 @@ FLOW_GROUP = 5
 # As in shell/affected.
 PASSED_SECONDS = 24 * 3600
 USAGE = "Usage: bash deploy.sh [--build-only | --link | --test [CLASS...] | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
-# The UI flows by page. A new flow gets its places here. Every flow runs each night and before a release.
+# The UI flows by page. A new flow gets its places here. Every flow runs each night.
 BIKE = (
     "testEverySjelLinkOpensItsPlace",
     "testTodayReachesSettingsInboxSoundAndBike",

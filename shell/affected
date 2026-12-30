@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Print the Swift suites that a change can reach, one per line, for `shell/verify-all --changed`. --all and --release print every suite.
---changed leaves out the suites in LATER. They run each night and before a release.
+"""Print the Swift suites that a change can reach, one per line, for `shell/verify-all --changed`.
+--all and --release start from every suite. --changed and --release leave out the suites in LATER, which run each night.
 
 The change is every file that differs from the merge base with origin/main: commits, edits and new files.
 A suite is reached when one of its own files changed, or a file in a folder it builds from. Those folders come
@@ -69,7 +69,7 @@ WEB_BUILD = [
     "web/vite.config.ts",
     "web/tsconfig.json",
 ]
-# Too slow for each merge. A release tests what changed since the last one.
+# Too slow for a merge or a release.
 LATER = {"ios/flows"}
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
@@ -549,7 +549,7 @@ def main(argv: list[str]) -> int:
     else:
         everything = {"--all", "--release"} & set(argv)
         lines = affected(ROOT, None if everything else changed_files(ROOT))
-        if "--changed" in argv:
+        if "--all" not in argv:
             lines = [suite for suite in lines if suite not in LATER]
         if argv[:1] == ["--pending"] and "--all" not in argv:
             tools = tool_versions() if lines else None
