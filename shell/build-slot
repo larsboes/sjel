@@ -56,6 +56,8 @@ FEW_DEGREES = 66
 START_DEGREES = 55
 MAX_START_DEGREES = 60
 STOP_TEST_DEGREES = 75
+# A simulator can spike while Xcode is still waiting. End setup immediately at this reading.
+STOP_SETUP_DEGREES = 80
 # Above START_DEGREES, a chip that has not cooled by one more degree for this long will not get much cooler.
 # On 2026-12-27 it lost 8 to 10 degrees in the first second after a load, and then 2 degrees in 35 seconds.
 SETTLED_SECONDS = 20
@@ -179,6 +181,10 @@ def wait_for_a_cool_start(command: list[str]) -> bool:
         return False
     end = time.monotonic() + START_SECONDS
     cooling = Cooling()
+    after_boot = "test-without-building" in command and any(
+        option.startswith("platform=iOS Simulator") for option in command
+    )
+    hot_since = None
     while time.monotonic() < end:
         try:
             line = subprocess.run(
@@ -190,11 +196,24 @@ def wait_for_a_cool_start(command: list[str]) -> bool:
         if warmth is None:
             return False
         if warmth >= STOP_TEST_DEGREES:
+            now = time.monotonic()
+            if hot_since is None:
+                hot_since = now
+            if (
+                after_boot
+                and warmth < STOP_SETUP_DEGREES
+                and now - hot_since < STEADY_SECONDS
+            ):
+                # Xcode has not started. Require a fresh cool reading after this spike.
+                cooling = Cooling()
+                time.sleep(1)
+                continue
             print(
                 f"Test setup reached {warmth:.1f} °C. Stopping before Xcode starts.",
                 file=sys.stderr,
             )
             return False
+        hot_since = None
         needed = STEADY_SECONDS if warmth <= START_DEGREES else SETTLED_SECONDS
         steady = cooling.is_steady(warmth, time.monotonic(), needed)
         if warmth <= RESUME_DEGREES or (steady and warmth <= limit):

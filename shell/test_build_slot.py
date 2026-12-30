@@ -477,6 +477,40 @@ done
         with mock.patch.object(build_slot, "meter", return_value=None):
             self.assertFalse(build_slot.wait_for_a_cool_start(test))
 
+    def test_simulator_can_cool_after_a_short_boot_spike_but_never_starts_hot(self):
+        test = [
+            "xcodebuild",
+            "-destination",
+            "platform=iOS Simulator,name=Example",
+            "test-without-building",
+        ]
+        warm = build_slot.STOP_TEST_DEGREES + 1
+        cool = build_slot.RESUME_DEGREES
+        steady = build_slot.STEADY_SECONDS
+        for readings, expected in [
+            ([warm, warm, cool], True),
+            ([warm] * (steady + 1), False),
+            ([build_slot.STOP_SETUP_DEGREES], False),
+            ([warm, None], False),
+        ]:
+            with (
+                self.subTest(readings=readings),
+                mock.patch.object(build_slot, "meter", return_value="macmon"),
+                mock.patch.object(build_slot.subprocess, "run") as read,
+                mock.patch.object(build_slot.time, "sleep") as sleep,
+                mock.patch.object(
+                    build_slot.time, "monotonic", lambda: sleep.call_count
+                ),
+            ):
+                read.side_effect = [
+                    subprocess.CompletedProcess(
+                        [], 0, stdout=json.dumps({"temp": {"cpu_temp_avg": reading}})
+                    )
+                    for reading in readings
+                ]
+                self.assertEqual(build_slot.wait_for_a_cool_start(test), expected)
+                self.assertEqual(read.call_count, len(readings))
+
     def test_test_cutoff_ends_only_the_test_wrapper_once_and_records_peak_time(self):
         with (
             mock.patch.object(build_slot, "meter", return_value=None),

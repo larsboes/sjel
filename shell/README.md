@@ -49,6 +49,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
   The iPhone tests build first. `--before-simulator` waits for `START_DEGREES` or less before boot.
   It prints `normal` at or below `RESUME_DEGREES`. A warmer, steady chip gets `background` for the first seconds of boot.
   Both apps check for cooling again before running tests.
+  While Xcode waits after simulator startup, a spike at `STOP_TEST_DEGREES` gets up to `STEADY_SECONDS` to subside.
+  Sustained heat or one reading at `STOP_SETUP_DEGREES` ends setup. The normal cool-start limit still applies.
   Local Xcode tests need a live `macmon` reading. A steady reading above `MAX_START_DEGREES` cannot start a test.
   At `STOP_TEST_DEGREES` the slot ends that Xcode test or test build and reports failure.
   Let the Mac cool and repeat the same command. An interrupted test does not count as a pass.
