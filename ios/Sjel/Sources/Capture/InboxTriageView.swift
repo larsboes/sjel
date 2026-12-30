@@ -188,6 +188,23 @@ private extension Vault.InboxNote {
     var badge: String { collectsCaptures ? "Quick captures" : folder }
 }
 
+/// The suggestion for a note arrives in parts. A redraw of an open menu loses the tap on a folder, so this one never
+/// changes. `file` reads the suggestion at the tap.
+private struct FileMenu: View, Equatable {
+    let file: (String) -> Void
+
+    nonisolated static func == (_: Self, _: Self) -> Bool { true }
+
+    var body: some View {
+        Menu("File to…", systemImage: "folder") {
+            ForEach(OnDeviceIntelligence.inboxDestinationFolders, id: \.self) { folder in
+                Button(folder) { file(folder) }
+            }
+        }
+        .accessibilityIdentifier("sjel.inbox.fileTo")
+    }
+}
+
 private struct InboxNoteDetailSheet: View {
     let item: Vault.InboxNote
     let loadContent: () async -> String
@@ -245,28 +262,18 @@ private struct InboxNoteDetailSheet: View {
                             Label("Delete", systemImage: "trash")
                         }
                         Spacer()
-                        Menu("File to…", systemImage: "folder") {
-                            ForEach(OnDeviceIntelligence.inboxDestinationFolders, id: \.self) { folder in
-                                Button(folder) { onMove(.file(folder: folder, title: suggestion?.title ?? item.title, tags: suggestion?.tags ?? [])) }
-                            }
+                        FileMenu { folder in
+                            onMove(.file(folder: folder, title: suggestion?.title ?? item.title, tags: suggestion?.tags ?? []))
                         }
-                        .accessibilityIdentifier("sjel.inbox.fileTo")
+                        .equatable()
                         Spacer()
-                        if suggestion == nil {
-                            Button {
-                                onMove(.archive)
-                            } label: {
-                                Label("Archive", systemImage: "archivebox")
-                            }
-                            .buttonStyle(.sjelProminent)
-                        } else {
-                            Button {
-                                onMove(.archive)
-                            } label: {
-                                Label("Archive", systemImage: "archivebox")
-                            }
-                            .buttonStyle(.glass)
+                        // It keeps its look when the suggestion arrives, so the bar stays as it is.
+                        Button {
+                            onMove(.archive)
+                        } label: {
+                            Label("Archive", systemImage: "archivebox")
                         }
+                        .buttonStyle(.glass)
                     }
                 }
             }
