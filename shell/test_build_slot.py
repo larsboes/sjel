@@ -358,6 +358,64 @@ class OrderTests(unittest.TestCase):
                 build_slot.expected_seconds(["new"]), build_slot.UNKNOWN_SECONDS
             )
 
+    def test_status_uses_scheduler_order_and_hides_arguments(self):
+        state = self.folder
+        self.folder = state / "waiting"
+        self.folder.mkdir()
+        self.ticket(99, 60, 100).write_text("secret")
+        self.ticket(99, 10, 100).write_text("swift")
+        stale = self.ticket(1, 1, 1)
+        (state / "slot").write_text("secret (process 42)\n")
+        (state / "slot.json").write_text(
+            json.dumps(
+                {
+                    "kind": "verify-all",
+                    "started": 90,
+                    "expected": 30,
+                    "pid": 42,
+                }
+            )
+        )
+        output = io.StringIO()
+        with (
+            mock.patch.object(build_slot, "STATE", state),
+            mock.patch.object(build_slot, "slot_busy", return_value=True),
+            mock.patch.object(build_slot, "agents", return_value=["lane claude × 1"]),
+            mock.patch.object(build_slot.time, "time", return_value=100),
+            contextlib.redirect_stdout(output),
+        ):
+            build_slot.status()
+        self.assertIn("1. swift", output.getvalue())
+        self.assertIn("starts in ~20s", output.getvalue())
+        self.assertIn("2. job", output.getvalue())
+        self.assertIn("starts in ~30s", output.getvalue())
+        self.assertNotIn("secret", output.getvalue())
+        self.assertNotIn("3. ", output.getvalue())
+        self.assertTrue(stale.exists())
+
+    def test_agent_inventory_shows_only_live_processes_in_our_worktrees(self):
+        trees = mock.Mock(stdout="worktree /project/lane\n")
+        listing = mock.Mock(
+            stdout=json.dumps(
+                [
+                    {
+                        "repo": "/project/lane",
+                        "live": ["claude", "claude"],
+                        "sessions": [{"title": "secret"}],
+                    },
+                    {"repo": "/unrelated", "live": ["pi"]},
+                ]
+            )
+        )
+        with mock.patch.object(
+            build_slot.subprocess, "run", side_effect=[trees, listing]
+        ):
+            self.assertEqual(build_slot.agents(), ["lane claude × 2"])
+        with mock.patch.object(
+            build_slot.subprocess, "run", side_effect=FileNotFoundError
+        ):
+            self.assertEqual(build_slot.agents(), ["inventory unavailable"])
+
 
 if __name__ == "__main__":
     unittest.main()

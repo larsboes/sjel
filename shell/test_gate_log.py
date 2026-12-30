@@ -79,6 +79,13 @@ class LogTests(unittest.TestCase):
         self.save("c", 0)
         self.assertIn("2 gate runs", self.shown())
 
+    def test_nested_xcode_time_is_already_in_the_outer_gate(self):
+        run = {"at": gate_log.since(0), "ran": 3600, "waited": 0}
+        (gate_log.STATE / "log.jsonl").write_text(
+            json.dumps(run) + "\n" + json.dumps(run | {"nested": True}) + "\n"
+        )
+        self.assertIn("1 commands ran 1.0 h", self.shown())
+
 
 class GateTests(unittest.TestCase):
     def setUp(self):
@@ -97,7 +104,11 @@ class GateTests(unittest.TestCase):
         for name in ("mac/Sjel/build.sh", "ios/Sjel/deploy.sh"):
             self.script(
                 self.root / name,
-                'echo "swift slot=$SJEL_BUILD_SLOT" >>"$CALLS"; eval "$DURING_SWIFT"',
+                '''if [[ $1 == --ui-test ]]; then
+    [[ -z $SJEL_BUILD_SLOT ]] || exit 9
+    exec shell/build-slot bash "$0" group
+fi
+echo "swift slot=$SJEL_BUILD_SLOT" >>"$CALLS"; eval "$DURING_SWIFT"''',
             )
         self.script(self.root / "shell/record-contract", 'echo contract >>"$CALLS"')
         for name in (
@@ -132,6 +143,7 @@ class GateTests(unittest.TestCase):
             "SJEL_BUILD_WAITED",
             "SJEL_FAST",
             "SJEL_GATE_RESULTS",
+            "SJEL_RETURN_FLOWS",
         )
         self.env = {k: v for k, v in os.environ.items() if k not in hidden} | {
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -254,6 +266,112 @@ exec "$@"''',
         self.assertIn("TEST\tmac/Sjel\n", run.stdout)
         self.assertIn("SKIP\trecord-contract", run.stdout)
         self.assertEqual({p.name for p in self.state.iterdir()}, {"light", "slot"})
+
+    def test_quick_preview_and_repeat_in_a_package(self):
+        self.drop_other_checks()
+
+        def git(*args):
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                cwd=self.root,
+                check=True,
+                capture_output=True,
+            )
+
+        git("add", ".")
+        git("commit", "-qm", "base")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.root / "rooms").mkdir()
+        (self.root / "rooms/Room.swift").write_text("one")
+        plan = subprocess.run(
+            ["bash", "shell/verify-all", "--quick", "--plan"],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(
+            (plan.returncode, plan.stdout), (0, "TEST\trooms\n"), plan.stderr
+        )
+        self.assertFalse(self.state.exists())
+        first, calls = self.gate("--quick")
+        self.assertEqual((first.returncode, calls), (0, set()), first.stderr)
+        self.assertRegex(first.stdout, r"PASS  rooms ")
+        second, _ = self.gate("--quick")
+        self.assertRegex(second.stdout, r"SAME  rooms ")
+        self.assertEqual(self.slots(), 1)
+
+    def test_portable_checks_skip_apple_tools_and_the_mac_cache(self):
+        run, calls = self.gate("--portable-python", light="[[ $4 != rail ]]")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("Failed rail", run.stderr)
+        self.assertIn("Checking shell/lane", run.stdout)
+        self.assertEqual(calls, {"light slot="})
+        self.assertFalse(self.state.exists())
+        self.assertNotEqual(self.gate("--portable-web")[0].returncode, 0)
+        (self.root / "web/node_modules").mkdir(parents=True)
+        self.script(self.bin / "bun", 'echo "$*" >>"$CALLS"')
+        run, calls = self.gate("--portable-web")
+        self.assertEqual((run.returncode, calls), (0, {"run check", "run test"}))
+        self.assertFalse(self.state.exists())
+
+    def test_node_uses_a_commit_and_never_sends_edits(self):
+        self.script(self.bin / "ssh", 'echo "$*" >>"$CALLS"; cat >/dev/null; exit 7')
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                cwd=self.root,
+                text=True,
+            ).strip()
+
+        git("add", ".")
+        git("commit", "-qm", "example")
+        args = ["bash", "shell/verify-all", "--on-node", "example", "--portable-python"]
+
+        def remote():
+            return subprocess.run(
+                args, cwd=self.root, env=self.env, capture_output=True
+            )
+
+        self.assertEqual(remote().returncode, 7)
+        sent = self.calls.read_text()
+        self.assertIn(f"bash -s -- {git('rev-parse', 'HEAD')} --portable-python", sent)
+        (self.root / "rail/rail.py").write_text("local")
+        self.assertEqual(remote().returncode, 1)
+        args[3] = "-oProxyCommand=example"
+        self.assertEqual(remote().returncode, 2)
+        self.assertEqual(self.calls.read_text(), sent)
+
+    def test_short_job_can_run_between_two_ui_groups(self):
+        self.drop_other_checks()
+        self.script(
+            self.root / "ios/Sjel/deploy.sh",
+            """set -e
+[[ $1 == --ui-test ]] || exit 0
+[[ -z $SJEL_BUILD_SLOT ]]
+shell/build-slot bash -c 'echo first >>"$CALLS.events"; touch "$CALLS.ready"; while [[ ! -e $CALLS.go ]]; do sleep 0.05; done'
+shell/build-slot bash -c 'echo second >>"$CALLS.events"'
+""",
+        )
+        gate = self.start_gate("--all")
+        self.wait_for("calls.ready")
+        job = subprocess.Popen(
+            ["shell/build-slot", "bash", "-c", 'echo short >>"$CALLS.events"'],
+            env=self.env,
+            cwd=self.root,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(job.wait)
+        self.addCleanup(job.kill)
+        self.wait_for("state/waiting/*_*_*")
+        (self.work / "calls.go").touch()
+        self.assertEqual(job.wait(timeout=10), 0)
+        self.passed(gate)
+        self.assertEqual(
+            (self.work / "calls.events").read_text().split(),
+            ["first", "short", "second"],
+        )
 
     def test_a_light_check_runs_again_only_after_a_change_or_for_a_full_run(self):
         self.drop_other_checks()

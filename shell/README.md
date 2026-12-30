@@ -29,6 +29,44 @@ The terminal setup for this Mac and the repo-wide checks.
 
 The [guided room scan worker](../room-capture/README.md#guided-walks) is opt-in. Install it with `schedules/install.sh local.sjel.room-refresh`.
 
+## Checks while editing
+
+Run these commands from the repository root.
+
+| Command | Result |
+|---|---|
+| `shell/build-slot --status` | Shows the running job, queued jobs in priority order, estimated start times and detected agent processes by worktree. |
+| `bash shell/verify-all --quick --plan` | Lists focused checks and recent passes without running checks or taking a build slot. |
+| `bash shell/verify-all --quick` | Checks the direct owners of changes since the merge base with local `origin/main`, including new files. |
+| `bash shell/verify-all --changed` | Checks a batch before merging, including downstream consumers. One session runs this for the batch. |
+
+A package edit can run just that Swift package. A Svelte or CSS edit runs type checks and source tests.
+When the tool cannot identify a check, use the tool's README or the batch gate.
+The [selector](affected) keeps standalone package passes and focused web passes separate from full results.
+An unchanged worktree can reuse them. A successful root package run covers all its packages.
+Changing the root manifest invalidates those passes. Time limits, tool versions and the one-day expiry still apply.
+
+The queue uses the median of recent runs or a default for new jobs. Estimates assume no new arrivals.
+An overdue job makes the following start times unknown. Older worktrees can show a generic job.
+Agent discovery uses `agent-sessions` when available. It can miss desktop sessions. An empty list does not prove a worktree is free.
+
+### Checks off the Mac
+
+GitHub-hosted runners and a Linux checkout use the same commands. These checks do not write Mac gate results.
+
+| Command | Prerequisites |
+|---|---|
+| `bash shell/verify-all --portable-python` | Git, Python and uv. Runs the portable command-line suites in sequence. |
+| `bash shell/verify-all --portable-web` | Git and Bun. Run `bun install --frozen-lockfile` in `web/` first. The server tests build the app once. |
+
+Use `bash shell/verify-all --on-node SSH_ALIAS --portable-python` to run on a trusted node.
+Replace `SSH_ALIAS` with a configured host. Use `--portable-web` for the web app.
+The host key must already be known. The node needs the same commit in `~/Developer/sjel`.
+Start with a clean local checkout. The command sends the commit ID and check choice over SSH.
+The node makes a temporary clone from its own repository and installs locked web dependencies for a web check.
+It removes the clone on exit. A missing commit or failed check returns an error.
+Keep Apple tests, signing and installation on the Mac. Never attach a private runner to this public repository.
+
 ## Build load
 
 Several sessions work on this Mac at the same time. These rules keep their builds from slowing it down:
@@ -37,6 +75,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
   The system Python on some Macs lacks the `process_group` option that `time-limit` needs.
 - **One at a time.** `build.sh`, `deploy.sh` and the Swift suites of `verify-all` wait in [`build-slot`](build-slot). The waiting command names the one that runs.
   A gate without a Swift suite to run never waits for the build slot.
+  The gate returns the slot before iPhone UI flows. One UI session keeps its place across groups.
+  Each group takes the build slot separately, so a short job can run between groups.
 - **Light checks take turns.** `verify-all` locks `light` before the file snapshot and releases it before waiting for the build slot.
   While a build holds the slot, the gate starts at most three light checks at once instead of eight.
   A gate already inside the slot skips the light lock to avoid deadlock.
@@ -52,7 +92,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
   GitHub compiles everything each time. A saved compile cache did not make a changed app faster (measured 2026-12-30).
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
-  The outer run includes the individual Xcode phases. Do not add their durations.
+  The outer run includes the individual Xcode phases. `gate-log` excludes phases marked as nested.
+  Older entries have no marker and can overstate the total.
 - **Not twice.** `verify-all` prints `SAME` for a check or Swift suite whose files passed in the last day, in any worktree, with the same tools.
   Normal releases reuse both light and Swift results. A failed repeat invalidates the matching pass.
   `verify-all --all` and `release --check` run everything. Changing either gate script invalidates every cached result.
@@ -71,7 +112,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
 
   ```sh
   duckdb -no-agent -c "select command, count(*) runs, sum(cpu)/60 cpu_minutes, sum(waited)/60 waited_minutes
-    from '~/.local/state/sjel/build/log.jsonl' group by all order by cpu_minutes desc limit 15"
+    from '~/.local/state/sjel/build/log.jsonl' where not coalesce(nested, false) group by all order by cpu_minutes desc limit 15"
   ```
 
 - **Compiled folders.** [`lane`](lane) gives a session a worktree that is already compiled.

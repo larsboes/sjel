@@ -159,7 +159,11 @@ def show(days: int) -> None:
         print(
             f"  {name:20} {statistics.median(s):5.0f} {max(s):11} {len(s):6} {failures[name]:8}"
         )
-    builds = [b for b in read_lines(STATE / "log.jsonl") if b["at"] >= since(days)]
+    builds = [
+        b
+        for b in read_lines(STATE / "log.jsonl")
+        if b["at"] >= since(days) and not b.get("nested")
+    ]
     if builds:
         waits = [b["waited"] for b in builds]
         print(

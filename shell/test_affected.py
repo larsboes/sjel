@@ -25,6 +25,22 @@ def reach(*changed: str) -> set[str]:
 
 
 class Affected(unittest.TestCase):
+    def test_quick_stops_at_the_owner(self):
+        self.assertEqual(
+            affected.quick(["sjel-kit/Sources/View.swift"], False), ["sjel-kit"]
+        )
+        self.assertEqual(affected.quick(["ios/Sjel/View.swift"], False), ["ios/Sjel"])
+        self.assertEqual(affected.quick(["docs/Design.md"], False), [])
+        self.assertEqual(affected.quick(["web/src/Page.svelte"], True), ["web/quick"])
+        self.assertEqual(
+            affected.quick(["web/src/Page.svelte", "web/test/server.test.ts"], True),
+            ["web"],
+        )
+        self.assertIn("web/scripts", affected.quick(["web/send-scans"], True))
+        self.assertNotIn("web", affected.quick(["web/send-scans"], True))
+        self.assertNotIn("web", affected.quick(["rail/service.py"], True))
+        self.assertEqual(reach("Package.swift"), affected.PACKAGES)
+
     def test_a_shared_package_reaches_everything_built_from_it(self):
         self.assertEqual(
             reach("sjel-kit/Sources/SjelKit/SjelTokens.swift"),
@@ -71,7 +87,6 @@ class Affected(unittest.TestCase):
         self.assertEqual(reach("web/src/lib/server/database.ts"), {"record-contract"})
         self.assertEqual(
             reach(
-                "web/src/lib/finance-format.ts",
                 "web/src/routes/tools/view.ts",
                 "web/unlock-node",
             ),
@@ -234,7 +249,7 @@ class Remembered(unittest.TestCase):
         self.assertEqual(affected.differences(self.root, before, []), [path])
 
     def test_web_checks_count_only_their_own_files_and_shared_inputs(self):
-        app = {"web", "web + smoke"}
+        app = {"web", "web + smoke", "web/quick"}
         scripts = {"web/scripts"}
         shared = app | scripts
         for path, want in {
@@ -264,6 +279,20 @@ class Remembered(unittest.TestCase):
                 != affected.mark(self.root, name, self.tools, after)
             }
             self.assertEqual(changed, want, path)
+
+    def test_standalone_results_travel_between_checkouts_but_never_clear_the_gate(self):
+        self.assertEqual(affected.record(self.root, "rooms", ["true"], single=True), 0)
+        other = self.root.parent / "second"
+        subprocess.run(["git", "init", "-q", other], check=True)
+        (other / "rooms").mkdir()
+        (other / "rooms/Room.swift").write_text("1")
+        self.assertTrue(affected.has_passed(other, "rooms", "--quick"))
+        for mode in ("--changed", "--release"):
+            self.assertFalse(affected.has_passed(other, "rooms", mode))
+        (other / "Package.swift").write_text("new")
+        self.assertFalse(affected.has_passed(other, "rooms", "--quick"))
+        affected.record(self.root, "rooms", ["false"])
+        self.assertFalse(affected.has_passed(self.root, "rooms", "--quick"))
 
     def test_a_failed_repeat_invalidates_a_recent_pass(self):
         affected.record(self.root, "rooms", ["true"])

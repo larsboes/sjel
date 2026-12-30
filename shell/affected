@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print the Swift suites that a change can reach, one per line, for `shell/verify-all --changed`.
 --all and --release start from every suite. --changed and --release leave out the suites in LATER, which run each night.
+--quick selects direct Swift owners only. --quick-light selects light checks for the same edit.
 
 The change is every file that differs from the merge base with origin/main: commits, edits and new files.
 A suite is reached when one of its own files changed, or a file in a folder it builds from. Those folders come
@@ -71,6 +72,7 @@ WEB_BUILD = [
 ]
 # Too slow for a merge or a release.
 LATER = {"ios/flows"}
+PACKAGES = {"photo-review", "learning", "rooms", "vault-intake", "sjel-kit", "homelab"}
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
 # A page, a style or a test of the web app cannot change an answer that the native apps read. Its own check covers it.
@@ -146,7 +148,7 @@ CHECKS = {
             ".git",
             ".gitignore",
         ]
-        for name in ("web", "web + smoke")
+        for name in ("web", "web + smoke", "web/quick")
     },
     "web/scripts": ["web", "rail", "security"],
     "shell/link": [
@@ -202,6 +204,7 @@ WEB_PYTHON = (
 )
 EXCLUDE = {
     "web": WEB_PYTHON,
+    "web/quick": WEB_PYTHON,
     "web + smoke": WEB_PYTHON,
     "web/scripts": r"web/((src|static)(/.*)?|test/[^/]+(-browser\.js|\.test\.ts))",
 }
@@ -286,6 +289,8 @@ def read_by(root: Path, suite: str) -> set[str]:
     if suite in CHECKS:
         return set(CHECKS[suite])
     found = sources(root, SUITES[suite]) | set(READS.get(suite, []))
+    if suite in PACKAGES:
+        found.add("Package.swift")
     return found | imported(root, STARTS[suite]) if suite in STARTS else found
 
 
@@ -299,6 +304,72 @@ def affected(root: Path, changed: list[str] | None) -> list[str]:
         if any(within(name, watched) for name in files):
             result.append(suite)
     return result
+
+
+def quick(changed: list[str], light: bool) -> list[str]:
+    """Local feedback only. The merge gate still checks all downstream consumers."""
+    if not light:
+        return [
+            suite
+            for suite, folder in SUITES.items()
+            if suite not in LATER | {"record-contract"}
+            and any(
+                build_input(path)
+                and (
+                    within(path, {folder})
+                    or (path == "Package.swift" and suite in PACKAGES)
+                )
+                for path in changed
+            )
+        ]
+    selected = set()
+    for path in changed:
+        if path.endswith(".md"):
+            selected.update(("doc links", "readme index", "typos"))
+            continue
+        if path.endswith(".py") or path in GATE or path.startswith("shell/"):
+            selected.update(("ruff", "ruff format"))
+        if path.endswith(".sh") or path == "shell/verify-all":
+            selected.add("shellcheck")
+        if path in GATE:
+            selected.update(("shell/affected", "shell/gate-log"))
+        if path.startswith("gatherings/"):
+            selected.add("gatherings")
+        if path.startswith(".github/workflows/"):
+            selected.add("actionlint")
+        if path == "shell/test_affected.py":
+            selected.add("shell/affected")
+        if path.startswith("mac/Sjel/"):
+            for tool, name in (
+                ("apple-data", "apple-data"),
+                ("google-calendar", "google-cal"),
+                ("storage-report", "storage-rep"),
+            ):
+                if path == f"mac/Sjel/{tool}":
+                    selected.add("mac/" + name)
+        for check, paths in CHECKS.items():
+            exclude = EXCLUDE.get(check)
+            if within(path, set(paths)) and not (
+                exclude and re.fullmatch(exclude, path)
+            ):
+                selected.add(check)
+    selected.discard("web + smoke")
+    # Leave consumers of another tool's fixtures to the merge gate.
+    if not any(path.startswith("web/") for path in changed):
+        selected.difference_update(("web", "web/quick", "web/scripts"))
+    if "web" in selected:
+        # A visual edit can skip the production build and the server tests.
+        web = [p for p in changed if p.startswith("web/")]
+        visual = web and all(
+            p.startswith(("web/src/", "web/static/"))
+            and (
+                p.endswith((".svelte", ".css", ".test.ts"))
+                or p.startswith("web/static/")
+            )
+            for p in web
+        )
+        selected.discard("web" if visual else "web/quick")
+    return sorted(selected)
 
 
 def changed_files(root: Path, since: str = "origin/main") -> list[str] | None:
@@ -416,12 +487,18 @@ def selection(file: Path) -> Path:
     return file.with_name(f"{file.name}-changed")
 
 
+def standalone(file: Path) -> Path:
+    return file.with_name(f"{file.name}-standalone")
+
+
 def has_passed(
     root: Path, suite: str, mode: str = "", *, tools: str | None = None
 ) -> bool:
     file = mark(root, suite, tools if tools is not None else tools_of(suite))
-    return is_recent(file) or (
-        mode in ("--changed", "--release") and is_recent(selection(file))
+    return (
+        is_recent(file)
+        or (mode == "--quick" and suite in PACKAGES and is_recent(standalone(file)))
+        or (mode in ("--changed", "--release") and is_recent(selection(file)))
     )
 
 
@@ -483,7 +560,7 @@ def can_confine() -> bool:
         return False
 
 
-def record(root: Path, names: str, command: list[str]) -> int:
+def record(root: Path, names: str, command: list[str], *, single: bool = False) -> int:
     suites = [n for n in names.split(",") if n in SUITES or n in CHECKS]
     confined = names in CHECKS and names not in UNCONFINED
     if confined and can_confine():
@@ -493,7 +570,14 @@ def record(root: Path, names: str, command: list[str]) -> int:
         suites = []
     limit = str(LIMITS.get(names, LIMIT))
     command = [str(ROOT / "shell/time-limit"), limit, names, *command]
-    tools = {s: tools_of(s) for s in suites}
+    # One Swift invocation can cover all packages. Query the toolchain once.
+    versions = {}
+    tools = {}
+    for suite in suites:
+        light = suite in CHECKS
+        if light not in versions:
+            versions[light] = tools_of(suite)
+        tools[suite] = versions[light]
     before = {s: mark(root, s, tools[s]) for s in suites}
     status = subprocess.run(command, cwd=root).returncode
     if status:
@@ -501,6 +585,7 @@ def record(root: Path, names: str, command: list[str]) -> int:
         for file in before.values():
             file.unlink(missing_ok=True)
             selection(file).unlink(missing_ok=True)
+            standalone(file).unlink(missing_ok=True)
     elif suites:
         PASSED.mkdir(parents=True, exist_ok=True)
         for old in PASSED.iterdir():
@@ -514,7 +599,10 @@ def record(root: Path, names: str, command: list[str]) -> int:
             if mark(root, s, tools[s]) == file:
                 # deploy.py then runs only some of the flows. This never counts as a complete pass.
                 part = {"--changed", "--since-release"} & set(command)
-                (selection(file) if part else file).touch()
+                if single:
+                    standalone(file).touch()
+                else:
+                    (selection(file) if part else file).touch()
     if status and confined:
         print(
             f"'Operation not permitted' for a file of this repository: check CHECKS and EXCLUDE for {names!r} in shell/affected."
@@ -523,6 +611,8 @@ def record(root: Path, names: str, command: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--standalone"]:
+        return record(ROOT, argv[1], argv[2:], single=True)
     if argv[:1] == ["--record"]:
         return record(ROOT, argv[1], argv[2:])
     if argv[:1] == ["--mark"]:
@@ -539,7 +629,9 @@ def main(argv: list[str]) -> int:
             return 1
         watched = read_by(ROOT, argv[1])
         lines = [
-            name for name in changed if build_input(name) and within(name, watched)
+            name
+            for name in changed
+            if (argv[1] in CHECKS or build_input(name)) and within(name, watched)
         ]
     elif argv[:1] == ["--same"]:
         lines = same_checks(ROOT, json.loads(Path(argv[1]).read_text()))
@@ -547,8 +639,18 @@ def main(argv: list[str]) -> int:
         before = json.loads(Path(argv[1]).read_text())
         lines = differences(ROOT, before, argv[2:])
     else:
-        everything = {"--all", "--release"} & set(argv)
-        lines = affected(ROOT, None if everything else changed_files(ROOT))
+        if {"--quick", "--quick-light"} & set(argv):
+            changed = changed_files(ROOT)
+            if changed is None:
+                print(
+                    "No merge base with origin/main. Use verify-all --changed.",
+                    file=sys.stderr,
+                )
+                return 1
+            lines = quick(changed, "--quick-light" in argv)
+        else:
+            everything = {"--all", "--release"} & set(argv)
+            lines = affected(ROOT, None if everything else changed_files(ROOT))
         if "--all" not in argv:
             lines = [suite for suite in lines if suite not in LATER]
         if argv[:1] == ["--pending"] and "--all" not in argv:
