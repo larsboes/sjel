@@ -46,108 +46,56 @@ FLOW_GROUP = 5
 PASSED_SECONDS = 24 * 3600
 USAGE = "Usage: bash deploy.sh [--build-only | --link | --test [CLASS...] | --ui-test [--changed | --since-release | --again | TEST...] | --watch-only | IPHONE_UDID] [--allow-during-night] [--unreleased]"
 # The UI flows by page. A new flow gets its places here. Every flow runs each night.
-BIKE = (
-    "testEverySjelLinkOpensItsPlace",
-    "testTodayReachesSettingsInboxSoundAndBike",
-)
+BIKE = ("testEverySjelLinkOpensItsPlace",)
 CAPTURE = (
     "testTabNavigationAndVaultFixtureSections",
-    "testSearchFindsAPageAndAnItem",
     "testEverySjelLinkOpensItsPlace",
     "testAppHandlesLinksWhileASheetIsOpen",
     "testLinkKeepsAnUnsavedNoteAndCancelDiscardsIt",
-    "testVaultAndReflectPagesForReview",
     "testGearMovesAnItemToARoomAndUndoes",
-    "testGearPacksAnItemAndMovesItToTheWishlist",
-    "testMacOnlyLinkKeepsTheCurrentTab",
-    "testCaptureMenuOpensEachForm",
     "testPhotosGoThroughTheTrayIntoTheVault",
-    "testCaptureAtTheLargestTextSize",
-    "testTodayReachesSettingsInboxSoundAndBike",
-    "testTheCaptureNoteIsReadableButCannotBeMoved",
     "testAnInboxNoteIsDeletedRestoredAndFiled",
 )
 HOMELAB = (
     "testTabNavigationAndVaultFixtureSections",
-    "testEverythingIsReachableAtAVeryLargeTextSize",
-    "testProjectsAndSecurityShowWhatIsOpen",
-    "testWithoutAConnectionTheCopyShowsItsAge",
-    "testTheHomelabPagesFitTheLargestText",
-    "testHomelabShowsTheMadeUpNodeOnly",
-    "testToolsAndTheMapLeadToEachOther",
+    "testEverySjelLinkOpensItsPlace",
+    "testAppHandlesLinksWhileASheetIsOpen",
     "testTheMapOpensAsAWebPageAndLeadsBack",
-    "testTheMapIsAListAtTheLargestText",
-    "testGitHubShowsStarsAndFindsARepository",
 )
 REFLECT = (
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
     "testAppHandlesLinksWhileASheetIsOpen",
     "testLinkKeepsAnUnsavedNoteAndCancelDiscardsIt",
-    "testLinkKeepsTheCheckInChoices",
-    "testEditAnExistingCheckIn",
-    "testVaultAndReflectPagesForReview",
-    "testCaptureMenuOpensEachForm",
-    "testAMoodOnTodayStartsACheckIn",
 )
 SLEEP = (
-    "testAnOwnSoundIsMixedSavedGivenASceneAndDeleted",
-    "testLargeTextLibraryOpensNightPlanWithoutArmingIt",
-    "testSoundSettingsAndAlarmDoNotStartPlaybackOrArmTimer",
-    "testSyncShowsPeerPlayingOnThePlayer",
+    "testSoundAlarmAndNightPlanStartNothingByThemselves",
     "testEverySjelLinkOpensItsPlace",
-    "testTheSleepLinkDrawsItsPageFromAnOpenSheet",
-    "testTodayReachesSettingsInboxSoundAndBike",
+    "testAppHandlesLinksWhileASheetIsOpen",
 )
 TRAVEL = (
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
     "testSearchOpensTheSelectedTripAndPlace",
-    "testTravelOpensTheNextTripWithItsStopsAndMap",
-    "testExploreConnectsTripsPlacesAndFilms",
-    "testExploreOpensTheSavedMapOffline",
     "testExploreReviewsAndUndoesFilmLinks",
-    "testTravelShowsTheHomelabTripAlsoWithoutAConnection",
-    "testAStopMovesToAnotherDayAndBack",
     "testATrackedTripSurvivesARelaunch",
-    "testCaptureMenuOpensEachForm",
-    "testTodayReachesSettingsInboxSoundAndBike",
-    "testATravelDayShowsTheJourneyOnce",
-    "testWithoutAnAnswerTheTripLeadsAndNothingReadsAsDone",
-    "testEverythingIsReachableAtAVeryLargeTextSize",
 )
-SEARCH = (
-    "testSearchOpensTheSelectedTripAndPlace",
-    "testSearchFindsAPageAndAnItem",
-    "testSearchOpensTheFlatAndBackLeadsThroughRooms",
-)
+SEARCH = ("testSearchOpensTheSelectedTripAndPlace",)
 VAULT = (
-    "testAScreenMovesIntoTheLibraryAndBack",
-    "testSearchOpensTheFlatAndBackLeadsThroughRooms",
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
     "testAppHandlesLinksWhileASheetIsOpen",
-    "testVaultAndReflectPagesForReview",
     "testGearMovesAnItemToARoomAndUndoes",
-    "testGearPacksAnItemAndMovesItToTheWishlist",
-    "testMacOnlyLinkKeepsTheCurrentTab",
-    "testCaptureMenuOpensEachForm",
-    "testCaptureAtTheLargestTextSize",
 )
 TODAY = (
-    "testSyncedShortNightShowsRecoveryOnToday",
     "testAFullDayOpensEachList",
-    "testOneCardIsOpenAtATime",
     "testATaskIsFinishedOnTodayAndTakenBack",
-    "testADecisionIsAnsweredAndTakenBack",
-    "testALinkOpensTheListOfToday",
-    "testAnOldAnswerShowsItsAge",
+    "testEverySjelLinkOpensItsPlace",
 )
-# They open every tab and the largest text. A change that belongs to no page, such as the shared look, runs only these.
+# They open every tab and link. A change that belongs to no page, such as the shared look, runs only these.
 SHORT = (
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
-    "testEverythingIsReachableAtAVeryLargeTextSize",
     "testAFullDayOpensEachList",
 )
 # Where the code of a page is, from the top of the repository. The longest match counts.

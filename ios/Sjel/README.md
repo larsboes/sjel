@@ -242,7 +242,7 @@ bash deploy.sh --test ExploreTests AppNavigatorTests  # only these XCTest classe
 bash deploy.sh --test        # Python tests, then SjelTests on Simulator
 bash deploy.sh --ui-test --changed  # the flows of the changed pages (FLOWS in deploy.py), or SHORT for shared code
 bash deploy.sh --ui-test --since-release  # the flows of everything since the last release, and those that failed last time
-bash deploy.sh --ui-test     # every flow on Simulator, sync with a made-up Mac included. Add test names to run only those.
+bash deploy.sh --ui-test     # every flow on Simulator. Add test names to run only those.
 ```
 
 The flows take about ten minutes, so no merge and no release waits for them. The nightly run (`verify-all --all`) runs every flow, so a broken page can show up a day later.

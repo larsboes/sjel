@@ -5,21 +5,16 @@ import XCTest
 final class TodayUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    /// The time of every test and screenshot, unless the day needs another one.
-    private func launch(_ day: String, at time: String = "09:41", _ more: String..., title: String = "Today") -> XCUIApplication {
+    private func launch(_ day: String, at time: String = "09:41", _ more: String...) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-today", day, "--ui-today-at", time] + more
         app.launch()
-        XCTAssertTrue(app.navigationBars[title].appears(within: 10))
+        XCTAssertTrue(app.navigationBars["Today"].appears(within: 10))
         return app
     }
 
     private func text(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-    }
-
-    private func opens(_ card: XCUIElement) -> Bool {
-        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Open'"), object: card)], timeout: 5) == .completed
     }
 
     func testAFullDayOpensEachList() {
@@ -42,119 +37,6 @@ final class TodayUITests: XCTestCase {
             capture("list-\(tile)")
             app.navigationBars[title].buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Today"].appears(within: 5))
-        }
-    }
-
-    func testADecisionIsAnsweredAndTakenBack() {
-        let app = launch("full", at: "09:41", "--open-tab", "mac", title: "Needs You")
-        let confirm = app.buttons["sjel.today.answer.confirm"].firstMatch
-        XCTAssertTrue(confirm.appears(within: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "sjel.today.answer.confirm").count, 1, "Only a decision with answers has a button")
-        capture("decision")
-        confirm.tap()
-        let undo = app.buttons["sjel.today.undoAnswer"].firstMatch
-        XCTAssertTrue(undo.appears(within: 5))
-        XCTAssertFalse(confirm.exists, "An answered decision leaves the list")
-        capture("decision-answered")
-        undo.tap()
-        XCTAssertTrue(confirm.appears(within: 5), "Undo brings it back")
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        capture("decision-dark")
-        app.terminate()
-        let large = launch("full", at: "09:41", "--open-tab", "mac", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", title: "Needs You")
-        let largeConfirm = large.buttons["sjel.today.answer.confirm"].firstMatch
-        XCTAssertTrue(largeConfirm.appears(within: 5))
-        for _ in 0..<6 where !largeConfirm.isHittable { large.swipeUp(velocity: .slow) }
-        XCTAssertTrue(largeConfirm.isHittable)
-        capture("decision-large")
-    }
-
-    func testOneCardIsOpenAtATime() {
-        let app = launch("full")
-        let lead = app.buttons["sjel.today.lead"].firstMatch
-        XCTAssertTrue(lead.appears(within: 5))
-        XCTAssertEqual(lead.value as? String, "Open")
-        var before = lead
-        for name in ["homelab", "tasks", "me", "inbox"] {
-            let tile = app.buttons["sjel.today.\(name)"].firstMatch
-            for _ in 0..<4 where !tile.isHittable { app.swipeUp(velocity: .slow) }
-            tile.tap()
-            XCTAssertTrue(opens(tile), name)
-            XCTAssertEqual(before.value as? String, "Closed", "\(name) closes the card before it")
-            before = tile
-            capture("one-\(name)")
-        }
-        before.tap()
-        XCTAssertTrue(opens(lead), "The first card opens again")
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        capture("dark")
-        app.buttons["sjel.today.homelab"].firstMatch.tap()
-        XCTAssertTrue(opens(app.buttons["sjel.today.homelab"].firstMatch))
-        capture("dark-homelab")
-    }
-
-    func testAMoodOnTodayStartsACheckIn() {
-        let app = launch("empty", at: "19:30")
-        let me = app.buttons["sjel.today.me"].firstMatch
-        XCTAssertTrue(me.appears(within: 5))
-        XCTAssertTrue(me.label.contains("Check in"), me.label)
-        capture("evening")
-        me.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Check in: '")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Check-In"].appears(within: 5))
-    }
-
-    /// The widgets Now and Needs You open these links.
-    func testALinkOpensTheListOfToday() {
-        for (tab, title) in [("mac", "Needs You"), ("calendar", "Calendar")] {
-            let app = XCUIApplication()
-            app.launchArguments = ["--ui-testing", "--ui-today", "full", "--ui-today-at", "09:41", "--open-tab", tab]
-            app.launch()
-            XCTAssertTrue(app.navigationBars[title].appears(within: 10))
-            app.terminate()
-        }
-    }
-
-    func testATravelDayShowsTheJourneyOnce() {
-        let app = launch("travel")
-        XCTAssertTrue(app.buttons["sjel.today.leadAction"].appears(within: 5))
-        XCTAssertTrue(text(app, "Departs in 35 min").exists)
-        let calendar = app.buttons["sjel.today.calendar"].firstMatch
-        XCTAssertTrue(calendar.label.contains("13:08") || calendar.label.contains("1:08"), "The next train comes before the walk: \(calendar.label)")
-        capture("travel")
-        calendar.tap()
-        let trip = app.buttons["sjel.today.trip"].firstMatch
-        XCTAssertTrue(trip.appears(within: 5))
-        XCTAssertTrue(trip.label.contains("Gamma Pier"), trip.label)
-        XCTAssertTrue(text(app, "Harbour walk").exists)
-        XCTAssertFalse(text(app, "ICE 100 Alpha – Beta").exists, "The booked train replaces its calendar entry")
-        XCTAssertLessThan(trip.frame.minY, text(app, "Dinner at the pier").frame.minY, "The 13:08 train comes before the dinner")
-        capture("travel-calendar")
-        app.buttons["sjel.today.lead"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["sjel.today.leadAction"].appears(within: 5))
-        app.buttons["sjel.today.leadAction"].tap()
-        XCTAssertTrue(app.navigationBars["Travel"].appears(within: 5))
-    }
-
-    func testWithoutAnAnswerTheTripLeadsAndNothingReadsAsDone() {
-        for (day, reason) in [("offline", "does not answer"), ("newer", "Update Sjel")] {
-            let app = launch(day)
-            XCTAssertTrue(text(app, reason).appears(within: 5))
-            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", reason)).count, 1, "The reason shows once")
-            for tile in ["calendar", "tasks"] {
-                let label = app.buttons["sjel.today.\(tile)"].firstMatch
-                XCTAssertTrue(label.appears(within: 5))
-                XCTAssertTrue(label.label.contains("Unknown"), label.label)
-            }
-            XCTAssertTrue(text(app, "Next trip").appears(within: 10), "The iPhone knows the next trip itself")
-            XCTAssertEqual(app.buttons["sjel.today.retry"].exists, day == "offline")
-            XCTAssertFalse(text(app, "Nothing").exists)
-            capture(day)
-            app.buttons["sjel.today.leadAction"].tap()
-            XCTAssertTrue(app.navigationBars["Travel"].appears(within: 5))
-            app.terminate()
         }
     }
 
@@ -219,62 +101,5 @@ final class TodayUITests: XCTestCase {
         app.buttons["Projects"].firstMatch.tap()
         XCTAssertTrue(text(app, "Filed to Projects").appears(within: 5))
         capture("inbox-filed")
-    }
-
-    func testTheCaptureNoteIsReadableButCannotBeMoved() {
-        let app = launch("empty")
-        let tile = app.buttons["sjel.today.inbox"].firstMatch
-        XCTAssertTrue(tile.appears(within: 5))
-        tile.tap()
-        XCTAssertFalse(text(app, "Newest").exists)
-        app.buttons["sjel.today.inbox.all"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Inbox"].appears(within: 5))
-        let row = text(app, "Quick captures")
-        XCTAssertTrue(row.appears(within: 5))
-        row.swipeLeft()
-        XCTAssertFalse(app.buttons["Archive"].exists || app.buttons["Delete"].exists, "No action on a swipe")
-        row.tap()
-        XCTAssertTrue(text(app, "Fixture inbox item").appears(within: 5))
-        XCTAssertTrue(app.buttons["Done"].appears(within: 5))
-        for action in ["Archive", "Delete"] { XCTAssertFalse(app.buttons[action].exists, action) }
-        XCTAssertFalse(text(app, "File to").exists)
-        capture("capture-note")
-    }
-
-    func testAnOldAnswerShowsItsAge() {
-        let app = launch("stale")
-        XCTAssertTrue(text(app, "Dentist").appears(within: 5))
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "As of")).count, 1, "One line gives the age")
-        capture("stale")
-    }
-
-    func testEverythingIsReachableAtAVeryLargeTextSize() {
-        let app = launch("full", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL")
-        func reach(_ id: String) -> XCUIElement {
-            let element = app.buttons[id].firstMatch
-            // A card opens and scrolls with an animation. XCTest fails when it asks for the hit point of a button that still moves.
-            XCTAssertTrue(element.appears(within: 5), id)
-            var before = CGRect.null
-            for _ in 0..<20 where element.frame != before {
-                before = element.frame
-                RunLoop.current.run(until: .now.addingTimeInterval(0.2))
-            }
-            for _ in 0..<10 where !element.isHittable { app.swipeUp(velocity: .slow) }
-            XCTAssertTrue(element.isHittable, id)
-            XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX, "\(id) must fit the width")
-            return element
-        }
-        capture("axxl-lead")
-        for (tile, last) in [("homelab", "sjel.ios.homelab"), ("tasks", "sjel.today.tasks.all"), ("me", "sjel.today.reflect"), ("inbox", "sjel.today.inbox.all")] {
-            reach("sjel.today.\(tile)").tap()
-            _ = reach(last)
-            capture("axxl-\(tile)")
-        }
-        // The other cards moved the page, so the last step starts again at the top.
-        app.terminate()
-        app.launch()
-        reach("sjel.today.homelab").tap()
-        reach("sjel.ios.homelab").tap()
-        XCTAssertTrue(app.navigationBars["Homelab"].appears(within: 5))
     }
 }

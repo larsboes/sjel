@@ -355,15 +355,20 @@ class DeployTests(unittest.TestCase):
     def test_a_flow_that_passed_runs_again_only_after_a_change(self):
         both = [
             deploy.ui_test_id(name)
-            for name in ("testAFullDayOpensEachList", "testOneCardIsOpenAtATime")
+            for name in (
+                "testAFullDayOpensEachList",
+                "testATaskIsFinishedOnTodayAndTakenBack",
+            )
         ]
         # The second flow failed, so only the first one is remembered.
         self.assertEqual(
             self.flows(both, statuses=(0, 65), passed=["testAFullDayOpensEachList"])[0],
             65,
         )
-        self.assertEqual(self.flows(both)[1][1][2], ["testOneCardIsOpenAtATime"])
-        done = ["testAFullDayOpensEachList", "testOneCardIsOpenAtATime"]
+        self.assertEqual(
+            self.flows(both)[1][1][2], ["testATaskIsFinishedOnTodayAndTakenBack"]
+        )
+        done = ["testAFullDayOpensEachList", "testATaskIsFinishedOnTodayAndTakenBack"]
         self.assertEqual(self.flows(both, passed=done)[0], 0)
         self.assertEqual(self.flows(both), (0, []))
         self.assertEqual(self.flows(both, True)[1][1][2], done)
