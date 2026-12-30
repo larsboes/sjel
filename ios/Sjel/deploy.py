@@ -253,7 +253,11 @@ def simulator_hosts() -> set[str]:
     return set(result.stdout.split())
 
 
-def boot_simulator(*, unit: bool = False) -> bool:
+def shutdown_simulator() -> None:
+    subprocess.run(["xcrun", "simctl", "shutdown", SIMULATOR_NAME], capture_output=True)
+
+
+def boot_simulator() -> bool:
     """Return whether this command started the simulator."""
     if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
         raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
@@ -275,13 +279,25 @@ def boot_simulator(*, unit: bool = False) -> bool:
         eprint("Could not lower simulator priority.")
         host = None
     try:
-        subprocess.run(
+        ready = subprocess.run(
             ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
         )
     finally:
-        # Unit tests shut down their own simulator. Keep background services quiet until then.
-        if host and not unit and host in simulator_hosts():
-            subprocess.run(["taskpolicy", "-B", "-p", host], capture_output=True)
+        # A test runner launched at background priority can miss timers and connection deadlines.
+        if host and host in simulator_hosts():
+            restored = subprocess.run(
+                ["taskpolicy", "-B", "-p", host], capture_output=True
+            )
+            if restored.returncode:
+                shutdown_simulator()
+                raise DeployError(
+                    "Could not restore simulator priority. Retry the test."
+                )
+            eprint("Restored normal simulator priority before testing.")
+    if ready.returncode:
+        if boot.returncode == 0:
+            shutdown_simulator()
+        raise DeployError("Simulator startup failed. Check the simulator and retry.")
     return boot.returncode == 0
 
 
@@ -527,7 +543,7 @@ def unit_tests(classes: list[str]) -> int:
         [*options, "-only-testing:SjelTests", "build-for-testing"], slot
     ):
         return status
-    started = boot_simulator(unit=True)
+    started = boot_simulator()
     try:
         calm_simulator()
         status = run_tests(
@@ -538,9 +554,7 @@ def unit_tests(classes: list[str]) -> int:
         )
     finally:
         if started:
-            subprocess.run(
-                ["xcrun", "simctl", "shutdown", SIMULATOR_NAME], capture_output=True
-            )
+            shutdown_simulator()
     if not status and classes and not passed_flows(bundle):
         eprint("No selected unit test passed. Check the class names and test target.")
         return 1
