@@ -340,14 +340,27 @@ def read_cameras(model: Path) -> list[tuple[str, int, np.ndarray]]:
     return sorted(result, key=lambda r: r[0].rsplit("/", 1)[-1])
 
 
-def read_points(model: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Return points seen in three or more photos with a small error."""
-    xyz, rgb = [], []
+def tracked_points(model: Path):
     for line in rows(model / "points3D.txt"):
         part = line.split()
         if len(part) >= 8 + 2 * 3 and float(part[7]) < 2:
-            xyz.append(part[1:4])
-            rgb.append(part[4:7])
+            yield part
+
+
+def point_tracks(model: Path) -> list[list[int]]:
+    by_name = sorted(
+        rows(model / "images.txt")[::2], key=lambda l: Path(l.split(maxsplit=9)[9]).name
+    )
+    indices = {line.split()[0]: i for i, line in enumerate(by_name)}
+    return [sorted({indices[k] for k in part[8::2]}) for part in tracked_points(model)]
+
+
+def read_points(model: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Return points seen in three or more photos with a small error."""
+    xyz, rgb = [], []
+    for part in tracked_points(model):
+        xyz.append(part[1:4])
+        rgb.append(part[4:7])
     return np.array(xyz, np.float64).reshape(-1, 3), np.array(rgb, np.uint8).reshape(
         -1, 3
     )
@@ -429,6 +442,7 @@ def build(
     gs.write_points(
         stage / "points.ply", xyz @ fit.matrix[:3, :3].T + fit.matrix[:3, 3], rgb
     )
+    (stage / "tracks.json").write_text(json.dumps({"tracks": point_tracks(text)}))
     (stage / "transforms.json").write_text(json.dumps({"frames": frames}, indent=1))
     identity = np.eye(4).ravel().tolist()
     (stage / "capture.json").write_text(

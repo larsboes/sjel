@@ -22,6 +22,8 @@ Run them in `room-capture/` as `uv run --locked room_capture.py …`.
 | `pull [--device <name>]` | Copies new complete captures. Without `--device`, it asks each paired iPhone. Unlock the iPhone first. |
 | `photos <flat> <stamp> <photo>…` | Makes a capture from ordinary photos of a flat that has a RoomPlan scan |
 | `check <flat> <stamp>` | Counts frames and seed points, and compares cameras and points with the scanned walls |
+| `combine <flat> [--save YYYY-MM-DD_HHMM]` | Check all scans of one flat. Save a separate combined capture and plan only with `--save`. |
+| `refresh [<flat>] [--pull]` | Optionally pull new captures, combine them and update an existing splat. Skip unchanged inputs. |
 | `train <flat> <stamp>` | Saves the old pair, writes `splat.ply`, then `splat.json` |
 | `versions <flat> <stamp>` | Lists the active and saved views with their IDs, trainer, steps, splat count and held-out PSNR |
 | `restore <flat> <stamp> <id>` | Checks the saved pair, saves the current pair and makes the chosen view active |
@@ -45,6 +47,34 @@ last line is the result or the error. Exit codes:
 | 2 | Wrong arguments |
 | 3 | Another training or pull is running |
 | 4 | No iPhone answered, for example because it is locked |
+
+## Add a walk to an existing splat
+
+1. On the iPhone, scan the same level with **Photos** on. Include the floor, corners and enough shared walls to identify the plan.
+2. Unlock the phone. Wait for the new plan to appear in the vault.
+3. In `room-capture/`, run `uv run --locked room_capture.py refresh --pull`. Name the flat if several have captures.
+4. In Mac Rooms, compare the new scan in **Both**. Run `../shell/build-slot ../web/send-scans --write` to update the private web viewer.
+
+Run `combine <flat>` first for a report without training. It fits each plan to the latest LiDAR capture.
+The floor sets the height. The walls set the position and heading. A weak or ambiguous match stops the merge.
+A short walk with no shared outline needs a longer scan. This command cannot infer unseen rooms.
+
+The latest reference supplies the walls and furniture. The JSON plan can recover earlier section labels and missing sinks or stoves
+near matching supports. The USDZ preview remains the original reference model. `merge.json` records sources, transformations and residuals.
+The merger skips empty plans and duplicated photos. It checks photo reconstruction scale against depth using a single SciPy spatial query worker.
+It reserves half the points to compare the fits. New photo reconstructions keep the COLMAP observations in `tracks.json`.
+A weakly connected group of cameras can move separately when that improves the fit to depth.
+Its cameras and their points move together. The merge leaves out points shared across the cut.
+Older captures without tracks keep a single transform.
+A small wall error alone cannot establish photo alignment.
+
+`refresh` waits for the build slot and starts from a copy of the previous view.
+It adds points in uncovered cells and runs Brush for `REFRESH_STEPS` with at most `REFRESH_LIMIT` splats.
+At the limit the copy drops the faintest old points to admit new ones.
+When available, macmon pauses Brush during hot intervals. The memory guard still applies.
+If interrupted, repeat the command. It reuses the saved alignment. A completed refresh needs no second run.
+The refresh score can include views seen during earlier training. Compare it only on the same input set.
+Keep the older scan for comparison. The new one lives beside it.
 
 ## Data
 
@@ -114,7 +144,6 @@ coordinates. It must be within 0.1 dB of `held_out_psnr`.
 
 ## Limits
 
-- Tested with one real capture from photos. No recorded walk has been copied from an iPhone yet.
 - Lens distortion is refused. ARKit images have none.
 - Without `points.ply`, training starts from random points and the splat is worse.
 - **Memory:** msplat needs up to about 12 GB (estimate). Do not train beside Xcode builds, simulators or another

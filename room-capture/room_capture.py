@@ -26,11 +26,13 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageCms
 
+import combine
 import photos
 import splats as gs
 
@@ -58,6 +60,8 @@ MIN_SEED_POINTS = 100
 MAX_ALIGNMENT_ERROR_M = 0.05
 ITERATIONS = 7000
 PREVIEW_ITERATIONS = 2000
+REFRESH_LIMIT = 250_000
+REFRESH_STEPS = 2400
 TEST_EVERY = 8
 MIN_FRAMES = 16
 FEW_FRAMES = 60
@@ -571,6 +575,357 @@ def pull(root: Path, phones: list[Phone], report: Callable[..., None]) -> dict:
 # --- check ------------------------------------------------------------------
 
 
+def digest(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def photo_fits(base, reference, plans, captures, groups, moves):
+    if not captures[reference].get("has_depth"):
+        return {}
+    depth, _ = seed_points(base / reference.name)
+    if not len(depth):
+        raise CaptureError("The reference has no usable depth points.")
+    depth = combine.moved(depth, room_from_capture(captures[reference]))
+    fits = {}
+    for source in groups:
+        if captures[source].get("has_depth"):
+            continue
+        xyz, _ = seed_points(base / source.name)
+        if len(xyz) < 500:
+            raise CaptureError(f"Too few points to check the scale of {source.name}.")
+        matrix = moves[source] @ room_from_capture(captures[source])
+        centres = np.array(
+            [s["center"] for s in plans[source].get("sections", [])]
+        ).reshape(-1, 3)
+        group = None
+        track_file = base / source.name / "tracks.json"
+        if (
+            track_file.is_file()
+            and len(groups[source]) == captures[source]["frame_count"]
+        ):
+            tracks = read_json(track_file)["tracks"]
+            if len(tracks) != len(xyz):
+                raise CaptureError("The feature tracks do not match the photo points.")
+            group = combine.camera_group(tracks, len(groups[source]))
+        fit = combine.refine_points(
+            combine.moved(xyz, matrix),
+            depth,
+            combine.moved(centres, moves[source]),
+            group,
+        )
+        if fit["after_m"] > 0.10:
+            raise CaptureError(
+                f"The photo points from {source.name} still miss the depth scan by over 10 cm at the median."
+            )
+        fits[source.name] = fit
+    return fits
+
+
+def combine_rooms(base: Path, vault: Path, save: str | None) -> dict:
+    """Align the original plans directly to one reference. Never feed an earlier output back in."""
+    scans = child(vault / "Areas/Housing", base.name) / "Scans"
+    plans, captures, inventory, previous = {}, {}, {}, []
+    for source in reversed(subfolders(scans)):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(_\d{4})?", source.name):
+            continue
+        folder = base / source.name
+        if (source / "merge.json").is_file() and read_json(source / "merge.json").get(
+            "combined_inputs"
+        ):
+            previous.append(folder)
+            continue
+        path = next(
+            (
+                source / n
+                for n in ("structure.json", "room.json", "draft.json")
+                if (source / n).is_file()
+            ),
+            None,
+        )
+        if path is None:
+            continue
+        plan = read_json(path)
+        if path.name == "draft.json":
+            plan = combine.from_draft(plan)
+        row = inventory[source.name] = {"plan": digest(path)}
+        for file in ("objects.json", "labels.json"):
+            if (source / file).is_file():
+                row[file] = digest(source / file)
+        if not plan.get("walls") and not plan.get("floors"):
+            row["empty"] = True
+            continue
+        plans[source] = plan
+        if (folder / "capture.json").is_file():
+            info = verify_room(folder)
+            if info.get("stamp") != folder.name or nfc(info.get("flat", "")) != nfc(
+                base.name
+            ):
+                raise CaptureError("The capture does not match its scan.")
+            row["capture"] = [
+                digest(folder / file)
+                for file in ("capture.json", "transforms.json", "points.ply")
+                if (folder / file).is_file()
+            ]
+            if (folder / "tracks.json").is_file():
+                row["tracks"] = digest(folder / "tracks.json")
+            captures[source] = info
+    missing = [
+        p.name
+        for p in subfolders(base)
+        if (p / "capture.json").is_file()
+        and p not in previous
+        and scans / p.name not in captures
+    ]
+    if missing:
+        raise CaptureError(
+            f"Missing scan geometry for {', '.join(missing)}. Wait for the vault to sync."
+        )
+    if not captures or len(plans) < 2:
+        raise CaptureError("Need two plans and at least one complete capture.")
+    reference = next(
+        (s for s in captures if captures[s].get("has_depth")), next(iter(captures))
+    )
+    moves = {reference: np.eye(4)}
+    fits = {}
+    for source, plan in plans.items():
+        if source == reference:
+            continue
+        try:
+            moves[source], fit = combine.alignment(plans[reference], plan)
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            np.linalg.LinAlgError,
+        ) as error:
+            raise CaptureError(
+                f"Cannot fit walls and floors of {source.name}."
+            ) from error
+        if not (
+            fit["within_10cm"] >= 0.80
+            and fit["p90_m"] < 0.20
+            and fit["margin_m"] >= 0.04
+        ):
+            raise CaptureError(
+                f"The wall fit for {source.name} is weak or ambiguous. Nothing saved."
+            )
+        fits[source.name] = fit
+    seen, groups = set(), {}
+    for source in captures:
+        images = []
+        for frame in read_frames(base / source.name):
+            key = digest(frame.image)
+            images.append(key)
+            if key not in seen:
+                groups.setdefault(source, []).append(frame)
+                seen.add(key)
+        inventory[source.name]["images"] = hashlib.sha256(
+            "".join(images).encode()
+        ).hexdigest()
+    result = dict(
+        primary=reference.name,
+        frames=len(seen),
+        fits=fits,
+        unique_frames={s.name: len(groups.get(s, [])) for s in plans},
+        empty=[k for k, v in inventory.items() if v.get("empty")],
+    )
+    reuse = None
+    for folder in previous:
+        prior = read_json(scans / folder.name / "merge.json")
+        for stamp, old in prior["combined_inputs"].items():
+            current = inventory.get(stamp, {})
+            if (
+                not old.keys() - {"empty"} <= current.keys()
+                or current.get("empty")
+                and not old.get("empty")
+                or len(current.get("capture", [])) < len(old.get("capture", []))
+            ):
+                raise CaptureError(
+                    f"An earlier input for {stamp} is missing. Wait for sync or restore the capture."
+                )
+        if len(seen) < prior.get("frames", 0):
+            raise CaptureError(
+                "The merge would lose photos. Check the original captures."
+            )
+        if (
+            not reuse
+            and prior["combined_inputs"] == inventory
+            and prior.get("method") == "tracks/1"
+        ):
+            if read_json(folder / "merge.json") != prior:
+                raise CaptureError(
+                    "The two merge records disagree. Check the saved scan."
+                )
+            verify_room(folder)
+            reuse = {"unchanged": folder.name, "photo_fits": prior["photo_fits"]}
+    if reuse:
+        return result | reuse
+    result["photo_fits"] = photo_fits(base, reference, plans, captures, groups, moves)
+    if save is None:
+        return result
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{4}", save):
+        raise CaptureError("Use a new scan name in YYYY-MM-DD_HHMM format.")
+    target, plan = base / save, scans / save
+    if any(p.exists() or p.is_symlink() for p in (plan, target)):
+        raise CaptureError("That scan or capture already exists.")
+    required = sum(f.image.stat().st_size for batch in groups.values() for f in batch)
+    if shutil.disk_usage(base).free < SPARE_DISK_BYTES + required:
+        raise CaptureError("Not enough space for another capture.")
+    record = {
+        **result,
+        "combined_inputs": inventory,
+        "method": "tracks/1",
+        "to_primary": {p.name: m.tolist() for p, m in moves.items()},
+    }
+    for folder in previous + [base / s.name for s in groups]:
+        if not splat_manifest(folder):
+            continue
+        anchor = folder.name
+        if folder in previous:
+            prior = read_json(folder / "merge.json")
+            anchor = prior["primary"]
+            if inventory.get(anchor) != prior["combined_inputs"][anchor]:
+                continue
+        record["seed"] = {
+            "stamp": folder.name,
+            "anchor": anchor,
+            "version": version_id(folder),
+        }
+        break
+    with (
+        tempfile.TemporaryDirectory(dir=target.parent, prefix=".combine-") as temp,
+        tempfile.TemporaryDirectory(dir=scans, prefix=".combine-") as work,
+    ):
+        stage, model = Path(temp) / save, Path(work) / save
+        model.mkdir()
+        (stage / "images").mkdir(parents=True)
+        for name in (
+            "room.json",
+            "room.usdz",
+            "structure.json",
+            "structure.usdz",
+            "labels.json",
+        ):
+            file = reference / name
+            if file.is_file() and not file.is_symlink():
+                shutil.copyfile(file, model / name)
+        layout = plans[reference]
+        listing = read_json(reference / "objects.json")
+        additions = {}
+        if layout.get("objects"):
+            for source, other in plans.items():
+                if source == reference or not (source / "objects.json").is_file():
+                    continue
+                added = combine.fixtures(
+                    layout,
+                    listing,
+                    other,
+                    read_json(source / "objects.json")["objects"],
+                    moves[source],
+                )
+                if added:
+                    additions[source.name] = added
+        labels = {s["label"] for s in layout.get("sections", [])}
+        restored = {}
+        for source, other in plans.items():
+            for section in other.get("sections", []):
+                if section["label"] in labels or section.get("story", 0) != layout.get(
+                    "story", 0
+                ):
+                    continue
+                centre = combine.moved(np.array(section["center"]), moves[source])
+                layout.setdefault("sections", []).append(
+                    section | {"center": centre.tolist()}
+                )
+                labels.add(section["label"])
+                restored[section["label"]] = source.name
+        record["sections"] = restored
+        record["fixtures"] = additions
+        write_json(model / "objects.json", listing)
+        if additions or restored:
+            write_json(
+                model
+                / (
+                    "structure.json"
+                    if (model / "structure.json").is_file()
+                    else "room.json"
+                ),
+                layout,
+            )
+        frames, points, colours = [], [], []
+        for source, batch in groups.items():
+            folder = base / source.name
+            transform = moves[source] @ room_from_capture(captures[source])
+            poses = np.array([transform @ frame.pose for frame in batch])
+            fit = result["photo_fits"].get(source.name)
+            if fit:
+                for mask, correction in combine.corrections(len(poses), fit, "cameras"):
+                    poses[mask] = correction @ poses[mask]
+                    poses[mask, :3, :3] /= gs.split_similarity(correction)[0]
+            for frame, pose in zip(batch, poses, strict=True):
+                image = f"images/frame_{len(frames):05d}{frame.image.suffix}"
+                shutil.copyfile(frame.image, stage / image)
+                frames.append(
+                    dict(
+                        file_path=image,
+                        transform_matrix=pose.tolist(),
+                        w=frame.width,
+                        h=frame.height,
+                        fl_x=frame.fx,
+                        fl_y=frame.fy,
+                        cx=frame.cx,
+                        cy=frame.cy,
+                    )
+                )
+            xyz, rgb = seed_points(folder)
+            if len(xyz):
+                placed = combine.moved(xyz, transform)
+                if fit:
+                    for mask, correction in combine.corrections(
+                        len(placed), fit, "points"
+                    ):
+                        placed[mask] = combine.moved(placed[mask], correction)
+                    if local := fit["local"]:
+                        placed = np.delete(placed, local["shared"], axis=0)
+                        rgb = np.delete(rgb, local["shared"], axis=0)
+                points.append(placed)
+                colours.append(rgb)
+        transforms = {"frames": frames}
+        if points:
+            gs.write_points(stage / "points.ply", np.vstack(points), np.vstack(colours))
+            transforms["ply_file_path"] = "points.ply"
+        write_json(stage / "transforms.json", transforms)
+        write_json(
+            stage / "capture.json",
+            dict(
+                format=ROOM_FORMAT,
+                flat=base.name,
+                stamp=save,
+                device="combined",
+                frame_count=len(frames),
+                has_depth=any(m.get("has_depth") for m in captures.values()),
+                room_from_capture=np.eye(4).ravel().tolist(),
+                alignment_error_m=max(
+                    *(f["max_m"] for f in fits.values()),
+                    *(m.get("alignment_error_m") or 0 for m in captures.values()),
+                ),
+            ),
+        )
+        verify_room(stage)
+        for path in (stage, model):
+            write_json(path / "merge.json", record)
+        with signals_deferred():
+            stage.rename(target)
+            try:
+                model.rename(plan)
+            except OSError:
+                target.rename(stage)
+                raise
+    return result | {"saved": save}
+
+
 def wall_boxes(path: Path) -> list[tuple[np.ndarray, np.ndarray]]:
     """Return (room to wall matrix, half size) for each wall in a RoomPlan JSON file."""
     walls = []
@@ -823,7 +1178,9 @@ def prepare_dataset(
         )
 
     small = []
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(
+        2 if room_manifest(folder).get("device") == "combined" else 4
+    ) as pool:
         try:
             for i, frame in enumerate(pool.map(convert, enumerate(frames))):
                 small.append(frame)
@@ -885,6 +1242,25 @@ def stop_after() -> Iterator[None]:
             signal.raise_signal(received[0])
 
 
+def chip_temperature() -> float | None:
+    if tool := shutil.which("macmon"):
+        try:
+            line = subprocess.run(
+                [tool, "pipe", "-s", "1"], capture_output=True, timeout=4
+            ).stdout
+            return max(t for t in json.loads(line)["temp"].values() if t)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            subprocess.TimeoutExpired,
+        ):
+            pass
+    return None
+
+
 def run_trainer(
     command: list[str],
     log: Path,
@@ -892,6 +1268,8 @@ def run_trainer(
     lock: int | None,
     environment: dict[str, str] | None = None,
     folder: Path | None = None,
+    *,
+    cool: bool = False,
 ) -> None:
     """Run a trainer, pass on each line, and stop it when this process stops or memory runs low."""
     process = None
@@ -903,6 +1281,15 @@ def run_trainer(
                 low_memory.set()
                 process.kill()
                 return
+            if cool and (chip_temperature() or 0) >= 65 and not done.is_set():
+                print("Pausing Brush to cool the Mac.", file=sys.stderr, flush=True)
+                process.send_signal(signal.SIGSTOP)
+                try:
+                    for _ in range(30):
+                        if done.wait(1) or (chip_temperature() or 0) <= 59:
+                            break
+                finally:
+                    process.send_signal(signal.SIGCONT)
 
     try:
         with stop_after():
@@ -952,6 +1339,7 @@ class Job:
     preview: bool
     lock: int | None
     report: Callable[..., None]
+    refreshing: bool = False
 
     @property
     def ply(self) -> Path:
@@ -1007,10 +1395,29 @@ def train_brush(job: Job) -> None:
             job.report("train", int(match[1]), job.iterations, splats=int(match[2]))
 
     command = brush_command(job.dataset, job.output, job.iterations)
+    if job.refreshing:
+        command.extend(
+            [
+                "--max-splats",
+                str(REFRESH_LIMIT),
+                "--lr-mean",
+                "0.000015",
+                "--lr-mean-end",
+                "0.000001",
+                "--mean-noise-weight",
+                "10",
+                "--lr-scale",
+                "0.004",
+                "--lr-scale-end",
+                "0.002",
+            ]
+        )
     log = job.output / "trainer.log"
     BRUSH_CACHE.mkdir(parents=True, exist_ok=True)
     verbose = {"RUST_LOG": "warn,brush_cli=info"}
-    run_trainer(command, log, progress, job.lock, verbose, BRUSH_CACHE)
+    run_trainer(
+        command, log, progress, job.lock, verbose, BRUSH_CACHE, cool=job.refreshing
+    )
     evaluated = job.output / f"eval_{job.iterations}"
     if not job.ply.is_file() or not evaluated.is_dir():
         raise CaptureError("Brush wrote no splat or no held-out views")
@@ -1174,6 +1581,77 @@ def restore(root: Path, folder: Path, key: str) -> dict:
         return {"active": key, "splat": manifest}
 
 
+def refresh(root: Path, flat: str | None, report: Callable[..., None]) -> dict:
+    """One bounded Brush pass for new inputs. A retry reuses the saved alignment."""
+    with exclusive(root, "combine", "Another merge is running"):
+        if not flat:
+            choices = subfolders(root / "Rooms")
+            if len(choices) != 1:
+                raise CaptureError(
+                    "Name the flat to update. Use list to see the choices."
+                )
+            flat = choices[0].name
+        base = child(root / "Rooms", flat)
+        result = combine_rooms(
+            base, vault_root(), datetime.now().strftime("%Y-%m-%d_%H%M")
+        )
+    folder = base / (result.get("saved") or result["unchanged"])
+    if splat_manifest(folder):
+        return {"unchanged": folder.name, "trained": False}
+    if not read_json(folder / "merge.json").get("seed"):
+        raise CaptureError(
+            f"No earlier trained view. Train {folder.name} once before refreshing."
+        )
+    return train(root, folder, "brush", REFRESH_STEPS, False, report, refreshing=True)
+
+
+def warm_start(folder: Path, stage: Path) -> dict:
+    metadata = read_json(folder / "merge.json")
+    seed = metadata["seed"]
+    source = child(folder.parent, seed["stamp"])
+    if not splat_manifest(source) or version_id(source) != seed["version"]:
+        raise CaptureError(
+            "The source view has changed. Check its saved versions before continuing."
+        )
+    old = gs.read_splats(source / "splat.ply")
+    if not len(old) or len(old) > REFRESH_LIMIT:
+        raise CaptureError("The source view is empty or exceeds the refresh budget.")
+    matrix = np.array(metadata["to_primary"][seed["anchor"]])
+    placed = gs.transform_splats(old, matrix)
+    if fit := metadata["photo_fits"].get(seed["anchor"]):
+        if local := fit["local"]:
+            from scipy.spatial import cKDTree
+
+            xyz, _ = seed_points(source)
+            nearest = cKDTree(xyz).query(old.xyz, workers=1)[1]
+            # A trained splat has no feature IDs. Transfer membership from the nearest sparse seed.
+            members = np.flatnonzero(np.isin(nearest, local["points"]))
+            fit = fit | {"local": local | {"points": members}}
+        for mask, correction in combine.corrections(len(placed), fit, "points"):
+            fields = vars(placed)
+            part = gs.Splats(**{k: v[mask] for k, v in fields.items()})
+            for k, v in vars(gs.transform_splats(part, correction)).items():
+                fields[k][mask] = v
+    xyz, rgb = gs.read_points(stage / "points.ply")
+    initial = combine.add_depth(placed, xyz, rgb, 40000)
+    added = len(initial) - len(placed)
+    if len(initial) > REFRESH_LIMIT:
+        # Keep new coverage even after several updates. Only this copy sheds faint old points.
+        keep = np.argsort(placed.opacity)[len(initial) - REFRESH_LIMIT :]
+        selected = np.concatenate((keep, np.arange(len(placed), len(initial))))
+        initial = gs.Splats(**{k: v[selected] for k, v in vars(initial).items()})
+    gs.write_splats(stage / "init.ply", initial)
+    transforms = stage / "transforms.json"
+    write_json(transforms, read_json(transforms) | {"ply_file_path": "init.ply"})
+    (stage / "points.ply").unlink()
+    return {
+        "seed": seed,
+        "prior_splats": len(old),
+        "added_points": added,
+        "retained_splats": len(initial) - added,
+    }
+
+
 def train(
     root: Path,
     folder: Path,
@@ -1181,12 +1659,16 @@ def train(
     iterations: int | None,
     preview: bool,
     report: Callable[..., None],
+    *,
+    refreshing: bool = False,
 ) -> dict:
     capture = verify_room(folder)
     matrix = room_from_capture(capture)
     max_side = PREVIEW_MAX_SIDE if preview else MAX_SIDE
     iterations = iterations or (PREVIEW_ITERATIONS if preview else ITERATIONS)
     with exclusive(root, "train", "Another training is running") as lock:
+        if refreshing and splat_manifest(folder):
+            return {"unchanged": folder.name, "trained": False}
         for stale in root.glob(".train-*/"):
             shutil.rmtree(stale)
         trainer, memory_warnings = choose_trainer(
@@ -1201,7 +1683,8 @@ def train(
             stage, output = Path(temp) / "dataset", Path(temp) / "output"
             (output / "renders").mkdir(parents=True)
             prepare_dataset(folder, stage, max_side, report)
-            job = Job(stage, output, iterations, preview, lock, report)
+            details = warm_start(folder, stage) if refreshing else {}
+            job = Job(stage, output, iterations, preview, lock, report, refreshing)
             report("train", 0, iterations)
             run(job)
             report("train", iterations, iterations)
@@ -1220,7 +1703,8 @@ def train(
                 "trainer": label,
                 "iterations": iterations,
                 "splat_count": len(result),
-                "held_out_psnr": round(psnr, 2),
+                ("refresh_psnr" if refreshing else "held_out_psnr"): round(psnr, 2),
+                **details,
             }
             publish(folder, output / "splat.ply", manifest)
             report("write", 1, 1)
@@ -1331,6 +1815,28 @@ def parser() -> argparse.ArgumentParser:
         p.add_argument("stamp")
         if name == "restore":
             p.add_argument("version")
+    p = commands.add_parser(
+        "refresh",
+        parents=[shared],
+        help="combine new scans and update an existing splat with Brush",
+    )
+    p.add_argument("flat", nargs="?", help="optional when only one flat has captures")
+    p.add_argument(
+        "--pull",
+        action="store_true",
+        help="copy new captures from paired iPhones first",
+    )
+    p = commands.add_parser(
+        "combine",
+        parents=[shared],
+        help="align all scans of one flat, without training",
+    )
+    p.add_argument("flat")
+    p.add_argument(
+        "--save",
+        metavar="NEW_STAMP",
+        help="write a new scan and capture after a reliable fit",
+    )
     p = commands.add_parser("train", parents=[shared], help="train a splat of one room")
     p.add_argument("flat")
     p.add_argument("stamp")
@@ -1440,6 +1946,21 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
             max_exposure=args.max_exposure,
             single_lens=args.single_lens,
         ), 0
+    if args.command == "refresh":
+        os.nice(10)
+        if args.pull:
+            pulled = pull(root, choose_phones(None), report)
+            if pulled["failed"]:
+                raise CaptureError(
+                    "Could not copy every capture. Run pull to see which failed."
+                )
+            return refresh(root, args.flat, report) | {"pull": pulled}, 0
+        return refresh(root, args.flat, report), 0
+    if args.command == "combine":
+        with exclusive(root, "combine", "Another merge is running"):
+            return combine_rooms(
+                child(root / "Rooms", args.flat), vault_root(), args.save
+            ), 0
     folder = find_room(root, args.flat, args.stamp)
     if args.command == "versions":
         return {"versions": versions(folder)}, 0
@@ -1464,6 +1985,16 @@ def stop(number: int, _frame: object) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.command == "refresh" and not os.environ.get("SJEL_BUILD_SLOT"):
+        slot = Path(__file__).resolve().parents[1] / "shell/build-slot"
+        return subprocess.call(
+            [
+                slot,
+                sys.executable,
+                __file__,
+                *(argv if argv is not None else sys.argv[1:]),
+            ]
+        )
     for number in STOP_SIGNALS:
         signal.signal(number, stop)
     try:
