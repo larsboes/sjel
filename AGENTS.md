@@ -50,9 +50,10 @@ Personal data and settings never go into this repository, also not as an example
   It leaves out the [iPhone UI flows](ios/Sjel/README.md#build-and-install). They run each night and before a release.
   Leave `verify-all --all` to the nightly run, or run it when the owner asks.
 - When asked to test, run the smallest test that checks the change.
-- Let macOS manage temperature during builds and tests. Keep the [job limits](shell/README.md#build-load) and the shared build slot.
+- Let macOS manage temperature during builds, tests and room reconstruction. Keep the [job limits](shell/README.md#build-load) and the shared build slot.
   Never use `SJEL_FAST=1` without explicit approval for that run.
-- `build.sh`, `deploy.sh` and `verify-all` take the build slot automatically. Run other heavy commands through `shell/build-slot <command>`, including `swift test` and [room training](room-capture/README.md#limits).
+- `build.sh`, `deploy.sh`, Swift checks in `verify-all` and [room reconstruction](room-capture/README.md#limits) take the build slot automatically.
+  Run other heavy commands through `shell/build-slot <command>`, including `swift test`.
 - If asked to stop, stop this run and verify that its child processes exited. Leave other sessions alone.
 - Keep the required release checks before a release.
 

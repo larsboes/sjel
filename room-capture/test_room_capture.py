@@ -626,7 +626,8 @@ class CaptureTests(TemporaryRoot):
                 "msplat",
                 "--json",
             ],
-            env=os.environ | {"SJEL_CAPTURES": str(self.root)},
+            # Keep the injected trainer in this process when testing cancellation.
+            env=os.environ | {"SJEL_CAPTURES": str(self.root), "SJEL_BUILD_SLOT": "1"},
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -748,14 +749,14 @@ class RefineTests(TemporaryRoot):
         for name, value in (
             ("free_memory", 10**12),
             ("free_memory_percent", 100),
-            ("chip_temperature", 52),
             ("brush_binary", "brush"),
         ):
             self.enterContext(mock.patch.object(rc, name, return_value=value))
         self.enterContext(mock.patch.object(rc, "BRUSH_CACHE", self.root / "cache"))
 
-    def brush(self, command, log, _line, lock, *_args, **kwargs):
-        self.assertTrue(kwargs["refining"])
+    def brush(self, command, log, _line, lock, environment, _folder):
+        self.assertEqual(environment["RAYON_NUM_THREADS"], "1")
+        self.assertEqual(environment["TOKIO_WORKER_THREADS"], "1")
         self.assertIsNotNone(lock)
         args = command[2:]
         args.remove("--eval-save-to-disk")
@@ -803,7 +804,9 @@ class RefineTests(TemporaryRoot):
             return rc.refine(self.root, self.folder, quiet)
 
     def test_saves_only_a_better_alternative_with_one_dataset(self):
-        result = self.run_refine()
+        with mock.patch.object(shutil, "which", return_value=None) as lookup:
+            result = self.run_refine()
+        self.assertNotIn("macmon", [call.args[0] for call in lookup.call_args_list])
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(self.calls, [self.calls[0]] * 3)
         self.assertEqual(result["comparison_views"], 2)
@@ -833,31 +836,6 @@ class RefineTests(TemporaryRoot):
         self.assertEqual(rc.version_id(self.folder), self.active)
         self.assertEqual(list(self.root.glob(".train-*")), [])
 
-    def test_pause_resume_deadline_and_emergency_stop(self):
-        process = mock.Mock()
-        with (
-            mock.patch.object(rc, "chip_temperature", side_effect=[62, 59, 57]),
-            mock.patch.object(rc.time, "sleep"),
-        ):
-            rc.refinement_temperature(process)
-        self.assertEqual(
-            process.send_signal.call_args_list,
-            [mock.call(signal.SIGSTOP), mock.call(signal.SIGCONT)],
-        )
-        with (
-            mock.patch.object(rc, "chip_temperature", return_value=63),
-            mock.patch.object(rc, "REFINE_WAIT", 0),
-            self.assertRaisesRegex(rc.CaptureError, "cool in time"),
-        ):
-            rc.refinement_temperature(process)
-        for temperature in (None, 72):
-            with (
-                mock.patch.object(rc, "chip_temperature", return_value=temperature),
-                self.assertRaises(rc.CaptureError),
-            ):
-                self.run_refine()
-        self.assertEqual(self.calls, [])
-
     def test_extra_evaluation_frame_stops_comparison(self):
         def wrong_split(*args, **kwargs):
             self.brush(*args, **kwargs)
@@ -872,29 +850,49 @@ class RefineTests(TemporaryRoot):
         self.assertEqual(rc.version_id(self.folder), self.active)
         self.assertEqual(list(self.root.glob(".train-*")), [])
 
-    def test_refine_command_uses_the_build_slot(self):
-        args = ["refine", "Flat", "Walk", "--json"]
-        with (
-            mock.patch.dict(os.environ, {"SJEL_BUILD_SLOT": ""}),
-            mock.patch.object(rc.subprocess, "call", return_value=3) as call,
-        ):
-            self.assertEqual(rc.main(args), 3)
-        command = call.call_args.args[0]
-        self.assertEqual(command[0].name, "build-slot")
-        self.assertEqual(command[-len(args) :], args)
 
-    def test_loss_of_readings_kills_a_running_child(self):
-        with (
-            mock.patch.object(rc, "chip_temperature", side_effect=[55, None]),
-            self.assertRaisesRegex(rc.CaptureError, "macmon"),
+class SlotTests(unittest.TestCase):
+    def test_heavy_commands_enter_the_slot_once(self):
+        for command in (
+            ["photos", "Flat", "Walk", "photo.jpg"],
+            ["combine", "Flat", "--save", "Combined"],
+            ["train", "Flat", "Walk", "--preview"],
+            ["refresh", "Flat", "--pull"],
+            ["refine", "Flat", "Walk"],
         ):
-            rc.run_trainer(
-                [sys.executable, "-c", "import time; time.sleep(4)"],
-                self.root / "log",
-                quiet,
-                None,
-                refining=True,
-            )
+            args = [*command, "--json"]
+            with (
+                self.subTest(command=command),
+                mock.patch.dict(os.environ, {"SJEL_BUILD_SLOT": ""}),
+                mock.patch.object(os, "execv", side_effect=SystemExit) as execute,
+                mock.patch.object(rc, "run_command", return_value=({}, 0)) as run,
+                mock.patch.object(rc, "print_json"),
+                mock.patch.object(signal, "signal"),
+            ):
+                with self.assertRaises(SystemExit):
+                    rc.main(args)
+                run.assert_not_called()
+                slot = Path(rc.__file__).resolve().parents[1] / "shell/build-slot"
+                execute.assert_called_once_with(
+                    slot, [str(slot), sys.executable, rc.__file__, *args]
+                )
+                os.environ["SJEL_BUILD_SLOT"] = "1"
+                self.assertEqual(rc.main(args), 0)
+                run.assert_called_once()
+                self.assertEqual(execute.call_count, 1)
+
+    def test_synthetic_jobs_take_the_slot_before_starting(self):
+        for command in ("make", "bench", "measure"):
+            with (
+                self.subTest(command=command),
+                mock.patch.object(sys, "argv", [synthetic.__file__, command, "sample"]),
+                mock.patch.object(
+                    rc, "take_build_slot", side_effect=SystemExit
+                ) as take,
+                self.assertRaises(SystemExit),
+            ):
+                synthetic.main()
+            take.assert_called_once_with(synthetic.__file__)
 
 
 class SetupTests(TemporaryRoot):

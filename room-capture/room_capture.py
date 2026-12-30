@@ -21,7 +21,6 @@ import sys
 import tarfile
 import tempfile
 import threading
-import time
 import unicodedata
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -64,11 +63,6 @@ PREVIEW_ITERATIONS = 2000
 REFRESH_LIMIT = 250_000
 REFRESH_STEPS = 2400
 REFINE_STEPS = 320
-REFINE_PAUSE = 62
-REFINE_RESUME = 57
-REFINE_STOP = 72
-REFINE_WAIT = 90
-REFINE_BURST = 0.2
 TEST_EVERY = 8
 MIN_FRAMES = 16
 FEW_FRAMES = 60
@@ -1177,8 +1171,6 @@ def prepare_dataset(
 
     def convert(job: tuple[int, Frame]) -> Frame:
         i, frame = job
-        if refine and i % 20 == 0:
-            refinement_temperature()
         image = load_srgb(frame.image)
         size = (max(1, round(frame.width * scale)), max(1, round(frame.height * scale)))
         if abs(image.width * frame.height - image.height * frame.width) > max(
@@ -1274,70 +1266,6 @@ def stop_after() -> Iterator[None]:
             signal.raise_signal(received[0])
 
 
-def chip_temperature() -> float | None:
-    places = f"{os.environ.get('PATH', os.defpath)}:{Path.home()}/.cargo/bin"
-    if tool := shutil.which("macmon", path=places):
-        try:
-            line = subprocess.run(
-                [tool, "pipe", "-i", "500", "-s", "1"],
-                capture_output=True,
-                timeout=3,
-                check=True,
-            ).stdout
-            values = json.loads(line)["temp"].values()
-            return max(
-                t
-                for t in values
-                if isinstance(t, (int, float)) and math.isfinite(t) and t > 5
-            )
-        except (
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-            AttributeError,
-            subprocess.SubprocessError,
-        ):
-            pass
-    return None
-
-
-def refinement_temperature(process=None, done=None) -> None:
-    """Pause only this job. The caller kills and reaps a stopped trainer on any failure."""
-    deadline = time.monotonic() + REFINE_WAIT
-    paused = False
-    # Hold Brush during the sample. Otherwise it can queue another burst of GPU work before we see the reading.
-    if process:
-        process.send_signal(signal.SIGSTOP)
-    while True:
-        temperature = chip_temperature()
-        if temperature is None:
-            raise CaptureError(
-                "Refinement needs a live chip temperature. Check macmon and try again."
-            )
-        if temperature >= REFINE_STOP:
-            raise CaptureError(
-                f"Stopped refinement at {temperature:.1f} °C. Let the Mac cool."
-            )
-        if not paused:
-            if temperature < REFINE_PAUSE:
-                if process:
-                    process.send_signal(signal.SIGCONT)
-                return
-            paused = True
-            print("Pausing refinement to cool the Mac.", file=sys.stderr, flush=True)
-        if temperature <= REFINE_RESUME:
-            if process:
-                process.send_signal(signal.SIGCONT)
-            return
-        if time.monotonic() >= deadline:
-            raise CaptureError("The Mac did not cool in time. Try again later.")
-        if done is None:
-            time.sleep(1)
-        elif done.wait(1):
-            return
-
-
 def run_trainer(
     command: list[str],
     log: Path,
@@ -1345,41 +1273,18 @@ def run_trainer(
     lock: int | None,
     environment: dict[str, str] | None = None,
     folder: Path | None = None,
-    *,
-    cool: bool = False,
-    refining: bool = False,
 ) -> None:
     """Run a trainer, pass on each line, and stop it when this process stops or memory runs low."""
     process = None
     done, low_memory = threading.Event(), threading.Event()
-    heat_error = None
 
     def watch() -> None:
-        nonlocal heat_error
-        while not done.wait(REFINE_BURST if refining else WATCH_SECONDS):
+        while not done.wait(WATCH_SECONDS):
             if free_memory_percent() < MIN_FREE_PERCENT:
                 low_memory.set()
                 process.kill()
                 return
-            if refining:
-                try:
-                    refinement_temperature(process, done)
-                except CaptureError as error:
-                    heat_error = error
-                    process.kill()
-                    return
-            if cool and (chip_temperature() or 0) >= 65 and not done.is_set():
-                print("Pausing Brush to cool the Mac.", file=sys.stderr, flush=True)
-                process.send_signal(signal.SIGSTOP)
-                try:
-                    for _ in range(30):
-                        if done.wait(1) or (chip_temperature() or 0) <= 59:
-                            break
-                finally:
-                    process.send_signal(signal.SIGCONT)
 
-    if refining:
-        refinement_temperature()
     watcher = threading.Thread(target=watch, daemon=True)
     try:
         with stop_after():
@@ -1404,20 +1309,15 @@ def run_trainer(
         done.set()
         if process:
             if process.poll() is None:
-                if refining:
-                    process.kill()  # SIGTERM cannot stop a suspended process.
-                else:
-                    process.terminate()
+                process.terminate()
                 try:
                     process.wait(10)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
             process.stdout.close()
-        if refining and watcher.is_alive():
+        if watcher.is_alive():
             watcher.join()
-    if heat_error:
-        raise heat_error
     if code and low_memory.is_set():
         raise CaptureError(
             "Stopped the training, because the Mac ran low on memory. "
@@ -1549,8 +1449,6 @@ def train_brush(job: Job, *, refine_count: int = 0) -> None:
         job.lock,
         verbose,
         BRUSH_CACHE,
-        cool=job.refreshing,
-        refining=bool(refine_count),
     )
     evaluated = job.output / f"eval_{job.iterations}"
     if not job.ply.is_file() or not evaluated.is_dir():
@@ -1742,7 +1640,6 @@ def refine(root: Path, folder: Path, report: Callable[..., None]) -> dict:
         choose_trainer(folder, "brush", read_frames(folder), MAX_SIDE)
         if shutil.disk_usage(root).free < SPARE_DISK_BYTES:
             raise CaptureError("Less than 5 GB of disk space is free")
-        refinement_temperature()
         source = version_id(folder)
         with tempfile.TemporaryDirectory(prefix=".train-", dir=root) as temp:
             dataset = Path(temp) / "dataset"
@@ -1765,7 +1662,6 @@ def refine(root: Path, folder: Path, report: Callable[..., None]) -> dict:
                 report(phase, steps, steps, psnr=round(score, 4))
                 if steps == 1:
                     shutil.rmtree(job.output)
-            refinement_temperature()
             if len(gs.read_splats(job.ply)) != count:
                 raise CaptureError(
                     "Brush changed the splat count. No version was saved."
@@ -2214,18 +2110,18 @@ def stop(number: int, _frame: object) -> None:
     sys.exit(128 + number)
 
 
+def take_build_slot(script: str, argv: list[str] | None = None) -> None:
+    """Let the slot forward cancellation directly. Nested commands inherit the slot."""
+    if not os.environ.get("SJEL_BUILD_SLOT"):
+        slot = Path(__file__).resolve().parents[1] / "shell/build-slot"
+        args = sys.argv[1:] if argv is None else argv
+        os.execv(slot, [str(slot), sys.executable, script, *args])
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    if args.command in ("refresh", "refine") and not os.environ.get("SJEL_BUILD_SLOT"):
-        slot = Path(__file__).resolve().parents[1] / "shell/build-slot"
-        return subprocess.call(
-            [
-                slot,
-                sys.executable,
-                __file__,
-                *(argv if argv is not None else sys.argv[1:]),
-            ]
-        )
+    if args.command in ("photos", "combine", "train", "refresh", "refine"):
+        take_build_slot(__file__, argv)
     for number in STOP_SIGNALS:
         signal.signal(number, stop)
     try:

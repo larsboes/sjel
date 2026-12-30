@@ -76,7 +76,6 @@ A small wall error alone cannot establish photo alignment.
 `refresh` waits for the build slot and starts from a copy of the previous view.
 It adds points in uncovered cells and runs Brush for `REFRESH_STEPS` with at most `REFRESH_LIMIT` splats.
 At the limit the copy drops the faintest old points to admit new ones.
-When available, macmon pauses Brush during hot intervals. The memory guard still applies.
 If interrupted, repeat the command. It reuses the saved alignment. A completed refresh needs no second run.
 The refresh score can include views seen during earlier training. Compare it only on the same input set.
 Keep the older scan for comparison. The new one lives beside it.
@@ -84,7 +83,8 @@ Keep the older scan for comparison. The new one lives beside it.
 ## Try a refinement without changing the active view
 
 Run `uv run --locked room_capture.py refine "<flat>" <stamp> --json` in `room-capture/`.
-The command takes the build slot and the training lock. It needs Brush, macmon, the original photos and an active view with at most 250,000 splats.
+The command takes the build slot and the training lock.
+It needs Brush, the original photos and an active view with at most 250,000 splats.
 It never sends a view to the web.
 
 One worker prepares the images once. The cameras move into room coordinates. Brush starts each pass from the same copy of the active view.
@@ -98,10 +98,6 @@ Use these scores to compare the passes on this capture. A higher score does not 
 The command saves a version only when `gain_db` over the better baseline exceeds both 0.01 dB and the difference between the baselines.
 Then `saved_version` gives its ID. Otherwise it is null. The active files stay in place.
 To activate that version later, use `restore <flat> <stamp> <id>`. Use `source_version` to restore the previous view.
-
-Brush runs in short bursts (`REFINE_BURST`) and pauses during each temperature reading.
-At 62 °C the command waits up to 90 seconds for 57 °C.
-It stops at 72 °C, when macmon cannot read the temperature, or when the wait expires.
 
 ## Data
 
@@ -171,6 +167,9 @@ coordinates. It must be within 0.1 dB of `held_out_psnr`.
 
 ## Limits
 
+- macOS manages temperature. Sjel runs one heavy job at a time across [builds and tests](../shell/README.md#build-load) and reconstruction.
+  `photos`, `combine`, `train`, `refresh` and `refine` take the shared slot automatically.
+  All `synthetic.py` commands do too. You can still list and check captures while a job runs.
 - Lens distortion is refused. ARKit images have none.
 - Without `points.ply`, training starts from random points and the splat is worse.
 - **Memory:** msplat needs up to about 12 GB (estimate). Do not train beside Xcode builds, simulators or another

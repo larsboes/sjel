@@ -465,6 +465,7 @@ def main() -> None:
     p = commands.add_parser("measure")
     p.add_argument("splat", type=Path)
     args = top.parse_args()
+    rc.take_build_slot(__file__)
     if "root" in args:
         args.root = args.root.resolve()
     if args.command == "make":
