@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check, tag, build and install one Sjel release on the Mac, the iPhone and the Watch.
 
-Run it only when the owner asks for a release. A release is the pushed `main`, never a working copy: a separate
-checkout in CHECKOUT holds the tagged commit, so unfinished files of other sessions cannot get in.
+Release native changes from pushed `main`. A separate checkout in CHECKOUT holds the tagged commit.
+This keeps unfinished files from other sessions out of the release.
 A commit that already has a release tag is installed again without a new check or tag.
 """
 

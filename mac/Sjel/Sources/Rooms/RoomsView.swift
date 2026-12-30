@@ -275,6 +275,11 @@ struct RoomsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if inspectorTab == .room {
+                            RefreshApartmentButton {
+                                inspectorTab = .captures
+                                captures.start(.refresh(flat: subject))
+                            }
+                            .disabled(captures.running != nil)
                             metricsCard(scan)
                             if let previous = previousScan(before: scan) {
                                 scanDiffCard(older: previous, newer: scan)
@@ -284,7 +289,9 @@ struct RoomsView: View {
                             }
                             furnitureSection(scan)
                         } else if inspectorTab == .captures {
-                            RoomCapturesPanel(model: captures, current: "\(subject)/\(scan.stamp)")
+                            RoomCapturesPanel(model: captures, flat: subject, stamp: scan.stamp) { stamp in
+                                if let folder = catalog?.folder { load(folder, showing: stamp) }
+                            }
                         } else if let geom = scan.geometry {
                             clearanceInspector(geom, scan: scan, previewBox: previewBox)
                         } else {
@@ -1214,7 +1221,7 @@ struct RoomsView: View {
         return try RoomCatalog.read(folder)
     }
 
-    private func load(_ folder: URL) {
+    private func load(_ folder: URL, showing stamp: String? = nil) {
         loading = true
         error = nil
         Task {
@@ -1227,7 +1234,10 @@ struct RoomsView: View {
                 loadState.markLoaded()
                 RoomsCache.loadState = loadState
                 await gear.load()
-                if !result.scans.contains(where: { $0.id == selected }) {
+                if let stamp, result.scans.contains(where: { $0.id == stamp }) {
+                    selected = stamp
+                    stageMode = .view3D
+                } else if !result.scans.contains(where: { $0.id == selected }) {
                     selected = result.scans.first?.id
                     RoomsCache.selected = selected
                     resetSelectionState()

@@ -21,7 +21,7 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
-| [`release`](release) | Checks the pushed `main`, tags it and installs it on the Mac, iPhone and Watch. Only [when the owner asks](../AGENTS.md#release-the-apps). `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
+| [`release`](release) | Checks the pushed `main`, tags it and [installs native changes](../AGENTS.md#release-the-apps) on the Mac, iPhone and Watch. `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
 | [`background`](background) | Runs a long command apart from the session that starts it ([background tasks](#background-tasks)). | `python3 -m unittest shell/test_background.py` |
 | [`check-readme-index`](check-readme-index) | Fails when a top-level folder has no README or the root README does not link to it. | exits 0 |
 | [`audit-sjel-ui.sh`](audit-sjel-ui.sh) | Takes background screenshots of Sjel's main screens through Interceptor. | — |

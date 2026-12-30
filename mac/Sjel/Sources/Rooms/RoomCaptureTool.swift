@@ -10,6 +10,8 @@ enum RoomCaptureTool {
     enum Command: Sendable, Equatable {
         case list
         case pull
+        case refresh(flat: String)
+        case sync(flat: String, stamp: String)
         case train(flat: String, stamp: String)
         case check(flat: String, stamp: String)
 
@@ -17,6 +19,8 @@ enum RoomCaptureTool {
             switch self {
             case .list: ["list", "--json"]
             case .pull: ["pull", "--json"]
+            case .refresh(let flat): ["refresh", "--pull", "--json", "--", flat]
+            case .sync(let flat, let stamp): ["--flat=\(flat)", "--stamp", stamp, "--write"]
             case .train(let flat, let stamp): ["train", flat, stamp, "--json"]
             case .check(let flat, let stamp): ["check", flat, stamp, "--json"]
             }
@@ -35,10 +39,23 @@ enum RoomCaptureTool {
         }
         guard let uv else { throw RoomCaptureToolError(errorDescription: "uv is not installed (brew install uv).") }
         let process = Process()
-        process.executableURL = URL(filePath: uv)
-        process.arguments = ["run", "--locked", "--directory", folder.path, "room_capture.py"] + command.arguments
+        let tool = ["run", "--locked", "--directory", folder.path, "room_capture.py"]
+        let slot = repo.appending(path: "shell/build-slot")
+        switch command {
+        case .refresh:
+            // Let the slot forward cancellation directly to uv, even while the job waits.
+            process.executableURL = slot
+            process.arguments = [uv] + tool + command.arguments
+        case .sync:
+            process.executableURL = slot
+            process.arguments = [repo.appending(path: "web/send-scans").path] + command.arguments
+        default:
+            process.executableURL = URL(filePath: uv)
+            process.arguments = tool + command.arguments
+        }
         // A Finder launch has no shell PATH, and the trainer is a separate binary.
-        process.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        let path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        process.environment = ["PATH": "\(path):\(URL.homeDirectory.path)/.cargo/bin:\(URL.homeDirectory.path)/.local/bin",
                                "HOME": URL.homeDirectory.path, "LANG": "en_US.UTF-8",
                                "TMPDIR": FileManager.default.temporaryDirectory.path,
                                "NO_COLOR": "1", "PYTHONUNBUFFERED": "1"]
@@ -202,6 +219,34 @@ enum RoomCaptureReport {
         var warnings: [String] = []
     }
 
+    struct Refresh: Equatable, Sendable {
+        let flat: String
+        let stamp: String
+        let result: Result
+        var synced = false
+    }
+
+    static func refresh(in output: String, flat: String) -> Refresh? {
+        guard let object = ending(of: output, event: "result"),
+              let pull = object["pull"] as? [String: Any],
+              let copied = pull["pulled"] as? [Any] else { return nil }
+        let stamp: String, summary: String
+        if let existing = object["unchanged"] as? String, object["trained"] as? Bool == false {
+            stamp = existing
+            summary = "No changes. Skipped training."
+        } else if object["flat"] as? String == flat, let saved = object["stamp"] as? String,
+                  let count = object["splat_count"] as? Int, count > 0 {
+            stamp = saved
+            summary = "\(copied.count) copied · \(count.formatted()) splats"
+        } else { return nil }
+        guard stamp.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$"#, options: .regularExpression) != nil else { return nil }
+        var warnings = object["warnings"] as? [String] ?? []
+        if copied.isEmpty, (pull["present"] as? [Any])?.isEmpty == true {
+            warnings.append("No photo captures for this apartment on the connected iPhone. Check Photos and the apartment name.")
+        }
+        return Refresh(flat: flat, stamp: stamp, result: Result(summary: summary, warnings: warnings))
+    }
+
     /// The room captures of `list`. Item captures have no flat.
     static func listed(in output: String) -> [Listed]? {
         guard let rows = ending(of: output, event: "result")?["captures"] as? [[String: Any]] else { return nil }
@@ -225,6 +270,7 @@ enum RoomCaptureReport {
         case "train": "Training"
         case "write": "Writing the splat"
         case "pull": "Copying captures"
+        case "align": "Aligning scans"
         default: phase
         }
         var message = "\(name): \(done.formatted()) of \(total.formatted())"

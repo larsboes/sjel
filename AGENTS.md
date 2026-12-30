@@ -120,8 +120,10 @@ When all lanes are in use, finish one first. `shell/lane` lists them.
 
 ## Release the apps
 
-Sjel for Mac, iPhone and Watch change only through a release. Do not install them after a change. Finished work waits on `main`.
-Run a release only when the owner asks for one in this conversation.
+The owner authorizes routine Sjel rebuilds, releases and deployments without another request.
+After the checks pass, push the finished batch to `main` and deploy the affected services.
+Install native changes through `shell/release` on the affected platforms. Skip unchanged platforms.
+Keep the release checks, thermal limits and night guard. Follow any narrower instruction for the current task.
 
 | Command | Result |
 |---|---|
@@ -169,7 +171,7 @@ Each push to `larsboes/sjel` publishes at once, with every commit, message and m
 
 ## Install what you change
 
-Everything except the apps installs without asking, once the change is on `main` and `shell/verify-all --changed` passes:
+For the apps, follow [Release the apps](#release-the-apps). Install other changes once they pass `shell/verify-all --changed` and reach `main`.
 
 | Changed | Command | Check |
 |---|---|---|

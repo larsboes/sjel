@@ -296,6 +296,17 @@ class CaptureTests(TemporaryRoot):
         self.assertEqual(phone.copy.call_count, 2)
         self.assertEqual(list(mac.glob("*/*/.pull-*")), [])
 
+    def test_refresh_pulls_only_the_selected_flat(self) -> None:
+        self.add_item(self.root, 2, 2)
+        mac, phone = self.root / "mac", self.phone(self.root)
+        self.assertEqual(rc.pull(mac, [phone], quiet, flat="Other")["pulled"], [])
+        phone.copy.assert_not_called()
+        selected = unicodedata.normalize("NFD", synthetic.FLAT)
+        result = rc.pull(mac, [phone], quiet, flat=selected)
+        self.assertEqual(len(result["pulled"]), 1)
+        self.assertTrue(result["pulled"][0]["path"].startswith("Rooms/"))
+        phone.copy.assert_called_once()
+
     def test_pull_ignores_a_capture_without_manifest(self) -> None:
         (self.folder / "capture.json").unlink()
         phone = self.phone(self.root)

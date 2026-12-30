@@ -525,7 +525,12 @@ def pull_capture(phone: Phone, root: Path, key: tuple[str, str, str], size: int)
     return "pulled"
 
 
-def pull(root: Path, phones: list[Phone], report: Callable[..., None]) -> dict:
+def pull(
+    root: Path,
+    phones: list[Phone],
+    report: Callable[..., None],
+    flat: str | None = None,
+) -> dict:
     """Pull from each phone. A phone that does not answer is a warning if another one does.
 
     A phone without the app is not: a second iPhone would add that warning to every pull.
@@ -557,6 +562,12 @@ def pull(root: Path, phones: list[Phone], report: Callable[..., None]) -> dict:
                 )
                 skipped.append({"device": phone.name, "problem": str(error)})
                 continue
+            if flat is not None:
+                found = {
+                    key: size
+                    for key, size in found.items()
+                    if key[0] == "Rooms" and nfc(key[1]) == nfc(flat)
+                }
             for i, (key, size) in enumerate(found.items()):
                 row = {"device": phone.name, "path": "/".join(map(nfc, key))}
                 report("pull", i, len(found))
@@ -1592,9 +1603,11 @@ def refresh(root: Path, flat: str | None, report: Callable[..., None]) -> dict:
                 )
             flat = choices[0].name
         base = child(root / "Rooms", flat)
+        report("align", 0, 1)
         result = combine_rooms(
             base, vault_root(), datetime.now().strftime("%Y-%m-%d_%H%M")
         )
+        report("align", 1, 1)
     folder = base / (result.get("saved") or result["unchanged"])
     if splat_manifest(folder):
         return {"unchanged": folder.name, "trained": False}
@@ -1824,7 +1837,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--pull",
         action="store_true",
-        help="copy new captures from paired iPhones first",
+        help="copy new captures from paired iPhones first, limited to the named flat when given",
     )
     p = commands.add_parser(
         "combine",
@@ -1949,7 +1962,7 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
     if args.command == "refresh":
         os.nice(10)
         if args.pull:
-            pulled = pull(root, choose_phones(None), report)
+            pulled = pull(root, choose_phones(None), report, flat=args.flat)
             if pulled["failed"]:
                 raise CaptureError(
                     "Could not copy every capture. Run pull to see which failed."

@@ -52,8 +52,12 @@ last line is the result or the error. Exit codes:
 
 1. On the iPhone, scan the same level with **Photos** on. Include the floor, corners and enough shared walls to identify the plan.
 2. Unlock the phone. Wait for the new plan to appear in the vault.
-3. In `room-capture/`, run `uv run --locked room_capture.py refresh --pull`. Name the flat if several have captures.
-4. In Mac Rooms, compare the new scan in **Both**. Run `../shell/build-slot ../web/send-scans --write` to update the private web viewer.
+3. In Mac Rooms, select the flat and click **Refresh Apartment**. This also syncs the combined plan and compressed splat.
+4. Choose **Show Scan** to compare the new scan in **Both**.
+
+For a local update from `room-capture/`, run `uv run --locked room_capture.py refresh --pull "<flat>"`.
+Naming a flat limits the pull to its room captures. Omitting it pulls all captures and requires a single flat.
+To sync only the result, run `../shell/build-slot ../web/send-scans --flat "<flat>" --stamp <stamp> --write`.
 
 Run `combine <flat>` first for a report without training. It fits each plan to the latest LiDAR capture.
 The floor sets the height. The walls set the position and heading. A weak or ambiguous match stops the merge.

@@ -28,6 +28,7 @@ final class RoomCaptureModel {
     private(set) var error: String?
     /// What the last pull did.
     private(set) var pullResult: RoomCaptureReport.Result?
+    private(set) var refresh: RoomCaptureReport.Refresh?
     private var task: Task<Void, Never>?
     private let root: URL
     private let runner: Runner
@@ -52,12 +53,18 @@ final class RoomCaptureModel {
 
     func start(_ command: RoomCaptureTool.Command) {
         guard running == nil else { return }
+        if case .refresh = command { refresh = nil }
         running = Running(command: command)
         error = nil
         pullResult = nil
         log = []
         task = Task {
             await perform(command)
+            if case .refresh = command, let refresh, !Task.isCancelled {
+                let sync = RoomCaptureTool.Command.sync(flat: refresh.flat, stamp: refresh.stamp)
+                running = Running(command: sync)
+                await perform(sync)
+            }
             running = nil
             task = nil
         }
@@ -73,7 +80,7 @@ final class RoomCaptureModel {
 
     private func perform(_ command: RoomCaptureTool.Command) async {
         let (lines, continuation) = AsyncStream.makeStream(of: String.self)
-        let reader = Task { for await line in lines { receive(line, isList: command == .list) } }
+        let reader = Task { for await line in lines { receive(line, command: command) } }
         var output: String?
         do {
             output = try await runner(command) { continuation.yield($0) }
@@ -84,6 +91,11 @@ final class RoomCaptureModel {
         }
         continuation.finish()
         await reader.value
+        if case .sync = command {
+            if output != nil { refresh?.synced = true }
+            return
+        }
+        await reload()
         if let output {
             switch command {
             case .list:
@@ -95,31 +107,81 @@ final class RoomCaptureModel {
             case .check(let flat, let stamp), .train(let flat, let stamp):
                 results["\(flat)/\(stamp)"] = RoomCaptureReport.result(in: output)
             case .pull: pullResult = RoomCaptureReport.result(in: output)
+            case .refresh(let flat):
+                guard let updated = RoomCaptureReport.refresh(in: output, flat: flat),
+                      splat(flat: flat, stamp: updated.stamp) != nil else {
+                    error = "Could not verify the apartment view on this Mac. Check the tool output before syncing."
+                    return
+                }
+                refresh = updated
+            case .sync: break
             }
         }
-        await reload()
     }
 
-    private func receive(_ line: String, isList: Bool) {
+    private func receive(_ line: String, command: RoomCaptureTool.Command) {
         log.append(line)
         if log.count > Self.logLimit { log.removeFirst(log.count - Self.logLimit) }
-        guard !isList else { return }
+        guard command != .list, !Task.isCancelled else { return }
+        if case .sync = command { return }
         let progress = RoomCaptureReport.progress(of: line)
         if let fraction = progress.fraction { running?.fraction = fraction }
         if let message = progress.message { running?.message = message }
     }
 }
 
+struct RefreshApartmentButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Refresh Apartment", systemImage: "arrow.triangle.2.circlepath", action: action)
+            .buttonStyle(.glassProminent)
+            .accessibilityIdentifier("sjel.rooms.refreshApartment")
+            .help("Pull this apartment from iPhone, update the local view and sync the plan and splat to Sjel Web.")
+    }
+}
+
 struct RoomCapturesPanel: View {
     @Bindable var model: RoomCaptureModel
-    /// The flat and stamp on the stage, shown first.
-    let current: String?
+    let flat: String
+    let stamp: String
+    let show: (String) -> Void
+    private var current: String { "\(flat)/\(stamp)" }
     @State private var showsLog = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SjelSpacing.m) {
+            RefreshApartmentButton { model.start(.refresh(flat: flat)) }
+                .disabled(model.running != nil)
+            Text("Save a scan of \(flat) with Photos on. Connect and unlock your iPhone. Only the plan and compressed splat sync to Sjel Web.")
+                .font(.caption)
+                .foregroundStyle(SjelText.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let running = model.running { progress(running) }
+            if let updated = model.refresh, updated.flat == flat {
+                outcome(updated.result)
+                Label(updated.synced ? "Synced to Sjel Web" : "Saved on Mac",
+                      systemImage: updated.synced ? "checkmark.circle" : "internaldrive")
+                    .font(.callout)
+                HStack {
+                    if updated.stamp != stamp {
+                        Button("Show Scan") { show(updated.stamp) }
+                    }
+                    if !updated.synced && model.running == nil {
+                        Button("Retry Sync") { model.start(.sync(flat: flat, stamp: updated.stamp)) }
+                    }
+                }
+                .controlSize(.small)
+            }
+            if let error = model.error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .textSelection(.enabled)
+            }
+            Divider()
             HStack {
-                Label("Room captures", systemImage: "camera.metering.matrix")
+                Text("All captures")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button { model.start(.list) } label: { Image(systemName: "arrow.clockwise") }
@@ -133,14 +195,6 @@ struct RoomCapturesPanel: View {
                     .accessibilityIdentifier("sjel.rooms.captures.pull")
             }
             .disabled(model.running != nil)
-
-            if let running = model.running { progress(running) }
-            if let error = model.error {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .textSelection(.enabled)
-            }
 
             if let pullResult = model.pullResult {
                 outcome(pullResult)
@@ -205,6 +259,8 @@ struct RoomCapturesPanel: View {
         switch command {
         case .list: "Reading captures…"
         case .pull: "Pulling from the iPhone…"
+        case .refresh(let flat): "Refreshing \(flat)…"
+        case .sync: "Syncing to Sjel Web…"
         case .train(_, let stamp): "Training \(stamp)…"
         case .check(_, let stamp): "Checking \(stamp)…"
         }

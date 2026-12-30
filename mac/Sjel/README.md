@@ -513,18 +513,31 @@ The iPhone records photos during a room scan. The Mac trains a Gaussian splat fr
 Captures are private and large, so they stay in `~/Library/Application Support/Sjel/Captures`
 ([format](../../rooms/Sources/RoomsKit/CaptureFiles.swift)) and never go into the vault.
 
+To extend an existing splat, choose **Add Apartment Scan** on the iPhone with **Photos** on.
+Save the scan, unlock the phone and wait for the plan to appear on the Mac.
+Select the flat in Rooms and choose **Refresh Apartment**. You can leave Rooms while it runs.
+Sjel [aligns the scans](../../room-capture/README.md#add-a-walk-to-an-existing-splat) and skips training when the inputs match.
+It syncs only the combined plan and compressed splat to the configured private web app.
+Open **Captures** for progress, **Cancel** or **Show Scan**. **Retry Sync** sends the result without training again.
+The toolbar reload button only reads the local plans.
+
+For the first training or a manual import:
+
 1. Open the **Captures** tab in the Rooms inspector.
-2. Click **Pull from iPhone**. The refresh button reads the captures again.
+2. Click **Pull from iPhone** to copy all captures. The circular arrow reads the list again.
 3. Click **Check** to see problems before you train. Warnings appear in orange below the capture.
 4. Click **Train**. You can leave Rooms while it runs. **Cancel** stops the trainer too.
 
-These buttons run `room-capture/room_capture.py` from the checkout. **Tool output** shows its log.
+These buttons use `room-capture/room_capture.py` and `web/send-scans` from the checkout. **Tool output** shows the log.
 
 A trained room gets a display picker:
 
 - **Model**: the RoomPlan model.
 - **Photoreal**: the splat.
 - **Both**: the splat with the RoomPlan edges on top. Use it to judge the alignment.
+
+Inside a photoreal view, the camera starts near a recorded viewpoint when suitable poses are available.
+Wide windows narrow the vertical angle to keep more of the view within the photographed area.
 
 The splat has no separate objects. Measurements, fit checks and links always use RoomPlan. Your
 own item appears together with the photographed one. Sjel shows at most `SplatPLY.defaultLimit`

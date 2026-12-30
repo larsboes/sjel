@@ -3,6 +3,7 @@ import RealityKit
 import RoomsKit
 import SjelKit
 import Spatial
+import SwiftUI
 import Testing
 @testable import Sjel
 
@@ -194,6 +195,79 @@ struct RoomCaptureTests {
         model.start(.check(flat: "Flat", stamp: "2026-12-21_1000"))
         await model.finish()
         #expect(model.error == nil && model.results["Flat/2026-12-21_1000"]?.warnings == ["Poor alignment"] && model.log.count == 1)
+    }
+
+    @MainActor
+    @Test func refreshSkipsTrainingAndRetriesOnlySync() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let flat = "North Wing", stamp = "2026-10-12_1215"
+        try capture(root, flat, stamp, splat: true)
+        let ready = root.appending(path: "online")
+        let model = RoomCaptureModel(root: root) { command, _ in
+            if command == .refresh(flat: flat) {
+                #expect(!FileManager.default.fileExists(atPath: ready.path))
+                #expect(command.arguments == ["refresh", "--pull", "--json", "--", flat])
+                return #"{"event":"result","unchanged":"2026-10-12_1215","trained":false,"pull":{"pulled":[],"present":[{}]}}"#
+            }
+            #expect(command.arguments == ["--flat=\(flat)", "--stamp", stamp, "--write"])
+            guard FileManager.default.fileExists(atPath: ready.path) else {
+                throw RoomCaptureToolError(errorDescription: "Offline")
+            }
+            return ""
+        }
+        model.start(.refresh(flat: flat))
+        model.start(.list)
+        await model.finish()
+        #expect(model.error == "Offline")
+        #expect(model.refresh?.synced == false)
+        #expect(model.refresh?.result.summary == "No changes. Skipped training.")
+        let panel = RoomCapturesPanel(model: model, flat: flat, stamp: stamp) { _ in }
+            .frame(width: 264).fixedSize(horizontal: false, vertical: true)
+        let snapshot = try #require(ImageRenderer(content: panel).cgImage)
+        #expect(snapshot.width == 264 && snapshot.height > 200)
+        try Data().write(to: ready)
+        model.start(.sync(flat: flat, stamp: stamp))
+        await model.finish()
+        #expect(model.refresh?.synced == true && model.error == nil)
+    }
+
+    @MainActor
+    @Test func refreshSyncsOnlyAVerifiedLocalResult() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let flat = "Flat", stamp = "2026-10-12_1215"
+        let report = #"{"event":"result","flat":"Flat","stamp":"2026-10-12_1215","splat_count":9,"pull":{"pulled":[{}]}}"#
+        #expect(RoomCaptureReport.refresh(in: report, flat: "Other") == nil)
+        let model = RoomCaptureModel(root: root) { command, _ in
+            if command == .refresh(flat: flat) { return report }
+            #expect(command == .sync(flat: flat, stamp: stamp))
+            #expect(FileManager.default.fileExists(atPath: root.appending(path: "Rooms/\(flat)/\(stamp)/splat.ply").path))
+            return ""
+        }
+        model.start(.refresh(flat: flat))
+        await model.finish()
+        #expect(model.refresh == nil && model.error != nil)
+        try capture(root, flat, stamp, splat: true)
+        model.start(.refresh(flat: flat))
+        await model.finish()
+        #expect(model.refresh?.result.summary == "1 copied · 9 splats")
+        #expect(model.refresh?.synced == true)
+    }
+
+    @MainActor
+    @Test func cancelledRefreshDoesNotSend() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = RoomCaptureModel(root: root) { command, _ in
+            #expect(command == .refresh(flat: "Flat"))
+            try await Task.sleep(for: .seconds(30))
+            return ""
+        }
+        model.start(.refresh(flat: "Flat"))
+        model.cancel()
+        await model.finish()
+        #expect(model.refresh == nil && model.error == nil && model.running == nil)
     }
 
     // MARK: Own items
