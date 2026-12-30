@@ -47,6 +47,40 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('button', { name: 'Show people' }).waitFor();
 			is('no person in the graph', await people.count(), 0);
 		},
+		async 'find a trip on the map, follow it to a film and load people only on request'(tab) {
+			await tab.goto(origin + '/explore/map');
+			const map = tab.locator('.map[data-ready]');
+			// A browser without WebGL says so and links to the list.
+			const without = tab.getByText('This browser cannot draw the map');
+			await map.or(without).first().waitFor();
+			if (await without.count()) return;
+			const find = tab.getByRole('combobox', { name: 'Find on the map' });
+			await find.fill('fjords by');
+			await tab.getByRole('option', { name: /Fjords by train/ }).waitFor();
+			await find.press('Enter');
+			const details = tab.getByRole('complementary', { name: 'Details' });
+			const more = details.getByRole('button', { name: 'Details', exact: true });
+			const heading = details.getByRole('heading', { name: 'Fjords by train' });
+			await more.or(heading).first().waitFor();
+			if (await more.count()) await more.click();
+			await heading.waitFor();
+			await tab.waitForURL(/at=trip:/);
+			await details.locator('.row').filter({ hasText: 'Seven Falls' }).first().click();
+			await details.getByRole('heading', { name: 'Seven Falls' }).waitFor();
+			await details.getByRole('button', { name: 'Close' }).click();
+			await details.waitFor({ state: 'detached' });
+			const layers = tab.getByRole('region', { name: 'Layers' });
+			if (!(await layers.count())) await tab.getByRole('button', { name: 'Layers', exact: true }).click();
+			const hosts = layers.getByRole('switch', { name: /People who host me/ });
+			is('people are off', await hosts.isChecked(), false);
+			const loaded = tab.waitForResponse((answer) => answer.url().endsWith('/api/records/people/explore'));
+			await hosts.click();
+			is('people came', (await loaded).status(), 200);
+			await layers.getByText('People go away when you leave this page.').waitFor();
+			if (/person|hosts/.test(tab.url())) throw new Error('The address names people: ' + tab.url());
+			await hosts.click();
+			await layers.getByText('People load only when you switch them on.').waitFor();
+		},
 		async 'turn the 3D graph, select a record with the keyboard and go back'(tab) {
 			await tab.goto(origin + '/explore');
 			const space = tab.getByRole('application', { name: /records and their links/ });

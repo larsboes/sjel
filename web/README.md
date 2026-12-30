@@ -367,13 +367,13 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 
 ## Explore
 
-Open `/explore` from Search. Select a record and switch between Graph, Map and List. **Find a path** follows up to four links.
-Open `/explore?view=map` for locations or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
+Open `/explore` from Search. Select a record and switch between Graph, Map and List. Map leads to the map with the same record. **Find a path** follows up to four links.
+Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
 
 - **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
   [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
-- On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
+- The earlier map with plain outlines is at `/explore?view=outlines` until the owner has compared both. There, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
 - Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
   The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
@@ -386,6 +386,40 @@ Open `/explore?view=map` for locations or `/explore?view=space` for the graph in
   **Named destinations** shows approximate city and country centres from titles. An itinerary mention and a nearby area remain separate.
   The interactive graph stays on the web so both apps can use the same graph layout and path search.
   Use the native iPhone map for travel, offline viewing and reviewing links.
+
+### The map
+
+`/explore/map` shows trips, visits, films, places, events, stays, people and home on one full screen map. `/explore?view=map` leads there.
+
+- **Layers** answer a question, such as Where can I sleep. Each one is an entry in [layers.ts](src/lib/explore/map/layers.ts) with its records, look and count.
+  The panel, the drawing and the address read it from there. A record without a position is in the list of its layer.
+- **Solid is certain, dashed is open:** a dashed mark is a plan, an event to decide or an approximate area. A dashed line was found or suggested,
+  or skips a stop without a position. The details name the reason and the source of each link.
+- **People** load only when you switch on their layer, through `/api/records/people/explore`. They go away when you hide or leave the page.
+  The address never holds a person, and it stays as it is while people are on the map.
+- **Address:** `c=<latitude>,<longitude>,<zoom>`, `layers`, `at=<record>` and `year`. The years filter only what has a date.
+- **Keyboard:** the arrow keys move the map, plus and minus zoom, N and P go from record to record, and Escape closes the details.
+- [Inspector.svelte](src/lib/explore/map/Inspector.svelte) shows the details here and in Explore.
+
+**Base map.** [MapLibre GL](https://github.com/maplibre/maplibre-gl-js) draws vector tiles from [PMTiles](https://github.com/protomaps/PMTiles) files. Both have the BSD 3-Clause licence.
+The tiles are [Protomaps](https://docs.protomaps.com/basemaps/downloads) builds of OpenStreetMap data under the ODbL, so the page names © OpenStreetMap.
+The style is [our own](src/lib/explore/map/basemap.ts). The names use the font of the system and the marks are drawn in the browser, so there are no font or sprite files.
+The browser asks only this server, at `/api/maps/<name>` with byte ranges and behind the login.
+
+| File in `SJEL_MAPS_DIR` | Area | Size in December 2026 |
+|---|---|---|
+| `world.pmtiles` | World, zoom 0 to 6 | 45 MB |
+| `europe.pmtiles` | Europe, zoom 0 to 11 | 2.8 GB |
+
+Each file is optional, and the page finds every `.pmtiles` file in the folder. Where a detailed one ends, the next one goes on. Without any, the page draws the
+Natural Earth outlines and says so. The files are public and can be downloaded again, so they are outside the data folder and its backup.
+On the node, put them in `/var/lib/sjel-web/maps` with the folder at mode 755 and the files at 644. No restart is needed:
+
+```sh
+rsync --chmod=D755,F644 world.pmtiles europe.pmtiles <node>:/var/lib/sjel-web/maps/
+```
+
+To see it with the sample records: `SJEL_MAPS_DIR=<folder> bun run demo`.
 
 ### Graph
 
@@ -817,6 +851,7 @@ To restore for real, use a new private folder:
 | `SJEL_DATA_DIR` | The data folder. It must exist, so that nothing is written beside storage that is not mounted. |
 | `SJEL_ADMINS` | The Tailscale logins that may open the app, separated by commas. When empty, every login is refused. |
 | `SJEL_DEVICES` | The Tailscale addresses of the devices that may open the app, IPv4 and IPv6, separated by commas. When empty, every device is refused. |
+| `SJEL_MAPS_DIR` | The folder with the [base maps](#the-map). Default: `/var/lib/sjel-web/maps`, and `maps` in the data folder for `bun run dev`. |
 | `SJEL_STATUS_DIR` | The folder with the node's `status.json` and the backup markers. Without it Home shows no machine. |
 | `SJEL_RAIL_SOCKET` | The socket of the train search. Without it `/journeys` has no search. |
 | `SJEL_GOOGLE_MAP_ID` | The map ID for the pins. Default: Google's `DEMO_MAP_ID`, which is for testing. |

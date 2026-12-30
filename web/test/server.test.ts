@@ -1,7 +1,7 @@
 /** Builds the app and checks the production server on a real Unix socket. */
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { localTime } from '../src/lib/trips/time.js';
 import { bundle, decisions, scan, stack, stars } from './fixtures.js';
@@ -12,6 +12,7 @@ const folder = mkdtempSync('/tmp/sjel-web-');
 const socket = join(folder, 'app.sock');
 const release = join(folder, 'release');
 const data = join(folder, 'data');
+const maps = join(folder, 'maps');
 const railSocket = join(folder, 'rail.sock');
 const DEVICE = { 'X-Forwarded-For': '100.64.0.1' };
 const ME = { ...DEVICE, 'Tailscale-User-Login': 'me@example.com' };
@@ -61,9 +62,12 @@ beforeAll(async () => {
 	// Outside the repository, so a missing dependency cannot come from node_modules.
 	cpSync(join(web, 'build'), release, { recursive: true });
 	mkdirSync(data);
+	mkdirSync(maps);
+	writeFileSync(join(maps, 'world.pmtiles'), '0123456789'.repeat(1000));
 	server = start({
 		SOCKET_PATH: socket,
 		SJEL_DATA_DIR: data,
+		SJEL_MAPS_DIR: maps,
 		SJEL_ADMINS: 'me@example.com',
 		SJEL_DEVICES: '100.64.0.1',
 		SJEL_RAIL_SOCKET: railSocket,
@@ -108,7 +112,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	];
 	const { 'Tailscale-User-Login': _, 'X-Forwarded-For': __, ...write } = WRITE;
 	for (const login of strangers) {
-		for (const path of ['/', '/explore', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);
@@ -120,6 +124,17 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 			expect((await send('POST', path, {}, headers)).status).toBe(403);
 	}
 	expect(readdirSync(join(data, 'snapshots'))).toEqual([]);
+});
+
+test('a base map answers with exactly the asked part, also over the socket', async () => {
+	const part = await get('/api/maps/world.pmtiles', { headers: { ...ME, Range: 'bytes=5003-5007', 'Accept-Encoding': 'gzip, br' } });
+	expect([part.status, part.headers.get('Content-Range'), part.headers.get('Content-Length'), part.headers.get('Content-Encoding')]).toEqual([206, 'bytes 5003-5007/10000', '5', null]);
+	expect(await part.text()).toBe('34567');
+	expect((await get('/api/maps/world.pmtiles?v=x', { headers: ME })).headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
+	expect((await get('/api/maps/none.pmtiles', { headers: ME })).status).toBe(404);
+	expect(await (await get('/explore/map', { headers: ME })).text()).toContain('/api/maps/world.pmtiles?v=');
+	const old = await get('/explore?view=map&at=place:x', { headers: ME, redirect: 'manual' });
+	expect([old.status, old.headers.get('Location')]).toEqual([307, '/explore/map?at=place:x']);
 });
 
 test('an installed app from before the queue was removed reads an empty one', async () => {

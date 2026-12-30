@@ -1,5 +1,7 @@
+import { redirect } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app.js';
 import { bridge } from '#lib/server/explore/bridge.js';
+import { mapHref } from '#lib/explore/map/view.js';
 import { life, technology } from '#lib/server/explore/data.js';
 import type { Scope } from '#lib/explore/ontology.js';
 import type { PageServerLoad } from './$types.js';
@@ -20,10 +22,12 @@ export const load: PageServerLoad = ({ url }) => {
 	// A record outside of the scope opens the graph that has both.
 	const scope: Scope = !at || wanted === 'All' || (wanted === 'Life' ? inLife : inTools) || !(inLife || inTools) ? wanted : 'All';
 	const view = url.searchParams.get('view');
+	// Saved links to the old map open the new one.
+	if (view === 'map' && scope !== 'Technology') redirect(307, mapHref(at));
 	return {
 		dataset, technology: inventory, bridge: both, scope, at: inLife || inTools ? at : '',
 		version: at.startsWith('package:') ? url.searchParams.get('version') : null,
-		view: view === 'map' && scope !== 'Technology' ? 'Map' : view === 'list' ? 'List' : 'Graph',
+		view: view === 'outlines' && scope !== 'Technology' ? 'Map' : view === 'list' ? 'List' : 'Graph',
 		flat: view !== 'space'
 	};
 };

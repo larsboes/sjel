@@ -78,6 +78,10 @@ EXAMPLES = {
         "/explore?tools=1",
         "/explore?view=list",
     ],
+    "/explore/map": [
+        "/explore/map?at=trip:{trip}",
+        "/explore/map?c=46.2,13.9,7.5&layers=places,stays",
+    ],
     "/gear": ["/gear?view=grid&state=all"],
     "/gear/[id]": ["/gear/g-jacket"],
     "/people": ["/people?sort=recent"],

@@ -27,6 +27,7 @@ import { changePacking, changeTrip, createTrip, readTrip } from '../src/lib/serv
 import { blankItem, type ItemChanges, type Operation } from '../src/lib/trips/model.js';
 import { addDays, localTime } from '../src/lib/trips/time.js';
 import { decisions, scan, stack as smallStack, stars as smallStars } from './fixtures.js';
+import { addJourneys } from './journeys.js';
 import { large, largeLife } from './large.js';
 
 /** `SJEL_DEMO_LARGE=1300` fills the technology graph with that many invented packages, and adds 550 records of a life. */
@@ -178,7 +179,7 @@ const start = addDays(today, -1);
 const id = createTrip(db, { title: 'Six days on the Salt Coast', start, end: addDays(start, 5), timezone: 'Europe/Lisbon', currency: 'EUR' });
 snapshots.put('films', Buffer.from(JSON.stringify({
 	schema_version: 1, generated: new Date().toISOString(),
-	films: [{ id: 'salt', title: 'Salt air', month: start.slice(0,7), status: 'Delivered', points: [{ lat: 38.7, lon: -9.4 }] }, ...(more?.films ?? [])]
+	films: [{ id: 'salt', title: 'Salt air', month: start.slice(0,7), status: 'Delivered', points: [{ lat: 38.7, lon: -9.4 }] }, ...addJourneys(db, today), ...(more?.films ?? [])]
 })));
 db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('film:salt','trip:'+id,'film',today);
 const { plan } = readTrip(db, id);

@@ -45,6 +45,7 @@ The web pages have a strong sky and clear cards, so the colour shows through. A 
   A trained room opens inside the Gaussian splat. Switch to the measured outlines, model or plan without losing the layout.
 - **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.
+- **On the map and in Space** each kind of record has one hue in both views. Solid means certain, dashed means open, found or approximate.
 - **Dark mode is designed, not inverted:** deep colours behind the glass, not flat grey.
 
 Glass and motion (private notes) names the technique, the fallback and the limits for each effect, with a checklist.

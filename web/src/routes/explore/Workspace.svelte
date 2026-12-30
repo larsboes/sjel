@@ -1,16 +1,18 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
+	import { mapHref } from '#lib/explore/map/view.js';
 	import { located } from '#lib/explore/geo.js';
 	import { EVERY_SOURCE, filtered, search as searchIn } from '#lib/explore/filter.js';
 	import { categoryOf, pathBetween } from '#lib/explore/graph.js';
-	import { journey, neighbours } from '#lib/explore/journey.js';
+	import { journey } from '#lib/explore/journey.js';
 	import { join, SCOPES, type Scope } from '#lib/explore/ontology.js';
-	import { connections, reason, SOURCES } from '#lib/explore/relations.js';
-	import type { ExploreData, ExploreNode, ExploreLink } from '#lib/explore/types.js';
+	import { reason, SOURCES } from '#lib/explore/relations.js';
+	import type { ExploreData, ExploreNode } from '#lib/explore/types.js';
 	import type { life } from '#lib/server/explore/data.js';
 
 	let { data }: { data: PageData } = $props();
@@ -53,8 +55,6 @@
 	let filter = $state(''),
 		destination = $state(''),
 		finding = $state(false);
-	let linking = $state(false),
-		target = $state('');
 	let history = $state<
 		{ region: string; id: string; trip: string; year: string; day: string; layer: string; mode: string }[]
 	>([]);
@@ -75,17 +75,9 @@
 		for (const e of links) if (e.relation === 'city' && members.has(e.to)) members.add(e.from);
 		return route.places.filter((p) => members.has(p.id));
 	});
-	const record = $derived(byId.get(selected));
-	const adjacent = $derived(neighbours(links, selected).sort((a, b) => rank(a.edge) - rank(b.edge)));
-	const rank = (e: ExploreLink) =>
-		e.relation === 'film' ? -2 : e.relation === 'companion' || e.relation === 'meeting' ? -1 : (e.order ?? Infinity);
 	const meetings = $derived(
 		new Map(links.filter((e) => e.relation === 'meeting').map((e) => [e.to, byId.get(e.from)!.label]))
 	);
-	const options = $derived(connections.filter((c) => c.from === record?.kind || c.to === record?.kind));
-	const available = $derived(options.filter((c) => people || (c.from !== 'person' && c.to !== 'person')));
-	let action = $state(0);
-	const rule = $derived(available[action]);
 	const linksHere = $derived(new Set(links.flatMap((e) => [e.from, e.to])));
 	const sorted = $derived([...nodes].sort((a, b) => a.label.localeCompare(b.label)));
 	const visible = $derived(filtered(nodes, links, { hidden, sources, linkedOnly }));
@@ -120,25 +112,15 @@
 	const linkedFilms = $derived(new Set(links.filter((e) => e.relation === 'film').map((e) => e.from)));
 	const route = $derived(journey(nodes, links, trip, year, layer, day));
 	const path = $derived(destination ? pathBetween(visible.links, selected, destination) : []);
-	const proposed = $derived((dataset.suggestions ?? []).flatMap(s => {
-		const node = byId.get(s.from === selected ? s.to : s.to === selected ? s.from : '');
-		return node ? [{ ...s, node }] : [];
-	}));
 	/** How the filter names the sources of links. */
 	const KNOWN = { record: 'Written down', found: 'Worked out', inventory: 'Inventory', confirmed: 'Confirmed' };
 	let filtering = $state(false);
 	const endpoint = (withPeople: boolean) => (withPeople ? '/api/records/people/explore' : '/api/explore');
-	const choices = $derived(
-		sorted.filter((n) => n.id !== selected && n.kind === (rule?.from === record?.kind ? rule?.to : rule?.from))
-	);
 	const address = (node: ExploreNode) =>
 		node.href + (node.id === initial && data.version ? '&version=' + encodeURIComponent(data.version) : '');
 	const empty = () => {
 		destination = '';
 		finding = false;
-		linking = false;
-		action = 0;
-		target = '';
 	};
 	function pick(id: string, fromList = false) {
 		if (id !== selected) {
@@ -292,14 +274,6 @@
 			busy = false;
 		}
 	}
-	function linkSelected() {
-		if (!target || !rule || !record) return;
-		const forward = rule.from === record.kind;
-		connect(forward ? target : selected, forward ? selected : target, rule.relation);
-	}
-	function edgeLabel(e: ExploreLink) {
-		return (e.from === selected ? '→ ' : '← ') + reason(e);
-	}
 	const recent = $derived(
 		nodes.filter((n) => n.kind === 'trip' || n.kind === 'film').sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
 	);
@@ -335,7 +309,7 @@
 		<h1>Explore</h1>
 		<div class="segments views">
 			{#each tools ? ['Graph', 'List'] : ['Graph', 'Map', 'List'] as v}
-				<label><input name="view" type="radio" value={v} bind:group={mode} />{v}</label>
+				<label><input name="view" type="radio" value={v} checked={mode === v} onchange={() => (v === 'Map' ? goto(mapHref(selected)) : (mode = v))} />{v}</label>
 			{/each}
 		</div>
 	</div>
