@@ -91,31 +91,33 @@ final class RoomCaptureModel {
         }
         continuation.finish()
         await reader.value
-        if case .sync = command {
+        switch command {
+        case .sync:
             if output != nil { refresh?.synced = true }
             return
-        }
-        await reload()
-        if let output {
-            switch command {
-            case .list:
+        case .list:
+            if let output {
                 if let listed = RoomCaptureReport.listed(in: output) {
                     remote = listed
                 } else {
                     error = "The capture tool printed a list that Sjel cannot read."
                 }
-            case .check(let flat, let stamp), .train(let flat, let stamp):
-                results["\(flat)/\(stamp)"] = RoomCaptureReport.result(in: output)
-            case .pull: pullResult = RoomCaptureReport.result(in: output)
-            case .refresh(let flat):
-                guard let updated = RoomCaptureReport.refresh(in: output, flat: flat),
-                      splat(flat: flat, stamp: updated.stamp) != nil else {
-                    error = "Could not verify the apartment view on this Mac. Check the tool output before syncing."
-                    return
-                }
-                refresh = updated
-            case .sync: break
             }
+        case .check(let flat, let stamp), .train(let flat, let stamp):
+            if let output { results["\(flat)/\(stamp)"] = RoomCaptureReport.result(in: output) }
+        case .pull:
+            if let output { pullResult = RoomCaptureReport.result(in: output) }
+        case .refresh: break
+        }
+        // Filter the new list against local captures before trusting a refreshed splat.
+        await reload()
+        if case .refresh(let flat) = command, let output {
+            guard let updated = RoomCaptureReport.refresh(in: output, flat: flat),
+                  splat(flat: flat, stamp: updated.stamp) != nil else {
+                error = "Could not verify the apartment view on this Mac. Check the tool output before syncing."
+                return
+            }
+            refresh = updated
         }
     }
 
