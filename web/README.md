@@ -89,6 +89,10 @@ The holdings filter shows companies over the guide limit or with a reached price
 **Funding and performance** uses the Mac’s [broker report](../finance/README.md#broker-funding-and-investment-gain).
 Choose two Scalable valuations for investment gain after net funding. With one valuation, the page labels the first-booking estimate.
 Expand a source, year and month to see the recorded activity. Ledger activity alone supplies no gain figure.
+The Scalable chart combines saved balances and [reconstructed values](../finance/README.md#daily-snapshots-and-historical-prices).
+Inspect a date with the slider or expand the monthly table. Estimates never replace saved balances or enter plan comparisons.
+The scheduled `--refresh` run without an explicit URL collects a daily balance when `~/.config/sjel/finance-daily` exists.
+Local collection can succeed even when the server is unreachable. The separate `finance-on-web` setting controls automatic uploads.
 
 **Compare scenarios** in Investments uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
 The [server](src/lib/server/finance/planning.ts) checks the broker dates and missing accounts.

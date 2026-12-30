@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 from datetime import date
-from decimal import Decimal, DecimalException
+from decimal import Decimal
 
 import accounts_file
 import scalable
@@ -14,6 +14,7 @@ from importers import SOURCE_DEFAULT_ACCOUNTS
 from ledger_store import load_vault_ledger
 from networth import snapshots
 from overview import STALE_DAYS
+from price_history import BAD_DATA, Movement, daily_status, reconstruct
 
 BUCKETS = {
     "income:investments:dividends": "dividends",
@@ -89,7 +90,7 @@ def movements(pages, held, day, owner):
             side = item.get("side") or item.get("non_trade_security_transaction_type")
             quantity = Decimal(str(item.get("quantity") or 0))
             isin = item.get("isin")
-            history[item["id"]] = (
+            history[item["id"]] = Movement(
                 booked,
                 item["type"],
                 side,
@@ -115,10 +116,9 @@ def movements(pages, held, day, owner):
                 }
             ):
                 raise ValueError("Unknown securities movement.")
-            sign = 1 if side == "BUY" or side.endswith("_IN") else -1
-            if item["is_cancellation"]:
-                sign *= -1
-            units[isin] += sign * quantity
+            delta = history[item["id"]].change
+            sign = 1 if delta > 0 else -1
+            units[isin] += delta
             if side.startswith("TRANSFER_"):
                 transfers[isin, quantity].append((booked, sign, item.get("custodian")))
             if side.startswith("SWAP_"):
@@ -209,7 +209,7 @@ def continuous(previous, owner, history):
         return False
     # A transfer may be unpriced. Resume after it with a new opening valuation.
     return not any(
-        row[1] == "NON_TRADE_SECURITY_TRANSACTION" or row[0] < previous[2]
+        row.kind == "NON_TRADE_SECURITY_TRANSACTION" or row.day < previous[2]
         for key, row in history.items()
         if key not in old
     )
@@ -234,14 +234,7 @@ def broker_returns(accounts, ledger, today):
             continue
         try:
             owner, history, point, rows = reading(day, folder)
-        except (
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-            AttributeError,
-            DecimalException,
-        ):
+        except BAD_DATA:
             rejected.append(day.isoformat())
             continue
         point["continuous"] = continuous(previous, owner, history)
@@ -280,7 +273,17 @@ def broker_returns(accounts, ledger, today):
         and last["day"] == max(folders).isoformat()
         and (today - date.fromisoformat(last["day"])).days <= STALE_DAYS
     )
+    estimates = None
+    if previous and latest_rows is not None and last:
+        excluded = {
+            date.fromisoformat(p["day"])
+            for p in points
+            if p["series"] == last["series"]
+        }
+        estimates = reconstruct(ledger, previous[1], latest_rows, previous[2], excluded)
     return {
+        "estimates": estimates,
+        "daily": daily_status(ledger) if aliases else None,
         "account": aliases[0] if aliases else None,
         "ready": ready,
         "rejected_days": rejected,
@@ -308,5 +311,11 @@ def cmd_broker_returns(args):
         if point["pairs"]:
             print(f"Assumed internal securities transfers: {point['pairs']}")
         print(f"{point['day']} | estimated gain since {point['since']}: {value}")
+    if estimates := report["estimates"]:
+        print(f"Reconstructed dates: {len(estimates['values'])}")
+        print(
+            f"Price coverage: {estimates['priced']}/{estimates['instruments']} securities"
+        )
+        print(f"Months without valuations: {len(estimates['missing_months'])}")
     print(f"Skipped snapshots: {len(report['rejected_days'])}")
     return 0

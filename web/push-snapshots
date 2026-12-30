@@ -211,6 +211,33 @@ def allocation_summary(report: dict) -> dict:
     }
 
 
+def capture_finance() -> str:
+    """Keep local collection independent of upload success. Never log subprocess data."""
+    try:
+        result = subprocess.run(
+            [
+                "uv",
+                "run",
+                "--directory",
+                str(FINANCE),
+                "python",
+                "finance.py",
+                "broker-daily",
+                "--json",
+            ],
+            capture_output=True,
+            timeout=REFRESH_TIMEOUT,
+        )
+        status = json.loads(result.stdout)
+        if status["state"] == "login":
+            return "Run sc login --local-read-only in your terminal."
+        if result.returncode == 0 and status["state"] in ("saved", "busy"):
+            return ""
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        pass
+    return "Check finance/finance broker-daily on the Mac."
+
+
 def push_finance(url: str, always: bool = True) -> tuple[str, str]:
     """Reads the finance CLI and sends one snapshot. Returns what it did and an error text.
 
@@ -477,6 +504,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Also send read-only Mac services, outdated packages and storage snapshots.",
     )
     args = parser.parse_args(argv)
+    capture_error = ""
+    if (
+        args.refresh
+        and not args.url
+        and FINANCE_SETTING.with_name("finance-daily").is_file()
+    ):
+        capture_error = capture_finance()
+        if capture_error:
+            print(f"broker: {capture_error}", file=sys.stderr)
     films = (
         args.refresh and not args.url and URL_FILE.with_name("film-on-web").is_file()
     )
@@ -486,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, argparse.ArgumentTypeError) as exc:
             parser.error(f"give an address, or write it to {URL_FILE}: {exc}")
     settled, error = apply_answers(args.url)
-    failed = bool(error)
+    failed = bool(error or capture_error)
     if error:
         print(f"answers: {error}", file=sys.stderr)
     for name, file in snapshots(DEFAULT_SECURITY_DIR, STATE).items():

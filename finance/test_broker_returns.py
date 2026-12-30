@@ -1,10 +1,17 @@
 import json
+import os
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from broker_daily import daily
 from broker_returns import broker_returns
+from price_history import archive, filename, prices
+from scalable import BERLIN
 from ledger_store import LEDGER_CSV_COLUMNS
 
 ISIN = "XX0000000001"
@@ -97,6 +104,142 @@ class BrokerReturns(unittest.TestCase):
 
     def report(self):
         return broker_returns(self.config, self.ledger, date(2030, 1, 10))
+
+    def price(self, day=3, currency="EUR", isin=ISIN, close=35):
+        timestamp = f"2030-01-{day:02d}T18:00:00Z"
+        series = {
+            "isin": isin,
+            "timeframe": "max",
+            "source": "consolidated",
+            "currency": currency,
+            "candlesticks": [{"end_time_utc": timestamp, "close": close}],
+        }
+        folder = archive(self.ledger)
+        folder.mkdir(exist_ok=True)
+        path = folder / filename(isin, "max")
+        path.write_text(json.dumps(series))
+        saved = datetime(2030, 1, 10, tzinfo=BERLIN).timestamp()
+        os.utime(path, (saved, saved))
+
+    def test_estimates_only_use_matching_closes_and_preserve_broker_dates(self):
+        self.snapshot(5)
+        self.price()
+        estimate = self.report()["estimates"]
+        self.assertEqual(
+            estimate["values"],
+            [{"day": "2030-01-03", "securities": 7000, "cash": 3100}],
+        )
+        for kwargs in ({"currency": "USD"}, {"day": 5}, {"close": 0}):
+            self.price(**kwargs)
+            self.assertEqual(self.report()["estimates"]["values"], [])
+
+    def test_empty_days_and_an_unpriced_position_do_not_create_portfolio_values(self):
+        self.items.append(delivery("TRANSFER_IN", "B") | {"isin": "XX0000000002"})
+        self.items.append(
+            delivery("TRANSFER_OUT", "B")
+            | {"isin": "XX0000000002", "last_event_datetime": "2030-01-04T00:00:00Z"}
+        )
+        self.snapshot(6)
+        self.price()
+        self.assertEqual(self.report()["estimates"]["values"], [])
+        self.price(isin="XX0000000002", close=5)
+        self.assertEqual(self.report()["estimates"]["values"][0]["securities"], 8000)
+
+    def test_daily_capture_skips_an_existing_day_and_caches_price_queries(self):
+        self.snapshot(5)
+        now = datetime(2030, 1, 5, 14, tzinfo=BERLIN)
+        calls = []
+
+        def runner(args, **kwargs):
+            self.assertEqual(args[1:3], ["broker", "candlesticks"])
+            calls.append(args)
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "isin": ISIN,
+                        "timeframe": args[args.index("--timeframe") + 1],
+                        "source": "consolidated",
+                        "currency": "EUR",
+                        "candlesticks": [
+                            {"close": "35", "end_time_utc": "2030-01-03T19:00:00Z"}
+                        ],
+                    }
+                ),
+            )
+
+        with patch("broker_daily.fetch") as fetch:
+            self.assertEqual(daily(self.ledger, now, runner)["state"], "saved")
+            self.assertEqual(daily(self.ledger, now, runner)["state"], "saved")
+            fetch.assert_not_called()
+        self.assertEqual(len(calls), 3)
+
+    def test_moving_a_position_between_custodians_leaves_a_gap(self):
+        self.items.extend(
+            [
+                delivery("TRANSFER_OUT", "A")
+                | {"last_event_datetime": "2030-01-03T00:00:00Z"},
+                delivery("TRANSFER_IN", "B")
+                | {"last_event_datetime": "2030-01-05T00:00:00Z"},
+            ]
+        )
+        self.snapshot(7)
+        self.price(day=4)
+        self.assertEqual(self.report()["estimates"]["values"], [])
+
+    def test_midnight_boundary_uses_the_completed_day(self):
+        text = json.dumps(
+            {
+                "isin": ISIN,
+                "timeframe": "one_year",
+                "source": "consolidated",
+                "currency": "EUR",
+                "candlesticks": [
+                    {"close": "12", "end_time_utc": "2030-06-02T22:00:00Z"}
+                ],
+            }
+        )
+        self.assertEqual(list(prices(text, ISIN, "one_year")), [date(2030, 6, 2)])
+
+    def test_daily_capture_publishes_only_a_reconciled_export(self):
+        self.snapshot(2)
+
+        def pending(folder, now, runner):
+            day = now.day
+            self.snapshot(day, balance=31 if day == 3 else 30)
+            source = folder.parent / f"2030-01-{day:02d}T130000"
+            folder.mkdir(exist_ok=True)
+            return {"path": str(source.rename(folder / source.name))}
+
+        with (
+            patch("broker_daily.fetch", side_effect=pending),
+            patch("broker_daily.fill"),
+        ):
+            self.assertEqual(
+                daily(self.ledger, datetime(2030, 1, 3, tzinfo=BERLIN))["state"],
+                "saved",
+            )
+            self.assertEqual(
+                daily(self.ledger, datetime(2030, 1, 4, tzinfo=BERLIN))["state"],
+                "check",
+            )
+        self.assertEqual(
+            [p["day"] for p in self.report()["points"]], ["2030-01-02", "2030-01-03"]
+        )
+
+    def test_expired_session_keeps_previous_valuation_and_reports_login(self):
+        self.snapshot(3)
+        now = datetime(2030, 1, 4, 17, tzinfo=BERLIN)
+
+        def runner(*args, **kwargs):
+            return SimpleNamespace(
+                returncode=20, stdout='{"error":{"code":"no_session"}}'
+            )
+
+        self.assertEqual(daily(self.ledger, now, runner)["state"], "login")
+        report = self.report()
+        self.assertEqual(report["daily"]["state"], "login")
+        self.assertEqual(report["points"][-1]["day"], "2030-01-03")
 
     def test_internal_trades_and_reversals_never_become_withdrawals(self):
         self.items.extend(

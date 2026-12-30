@@ -27,6 +27,12 @@ PAGE_SIZE = "100"
 MAX_PAGES = 500
 
 
+class ScError(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def run_sc(*args, runner=subprocess.run):
     """Return the raw JSON text of one `sc` command. Errors name the command, not its data."""
     try:
@@ -40,9 +46,10 @@ def run_sc(*args, runner=subprocess.run):
             code = json.loads(result.stdout)["error"]["code"]
         except (ValueError, KeyError, TypeError):
             code = "no error code"
-        raise ValueError(
+        raise ScError(
+            code,
             f"`sc {' '.join(args[:2])}` failed (exit {result.returncode}, {code}). "
-            f"If the session ended, run `{LOGIN}` in your own terminal."
+            f"If the session ended, run `{LOGIN}` in your own terminal.",
         )
     return result.stdout
 

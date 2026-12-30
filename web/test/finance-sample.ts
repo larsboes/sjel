@@ -15,6 +15,15 @@ const first = {
 export const sample = {
 	broker_returns: {
 		account: 'broker-a', ready: true, rejected_days: [],
+		daily: { day: '2026-12-28', stage: 'prices', state: 'saved' },
+		estimates: {
+			instruments: 2, priced: 2, missing_months: [],
+			values: [
+				{ day: '2026-11-06', cash: 100000, securities: 3190000 },
+				{ day: '2026-11-13', cash: 100000, securities: 3160000 },
+				{ day: '2026-11-20', cash: 100000, securities: 3300000 }
+			]
+		},
 		points: [first, {
 			...first, ...movement, day: '2026-12-28', continuous: true,
 			deposits: 3070000, trades: -2950000, cash: 104000, securities: 3500000, gain: 554000

@@ -582,6 +582,20 @@ class PushTests(unittest.TestCase):
         ):
             return self.push.main(list(args)), err.getvalue()
 
+    def test_daily_capture_is_local_and_separately_opted_in(self):
+        self.file.with_name("web-url").write_text(self.url)
+        with mock.patch.object(
+            self.push, "capture_finance", return_value=""
+        ) as capture:
+            self.assertEqual(self.run_main("--refresh"), (0, ""))
+            self.file.with_name("finance-daily").touch()
+            self.assertEqual(self.run_main(self.url, "--refresh"), (0, ""))
+            self.assertEqual(self.run_main(), (0, ""))
+            capture.assert_not_called()
+            self.assertEqual(self.run_main("--refresh"), (0, ""))
+            capture.assert_called_once_with()
+        self.assertNotIn("/api/snapshots/finance", [r[0] for r in self.requests])
+
     def test_films_only_on_opted_in_refresh_to_the_configured_server(self):
         self.file.with_name("web-url").write_text(self.url)
         with mock.patch.object(self.push, "push_films", return_value="") as send:

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { observed } from './comparison.js';
 import { monthIndex } from './scenario.js';
 import { finance } from '#lib/server/overview/finance.js';
-import { attribution, brokerHistory, funding, period, plannedFunding, sumActivity } from './returns.js';
+import { attribution, brokerHistory, funding, period, plannedFunding, sumActivity, timeline } from './returns.js';
 
 const start = {
 	day: '2030-01-02', series: 'one', since: '2030-01-01', deposits: 10000, withdrawals: 0,
@@ -16,7 +16,7 @@ const end = {
 const points = [start, end];
 
 test('funding and investment gain explain the full change including uninvested cash', () => {
-	const report = { account: 'fund', ready: true, rejected_days: [], points, books: [] };
+	const report = { account: 'fund', ready: true, rejected_days: [], points, books: [], estimates: null, daily: null };
 	const input = { schema_version: 1, generated: '2030-02-02' };
 	expect(finance(input, '').broker_returns).toBeNull();
 	expect(finance({ ...input, broker_returns: report }, '').broker_returns).toEqual(report);
@@ -26,6 +26,20 @@ test('funding and investment gain explain the full change including uninvested c
 	expect(funding(sumActivity([end]))).toBe(12500);
 	expect(period(points, -1, 1)?.gain).toBe(400);
 	expect(period([{ ...start, gain: null }], -1, 0)?.gain).toBeNull();
+});
+
+test('an estimate never replaces a measured point or mixes different portfolios', () => {
+	const report = {
+		account: 'fund', ready: true, rejected_days: [], books: [], daily: null,
+		points: [{ ...start, day: '2029-01-01', series: 'other' }, ...points],
+		estimates: { priced: 1, instruments: 1, missing_months: [], values: [
+			{ day: start.day, cash: 0, securities: 1 },
+			{ day: '2029-12-01', cash: 300, securities: 1200 }
+		] }
+	};
+	expect(timeline(report).map((p) => [p.day, p.estimated, p.securities])).toEqual([
+		['2029-12-01', true, 1200], [start.day, false, 8000], [end.day, false, 11300]
+	]);
 });
 
 test('a later failed export leaves the month without a performance comparison', () => {

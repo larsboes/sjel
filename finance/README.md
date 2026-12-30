@@ -242,6 +242,33 @@ Each run writes a new folder to `Areas/Finance/<year>/Statements/Scalable/` in t
 - The CSV export and the snapshot use different IDs for trades. Keep one account to one source. The vault ledger uses the snapshot.
 - `sc` returns fractions of a cent. The import rounds each row half-up (checked against a real balance, 2026-12-22).
 
+### Daily snapshots and historical prices
+
+Run `./finance/finance broker-daily` to capture a Scalable valuation and start the price backfill.
+For recurring collection, enable the [hourly job](../web/README.md#finance-and-mac) and run `touch ~/.config/sjel/finance-daily`.
+Move the marker away to pause. Local collection and web uploads have separate switches.
+Use `sc login --local-read-only` in your own terminal when Scalable requires another login.
+
+The [daily job](broker_daily.py) takes the first usable snapshot of each Berlin calendar day while the Mac is awake.
+It accepts a manual export for that day. This is a point in time, not necessarily a market close.
+The job checks the account, cash and units before it moves a new export into the usual list.
+Rejected exports stay under `.daily` beside the snapshots. Check pending orders and the selected portfolio.
+The job can retry later. It never writes ledger rows or places orders.
+
+Each run can fetch a small batch of [Scalable price histories](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/commands.md#portfolio-and-market-data).
+The job starts with long histories, including sold securities, and keeps earlier price files when filling recent gaps.
+The private `Broker history` folder beside the yearly ledger files holds prices and the last job status.
+The job uses `BATCH` and `RETRY_DAYS` in the daily module to limit requests.
+
+Use `./finance/finance broker-returns --json` to inspect `daily`, `estimates.values` and `estimates.missing_months`.
+The [reconstruction](price_history.py) replays the latest reconciled history, starting with zero cash and units.
+It uses the booked day and completed EUR candles for the exact securities held that day.
+It treats an interval ending at local midnight as the previous day.
+Long histories can contain weekly or monthly intervals. Their dates mark the end of each interval.
+A missing close, negative units or a matched transfer in progress leaves a gap.
+Corporate actions, price adjustments and booking times can affect estimates. Compare them with statements.
+Only measured snapshots supply the [gain comparison](#broker-funding-and-investment-gain).
+
 ## Statement coverage
 
 ```sh

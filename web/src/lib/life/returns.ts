@@ -5,7 +5,17 @@ import type { ValueDay } from '#lib/server/finance/history.js';
 type Point = BrokerReturns['points'][number];
 export type Activity = Omit<BrokerReturns['books'][number]['months'][number], 'month'>;
 
-export const total = (p: Point) => p.cash + p.securities;
+export function timeline(report: BrokerReturns) {
+	const series = report.points.at(-1)?.series;
+	const rows = new Map<string, Pick<Point, 'day' | 'cash' | 'securities'> & { estimated: boolean }>();
+	for (const p of report.estimates?.values ?? []) rows.set(p.day, { ...p, estimated: true });
+	for (const p of report.points) {
+		if (p.series === series) rows.set(p.day, { day: p.day, cash: p.cash, securities: p.securities, estimated: false });
+	}
+	return [...rows.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+export const total = (p: Pick<Point, 'cash' | 'securities'>) => p.cash + p.securities;
 export const funding = (p: Activity) => p.deposits - p.withdrawals + p.moved_in - p.moved_out;
 
 export function sumActivity(rows: Activity[]) {

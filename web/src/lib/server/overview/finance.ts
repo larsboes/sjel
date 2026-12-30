@@ -352,6 +352,11 @@ const flows = {
 	dividends: integer, interest: integer, fees: integer, taxes: integer, trades: integer, other: integer
 };
 const brokerReturns = object({
+	daily: optional(nullable(object({ day: text, state: text, stage: text })), null),
+	estimates: optional(nullable(object({
+		instruments: integer, priced: integer, missing_months: list(text),
+		values: list(object({ day: text, cash: integer, securities: integer }))
+	})), null),
 	account: nullable(text), ready: flag, rejected_days: list(text),
 	points: list(object({
 		day: text, series: text, since: text, cash: integer, securities: integer, gain: nullable(integer),
