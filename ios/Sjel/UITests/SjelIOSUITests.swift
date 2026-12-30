@@ -582,10 +582,11 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(packing.label.contains("3 of 6 packed"))
         for _ in 0..<6 where !packing.isHittable { app.swipeUp(velocity: .slow) }
         packing.tap()
-        for _ in 0..<4 { app.swipeUp(velocity: .slow) }
         let open = app.descendants(matching: .any)["4 × Merino Socks, not packed"].firstMatch, packed = app.descendants(matching: .any)["Rain Jacket, packed"].firstMatch
+        for _ in 0..<4 where !open.exists || !open.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(open.appears(within: 5))
         XCTAssertFalse(packed.exists, "Packed lines stay out of the way")
+        app.reach(app.buttons["sjel.trip.packing.packed"])
         app.buttons["sjel.trip.packing.packed"].tap()
         XCTAssertTrue(packed.appears(within: 5))
         capture("trip-packing")
