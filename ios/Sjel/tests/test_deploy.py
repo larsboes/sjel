@@ -124,7 +124,19 @@ class DeployTests(unittest.TestCase):
                 [str(deploy.SHELL / "build-slot"), "--before-simulator"]
             )
 
-    def test_only_lower_priority_for_one_new_simulator_until_it_boots(self):
+    def test_unit_simulator_stays_at_low_priority_until_shutdown(self):
+        with (
+            patch.object(deploy.subprocess, "run") as call,
+            patch.object(deploy, "simulator_hosts", side_effect=[set(), {"5"}]),
+        ):
+            call.return_value.returncode = 0
+            self.assertTrue(deploy.boot_simulator(unit=True))
+        policies = [
+            c.args[0] for c in call.call_args_list if c.args[0][0] == "taskpolicy"
+        ]
+        self.assertEqual(policies, [["taskpolicy", "-b", "-p", "5"]])
+
+    def test_only_lower_priority_for_one_new_ui_simulator_until_it_boots(self):
         with (
             patch.object(deploy.subprocess, "run") as call,
             patch.object(
@@ -160,7 +172,7 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(deploy.unit_tests([]), 65)
             boot.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
-            boot.assert_called_once_with()
+            boot.assert_called_once_with(unit=True)
             call.assert_not_called()
             self.assertEqual(deploy.unit_tests([]), 1)
             call.assert_called_once_with(

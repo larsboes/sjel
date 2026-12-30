@@ -253,7 +253,7 @@ def simulator_hosts() -> set[str]:
     return set(result.stdout.split())
 
 
-def boot_simulator() -> bool:
+def boot_simulator(*, unit: bool = False) -> bool:
     """Return whether this command started the simulator."""
     if subprocess.run([str(SHELL / "build-slot"), "--before-simulator"]).returncode:
         raise DeployError("Simulator startup deferred. Retry after the Mac cools.")
@@ -279,7 +279,8 @@ def boot_simulator() -> bool:
             ["xcrun", "simctl", "bootstatus", SIMULATOR_NAME], capture_output=True
         )
     finally:
-        if host and host in simulator_hosts():
+        # Unit tests shut down their own simulator. Keep background services quiet until then.
+        if host and not unit and host in simulator_hosts():
             subprocess.run(["taskpolicy", "-B", "-p", host], capture_output=True)
     return boot.returncode == 0
 
@@ -526,7 +527,7 @@ def unit_tests(classes: list[str]) -> int:
         [*options, "-only-testing:SjelTests", "build-for-testing"], slot
     ):
         return status
-    started = boot_simulator()
+    started = boot_simulator(unit=True)
     try:
         calm_simulator()
         status = run_tests(
