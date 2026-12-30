@@ -21,6 +21,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unicodedata
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -62,6 +63,11 @@ ITERATIONS = 7000
 PREVIEW_ITERATIONS = 2000
 REFRESH_LIMIT = 250_000
 REFRESH_STEPS = 2400
+REFINE_STEPS = 320
+REFINE_PAUSE = 62
+REFINE_RESUME = 57
+REFINE_STOP = 72
+REFINE_WAIT = 90
 TEST_EVERY = 8
 MIN_FRAMES = 16
 FEW_FRAMES = 60
@@ -1146,7 +1152,12 @@ def random_points(frames: list[Frame], count: int) -> np.ndarray:
 
 
 def prepare_dataset(
-    folder: Path, stage: Path, max_side: int, report: Callable[..., None]
+    folder: Path,
+    stage: Path,
+    max_side: int,
+    report: Callable[..., None],
+    *,
+    refine: bool = False,
 ) -> list[Frame]:
     """Write a small dataset that both trainers read the same way.
 
@@ -1159,10 +1170,14 @@ def prepare_dataset(
             f"{len(frames)} frames are too few to train. The minimum is {MIN_FRAMES}."
         )
     scale = training_size(frames, max_side)
+    capture = room_manifest(folder)
+    matrix = room_from_capture(capture) if refine else np.eye(4)
     (stage / "images").mkdir(parents=True)
 
     def convert(job: tuple[int, Frame]) -> Frame:
         i, frame = job
+        if refine and i % 20 == 0:
+            refinement_temperature()
         image = load_srgb(frame.image)
         size = (max(1, round(frame.width * scale)), max(1, round(frame.height * scale)))
         if abs(image.width * frame.height - image.height * frame.width) > max(
@@ -1180,7 +1195,7 @@ def prepare_dataset(
         sx, sy = size[0] / frame.width, size[1] / frame.height
         return Frame(
             path,
-            frame.pose,
+            matrix @ frame.pose,
             frame.fx * sx,
             frame.fy * sy,
             frame.cx * sx,
@@ -1189,9 +1204,8 @@ def prepare_dataset(
         )
 
     small = []
-    with ThreadPoolExecutor(
-        2 if room_manifest(folder).get("device") == "combined" else 4
-    ) as pool:
+    workers = 2 if capture.get("device") == "combined" else 4
+    with ThreadPoolExecutor(1 if refine else workers) as pool:
         try:
             for i, frame in enumerate(pool.map(convert, enumerate(frames))):
                 small.append(frame)
@@ -1202,19 +1216,25 @@ def prepare_dataset(
             pool.shutdown(cancel_futures=True)
     report("prepare", len(frames), len(frames))
 
-    xyz, rgb = seed_points(folder)
-    if not len(xyz):
-        xyz = random_points(small, RANDOM_SEED_POINTS)
-        rgb = np.full((len(xyz), 3), 128, np.uint8)
-    elif len(xyz) > MAX_SEED_POINTS:
-        pick = np.random.default_rng(0).choice(len(xyz), MAX_SEED_POINTS, replace=False)
-        xyz, rgb = xyz[pick], rgb[pick]
-    gs.write_points(stage / "points.ply", xyz, rgb)
+    if refine:
+        # Keep the trained positions and harmonics in room coordinates. Move only the cameras.
+        shutil.copyfile(folder / "splat.ply", stage / "init.ply")
+    else:
+        xyz, rgb = seed_points(folder)
+        if not len(xyz):
+            xyz = random_points(small, RANDOM_SEED_POINTS)
+            rgb = np.full((len(xyz), 3), 128, np.uint8)
+        elif len(xyz) > MAX_SEED_POINTS:
+            pick = np.random.default_rng(0).choice(
+                len(xyz), MAX_SEED_POINTS, replace=False
+            )
+            xyz, rgb = xyz[pick], rgb[pick]
+        gs.write_points(stage / "points.ply", xyz, rgb)
     write_json(
         stage / "transforms.json",
         {
             "camera_model": "PINHOLE",
-            "ply_file_path": "points.ply",
+            "ply_file_path": "init.ply" if refine else "points.ply",
             "frames": [
                 {
                     "file_path": f"images/{f.image.name}",
@@ -1254,22 +1274,64 @@ def stop_after() -> Iterator[None]:
 
 
 def chip_temperature() -> float | None:
-    if tool := shutil.which("macmon"):
+    places = f"{os.environ.get('PATH', os.defpath)}:{Path.home()}/.cargo/bin"
+    if tool := shutil.which("macmon", path=places):
         try:
             line = subprocess.run(
-                [tool, "pipe", "-s", "1"], capture_output=True, timeout=4
+                [tool, "pipe", "-i", "500", "-s", "1"],
+                capture_output=True,
+                timeout=3,
+                check=True,
             ).stdout
-            return max(t for t in json.loads(line)["temp"].values() if t)
+            values = json.loads(line)["temp"].values()
+            return max(
+                t
+                for t in values
+                if isinstance(t, (int, float)) and math.isfinite(t) and t > 5
+            )
         except (
             OSError,
             ValueError,
             TypeError,
             KeyError,
             AttributeError,
-            subprocess.TimeoutExpired,
+            subprocess.SubprocessError,
         ):
             pass
     return None
+
+
+def refinement_temperature(process=None, done=None) -> None:
+    """Pause only this job. The caller kills and reaps a stopped trainer on any failure."""
+    deadline = time.monotonic() + REFINE_WAIT
+    paused = False
+    while True:
+        temperature = chip_temperature()
+        if temperature is None:
+            raise CaptureError(
+                "Refinement needs a live chip temperature. Check macmon and try again."
+            )
+        if temperature >= REFINE_STOP:
+            raise CaptureError(
+                f"Stopped refinement at {temperature:.1f} °C. Let the Mac cool."
+            )
+        if not paused:
+            if temperature < REFINE_PAUSE:
+                return
+            if process:
+                process.send_signal(signal.SIGSTOP)
+            paused = True
+            print("Pausing refinement to cool the Mac.", file=sys.stderr, flush=True)
+        if temperature <= REFINE_RESUME:
+            if process:
+                process.send_signal(signal.SIGCONT)
+            return
+        if time.monotonic() >= deadline:
+            raise CaptureError("The Mac did not cool in time. Try again later.")
+        if done is None:
+            time.sleep(1)
+        elif done.wait(1):
+            return
 
 
 def run_trainer(
@@ -1281,17 +1343,27 @@ def run_trainer(
     folder: Path | None = None,
     *,
     cool: bool = False,
+    refining: bool = False,
 ) -> None:
     """Run a trainer, pass on each line, and stop it when this process stops or memory runs low."""
     process = None
     done, low_memory = threading.Event(), threading.Event()
+    heat_error = None
 
     def watch() -> None:
-        while not done.wait(WATCH_SECONDS):
+        nonlocal heat_error
+        while not done.wait(0.25 if refining else WATCH_SECONDS):
             if free_memory_percent() < MIN_FREE_PERCENT:
                 low_memory.set()
                 process.kill()
                 return
+            if refining:
+                try:
+                    refinement_temperature(process, done)
+                except CaptureError as error:
+                    heat_error = error
+                    process.kill()
+                    return
             if cool and (chip_temperature() or 0) >= 65 and not done.is_set():
                 print("Pausing Brush to cool the Mac.", file=sys.stderr, flush=True)
                 process.send_signal(signal.SIGSTOP)
@@ -1302,6 +1374,9 @@ def run_trainer(
                 finally:
                     process.send_signal(signal.SIGCONT)
 
+    if refining:
+        refinement_temperature()
+    watcher = threading.Thread(target=watch, daemon=True)
     try:
         with stop_after():
             process = subprocess.Popen(
@@ -1315,7 +1390,7 @@ def run_trainer(
                 # A trainer that outlives this process keeps the lock, so no second one starts beside it.
                 pass_fds=() if lock is None else (lock,),
             )
-        threading.Thread(target=watch, daemon=True).start()
+        watcher.start()
         with log.open("w") as out:
             for line in process.stdout:
                 out.write(line)
@@ -1325,13 +1400,20 @@ def run_trainer(
         done.set()
         if process:
             if process.poll() is None:
-                process.terminate()
+                if refining:
+                    process.kill()  # SIGTERM cannot stop a suspended process.
+                else:
+                    process.terminate()
                 try:
                     process.wait(10)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
             process.stdout.close()
+        if refining and watcher.is_alive():
+            watcher.join()
+    if heat_error:
+        raise heat_error
     if code and low_memory.is_set():
         raise CaptureError(
             "Stopped the training, because the Mac ran low on memory. "
@@ -1400,13 +1482,41 @@ def brush_command(dataset: Path, output: Path, iterations: int) -> list[str]:
     ]
 
 
-def train_brush(job: Job) -> None:
+def refine_options(count: int, frozen: bool) -> list[str]:
+    """Disable growth, replacement and position noise. A frozen pass only measures the seed."""
+    args = [
+        "--max-splats",
+        str(count),
+        "--refine-every",
+        str(REFINE_STEPS + 1),
+        "--growth-stop-iter",
+        "0",
+        "--mean-noise-weight",
+        "0",
+    ]
+    rates = {
+        "mean": "2e-6",
+        "mean-end": "2e-7",
+        "coeffs-dc": "5e-4",
+        "opac": "2e-3",
+        "scale": "1e-3",
+        "scale-end": "5e-4",
+        "rotation": "2e-4",
+    }
+    for name, rate in rates.items():
+        args.extend([f"--lr-{name}", "1e-30" if frozen else rate])
+    return args
+
+
+def train_brush(job: Job, *, refine_count: int = 0) -> None:
     def progress(line: str) -> None:
         if match := re.search(r"Refine iter (\d+), (\d+) splats", line):
             job.report("train", int(match[1]), job.iterations, splats=int(match[2]))
 
     command = brush_command(job.dataset, job.output, job.iterations)
-    if job.refreshing:
+    if refine_count:
+        command.extend(refine_options(refine_count, job.iterations == 1))
+    elif job.refreshing:
         command.extend(
             [
                 "--max-splats",
@@ -1427,7 +1537,14 @@ def train_brush(job: Job) -> None:
     BRUSH_CACHE.mkdir(parents=True, exist_ok=True)
     verbose = {"RUST_LOG": "warn,brush_cli=info"}
     run_trainer(
-        command, log, progress, job.lock, verbose, BRUSH_CACHE, cool=job.refreshing
+        command,
+        log,
+        progress,
+        job.lock,
+        verbose,
+        BRUSH_CACHE,
+        cool=job.refreshing,
+        refining=bool(refine_count),
     )
     evaluated = job.output / f"eval_{job.iterations}"
     if not job.ply.is_file() or not evaluated.is_dir():
@@ -1513,11 +1630,16 @@ def keep_version(folder: Path) -> Path | None:
         raise CaptureError(
             "The current splat is incomplete. Check its files before replacing it."
         )
+    return save_version(folder, folder)
+
+
+def save_version(folder: Path, source: Path) -> Path:
+    """Add a complete pair to history without changing the active view."""
     history = folder / "Splats"
     if history.is_symlink():
         raise CaptureError("The splat history must be a local folder.")
     history.mkdir(exist_ok=True)
-    saved = history / version_id(folder)
+    saved = history / version_id(source)
     if saved.exists() or saved.is_symlink():
         if (
             not local_pair(saved)
@@ -1530,8 +1652,8 @@ def keep_version(folder: Path) -> Path | None:
     with tempfile.TemporaryDirectory(dir=history, prefix=".saving-") as stage:
         pair = Path(stage) / "pair"
         pair.mkdir()
-        for name in files:
-            (pair / name).hardlink_to(folder / name)
+        for name in ("splat.ply", "splat.json"):
+            (pair / name).hardlink_to(source / name)
         pair.rename(saved)
     return saved
 
@@ -1590,6 +1712,87 @@ def restore(root: Path, folder: Path, key: str) -> dict:
             shutil.copyfile(source, copy)
             publish(folder, copy, manifest)
         return {"active": key, "splat": manifest}
+
+
+def refine(root: Path, folder: Path, report: Callable[..., None]) -> dict:
+    """Compare one short pass with two frozen measurements on the same frames."""
+    with exclusive(root, "train", "Another training is running") as lock:
+        capture = verify_room(folder)
+        active = splat_manifest(folder) if local_pair(folder) else None
+        if not active or any(
+            active.get(k) != expected or capture.get(k) != expected
+            for k, expected in (
+                ("flat", nfc(folder.parent.name)),
+                ("stamp", nfc(folder.name)),
+            )
+        ):
+            raise CaptureError(
+                "Refinement needs a complete active splat for this capture."
+            )
+        count = active.get("splat_count")
+        if not isinstance(count, int) or not 0 < count <= REFRESH_LIMIT:
+            raise CaptureError(f"Refinement needs 1 to {REFRESH_LIMIT} splats.")
+        brush_binary()
+        choose_trainer(folder, "brush", read_frames(folder), MAX_SIDE)
+        if shutil.disk_usage(root).free < SPARE_DISK_BYTES:
+            raise CaptureError("Less than 5 GB of disk space is free")
+        refinement_temperature()
+        source = version_id(folder)
+        with tempfile.TemporaryDirectory(prefix=".train-", dir=root) as temp:
+            dataset = Path(temp) / "dataset"
+            frames = prepare_dataset(folder, dataset, MAX_SIDE, report, refine=True)
+            if len(gs.read_splats(dataset / "init.ply")) != count:
+                raise CaptureError("The active splat count differs from its manifest.")
+            expected = {f.image.name for f in frames[::TEST_EVERY]}
+            scores = []
+            for index, steps in enumerate((1, 1, REFINE_STEPS)):
+                phase = "refine" if index == 2 else "baseline"
+                job = Job(dataset, Path(temp) / str(index), steps, False, lock, report)
+                job.renders.mkdir(parents=True)
+                report(phase, 0, steps)
+                train_brush(job, refine_count=count)
+                actual = {f.name for f in job.renders.glob("*.png")}
+                if actual != expected:
+                    raise CaptureError("Brush used a different evaluation split.")
+                score = held_out_psnr(dataset, job.renders)
+                scores.append(score)
+                report(phase, steps, steps, psnr=round(score, 4))
+                if steps == 1:
+                    shutil.rmtree(job.output)
+            refinement_temperature()
+            if len(gs.read_splats(job.ply)) != count:
+                raise CaptureError(
+                    "Brush changed the splat count. No version was saved."
+                )
+            if version_id(folder) != source:
+                raise CaptureError("The active splat changed. Try again.")
+            first, second, candidate = scores
+            gain = candidate - max(first, second)
+            result = {
+                "source_version": source,
+                "comparison_views": len(expected),
+                "baseline_psnr": [round(first, 4), round(second, 4)],
+                "refine_psnr": round(candidate, 4),
+                "gain_db": round(gain, 4),
+            }
+            if gain <= max(0.01, abs(first - second)):
+                return result | {
+                    "saved_version": None,
+                    "warnings": ["No clear improvement. No version was saved."],
+                }
+            manifest = {
+                "format": SPLAT_FORMAT,
+                "flat": capture["flat"],
+                "stamp": capture["stamp"],
+                "trainer": TRAINERS["brush"][0],
+                "iterations": REFINE_STEPS,
+                "splat_count": count,
+                **result,
+            }
+            job.ply.rename(job.output / "splat.ply")
+            write_json(job.output / "splat.json", manifest)
+            saved = save_version(folder, job.output)
+            return result | {"saved_version": saved.name}
 
 
 def refresh(root: Path, flat: str | None, report: Callable[..., None]) -> dict:
@@ -1822,6 +2025,10 @@ def parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("versions", "list the current and previous trainings"),
         ("restore", "activate a saved training"),
+        (
+            "refine",
+            "try a short Brush pass and save a better version without activating it",
+        ),
     ):
         p = commands.add_parser(name, parents=[shared], help=help_text)
         p.add_argument("flat")
@@ -1915,8 +2122,11 @@ def show(command: str, result: dict) -> None:
         for row in result["versions"]:
             data = row["splat"]
             label = "active" if row["active"] else "saved"
+            score = data.get(
+                "refine_psnr", data.get("refresh_psnr", data.get("held_out_psnr", "?"))
+            )
             print(
-                f"{label:<8}{row['id']}  {data.get('trainer', '?')}  {data.get('iterations', '?')} steps  {data.get('splat_count', '?')} splats  {data.get('held_out_psnr', '?')} dB"
+                f"{label:<8}{row['id']}  {data.get('trainer', '?')}  {data.get('iterations', '?')} steps  {data.get('splat_count', '?')} splats  {score} dB"
             )
         if not result["versions"]:
             print("No trained view")
@@ -1982,6 +2192,8 @@ def run_command(args: argparse.Namespace) -> tuple[dict, int]:
     if args.command == "check":
         return check_room(folder, vault_root()), 0
     os.nice(10)
+    if args.command == "refine":
+        return refine(root, folder, report), 0
     return train(root, folder, args.trainer, args.iterations, args.preview, report), 0
 
 
@@ -1998,7 +2210,7 @@ def stop(number: int, _frame: object) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    if args.command == "refresh" and not os.environ.get("SJEL_BUILD_SLOT"):
+    if args.command in ("refresh", "refine") and not os.environ.get("SJEL_BUILD_SLOT"):
         slot = Path(__file__).resolve().parents[1] / "shell/build-slot"
         return subprocess.call(
             [

@@ -707,6 +707,196 @@ class CaptureTests(TemporaryRoot):
             self.assertEqual(call("pull")[0], rc.EXIT_NO_PHONE)
 
 
+class RefineTests(TemporaryRoot):
+    def setUp(self) -> None:
+        super().setUp()
+        self.folder = self.root / "Rooms" / "Flat" / "Walk"
+        images = self.folder / "images"
+        images.mkdir(parents=True)
+        frames = []
+        for i in range(rc.MIN_FRAMES):
+            path = images / f"{i}.png"
+            Image.new("RGB", (8, 8), (i, i, i)).save(path)
+            frames.append(
+                dict(
+                    file_path=f"images/{path.name}", transform_matrix=np.eye(4).tolist()
+                )
+            )
+        rc.write_json(
+            self.folder / "transforms.json",
+            dict(frames=frames, fl_x=6, fl_y=6, cx=4, cy=4, w=8, h=8),
+        )
+        names = dict(flat="Flat", stamp="Walk")
+        rc.write_json(
+            self.folder / "capture.json",
+            dict(
+                **names,
+                format=rc.ROOM_FORMAT,
+                frame_count=len(frames),
+                room_from_capture=synthetic.room_from_capture().T.ravel().tolist(),
+            ),
+        )
+        rc.write_json(
+            self.folder / "splat.json",
+            dict(**names, format=rc.SPLAT_FORMAT, splat_count=50),
+        )
+        gs.write_splats(self.folder / "splat.ply", some_splats())
+        self.active = rc.version_id(self.folder)
+        self.calls = []
+        self.errors = [10, 10, 7]
+        self.output_count = 50
+        for name, value in (
+            ("free_memory", 10**12),
+            ("free_memory_percent", 100),
+            ("chip_temperature", 52),
+            ("brush_binary", "brush"),
+        ):
+            self.enterContext(mock.patch.object(rc, name, return_value=value))
+        self.enterContext(mock.patch.object(rc, "BRUSH_CACHE", self.root / "cache"))
+
+    def brush(self, command, log, _line, lock, *_args, **kwargs):
+        self.assertTrue(kwargs["refining"])
+        self.assertIsNotNone(lock)
+        args = command[2:]
+        args.remove("--eval-save-to-disk")
+        options = dict(zip(args[::2], args[1::2], strict=True))
+        self.assertEqual(options["--eval-split-every"], "8")
+        self.assertEqual(options["--mean-noise-weight"], "0")
+        self.assertEqual(options["--growth-stop-iter"], "0")
+        self.assertEqual(options["--max-splats"], "50")
+        self.assertGreater(int(options["--refine-every"]), rc.REFINE_STEPS)
+        steps = int(options["--total-steps"])
+        self.assertEqual(steps, 1 if len(self.calls) < 2 else rc.REFINE_STEPS)
+        for key in (
+            "mean",
+            "mean-end",
+            "coeffs-dc",
+            "opac",
+            "scale",
+            "scale-end",
+            "rotation",
+        ):
+            rate = float(options[f"--lr-{key}"])
+            if steps == 1:
+                self.assertEqual(rate, 1e-30)
+            else:
+                self.assertTrue(1e-30 < rate < 0.01)
+        dataset = Path(command[1])
+        self.assertEqual(
+            (dataset / "init.ply").read_bytes(),
+            (self.folder / "splat.ply").read_bytes(),
+        )
+        self.assertFalse((dataset / "points.ply").exists())
+        frames = rc.read_frames(dataset)
+        np.testing.assert_allclose(frames[0].pose, synthetic.room_from_capture())
+        self.calls.append([frame.image.stat().st_ino for frame in frames])
+        renders = log.parent / f"eval_{steps}"
+        renders.mkdir()
+        err = self.errors[len(self.calls) - 1]
+        for frame in frames[::8]:
+            with Image.open(frame.image) as image:
+                image.point(lambda n: n + err).save(renders / frame.image.name)
+        gs.write_splats(log.parent / "raw.ply", some_splats(self.output_count))
+
+    def run_refine(self):
+        with mock.patch.object(rc, "run_trainer", side_effect=self.brush):
+            return rc.refine(self.root, self.folder, quiet)
+
+    def test_saves_only_a_better_alternative_with_one_dataset(self):
+        result = self.run_refine()
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.calls, [self.calls[0]] * 3)
+        self.assertEqual(result["comparison_views"], 2)
+        self.assertEqual(result["baseline_psnr"][0], result["baseline_psnr"][1])
+        self.assertGreater(result["gain_db"], 3)
+        self.assertEqual(rc.version_id(self.folder), self.active)
+        self.assertEqual(len(rc.versions(self.folder)), 2)
+        candidate = result["saved_version"]
+        self.assertEqual(
+            rc.restore(self.root, self.folder, candidate)["active"], candidate
+        )
+        rc.restore(self.root, self.folder, self.active)
+        self.assertEqual(rc.version_id(self.folder), self.active)
+
+    def test_inconclusive_comparison_does_not_save(self):
+        self.errors = [14, 10, 9]
+        self.assertIsNone(self.run_refine()["saved_version"])
+        self.assertEqual(len(rc.versions(self.folder)), 1)
+        self.assertEqual(rc.version_id(self.folder), self.active)
+
+    def test_count_change_and_busy_lock_do_not_replace_active(self):
+        with rc.exclusive(self.root, "train", "busy"), self.assertRaises(rc.BusyError):
+            self.run_refine()
+        self.output_count = 51
+        with self.assertRaisesRegex(rc.CaptureError, "changed the splat count"):
+            self.run_refine()
+        self.assertEqual(rc.version_id(self.folder), self.active)
+        self.assertEqual(list(self.root.glob(".train-*")), [])
+
+    def test_pause_resume_deadline_and_emergency_stop(self):
+        process = mock.Mock()
+        with (
+            mock.patch.object(rc, "chip_temperature", side_effect=[62, 59, 57]),
+            mock.patch.object(rc.time, "sleep"),
+        ):
+            rc.refinement_temperature(process)
+        self.assertEqual(
+            process.send_signal.call_args_list,
+            [mock.call(signal.SIGSTOP), mock.call(signal.SIGCONT)],
+        )
+        with (
+            mock.patch.object(rc, "chip_temperature", return_value=63),
+            mock.patch.object(rc, "REFINE_WAIT", 0),
+            self.assertRaisesRegex(rc.CaptureError, "cool in time"),
+        ):
+            rc.refinement_temperature(process)
+        for temperature in (None, 72):
+            with (
+                mock.patch.object(rc, "chip_temperature", return_value=temperature),
+                self.assertRaises(rc.CaptureError),
+            ):
+                self.run_refine()
+        self.assertEqual(self.calls, [])
+
+    def test_extra_evaluation_frame_stops_comparison(self):
+        def wrong_split(*args, **kwargs):
+            self.brush(*args, **kwargs)
+            (args[1].parent / "eval_1" / "00001.png").touch()
+
+        with (
+            mock.patch.object(rc, "run_trainer", side_effect=wrong_split),
+            self.assertRaisesRegex(rc.CaptureError, "evaluation split"),
+        ):
+            rc.refine(self.root, self.folder, quiet)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(rc.version_id(self.folder), self.active)
+        self.assertEqual(list(self.root.glob(".train-*")), [])
+
+    def test_refine_command_uses_the_build_slot(self):
+        args = ["refine", "Flat", "Walk", "--json"]
+        with (
+            mock.patch.dict(os.environ, {"SJEL_BUILD_SLOT": ""}),
+            mock.patch.object(rc.subprocess, "call", return_value=3) as call,
+        ):
+            self.assertEqual(rc.main(args), 3)
+        command = call.call_args.args[0]
+        self.assertEqual(command[0].name, "build-slot")
+        self.assertEqual(command[-len(args) :], args)
+
+    def test_loss_of_readings_kills_a_running_child(self):
+        with (
+            mock.patch.object(rc, "chip_temperature", side_effect=[55, None]),
+            self.assertRaisesRegex(rc.CaptureError, "macmon"),
+        ):
+            rc.run_trainer(
+                [sys.executable, "-c", "import time; time.sleep(4)"],
+                self.root / "log",
+                quiet,
+                None,
+                refining=True,
+            )
+
+
 class SetupTests(TemporaryRoot):
     def test_installs_only_an_archive_with_the_pinned_hash(self) -> None:
         archive = self.root / "a.tar.xz"

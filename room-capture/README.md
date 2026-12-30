@@ -25,7 +25,8 @@ Run them in `room-capture/` as `uv run --locked room_capture.py …`.
 | `combine <flat> [--save YYYY-MM-DD_HHMM]` | Check all scans of one flat. Save a separate combined capture and plan only with `--save`. |
 | `refresh [<flat>] [--pull]` | Optionally pull new captures, combine them and update an existing splat. Skip unchanged inputs. |
 | `train <flat> <stamp>` | Saves the old pair, writes `splat.ply`, then `splat.json` |
-| `versions <flat> <stamp>` | Lists the active and saved views with their IDs, trainer, steps, splat count and held-out PSNR |
+| `refine <flat> <stamp>` | Compare a short Brush pass with the active view. Save a better version without activating it. |
+| `versions <flat> <stamp>` | Lists the active and saved views with their IDs, trainer, steps, splat count and PSNR |
 | `restore <flat> <stamp> <id>` | Checks the saved pair, saves the current pair and makes the chosen view active |
 
 `train` accepts `--trainer msplat|brush`, `--iterations <n>` and `--preview` (small images, few iterations).
@@ -79,6 +80,27 @@ When available, macmon pauses Brush during hot intervals. The memory guard still
 If interrupted, repeat the command. It reuses the saved alignment. A completed refresh needs no second run.
 The refresh score can include views seen during earlier training. Compare it only on the same input set.
 Keep the older scan for comparison. The new one lives beside it.
+
+## Try a refinement without changing the active view
+
+Run `uv run --locked room_capture.py refine "<flat>" <stamp> --json` in `room-capture/`.
+The command takes the build slot and the training lock. It needs Brush, macmon, the original photos and an active view with at most 250,000 splats.
+It never sends a view to the web.
+
+One worker prepares the images once. The cameras move into room coordinates. Brush starts each pass from the same copy of the active view.
+It measures two one-step baselines with negligible learning rates. Then it runs 320 steps with low learning rates.
+The command disables growth and position noise. It rejects a change in the splat count.
+
+All three passes reserve every eighth photo, starting with the first. The command checks the comparison filenames.
+`baseline_psnr` and `refine_psnr` give the mean scores on those photos in dB. Earlier training may have used some of the same photos.
+Use these scores to compare the passes on this capture. A higher score does not guarantee a sharper view from another angle.
+
+The command saves a version only when `gain_db` over the better baseline exceeds both 0.01 dB and the difference between the baselines.
+Then `saved_version` gives its ID. Otherwise it is null. The active files stay in place.
+To activate that version later, use `restore <flat> <stamp> <id>`. Use `source_version` to restore the previous view.
+
+At 62 °C the command pauses and waits up to 90 seconds for 57 °C.
+It stops at 72 °C, when macmon cannot read the temperature, or when the wait expires.
 
 ## Data
 
