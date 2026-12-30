@@ -40,7 +40,7 @@ public struct EventsPage: View {
         }
         .animation(.smooth, value: book.records)
         .refreshable { await book.refresh() }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             VStack(spacing: SjelSpacing.xs) {
                 RecordBookBar(book)
                 if book.isEditable { linkBar }

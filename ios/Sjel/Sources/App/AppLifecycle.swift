@@ -19,6 +19,7 @@ struct AppLifecycle: ViewModifier {
             services.readVault()
             Task { await services.restoreArrivalMonitor() }
             services.connectNightAndWatch()
+            services.alerts.follow(services.plan.tasks)
         }
         .task {
             guard !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
@@ -39,7 +40,8 @@ struct AppLifecycle: ViewModifier {
             guard scenePhase == .active else { return }
             async let trips: Void = services.loadTrips()
             async let homelabAndFeed: Void = services.refreshHomelabAndFeedIfOld()
-            _ = await (trips, homelabAndFeed)
+            async let plan: Void = services.plan.refresh()
+            _ = await (trips, homelabAndFeed, plan)
             // Today can stay open all morning.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(TodayFeedModel.retryAge * 2), tolerance: .seconds(10))
@@ -62,12 +64,14 @@ struct AppLifecycle: ViewModifier {
                 services.startSync()
             } else if phase == .background {
                 services.saveBeforeSuspension()
+                TaskAlerts.askForBackgroundTime()
             }
         }
         .task { services.startSync() }
         .environment(services.sync)
         .environment(services.trips)
         .environment(services.hold)
+        .environment(services.plan)
     }
 
     /// The Live Activity and the Watch follow the player and the night.

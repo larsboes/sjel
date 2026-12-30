@@ -20,6 +20,7 @@ struct SoundscapeWidgetBundle: WidgetBundle {
         SoundscapeFocusBlockControl()
         SoundscapeFlowControl()
         SjelMoodCheckInControl()
+        SjelCaptureControl()
     }
 }
 

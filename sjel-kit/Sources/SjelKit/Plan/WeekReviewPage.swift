@@ -62,7 +62,7 @@ public struct WeekReviewPage: View {
         }
         .buttonStyle(.borderless)
         .animation(reduceMotion ? nil : .smooth, value: review)
-        .safeAreaInset(edge: .bottom) { if tasks.last != nil || tasks.problem != nil { RecordBookBar(tasks) } else { RecordBookBar(events) } }
+        .safeAreaBar(edge: .bottom) { if tasks.last != nil || tasks.problem != nil { RecordBookBar(tasks) } else { RecordBookBar(events) } }
         .task {
             async let one: Void = tasks.open()
             async let two: Void = events.open()

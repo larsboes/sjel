@@ -89,8 +89,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: $(SJEL_DISPLAY_NAME)
         INFOPLIST_KEY_NSAppleEventsUsageDescription: "$(SJEL_DISPLAY_NAME) sends Apple Events to Music to read playlists, verify imports, and sort tracks."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "$(SJEL_DISPLAY_NAME) connects to paired Sony headphones over Bluetooth RFCOMM to adjust Noise Cancelling and Ambient Sound."
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows your next events on Today and reads your calendars to find duplicates and possible moves. It does not change events."
-        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows reminders due today on Today and marks one done when you ask."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows your next events on Today and reads your calendars to find duplicates and possible moves. It adds a task or an event to the calendar you choose when you click Add."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows reminders due today on Today, marks one done when you ask, and copies the lists you choose into your tasks."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "$(SJEL_DISPLAY_NAME) compares photos and exports selected copies to your trip journal or creates albums only when you confirm. It never edits or deletes original photos."
   SjelWidget:
     type: app-extension

@@ -76,6 +76,11 @@ public struct TodayFeed: HomelabAnswer, Codable, Equatable {
                   parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else { return nil }
             return file
         }
+        /// The ID of the task in the web app. Nil for a task in a note.
+        public var record: String? {
+            guard let url, ["http", "https"].contains(url.scheme?.lowercased()), url.pathComponents.dropLast().last == "tasks", UUID(uuidString: url.lastPathComponent) != nil else { return nil }
+            return url.lastPathComponent.lowercased()
+        }
         public init(title: String, project: String, url: URL? = nil, due: String? = nil, doing: Bool = false) {
             (self.title, self.project, self.url, self.due, self.doing) = (title, project, url, due, doing)
         }

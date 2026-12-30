@@ -25,6 +25,7 @@ struct AppSheetView: View {
             page("Close", onClose: { services.vaultContents.reload(services.vault) }) {
                 CaptureView(tray: services.captureTray, camera: services.captureCamera, flats: services.vaultContents.flats, support: .here)
             }
+        case .quick: QuickCaptureSheet()
         case .checkIn(let mood):
             MoodCheckInSheet(store: services.reflect, initialMood: mood)
         case .ticket(let file):

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.github.larsboes.sjel.tasks</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -51,7 +55,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect to your VanMoof S3 or X3 to read and change bike settings.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>$(SJEL_DISPLAY_NAME) shows your next events on Today and in its widgets, and moves the sleep alarm earlier when your first event needs it.</string>
+	<string>$(SJEL_DISPLAY_NAME) shows your next events on Today and in its widgets, moves the sleep alarm earlier when your first event needs it, and adds a task or an event to the calendar you choose when you tap Add.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan rooms and items, and photograph items and documents for your vault.</string>
 	<key>NSHealthShareUsageDescription</key>
@@ -79,6 +83,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

@@ -55,7 +55,7 @@ public struct ReminderImport: Sendable, Equatable {
     }
 
     /// A UUID made of the ID of the reminder (version 5 format).
-    static func id(_ reminder: String) -> UUID {
+    public static func id(_ reminder: String) -> UUID {
         var bytes = Array(Insecure.SHA1.hash(data: Data("sjel.reminder:\(reminder)".utf8)).prefix(16))
         bytes[6] = bytes[6] & 0x0F | 0x50
         bytes[8] = bytes[8] & 0x3F | 0x80

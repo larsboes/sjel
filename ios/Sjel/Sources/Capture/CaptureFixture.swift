@@ -29,9 +29,12 @@ enum CaptureFixture {
         ]))
         let places = SampleRecordServer(SharedRecord(id: "pier", name: "Salt Pier", revision: "1",
                                                       fields: ["kind": "landmark", "summary": "Along the boardwalk"]))
+        let plan = PlanSample.send([.tasks: PlanSample.tasks(), .events: PlanSample.events()])
         return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString)) { request in
-            let server = request.url?.lastPathComponent == "places" ? places : items
-            return try await server.send(request)
+            let parts = request.url?.pathComponents ?? []
+            if parts.contains("places") { return try await places.send(request) }
+            // An undo names no kind. Only the plan pages of a UI test use it.
+            return try await (parts.contains("items") ? items.send : plan)(request)
         }
     }
 

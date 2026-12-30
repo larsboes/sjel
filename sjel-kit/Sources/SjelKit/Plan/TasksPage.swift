@@ -17,12 +17,14 @@ public struct TasksPage: View {
     let note: (String) throws -> Void
     /// Shows the free time for a task. Nil hides the command.
     let slots: ((PlanTask) -> AnyView)?
+    /// Tasks that another place owns, such as the notes of a project.
+    let extra: AnyView?
 
     private enum Folded: Hashable { case later, ideas, closed }
 
     /// - Parameter note: writes a line that is no task into the vault.
-    public init(_ book: RecordBook, goals: [SharedRecord] = [], hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil) {
-        (self.book, self.goals, self.hour, _chosen, self.note, self.slots) = (book, goals, hour, chosen, note, slots)
+    public init(_ book: RecordBook, goals: [SharedRecord] = [], hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
+        (self.book, self.goals, self.hour, _chosen, self.note, self.slots, self.extra) = (book, goals, hour, chosen, note, slots, extra)
     }
 
     public var body: some View {
@@ -33,6 +35,7 @@ public struct TasksPage: View {
             if !lists.now.isEmpty { Section("Now") { rows(lists.now, now) } }
             if !lists.next.isEmpty { Section("Next") { rows(lists.next, now) } }
             if lists.now.isEmpty, lists.next.isEmpty { Section { quiet(lists) } }
+            if search.isEmpty, project == nil, let extra { extra }
             folded("Later", .later, lists.later, now)
             folded("Ideas", .ideas, lists.ideas, now)
             folded("Done", .closed, Array(lists.closed.prefix(50)), now, count: lists.closed.count)
@@ -41,7 +44,7 @@ public struct TasksPage: View {
         .animation(.smooth, value: lists)
         .searchable(text: $search, prompt: "Tasks and ideas")
         .refreshable { await book.refresh() }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             VStack(spacing: SjelSpacing.xs) {
                 RecordBookBar(book)
                 if book.isEditable { CaptureBar(text: $text, kind: $kind, save: save).padding(.horizontal, SjelSpacing.l).padding(.bottom, SjelSpacing.s) }

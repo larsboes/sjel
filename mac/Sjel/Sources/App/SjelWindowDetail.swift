@@ -59,6 +59,12 @@ extension SjelWindow {
                 actions: MacCardInbox.actions
             )
             .navigationTitle("Today")
+        case .plan:
+            MacTasksPage()
+        case .weekReview:
+            MacWeekPage { showWeeklySweep = true }
+        case .events:
+            MacEventsPage()
         case .photoReview:
             PhotoWorkspace().navigationTitle("Photo Review")
         case .calendarReview:

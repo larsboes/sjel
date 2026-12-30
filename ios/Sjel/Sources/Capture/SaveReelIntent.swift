@@ -23,10 +23,10 @@ struct SaveReelIntent: AppIntent {
 struct SjelShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: CaptureToInboxIntent(),
-            phrases: ["Capture in \(.applicationName)", "Capture to \(.applicationName) Inbox"],
+            intent: CaptureIntent(),
+            phrases: ["Capture in \(.applicationName)", "New task in \(.applicationName)", "New idea in \(.applicationName)"],
             shortTitle: "Capture",
-            systemImageName: "tray.and.arrow.down"
+            systemImageName: "plus.circle"
         )
         AppShortcut(
             intent: LogToJournalIntent(),

@@ -5,12 +5,13 @@ import Foundation
 @MainActor
 final class GlobalHotkeyManager {
     enum Key {
-        case p, a
+        case p, a, n
 
         fileprivate var carbonKeyCode: UInt32 {
             switch self {
             case .p: UInt32(kVK_ANSI_P)
             case .a: UInt32(kVK_ANSI_A)
+            case .n: UInt32(kVK_ANSI_N)
             }
         }
     }

@@ -10,7 +10,8 @@ import SwiftUI
 final class TaskTicks {
     struct Finished {
         let task: TodayFeed.Task
-        let previous: TaskNoteEdit.Fields
+        /// Nil for a task of the web app, whose book takes the change back.
+        let previous: TaskNoteEdit.Fields?
     }
 
     /// The change that **Undo** takes back.
@@ -26,23 +27,33 @@ final class TaskTicks {
     private static let key = "sjel.today.finishedTasks"
     private static let done = ["status": "done"]
     @ObservationIgnored private let defaults: UserDefaults
+    /// The tasks of the web app. They need no vault.
+    private let book: RecordBook?
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(defaults: UserDefaults = .standard, book: RecordBook? = nil) {
+        (self.defaults, self.book) = (defaults, book)
         finished = defaults.dictionary(forKey: Self.key) as? [String: Date] ?? [:]
     }
 
     /// The feed without the finished tasks that its list cannot know yet.
     func applied(to feed: TodayFeed?) -> TodayFeed? {
-        guard let feed, !finished.isEmpty else { return feed }
+        guard let feed else { return feed }
         let measured = feed.tasks.at ?? feed.savedAt
-        return feed.hiding(tasks: Set(finished.filter { measured < $0.value + Self.travelTime }.keys))
+        let notes = Set(finished.filter { measured < $0.value + Self.travelTime }.keys)
+        // The copy on this iPhone knows a tick before the homelab does.
+        let records = Set((feed.tasks.items ?? []).filter { task in task.record.flatMap { book?.record($0) }.flatMap { PlanTask($0) }.map { !$0.state.isActive } ?? false }.map(\.id))
+        let hidden = notes.union(records)
+        return hidden.isEmpty ? feed : feed.hiding(tasks: hidden)
     }
 
-    func canFinish(_ task: TodayFeed.Task, in vault: Vault) -> Bool { vault.root != nil && task.note != nil && !writing.contains(task.id) }
+    /// It has a circle.
+    func knows(_ task: TodayFeed.Task, in vault: Vault) -> Bool { (book != nil && task.record != nil) || (vault.root != nil && task.note != nil) }
+    func canFinish(_ task: TodayFeed.Task, in vault: Vault) -> Bool { knows(task, in: vault) && !writing.contains(task.id) }
 
     func finish(_ task: TodayFeed.Task, in vault: Vault, now: Date = TodayClock.now()) async {
-        guard let note = task.note, canFinish(task, in: vault) else { return }
+        guard canFinish(task, in: vault) else { return }
+        if let id = task.record, let book { return await finish(task, id: id, in: book) }
+        guard let note = task.note else { return }
         guard let previous = await write(Self.done, expecting: ["status": task.doing ? "doing" : "open"], note: note, id: task.id, vault: vault) else { return }
         // Older entries have reached the homelab long ago.
         finished = finished.filter { now.timeIntervalSince($0.value) < 7 * 86_400 }
@@ -50,9 +61,23 @@ final class TaskTicks {
         last = Finished(task: task, previous: previous)
     }
 
+    private func finish(_ task: TodayFeed.Task, id: String, in book: RecordBook) async {
+        guard writing.insert(task.id).inserted else { return }
+        defer { writing.remove(task.id) }
+        if book.record(id) == nil { await book.open() }
+        guard let known = book.record(id).flatMap({ PlanTask($0) }) else { return (last, problem) = (nil, "This task is not on this iPhone yet. Try again with a connection.") }
+        await book.move(known, to: .done)
+        (last, problem) = (book.problem == nil ? Finished(task: task, previous: nil) : nil, book.problem)
+    }
+
     func undo(in vault: Vault) async {
-        guard let last, let note = last.task.note else { return }
-        guard await write(last.previous, expecting: Self.done, note: note, id: last.task.id, vault: vault) != nil else { return }
+        guard let last else { return }
+        guard let previous = last.previous else {
+            await book?.undo()
+            return (self.last, problem) = (nil, book?.problem)
+        }
+        guard let note = last.task.note else { return }
+        guard await write(previous, expecting: Self.done, note: note, id: last.task.id, vault: vault) != nil else { return }
         finished[last.task.id] = nil
         self.last = nil
     }
@@ -86,7 +111,7 @@ struct TaskTickRow<Content: View>: View {
 
     var body: some View {
         HStack(spacing: SjelSpacing.xs) {
-            if vault.root != nil, task.note != nil {
+            if ticks.knows(task, in: vault) {
                 Button { Task { await ticks.finish(task, in: vault) } } label: {
                     Image(systemName: "circle").font(.title3).foregroundStyle(SjelText.secondary)
                         .frame(width: 44, height: 44, alignment: .leading).contentShape(.rect)

@@ -24,6 +24,11 @@ struct AppShell: View {
     }
 
     private func open(_ route: SjelRoute) {
+        switch route {
+        case .task(let id): services.plan.chosenTask = id
+        case .event(let id): services.plan.chosenEvent = id
+        default: break
+        }
         navigator.open(route, keepsBikePage: services.bike.progress != nil)
     }
 
@@ -71,7 +76,9 @@ struct AppShell: View {
         }
         .sheet(item: $navigator.sheet) { sheet in
             AppSheetView(sheet: sheet, services: services, navigator: navigator)
-                .environment(services.vault).environment(services.hold).environment(services.preferences)
+                .environment(services.vault).environment(services.hold).environment(services.preferences).environment(services.plan)
+                // A sheet does not take the accent of the page under it.
+                .accentColor(services.preferences.value.accentPreset.color(for: colorScheme))
         }
         .fileImporter(isPresented: $navigator.pickingVault, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { services.chooseVault(url) }

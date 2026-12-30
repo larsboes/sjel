@@ -13,7 +13,7 @@ extension Notification.Name {
 /// The tools of the main window, in the order of the sidebar and the menu. The raw values are saved, so do not rename them.
 enum SjelTool: String, Hashable, CaseIterable {
     case today
-    case photoReview, calendarReview, week, tasks, projects, documents, finance, investments
+    case plan, weekReview, tasks, events, photoReview, calendarReview, week, projects, documents, finance, investments
     case life, people, soundscape, sonyHeadphones, trip, planner, graph, places, rooms, roomsWeb, gear, wishlist, media
     case appsInventory, services, homelab, atlas, techMap, agents
     /// Opens the Settings window.
@@ -33,6 +33,15 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .today:
             SjelToolInfo(name: "today", title: "Today", symbol: "sparkles.rectangle.stack", group: nil, shortcut: SjelShortcut("0"), route: .today,
                          palette: .init(title: "Today Dashboard", subtitle: "Workspace overview"))
+        case .plan:
+            SjelToolInfo(name: "tasks", title: "Tasks", symbol: "checkmark.circle", group: .review, shortcut: SjelShortcut("9"), route: .tasks,
+                         palette: .init(subtitle: "Now, next, later and ideas"))
+        case .weekReview:
+            SjelToolInfo(name: "week-review", title: "Week Review", symbol: "calendar.badge.checkmark", group: .review, route: .week,
+                         palette: .init(subtitle: "Done, late, ideas, open events and free time"))
+        case .events:
+            SjelToolInfo(name: "events", title: "Events", symbol: "ticket", group: .review, route: .events,
+                         palette: .init(subtitle: "Read an event link and say go, maybe or not"))
         case .photoReview:
             SjelToolInfo(name: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", group: .review, shortcut: SjelShortcut("1"), route: .photos,
                          handoff: .photos, palette: .init(id: "nav.photo", subtitle: "Review Photos or build a trip journal"))
@@ -116,6 +125,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     /// Sidebar rows that hold several tools, as tabs in the window toolbar. The row's own tool
     /// comes first. Apps & Security contributes one tab per section, so the window shows one tab bar.
     static let rowTabs: [SjelTool: [SjelRowTab]] = [
+        .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
         .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week)],
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],
         .trip: [SjelRowTab(title: "Trip", tool: .trip), SjelRowTab(title: "Planner", tool: .planner),
@@ -184,10 +194,12 @@ struct SjelShortcut {
     static let cycleANC = SjelShortcut("a", [.control, .option])
     static let popOut = SjelShortcut("s", [.command, .option])
     static let flow = SjelShortcut("f", [.command, .option])
+    /// Works in every app.
+    static let capture = SjelShortcut("n", [.control, .option])
     /// One for each of the first nine sounds.
     static let modes = (1...9).map { SjelShortcut(Character("\($0)"), .control) }
 
-    static let all = [palette, back, forward, playPause, cycleANC, popOut, flow] + modes + SjelTool.allCases.compactMap(\.info.shortcut)
+    static let all = [palette, back, forward, playPause, cycleANC, popOut, flow, capture] + modes + SjelTool.allCases.compactMap(\.info.shortcut)
 
     var combination: KeyboardShortcut { KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers) }
 

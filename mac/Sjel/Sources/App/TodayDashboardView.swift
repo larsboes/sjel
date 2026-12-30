@@ -1079,7 +1079,8 @@ struct TodayDashboardView: View {
 
     private func reloadReminders() async {
         remindersAccess = TodayReminders.access
-        let loaded = await TodayReminders.load()
+        if !MacPlan.books.tasks.isLoaded { await MacPlan.books.tasks.open() }
+        let loaded = await TodayReminders.load()?.filter { MacPlan.books.tasks.record($0.copy) == nil }
         withAnimation(.snappy) { reminders = loaded }
     }
 

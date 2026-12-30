@@ -32,6 +32,9 @@ final class AppServices {
     let today: TodayFeedModel
     /// Today and tomorrow from the calendars of this iPhone. Nil without access.
     private(set) var deviceEvents: [TodayFeed.Event]?
+    /// Tasks, events, goals and outfits.
+    let plan = PlanBooks(Vault.records)
+    let alerts = TaskAlerts()
     /// The tasks that were finished on this iPhone.
     let ticks: TaskTicks
     /// The answers to decisions that were given on this iPhone.
@@ -81,7 +84,7 @@ final class AppServices {
             // Each test starts without finished tasks.
             let name = "sjel-ui-ticks"
             UserDefaults.standard.removePersistentDomain(forName: name)
-            ticks = TaskTicks(defaults: UserDefaults(suiteName: name) ?? .standard)
+            ticks = TaskTicks(defaults: UserDefaults(suiteName: name) ?? .standard, book: plan.tasks)
             let sample = SampleHomelabServer(isDown: TodayFixture.current == .offline), folder = URL.temporaryDirectory.appending(path: "sjel-ui-homelab")
             try? FileManager.default.removeItem(at: folder)
             if TodayFixture.current == .offline {
@@ -120,7 +123,7 @@ final class AppServices {
         captureTray = CaptureTray()
         captureCamera = CaptureCamera()
         today = TodayFeedModel(Vault.webApp.map(SavedAnswer<TodayFeed>.shared))
-        ticks = TaskTicks()
+        ticks = TaskTicks(book: plan.tasks)
         // Names of projects stay in the app's own folder.
         func model<Answer: HomelabAnswer>() -> SavedAnswerModel<Answer> {
             SavedAnswerModel(Vault.webApp.map { app in
@@ -206,7 +209,8 @@ final class AppServices {
         async let trips: Void = loadTrips()
         async let homelab: Void = HomelabStore.shared.refresh()
         async let feed: Void = today.refresh()
-        _ = await (trips, homelab, feed)
+        async let plan: Void = plan.refresh()
+        _ = await (trips, homelab, feed, plan)
     }
 
     func readDeviceCalendar() {

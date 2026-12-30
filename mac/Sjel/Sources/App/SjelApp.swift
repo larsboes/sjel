@@ -10,6 +10,7 @@ import SjelKit
 private let workspaceSceneID = "smiverk"
 private let soundscapePopoutSceneID = "soundscape-popout"
 private let settingsSceneID = "settings"
+private let captureSceneID = "capture"
 
 @main struct SjelApp: App {
     @NSApplicationDelegateAdaptor(SjelAppDelegate.self) private var appDelegate
@@ -213,6 +214,8 @@ private let settingsSceneID = "settings"
             }
 
             CommandMenu("Workspace") {
+                Button("New Task, Idea or Note") { openCapture() }.keyboardShortcut(SjelShortcut.capture.combination)
+                Divider()
                 ForEach(SjelTool.allCases.filter { !$0.info.leftOut.contains(.menu) }, id: \.self) { tool in
                     Button(tool.info.title) { openTool(tool) }.keyboardShortcut(tool.info.shortcut?.combination)
                 }
@@ -243,6 +246,17 @@ private let settingsSceneID = "settings"
         .onChange(of: soundscape.mode) { _, newMode in
             syncSonyANC(for: newMode)
         }
+
+        Window("Capture", id: captureSceneID) { MacCapturePanel().sjelAccent() }
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .windowStyle(.plain)
+            .windowLevel(.floating)
+            .windowResizability(.contentSize)
+            .defaultWindowPlacement { content, context in
+                let size = content.sizeThatFits(.unspecified), screen = context.defaultDisplay.visibleRect
+                return WindowPlacement(CGPoint(x: screen.midX - size.width / 2, y: screen.minY + screen.height * 0.24), size: size)
+            }
 
         Settings {
             MacSettingsView(preferences: preferences, openSonyHeadphones: { openTool(.sonyHeadphones) })
@@ -277,6 +291,11 @@ private let settingsSceneID = "settings"
         }
     }
 
+    private func openCapture() {
+        openWindow(id: captureSceneID)
+        NSApp.activate()
+    }
+
     private func openSoundscapePopout() {
         NSApp.setActivationPolicy(.regular)
         openWindow(id: soundscapePopoutSceneID)
@@ -298,7 +317,13 @@ private let settingsSceneID = "settings"
 
     /// Opens a `sjel://` route in the window. Routes that only the iPhone shows open Today.
     private func open(_ route: SjelRoute) {
-        if case .media(let link) = route { media.sharedLink = link }
+        switch route {
+        case .media(let link): media.sharedLink = link
+        case .capture: return openCapture()
+        case .task(let id): MacPlan.books.chosenTask = id
+        case .event(let id): MacPlan.books.chosenEvent = id
+        default: break
+        }
         navigator.open(route)
         NSApp.setActivationPolicy(.regular)
         openWindow(id: workspaceSceneID)
@@ -340,6 +365,10 @@ private let settingsSceneID = "settings"
         // Global ⌃⌥A: Cycle Sony ANC
         hotkeys.register(id: 2, key: .a, modifiers: [.control, .option]) {
             cycleSonyANC()
+        }
+        // Global ⌃⌥N: a new task, idea or note over the app in use
+        hotkeys.register(id: 3, key: .n, modifiers: [.control, .option]) {
+            openCapture()
         }
     }
 

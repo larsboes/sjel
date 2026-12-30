@@ -59,6 +59,7 @@ public struct CaptureBar: View {
                             submit(capture)
                         }
                         if new.isEmpty { ignoring = [] }
+                        if case (let said?, let words) = PlanCapture.said(new), kinds.contains(said) { (kind, text) = (said, words) }
                     }
                     .accessibilityIdentifier("sjel.capture.text")
                 if !isEmpty {

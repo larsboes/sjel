@@ -72,24 +72,15 @@ struct CommandPaletteView: View {
             .sorted { $0.score > $1.score }
             .map(\.action)
         if let text = capturePayload {
-            results.insert(
-                PaletteAction(
-                    id: "__sjel_quick_capture__",
-                    title: "Capture to Vault Inbox",
-                    subtitle: "Append “\(text)” to Resources/Inbox/Inbox.md",
-                    systemImage: "tray.and.arrow.down.fill",
-                    category: "Vault Capture"
-                ) {
-                    Self.appendQuickCapture(text)
-                },
-                at: 0
-            )
+            let (said, words) = PlanCapture.said(text)
+            let kinds = [said ?? .task] + PlanCapture.Kind.allCases.filter { $0 != said ?? .task }
+            results = kinds.map { kind in
+                PaletteAction(id: "__sjel_capture_\(kind.rawValue)__", title: "Save as \(kind.title)", subtitle: "“\(words)”", systemImage: kind.symbol, category: "Capture") {
+                    MacPlan.capture(words, as: kind)
+                }
+            } + results
         }
         return results
-    }
-
-    private static func appendQuickCapture(_ text: String) {
-        try? VaultCapture.captureToInbox(text, vaultRoot: SjelPaths.vault)
     }
 
     private var grouped: [(category: String, items: [PaletteAction])] {
@@ -116,7 +107,7 @@ struct CommandPaletteView: View {
                 TextField(
                     askMode
                         ? "Ask Sjel on-device (security, projects, trips)…"
-                        : "Jump to tool, mode, `+ capture note`, or ask Sjel…",
+                        : "Jump to tool, mode, `+ new task`, or ask Sjel…",
                     text: $query
                 )
                 .textFieldStyle(.plain)

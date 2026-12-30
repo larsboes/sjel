@@ -34,6 +34,26 @@ struct TodayListView: View {
     @State private var canAskForCalendar = DeviceCalendar.shared.canAsk
 
     var body: some View {
+        if page == .tasks { PlanTasksPage(notes: AnyView(noteTasks)) } else { list }
+    }
+
+    /// The tasks that live in the notes of a project, from the homelab's copy.
+    @ViewBuilder private var noteTasks: some View {
+        let tasks = board.tasks.filter { $0.task.record == nil }
+        if !tasks.isEmpty {
+            Section("In project notes") { ForEach(tasks) { taskRow($0) } }
+        }
+        if ticks.last != nil || ticks.problem != nil { Section { TaskTickBar(ticks: ticks) }.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+    }
+
+    private func taskRow(_ row: TodayBoard.Task) -> some View {
+        TaskTickRow(task: row.task, ticks: ticks) {
+            self.row(row.task.title, detail: [row.task.project, row.task.doing ? "Doing" : nil, dueText(row.due)].compactMap(\.self).joined(separator: " · "),
+                     warning: row.due == .overdue ? "Overdue" : nil, open: row.task.url)
+        }
+    }
+
+    private var list: some View {
         List {
             Section { rows } footer: { footer }
             if page == .calendar, canAskForCalendar {
@@ -59,7 +79,7 @@ struct TodayListView: View {
             switch page {
             case .calendar: EmptyView()
             case .needs: DecisionAnswerBar(answers: answers, refresh: refresh)
-            case .tasks: TaskTickBar(ticks: ticks)
+            case .tasks: EmptyView()
             }
         }
         .scrollContentBackground(.hidden)
@@ -79,12 +99,7 @@ struct TodayListView: View {
                     if let question = need.question { DecisionAnswerButtons(decision: question, answers: answers, refresh: refresh) }
                 }
             }
-        case .tasks: ForEach(board.tasks) { row in
-                TaskTickRow(task: row.task, ticks: ticks) {
-                    self.row(row.task.title, detail: [row.task.project, row.task.doing ? "Doing" : nil, dueText(row.due)].compactMap(\.self).joined(separator: " · "),
-                             warning: row.due == .overdue ? "Overdue" : nil, open: row.task.url)
-                }
-            }
+        case .tasks: EmptyView()
         }
         if isEmpty { Text(emptyText).foregroundStyle(SjelText.secondary) }
     }
@@ -150,7 +165,6 @@ struct TodayListView: View {
             if case .old(let time) = trust { Text("As of \(time?.formatted(date: .abbreviated, time: .shortened) ?? "an unknown time")") }
             switch page {
             case .needs where board.needsCount > board.needs.count: Text("\(board.needsCount - board.needs.count) more in the web app")
-            case .tasks where board.tasksCount > board.tasks.count: Text("\(board.tasksCount - board.tasks.count) more in the web app")
             default: EmptyView()
             }
         }

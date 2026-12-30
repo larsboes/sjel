@@ -70,3 +70,24 @@ struct SjelMoodCheckInControl: ControlWidget {
         .description("Open Sjel directly to a quick mood check-in.")
     }
 }
+
+struct OpenCaptureControlIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Capture"
+    static let openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult & OpensIntent {
+        .result(opensIntent: OpenURLIntent(URL(string: "sjel://capture")!))
+    }
+}
+
+struct SjelCaptureControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "io.github.larsboes.sjel.control.capture") {
+            ControlWidgetButton(action: OpenCaptureControlIntent()) {
+                Label("Capture", systemImage: "plus.circle.fill")
+            }
+        }
+        .displayName("Capture")
+        .description("A new task, idea or note.")
+    }
+}

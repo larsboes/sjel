@@ -1,6 +1,29 @@
 import AppIntents
 import SjelKit
 
+/// Shortcuts, Spotlight and Siri: save a task, an idea or a note without opening a window. `PlanCapture` (SjelKit) reads the words.
+struct CaptureIntent: AppIntent {
+    enum Kind: String, AppEnum {
+        case automatic, task, idea, note
+        static let typeDisplayRepresentation: TypeDisplayRepresentation = "Kind"
+        static let caseDisplayRepresentations: [Kind: DisplayRepresentation] = [.automatic: "From the Words", .task: "Task", .idea: "Idea", .note: "Note"]
+    }
+    static let title: LocalizedStringResource = "Capture"
+    static let description = IntentDescription("Saves a task, an idea or a note. Say “Idea: …” or “Note: …” for the last two.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Text", requestValueDialog: IntentDialog("What is it?"))
+    var text: String
+    @Parameter(title: "Save as", default: .automatic)
+    var kind: Kind
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let done = try await PlanBooks.capture(text, kind: PlanCapture.Kind(rawValue: kind.rawValue), store: SjelPaths.records) { try VaultCapture.captureToInbox($0, vaultRoot: SjelPaths.vault) }
+        return .result(dialog: "\(done)")
+    }
+}
+
 /// Shortcuts, Spotlight and Siri: add one bullet to the vault Inbox without opening a window.
 /// The rules are in `VaultCapture` (SjelKit), shared with the iPhone.
 struct CaptureToInboxIntent: AppIntent {
@@ -35,9 +58,9 @@ struct LogToJournalIntent: AppIntent {
 /// The app's only shortcuts provider; an app may declare one.
 struct SjelShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: CaptureToInboxIntent(),
-                    phrases: ["Capture in \(.applicationName)", "Capture to \(.applicationName) Inbox"],
-                    shortTitle: "Capture", systemImageName: "tray.and.arrow.down")
+        AppShortcut(intent: CaptureIntent(),
+                    phrases: ["Capture in \(.applicationName)", "New task in \(.applicationName)", "New idea in \(.applicationName)"],
+                    shortTitle: "Capture", systemImageName: "plus.circle")
         AppShortcut(intent: LogToJournalIntent(),
                     phrases: ["Log in \(.applicationName)", "Log to \(.applicationName) journal"],
                     shortTitle: "Log", systemImageName: "book.pages")

@@ -13,6 +13,9 @@ struct LibraryTab: View {
                     switch page {
                     case .web(let area): WebAreaPage(area: area)
                     case .inbox: InboxTriageView()
+                    case .tasks: PlanTasksPage()
+                    case .events: PlanEventsPage()
+                    case .week: PlanWeekPage()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
                     case .gallery: GearGalleryView()
@@ -53,6 +56,8 @@ private struct LibraryView: View {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
             SjelGroup("Personal") {
                 row(.life)
+                row("Tasks", "checkmark.circle.fill", .tasks, value: count(TaskLists(services.plan.tasks.records, now: TodayClock.now()).now.count))
+                row("Events", "ticket.fill", .events, value: undecided)
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
                 row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
                 HStack(spacing: SjelSpacing.s) {
@@ -92,6 +97,11 @@ private struct LibraryView: View {
         .task { await services.refreshLibraryIfOld() }
     }
 
+    /// The events that wait for a verdict.
+    private var undecided: String? {
+        let open = services.plan.events.records.map { PlanEvent($0) }.count { $0.verdict == nil && !$0.isOver(TodayClock.now()) }
+        return open > 0 ? "\(open) open" : nil
+    }
     private func count(_ number: Int) -> String? { number > 0 ? "\(number)" : nil }
     private func due(_ number: Int) -> String? { number > 0 ? "\(sjelCount(number, "card")) due" : nil }
 

@@ -6,6 +6,8 @@ enum AppSheet: Identifiable, Equatable {
     case homelab
     case settings
     case note(dictate: Bool)
+    /// One field for a task, an idea or a note.
+    case quick
     /// The camera and the tray for items, shelves, documents and codes.
     case capture
     case checkIn(MoodLevel?)
@@ -19,6 +21,7 @@ enum AppSheet: Identifiable, Equatable {
         case .settings: "settings"
         case .note(let dictate): dictate ? "dictate" : "note"
         case .capture: "capture"
+        case .quick: "quick"
         case .checkIn: "checkIn"
         case .ticket(let url): "ticket\(url?.absoluteString ?? "")"
         }
@@ -32,6 +35,7 @@ struct CaptureMenu: View {
 
     var body: some View {
         Menu {
+            Button("Task or Idea", systemImage: "checkmark.circle") { present(.quick) }
             // Photos wait in their tray and a check-in also saves without a vault. The others write into the vault only.
             Button("Photo & Scan", systemImage: "camera.viewfinder") { present(.capture) }
             Group {

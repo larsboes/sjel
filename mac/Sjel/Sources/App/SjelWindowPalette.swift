@@ -10,6 +10,10 @@ extension SjelWindow {
         let later: [SjelTool] = [.homelab, .services, .agents, .soundscape, .sonyHeadphones, .systemPermissions]
         var items = SjelTool.allCases.filter { !later.contains($0) }.map(openAction)
         items += [
+            PaletteAction(id: "plan.reminders", title: "Copy Reminders into Tasks…", subtitle: "Choose the lists of Apple Reminders, once", systemImage: "square.and.arrow.down", category: "Actions") {
+                tool = .plan
+                MacPlan.books.copiesReminders = true
+            },
             PaletteAction(id: "nav.actions", title: "Action Queue", subtitle: "Deploy Sjel, safe package updates, security & cleanup", systemImage: "checklist", category: "Deploy & Maintenance") {
                 appInventoryTab = .actionQueue
                 tool = .appsInventory

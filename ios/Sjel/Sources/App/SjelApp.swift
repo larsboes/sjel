@@ -22,6 +22,8 @@ struct SjelApp: App {
                 .tint(Color("AccentColor"))
                 .environment(vault)
         }
+        // An alert that was made on the Mac also rings when the app stays closed.
+        .backgroundTask(.appRefresh(TaskAlerts.refreshID)) { await TaskAlerts.refresh() }
     }
 }
 
@@ -30,6 +32,7 @@ final class SjelAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        TaskAlerts.register()
         HomelabPush.shared.renewIfEnabled()
         return true
     }
@@ -42,15 +45,16 @@ final class SjelAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         HomelabPush.shared.didFail(error)
     }
 
-    /// In the foreground, show homelab alerts. Other notifications stay hidden, as without a delegate.
+    /// In the foreground, show homelab alerts and tasks. Other notifications stay hidden, as without a delegate.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        PushReference(userInfo: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
+        TaskAlerts.isOne(notification.request) || PushReference(userInfo: notification.request.content.userInfo) != nil ? [.banner, .list, .sound] : []
     }
 
     /// A tap on a homelab alert opens Homelab (`SjelRoute.homelab`).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
+        if TaskAlerts.isOne(response.notification.request) { return await TaskAlerts.answer(response.notification.request.identifier, action: response.actionIdentifier) }
         guard PushReference(userInfo: response.notification.request.content.userInfo) != nil else { return }
         await MainActor.run { UIApplication.shared.open(HomelabPush.tapURL) }
     }
