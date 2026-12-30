@@ -1,0 +1,152 @@
+import SwiftUI
+
+/// The page of Sjel in the share sheet: what it is, its name, and for an event Go, Maybe or Not.
+public struct SharedItemSheet: View {
+    enum Phase: Equatable { case editing, saving, done(String, symbol: String) }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var kind = SharedItem.Kind.idea
+    @State private var choseKind = false
+    @State private var text: String
+    /// The name that the page has. Other words are the owner's.
+    @State private var pageName: String
+    @State private var found: EventPageReader.Found?
+    @State private var verdict: PlanEvent.Verdict?
+    @State private var phase = Phase.editing
+    @State private var problem: String?
+    @State private var id = UUID()
+    let link: URL?
+    let hour: Int
+    let reader: EventPageReader
+    let save: (SharedItem) async throws -> SharedItemQueue.Outcome
+    let close: () -> Void
+
+    /// - Parameter text: the words that were shared, or the title of the page.
+    public init(text: String, link: URL?, hour: Int, reader: EventPageReader = EventPageReader(),
+                save: @escaping (SharedItem) async throws -> SharedItemQueue.Outcome, close: @escaping () -> Void) {
+        _text = State(initialValue: text)
+        _pageName = State(initialValue: text)
+        if link == nil { _kind = State(initialValue: .task) }
+        (self.link, self.hour, self.reader, self.save, self.close) = (link, hour, reader, save, close)
+    }
+
+    private var item: SharedItem {
+        SharedItem(id: id, kind: kind, text: text, isTyped: link == nil || text != pageName, link: link, values: found?.values ?? [:], verdict: verdict)
+    }
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// The page is read, or there is none.
+    private var isReading: Bool { link != nil && found == nil }
+
+    public var body: some View {
+        NavigationStack {
+            Group { if case .done(let words, let symbol) = phase { done(words, symbol) } else { form } }
+                .navigationTitle("Add to Sjel")
+                .toolbar {
+                    if case .done = phase {} else {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save", action: submit).disabled(isEmpty || phase == .saving).accessibilityIdentifier("sjel.share.save")
+                        }
+                    }
+                }
+                #if os(iOS)
+                .toolbarTitleDisplayMode(.inline)
+                #endif
+                .sjelBackdrop(hour: hour)
+        }
+        .task { await read() }
+    }
+
+    private var form: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SjelSpacing.l) {
+                GlassEffectContainer {
+                    HStack(spacing: SjelSpacing.s) {
+                        ForEach(SharedItem.Kind.allCases) { one in
+                            SjelChip(one.title, systemImage: one.symbol, isSelected: kind == one) { (kind, choseKind) = (one, true) }.accessibilityIdentifier("sjel.share.\(one.rawValue)")
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: SjelSpacing.s) {
+                    TextField("Name", text: $text, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...5).accessibilityIdentifier("sjel.share.name")
+                    HStack(spacing: SjelSpacing.s) {
+                        if isReading { ProgressView().controlSize(.small) }
+                        Text(isReading ? "Reading the page" : detail).font(.subheadline).foregroundStyle(SjelText.secondary)
+                    }
+                    .frame(minHeight: 22)
+                }
+                .padding(SjelSpacing.l).frame(maxWidth: .infinity, alignment: .leading).sjelTileSurface()
+                if kind == .event {
+                    VStack(alignment: .leading, spacing: SjelSpacing.s) {
+                        Text("Go or not? You can also decide later.").font(.subheadline).foregroundStyle(SjelText.secondary)
+                        GlassEffectContainer {
+                            HStack(spacing: SjelSpacing.s) {
+                                ForEach(PlanEvent.Verdict.allCases) { one in
+                                    SjelChip(one.title, systemImage: one.symbol, isSelected: verdict == one) { verdict = verdict == one ? nil : one }
+                                        .accessibilityIdentifier("sjel.share.\(one.rawValue)")
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, SjelSpacing.xs)
+                    .transition(.opacity)
+                }
+                if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.subheadline).padding(.horizontal, SjelSpacing.xs) }
+            }
+            .padding(SjelSpacing.l)
+            .animation(reduceMotion ? nil : .smooth, value: kind)
+            .animation(reduceMotion ? nil : .smooth, value: isReading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .disabled(phase == .saving)
+    }
+
+    /// The day, the place and the price of an event, or the day of a task. Else the site.
+    private var detail: String {
+        let item = item, record = SharedRecord(id: "", name: item.name, revision: "", fields: item.values)
+        let site = link?.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
+        let known = kind == .event ? PlanEvent(record).detail(.now) : PlanTask(record).flatMap { task in
+            (task.remindAt ?? task.due).map { PlanDate.label($0, now: .now) + (task.remindAt == nil ? "" : ", \(PlanDate.text(time: $0))") }
+        } ?? ""
+        return known.isEmpty ? site : known
+    }
+
+    private func done(_ words: String, _ symbol: String) -> some View {
+        VStack(spacing: SjelSpacing.m) {
+            Image(systemName: symbol).font(.system(size: 52)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text(words).font(.headline).multilineTextAlignment(.center)
+        }
+        .padding(SjelSpacing.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sjel.share.done")
+    }
+
+    private func read() async {
+        guard let link, found == nil else { return }
+        // A page that does not answer still has its address, and the owner can name it.
+        let page = (try? await reader.read(link)) ?? EventPageReader.Found()
+        if text == pageName, !page.name.isEmpty { (text, pageName) = (page.name, page.name) }
+        if !page.isGuess, !choseKind { kind = .event }
+        found = page
+    }
+
+    private func submit() {
+        guard !isEmpty, phase != .saving else { return }
+        (phase, problem) = (.saving, nil)
+        let item = item
+        Task {
+            do {
+                let outcome = try await save(item)
+                let (words, symbol) = switch outcome {
+                case .saved: ("Saved", "checkmark.circle")
+                case .known(let name): ("Already in Sjel: \(name)", "checkmark.circle")
+                case .waiting: ("Saved on this iPhone. It goes to your homelab when you open Sjel.", "clock")
+                }
+                withAnimation(reduceMotion ? nil : .smooth) { phase = .done(words, symbol: symbol) }
+                try? await Task.sleep(for: outcome == .saved ? .seconds(0.9) : .seconds(2.4))
+                close()
+            } catch { (phase, problem) = (.editing, error.localizedDescription) }
+        }
+    }
+}

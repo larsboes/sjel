@@ -47,6 +47,7 @@ targets:
       - target: SjelWatch
       - target: SjelWidget
       - target: SjelNotificationService
+      - target: SjelShare
     sources:
       - path: Sources
       - path: Shared
@@ -259,6 +260,44 @@ targets:
           SWIFT_COMPILATION_MODE: singlefile
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.notification-service
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  # Sjel in the share sheet: a link or words become an event, a task or an idea (SjelKit SharedItemSheet).
+  SjelShare:
+    type: app-extension
+    platform: iOS
+    dependencies:
+      - package: SjelKit
+    sources:
+      - path: Share
+      - path: ../../sjel-kit/Accent.xcassets
+    entitlements:
+      path: Share/SjelShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.larsboes.sjel]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: $(SJEL_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The same address as in the app.
+        SjelWebURL: $(SJEL_WEB_URL)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    settings:
+      configs:
+        # Recompile only what an edit touches. Release otherwise compiles the whole target again.
+        Release:
+          SWIFT_COMPILATION_MODE: singlefile
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.larsboes.sjel.share
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
   SjelTests:

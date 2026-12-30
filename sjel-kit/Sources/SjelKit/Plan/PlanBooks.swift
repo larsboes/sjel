@@ -35,6 +35,13 @@ public final class PlanBooks {
         (tasks, events, goals, pins, outfits, items, places) = (book(.tasks), book(.events), book(.goals), book(.pins), book(.outfits), book(.items), book(.places))
     }
 
+    /// Sends what the share sheet could not send. The screens load after it, so they show the new records.
+    public func sendShared(_ queue: SharedItemQueue = SharedItemQueue()) async {
+        guard let store else { return }
+        let problems = await queue.sendAll(to: store)
+        if !problems.isEmpty { tasks.fail(problems.joined(separator: "\n")) }
+    }
+
     /// Sends what waits and loads what the first screens need.
     public func refresh() async {
         await tasks.open()

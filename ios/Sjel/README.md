@@ -379,7 +379,17 @@ shifter/profile fields), and [Mooovy](https://github.com/mjarkk/vanmoof-web-cont
 (LGPL-2.1, bell container and transfer). Sjel implements the protocol with Apple frameworks
 and does not bundle those projects.
 
-## Share sheet setup
+## Share sheet
+
+**Sjel** stands in the share sheet of each app that shares a link or text. If it is missing, turn it on under **More**.
+
+- It reads the page on the iPhone. A page with event data becomes an **Event**, with **Go**, **Maybe** or **Not**. Another link becomes an **Idea**, and plain text becomes a **Task**.
+  You can change the kind and the name before you save.
+- The same link is saved once. A new verdict goes to the event that is there.
+- Each item is first written to the App Group and then sent to the web app. Without a connection it stays there, and Sjel sends it when it opens.
+  [`SharedItemQueue`](../../sjel-kit/Sources/SjelKit/Plan/SharedItem.swift) has the rules.
+
+### Shortcuts
 
 Import a file from [the Save Reel exporter](../../apple-home-probe/README.md#export-a-shortcuts-file-experimental)
 or create a shortcut with Sjel’s **Save Reel** action. In shortcut details, turn on
@@ -389,8 +399,7 @@ must point to the currently installed Sjel app, not an old Workbench bundle. Tes
 shortcut from the iOS share sheet before replacing the old one; use **View More → Edit Actions**
 to favourite the working shortcut.
 
-For **Add Event**, create a shortcut with Sjel’s **Add Event from Link** action in the same way. It reads the page on the iPhone and saves
-the event under **Go or not?**. The same link is saved once.
+For events, tasks and ideas, use **Sjel** in the share sheet. The action **Add Event from Link** stays for your own shortcuts.
 
 For **Save Quote**, import the text share-sheet export or add Sjel’s **Save Quote to Vault**
 action to a shortcut that receives **Text**. Set **Quote** to **Shortcut Input** and

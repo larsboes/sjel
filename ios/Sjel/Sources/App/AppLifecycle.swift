@@ -40,7 +40,7 @@ struct AppLifecycle: ViewModifier {
             guard scenePhase == .active else { return }
             async let trips: Void = services.loadTrips()
             async let homelabAndFeed: Void = services.refreshHomelabAndFeedIfOld()
-            async let plan: Void = services.plan.refresh()
+            async let plan: Void = { await services.plan.sendShared(); await services.plan.refresh() }()
             _ = await (trips, homelabAndFeed, plan)
             // Today can stay open all morning.
             while !Task.isCancelled {
