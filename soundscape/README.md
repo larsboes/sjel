@@ -244,6 +244,9 @@ Tests use temporary stores and `testSuite(_:)` UserDefaults. In debug builds,
 App Group container, `UserDefaults.standard`, EventKit or notifications. `-Xswiftc -O` keeps this guard and makes
 the sound tests fast. `-c release` drops it.
 
+Not checked on a physical iPhone since the move to the version 27 APIs (2026-12-11): interruptions and playback
+after them (`resumptionRecommendationNotification` in `SoundscapePlayer.swift`).
+
 The long test renders all three work durations without writing files. Its Mac timings include
 sample checks. They do not measure screen power or iPhone battery use.
 
