@@ -5,9 +5,10 @@ struct SoundTab: View {
     @Bindable var navigator: AppNavigator
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigator.soundPath) {
             SoundscapeHomeView(soundscape: services.soundscape, sleep: services.sleep, arrivalMonitor: services.arrivalMonitor,
-                               player: player, showingPlayer: $navigator.showingSoundscapePlayer)
+                               page: $navigator.soundscapePage, openPlayer: navigator.showPlayer)
+                .navigationDestination(for: SoundPage.self) { _ in player }
         }
     }
 

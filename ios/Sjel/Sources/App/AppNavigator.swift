@@ -99,6 +99,9 @@ extension SjelRoute {
     }
 }
 
+/// A page above the Sound tab.
+enum SoundPage: Hashable { case player }
+
 extension SjelHandoff.Destination {
     /// The route that opens what the other device showed. Nil for a place that only the Mac has.
     var route: SjelRoute? {
@@ -125,7 +128,8 @@ final class AppNavigator {
 
     /// The open list of Today. A widget can open it.
     var todayPage: TodayListView.Page?
-    var showingSoundscapePlayer = false
+    /// A path, not an on/off flag: a flag set while a sheet closes can push a page that SwiftUI never draws.
+    var soundPath: [SoundPage] = []
     var soundscapePage: SoundscapePage?
     var libraryPath: [LibraryPage] = []
 
@@ -162,7 +166,7 @@ final class AppNavigator {
     func showPlayer(_ page: SoundscapePage?) {
         tab = .soundscape
         soundscapePage = page
-        showingSoundscapePlayer = true
+        soundPath = [.player]
     }
 
     /// What Handoff offers to the Mac.

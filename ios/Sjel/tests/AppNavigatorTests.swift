@@ -85,7 +85,7 @@ final class AppNavigatorTests: XCTestCase {
     func testTheSearchFindsPagesByTheirWords() {
         XCTAssertEqual(SearchPlace.find("gear").first?.title, "Gear")
         XCTAssertEqual(SearchPlace.find("gallery").first?.place.page, .library(.gallery))
-        XCTAssertEqual(SearchPlace.find("packing").first?.place.page, .library(.gallery))
+        XCTAssertEqual(SearchPlace.find("packing").map(\.title), ["Trip Planner", "Gear Gallery"])
         XCTAssertEqual(SearchPlace.find("films").first?.place.tab, .map)
         XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
         XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
@@ -129,7 +129,7 @@ final class AppNavigatorTests: XCTestCase {
         navigator.open(.sleep)
         XCTAssertEqual(navigator.tab, .soundscape)
         XCTAssertEqual(navigator.soundscapePage, .sleep)
-        XCTAssertTrue(navigator.showingSoundscapePlayer)
+        XCTAssertEqual(navigator.soundPath, [.player])
         navigator.open(.calendar)
         XCTAssertEqual(navigator.tab, .today)
         XCTAssertEqual(navigator.todayPage, .calendar)

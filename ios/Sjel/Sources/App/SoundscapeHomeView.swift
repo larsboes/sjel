@@ -9,8 +9,10 @@ struct SoundscapeHomeView: View {
     let soundscape: SoundscapePlayer
     let sleep: SleepCycleController
     let arrivalMonitor: ArrivalMonitor
-    let player: SoundscapePlayerPage
-    @Binding var showingPlayer: Bool
+    /// The page of the player. Nil follows the sound.
+    @Binding var page: SoundscapePage?
+    /// Opens the player page. Nil shows Listen.
+    let openPlayer: (SoundscapePage?) -> Void
 
     var body: some View {
         ScrollView {
@@ -24,16 +26,13 @@ struct SoundscapeHomeView: View {
         .sjelBackdrop(hour: TodayClock.hour)
         .navigationTitle("Sound")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .navigationDestination(isPresented: $showingPlayer) { player }
     }
 
     private var soundscapeHeroCard: some View {
         let suggestion = soundscape.personalSuggestion
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                NavigationLink {
-                    player
-                } label: {
+                NavigationLink(value: SoundPage.player) {
                     HStack(spacing: 14) {
                         SoundscapeLiveOrb(player: soundscape)
                             .frame(width: 48, height: 48)
@@ -169,11 +168,10 @@ struct SoundscapeHomeView: View {
     private func quickModeChip(_ mode: SoundscapeMode) -> some View {
         SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: soundscape.mode == mode && !soundscape.isOwnSound) {
             if mode == .sleep {
-                player.page = .sleep
-                showingPlayer = true
+                openPlayer(.sleep)
             } else {
                 soundscape.mode = mode
-                player.page = nil
+                page = nil
             }
         }
     }

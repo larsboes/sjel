@@ -140,8 +140,11 @@ enum SjelTool: String, Hashable, CaseIterable {
 
     /// The tool for what the iPhone showed. A place without its own tool opens Today.
     static func tool(for destination: SjelHandoff.Destination?) -> SjelTool {
-        // The Mac shows no vault. Its rooms are the closest place.
-        destination == .vault ? .rooms : allCases.first { $0.info.handoff == destination } ?? .today
+        switch destination {
+        case .vault: .rooms // The Mac shows no vault. Its rooms are the closest place.
+        case .transit: .trip
+        default: allCases.first { $0.info.handoff == destination } ?? .today
+        }
     }
 
     /// Sidebar rows that hold several tools, as tabs in the window toolbar. The row's own tool
