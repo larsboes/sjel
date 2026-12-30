@@ -1,4 +1,5 @@
 import MapKit
+import QuickLook
 import SjelKit
 import SwiftUI
 
@@ -61,6 +62,52 @@ struct TripRow: View {
 extension TripPlan {
     /// A date on the clock of the trip, so its days keep their names when the iPhone is in another time zone.
     func text(_ date: Date, _ style: Date.FormatStyle) -> String { TripTime.style(style, calendar.timeZone).format(date) }
+}
+
+/// Only the running or next trip lives on this phone. Other search results have their own web page.
+struct TripPage: View {
+    let id: String
+    let trips: TripModel
+    let tracker: TripTracker
+    @Environment(Vault.self) private var vault
+    @State private var ticket: URL?
+    @State private var ticketProblem: String?
+
+    var body: some View {
+        Group {
+            if let trip = trips.trip, trip.homelabID == id {
+                ScrollView {
+                    VStack(spacing: SjelSpacing.m) {
+                        if let notice = trips.notice() {
+                            Label(notice, systemImage: "clock.arrow.circlepath").font(.subheadline)
+                        }
+                        if let ticketProblem {
+                            Label(ticketProblem, systemImage: "exclamationmark.triangle")
+                        }
+                        TripView(trip: trip, status: tracker.status, trackedLegID: tracker.tracked?.leg?.id,
+                                 openTicket: openTicket,
+                                 track: { leg in Task { await tracker.track(leg) } }, trips: trips)
+                    }
+                    .padding(SjelSpacing.l)
+                }
+                .sjelBackdrop(hour: TodayClock.hour)
+                .quickLookPreview($ticket)
+            } else if trips.isLoaded {
+                SjelWebScreen(server: Vault.webApp, startAt: ["trips", id])
+                    .toolbarVisibility(.hidden, for: .tabBar)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Trip")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func openTicket(_ path: String) {
+        ticketProblem = nil
+        do { ticket = try vault.ticketCopy(path) }
+        catch { ticketProblem = error.localizedDescription }
+    }
 }
 
 /// The trip: what is next, then one day at a time. Hold a stop to move it to another day. A time that the plan does not know is not shown.

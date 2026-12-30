@@ -10,7 +10,7 @@ enum SjelTab: Hashable {
 
 /// A page of the Library tab.
 enum LibraryPage: Hashable {
-    case web, inbox, reflect, gear, rooms, homelab, projects, security, tools, packages, repositories
+    case web, inbox, reflect, gear, gallery, rooms, homelab, projects, security, tools, packages, repositories
     case flat(String)
     /// By its name, such as `own/alpha`.
     case project(String)
@@ -26,7 +26,7 @@ enum LibraryPage: Hashable {
         case .project: "project"
         case .tool: "tool"
         case .map: "map"
-        case .web, .inbox, .reflect, .gear, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
+        case .web, .inbox, .reflect, .gear, .gallery, .rooms, .homelab, .projects, .security, .tools, .packages, .repositories: "\(self)"
         }
     }
 

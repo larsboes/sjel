@@ -149,6 +149,10 @@ final class SjelIOSUITests: XCTestCase {
         let fixtureFlat = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fixture-Flat")).firstMatch
         XCTAssertTrue(fixtureFlat.appears(within: 5), "Expected the Fixture-Flat row in Rooms")
         app.navigationBars["Rooms"].buttons.firstMatch.tap()
+        openLibrary(app, "gallery", "Gear")
+        XCTAssertTrue(app.buttons["sjel.gear.select"].firstMatch.appears(within: 5))
+        capture("Gear gallery from Library")
+        app.navigationBars["Gear"].buttons.firstMatch.tap()
         openLibrary(app, "gear", "Gear")
         // The item list for 3D scans starts collapsed.
         let itemList = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3D Scan an Existing Item")).firstMatch
@@ -193,6 +197,39 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Rooms"].appears(within: 5))
         app.navigationBars["Rooms"].buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Library"].appears(within: 5))
+    }
+
+    func testSearchOpensTheSelectedTripAndPlace() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-today", "offline", "--sample-trip", "offline"]
+        app.launch()
+        let tab = app.buttons["Search"].firstMatch
+        XCTAssertTrue(tab.appears(within: 10))
+        tab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.appears(within: 5))
+        field.tap()
+        field.typeText("salt")
+        let place = app.buttons["sjel.search.place"].firstMatch
+        XCTAssertTrue(place.appears(within: 5))
+        capture("Find saved trips and places")
+        place.tap()
+        XCTAssertTrue(app.staticTexts["Along the boardwalk"].appears(within: 5))
+        capture("Saved place from Search")
+        app.navigationBars["Salt Pier"].buttons.firstMatch.tap()
+        let trips = app.buttons.matching(identifier: "sjel.search.trip")
+        XCTAssertTrue(trips.firstMatch.appears(within: 5))
+        XCTAssertEqual(trips.count, 2)
+        trips.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["sjel.trip.packing"].firstMatch.appears(within: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Saved yesterday'")).firstMatch.exists)
+        capture("Saved trip from Search")
+        app.navigationBars["Trip"].buttons.firstMatch.tap()
+        XCTAssertTrue(trips.firstMatch.appears(within: 5))
+        trips.element(boundBy: 1).tap()
+        // The simulator has no web address. Another trip must never show the cached plan.
+        XCTAssertTrue(app.staticTexts["No Web Address"].appears(within: 5))
+        XCTAssertFalse(app.buttons["sjel.trip.packing"].exists)
     }
 
     func testSearchFindsAPageAndAnItem() {

@@ -13,8 +13,10 @@ stay on the Mac.
 | **Travel** | The running trip with its days, stops and map, booked trips, live tracking, route search, ticket import and the bike |
 | **Sound** | The player, tonight's sleep plan and the headphone alarm |
 | **Library** | The whole [web app](../../web/README.md#the-web-app-in-the-apps), then Personal (inbox, journal and study, gear, rooms), Workshop (projects, tools, packages, GitHub, map) and System (security and [homelab](#homelab-and-projects)) |
-| **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects and flats by name. It runs on the iPhone |
+| **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects, flats, trips and places by name. It runs on the iPhone |
 
+- **Travel results** open the selected place or trip. Back returns to the same search. Saved places and the running or next trip
+  open from the copy on the phone. Other trips open their exact page in the web app and need a connection.
 - **Rooms:** Search and Spotlight open a flat by name. Back leads through Rooms to the Library. A Spotlight result for a flat that is gone opens Rooms.
   For a trained [walkthrough](../../web/README.md#rooms), open **Library → Web → Rooms**. Searching for “splat” or “3D rooms” finds Web.
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The
@@ -170,7 +172,8 @@ The items are [records of the web app](../../web/README.md#records), with a copy
 `deploy.py` puts the address from `~/.config/sjel/web-url` into the app. Without it, Gear is empty.
 A change without a connection waits and is sent later ([rules](../../sjel-kit/README.md#records)).
 
-Open **Vault → Gear → All Gear**. Tap an item to view its 3D model or to scan it. **Select** sets the room and shelf of several
+In **Library**, tap the grid beside **Gear** to open the gallery. Search also finds **Gear Gallery**, packing and wishlist.
+Tap the Gear row for capture, 3D scans and **All Gear**. Tap an item to view its 3D model or to scan it. **Select** sets the room and shelf of several
 items at once. **Undo** takes the move back. A move made offline has no undo. The Mac shows the same groups and chips ([RoomsUI](../../rooms/README.md)).
 
 - **Wishlist** starts with **Buy Next** in the order of `priority`. **Watching** has a shop or compare link. The rest follows by category.

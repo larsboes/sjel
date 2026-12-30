@@ -89,6 +89,14 @@ final class AppServices {
             if TodayFixture.current == .offline {
                 // The copies of an hour ago.
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let results = """
+                {"schema":1,"saved_at":\(Int(Date.now.timeIntervalSince1970 * 1000)), "entries":[
+                    {"kind":"trip","title":"Salt Coast","detail":"Old town","href":"/trips/00000000-0000-4000-8000-0000000000aa"},
+                    {"kind":"place","title":"Salt Pier","detail":"Landmark","href":"/places/pier"},
+                    {"kind":"trip","title":"Salt Road","detail":"Last year","href":"/trips/past"}
+                ]}
+                """
+                try? Data(results.utf8).write(to: folder.appending(path: HomelabSearch.fileName))
                 try? sample.queue(now: .now - 3600).write(to: folder.appending(path: HomelabQueue.fileName))
                 try? SampleHomelabServer.projects(now: .now - 3600).write(to: folder.appending(path: HomelabProjects.fileName))
             }

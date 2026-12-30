@@ -104,6 +104,7 @@ SLEEP = (
 TRAVEL = (
     "testTabNavigationAndVaultFixtureSections",
     "testEverySjelLinkOpensItsPlace",
+    "testSearchOpensTheSelectedTripAndPlace",
     "testTravelOpensTheNextTripWithItsStopsAndMap",
     "testTravelShowsTheHomelabTripAlsoWithoutAConnection",
     "testAStopMovesToAnotherDayAndBack",
@@ -115,6 +116,7 @@ TRAVEL = (
     "testEverythingIsReachableAtAVeryLargeTextSize",
 )
 SEARCH = (
+    "testSearchOpensTheSelectedTripAndPlace",
     "testSearchFindsAPageAndAnItem",
     "testSearchOpensTheFlatAndBackLeadsThroughRooms",
 )

@@ -62,7 +62,13 @@ struct SearchTab: View {
                 ForEach(homelab) { group in
                     SjelGroup(homelabTitle(group.kind)) {
                         ForEach(group.entries, id: \.href) { entry in
-                            if let target = place(for: entry) {
+                            if entry.kind == .trip || entry.kind == .place {
+                                NavigationLink(value: entry.kind == .trip ? TravelResult.trip(entry.recordID) : .place(entry.recordID)) {
+                                    SjelGroupRow(entry.title, detail: entry.detail, systemImage: homelabSymbol(entry.kind))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("sjel.search.\(entry.kind.rawValue)")
+                            } else if let target = place(for: entry) {
                                 Button { open(target) } label: {
                                     SjelGroupRow(entry.title, detail: entry.detail, systemImage: homelabSymbol(entry.kind))
                                 }
@@ -76,8 +82,14 @@ struct SearchTab: View {
                 if places.isEmpty, flats.isEmpty, items.isEmpty, projects.isEmpty, homelab.isEmpty { ContentUnavailableView.search(text: search) }
             }
             .navigationTitle("Search")
+            .searchable(text: $search, prompt: "Search")
+            .navigationDestination(for: TravelResult.self) { result in
+                switch result {
+                case .place(let id): SavedPlacePage(id: id, store: Vault.records)
+                case .trip(let id): TripPage(id: id, trips: services.trips, tracker: services.tripTracker)
+                }
+            }
         }
-        .searchable(text: $search, prompt: "Search")
         .task(id: vault.root) { await vault.gear.load() }
         .task { await services.projects.refreshIfOld() }
         .task { await services.search.refreshIfOld() }
@@ -107,6 +119,10 @@ struct SearchTab: View {
         }
     }
 
+    private enum TravelResult: Hashable {
+        case trip(String), place(String)
+    }
+
     private func homelabTitle(_ kind: HomelabSearch.Kind) -> String {
         switch kind {
         case .trip: "Trips"
@@ -129,8 +145,6 @@ struct SearchTab: View {
 
     private func place(for entry: HomelabSearch.Entry) -> SjelPlace? {
         switch entry.kind {
-        case .trip: SjelPlace(tab: .travel, page: .trips)
-        case .place: SjelPlace(tab: .travel, page: .trips)
         case .project: SjelPlace(tab: .library, page: .library(.project(entry.recordID)))
         case .item: SjelPlace(tab: .library, page: .library(.gear))
         default: nil
@@ -181,7 +195,8 @@ struct SearchPlace: Identifiable {
         SearchPlace(title: "Travel", symbol: "tram.fill", words: "trip train ticket route", place: SjelPlace(tab: .travel, page: .trips)),
         SearchPlace(title: "Bike", symbol: "bicycle", words: "vanmoof", place: SjelPlace(tab: .travel, page: .bike)),
         SearchPlace(title: "Headphone Alarm", symbol: "headphones", words: "timer arrival", place: SjelPlace(tab: .soundscape, sheet: .headphoneAlarm)),
-        SearchPlace(title: "Gear", symbol: "backpack.fill", words: "items packing wishlist", place: SjelPlace(tab: .library, page: .library(.gear))),
+        SearchPlace(title: "Gear", symbol: "backpack.fill", words: "items", place: SjelPlace(tab: .library, page: .library(.gear))),
+        SearchPlace(title: "Gear Gallery", symbol: "square.grid.2x2", words: "all gear photos packing wishlist", place: SjelPlace(tab: .library, page: .library(.gallery))),
         SearchPlace(title: "Rooms", symbol: "square.split.bottomrightquarter.fill", words: "flat floor plan scan", place: SjelPlace(tab: .library, page: .library(.rooms))),
         SearchPlace(title: "Projects", symbol: "folder.fill", words: "repositories updates tasks", place: SjelPlace(tab: .library, page: .library(.projects))),
         SearchPlace(title: "Security", symbol: "shield.fill", words: "findings decisions vulnerabilities", place: SjelPlace(tab: .library, page: .library(.security))),

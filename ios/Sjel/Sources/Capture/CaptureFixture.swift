@@ -23,10 +23,16 @@ enum CaptureFixture {
 
     /// One invented item in a stand-in for the web app.
     static func records() -> RecordStore {
-        SampleRecordServer(SharedRecord(id: "desk-lamp", name: "Desk Lamp", revision: "1", fields: [
+        let items = SampleRecordServer(SharedRecord(id: "desk-lamp", name: "Desk Lamp", revision: "1", fields: [
             "status": "owned", "category": "home", "packable": "compact", "pack_location": "carry-on", "weight_g": 250,
             "trip_types": ["city"], "width_cm": 24, "depth_cm": 24, "height_cm": 48,
-        ])).store()
+        ]))
+        let places = SampleRecordServer(SharedRecord(id: "pier", name: "Salt Pier", revision: "1",
+                                                      fields: ["kind": "landmark", "summary": "Along the boardwalk"]))
+        return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString)) { request in
+            let server = request.url?.lastPathComponent == "places" ? places : items
+            return try await server.send(request)
+        }
     }
 
     @MainActor static func camera() -> CaptureCamera {

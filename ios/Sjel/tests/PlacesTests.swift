@@ -3,6 +3,21 @@ import XCTest
 @testable import Sjel
 
 final class PlacesTests: XCTestCase {
+    @MainActor
+    func testSavedPlaceKeepsItsIdentityOffline() async throws {
+        let server = SampleRecordServer(
+            SharedRecord(id: "a", name: "Pier", revision: "1", fields: ["city": "West"]),
+            SharedRecord(id: "b", name: "Pier", revision: "1", fields: ["city": "East"])
+        )
+        let store = server.store()
+        try await store.refresh(.places)
+        server.set { $0.line = .down }
+        let saved = try await SavedPlace.cached("b", in: store)
+        let missing = try await SavedPlace.cached("gone", in: store)
+        XCTAssertEqual(saved?.city, "East")
+        XCTAssertNil(missing)
+    }
+
     func testParsesCoordinatesFromStringAndList() {
         let fromString = SavedPlace.parseCoordinates(.text("50.7374, 7.0982"))
         XCTAssertEqual(fromString?.latitude ?? 0, 50.7374, accuracy: 0.0001)

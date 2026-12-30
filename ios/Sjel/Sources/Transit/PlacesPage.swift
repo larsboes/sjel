@@ -54,6 +54,10 @@ struct SavedPlace: Identifiable, Equatable, Sendable {
         }
     }
 
+    static func cached(_ id: String, in store: RecordStore) async throws -> SavedPlace? {
+        try await store.records(.places).first { $0.id == id }.map(parse)
+    }
+
     static func parse(_ record: SharedRecord) -> SavedPlace {
         func text(_ key: String) -> String {
             (record.fields[key]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -210,12 +214,66 @@ struct PlacesPage: View {
     }
 }
 
+/// Search knows the ID before the list of places has been opened on this phone.
+struct SavedPlacePage: View {
+    let id: String
+    let store: RecordStore?
+    @State private var place: SavedPlace?
+    @State private var problem: String?
+    @State private var loading = true
+
+    var body: some View {
+        Group {
+            if let place {
+                PlaceDetailPage(place: place, problem: problem)
+            } else if loading {
+                ProgressView()
+            } else {
+                ContentUnavailableView {
+                    Label("Place Unavailable", systemImage: "mappin.slash")
+                } description: {
+                    Text(problem ?? "This place is no longer saved.")
+                } actions: {
+                    if problem != nil, store != nil {
+                        Button("Try Again") { Task { await load() } }
+                    }
+                }
+            }
+        }
+        .task(id: id) { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        guard let store else {
+            problem = "This device has no address of the web app."
+            return
+        }
+        place = try? await SavedPlace.cached(id, in: store)
+        do {
+            try await store.refresh(.places)
+            place = try await SavedPlace.cached(id, in: store)
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
 private struct PlaceDetailPage: View {
     let place: SavedPlace
+    var problem: String?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         SjelGroupPage(hour: TodayClock.hour) {
+            if let problem {
+                SjelGroup {
+                    SjelGroupLine("Saved copy", detail: problem, systemImage: "clock.arrow.circlepath", tint: .orange)
+                }
+            }
             if let coordinate = place.coordinate {
                 let region = MKCoordinateRegion(
                     center: coordinate,

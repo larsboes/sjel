@@ -124,7 +124,7 @@ struct GearPage: View {
     var body: some View {
         VaultPage(title: "Gear", present: present) {
             captureCard("Photograph items, shelves, receipts and codes. Sjel sorts them.", present: present)
-            NavigationLink { GearGalleryView() } label: {
+            NavigationLink(value: LibraryPage.gallery) {
                 linkCard("All Gear", detail: "Search, filter, and set the room and shelf.", systemImage: "square.grid.2x2")
             }
             .buttonStyle(.plain)

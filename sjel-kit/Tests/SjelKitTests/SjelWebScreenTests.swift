@@ -31,6 +31,9 @@ import WebKit
         for try await event in first.page.load(simulatedRequest: URLRequest(url: server), responseHTML: html) where event == .finished { break }
         _ = try await first.page.callJavaScript("return location.pathname")
         first.remember()
+        let trip = SjelWebModel(server: server, startAt: ["trips", "north/east"])
+        #expect(trip.wanted.absoluteString == "https://last.example/trips/north%2Feast")
+        trip.remember()
         #expect(SjelWebModel(server: server).wanted.path() == "/rooms")
     }
 

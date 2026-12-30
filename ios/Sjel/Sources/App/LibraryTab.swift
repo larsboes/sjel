@@ -18,6 +18,7 @@ struct LibraryTab: View {
                     case .inbox: InboxTriageView()
                     case .reflect: ReflectView(store: services.reflect, onStartBreathing: startBreathing)
                     case .gear: GearPage(present: { navigator.sheet = $0 })
+                    case .gallery: GearGalleryView()
                     case .rooms: RoomsPage(contents: services.vaultContents, present: { navigator.sheet = $0 })
                     case .flat(let name): FlatRoomsHubView(flat: name)
                     case .homelab: HomelabPage(services: services)
@@ -57,7 +58,15 @@ private struct LibraryView: View {
             SjelGroup("Personal") {
                 row("Inbox", "tray.fill", .inbox, value: contents.inboxCount.flatMap { $0 > 0 ? "\($0)" : nil })
                 row("Journal and Study", "book.closed.fill", .reflect, value: due(services.reflect.dueVocabCount))
-                row("Gear", "backpack.fill", .gear, value: count(vault.gear.items.count))
+                HStack(spacing: SjelSpacing.s) {
+                    row("Gear", "backpack.fill", .gear, value: count(vault.gear.items.count))
+                    Divider().frame(height: 24)
+                    NavigationLink(value: LibraryPage.gallery) {
+                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("Gear Gallery")
+                    .accessibilityIdentifier("sjel.library.gallery")
+                }
                 row("Rooms", "square.split.bottomrightquarter.fill", .rooms, value: count(contents.flats.count))
             }
             SjelGroup("Workshop") {

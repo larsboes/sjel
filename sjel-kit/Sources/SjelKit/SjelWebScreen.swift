@@ -7,11 +7,17 @@ public struct SjelWebScreen: View {
     /// The address of the web app. Nil in a test and on a device without the address.
     let server: URL?
 
-    public init(server: URL?) { self.server = server }
+    private let startAt: [String]
+
+    /// A link to a record always opens that path and leaves the main Web page where it was.
+    public init(server: URL?, startAt: [String] = []) {
+        self.server = server
+        self.startAt = startAt
+    }
 
     public var body: some View {
         if let server {
-            SjelWebPage(server: server)
+            SjelWebPage(server: server, startAt: startAt)
         } else {
             ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
         }
@@ -24,8 +30,8 @@ private struct SjelWebPage: View {
     @State private var model: SjelWebModel
     @State private var attempt = 0
 
-    init(server: URL) {
-        _model = State(initialValue: SjelWebModel(server: server))
+    init(server: URL, startAt: [String]) {
+        _model = State(initialValue: SjelWebModel(server: server, startAt: startAt))
     }
 
     var body: some View {
@@ -130,9 +136,12 @@ private struct SjelWebPage: View {
     /// The page that was open last, until the app quits. The view goes when the owner opens another part of the app.
     private static var last: [URL: URL] = [:]
 
-    init(server: URL) {
+    private let remembersPage: Bool
+
+    init(server: URL, startAt: [String] = []) {
         self.server = server
-        wanted = Self.last[server] ?? server
+        remembersPage = startAt.isEmpty
+        wanted = startAt.isEmpty ? Self.last[server] ?? server : startAt.reduce(server) { $0.appending(component: $1) }
         let links = Links()
         page = WebPage(navigationDecider: links)
         links.model = self
@@ -185,7 +194,9 @@ private struct SjelWebPage: View {
         page.url.flatMap { Self.way(to: $0, from: server, tapped: false) == .page ? $0 : nil }
     }
 
-    func remember() { Self.last[server] = shownPage ?? wanted }
+    func remember() {
+        if remembersPage { Self.last[server] = shownPage ?? wanted }
+    }
 
     /// The list of WebKit reports no change when the page changes its address by itself. The address does.
     var canGoBack: Bool {

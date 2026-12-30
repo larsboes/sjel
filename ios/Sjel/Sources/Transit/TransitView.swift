@@ -56,10 +56,14 @@ struct TransitView: View {
                 }
                 if !isTravelling, let trip {
                     NavigationLink {
-                        ScrollView { tripView(trip).padding(SjelSpacing.l) }
-                            .sjelBackdrop(hour: TodayClock.hour)
-                            .navigationTitle("Trip")
-                            .navigationBarTitleDisplayMode(.inline)
+                        if let id = trip.homelabID {
+                            TripPage(id: id, trips: trips, tracker: tracker)
+                        } else {
+                            ScrollView { tripView(trip).padding(SjelSpacing.l) }
+                                .sjelBackdrop(hour: TodayClock.hour)
+                                .navigationTitle("Trip")
+                                .navigationBarTitleDisplayMode(.inline)
+                        }
                     } label: { TripRow(trip: trip) }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("sjel.travel.trip")
@@ -181,19 +185,7 @@ struct TransitView: View {
 
     private func openTicketPDF(relativePath: String) {
         do {
-            let localCopy: URL = try vault.withAccess { root in
-                let source = root.appendingPathComponent(relativePath)
-                guard FileManager.default.fileExists(atPath: source.path) else {
-                    throw NSError(domain: "Transit", code: 404, userInfo: [NSLocalizedDescriptionKey: "Ticket PDF not downloaded yet: \(relativePath)"])
-                }
-                let dest = FileManager.default.temporaryDirectory.appendingPathComponent(source.lastPathComponent)
-                if FileManager.default.fileExists(atPath: dest.path) {
-                    try FileManager.default.removeItem(at: dest)
-                }
-                try FileManager.default.copyItem(at: source, to: dest)
-                return dest
-            }
-            previewPDFURL = localCopy
+            previewPDFURL = try vault.ticketCopy(relativePath)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -445,5 +437,22 @@ struct TransitView: View {
             errorMessage = error.localizedDescription
         }
         loading = false
+    }
+}
+
+extension Vault {
+    func ticketCopy(_ relativePath: String) throws -> URL {
+        try withAccess { root in
+            let source = root.appendingPathComponent(relativePath)
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw NSError(domain: "Transit", code: 404, userInfo: [NSLocalizedDescriptionKey: "Ticket PDF not downloaded yet: \(relativePath)"])
+            }
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent(source.lastPathComponent)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
+            }
+            try FileManager.default.copyItem(at: source, to: dest)
+            return dest
+        }
     }
 }

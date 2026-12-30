@@ -77,6 +77,8 @@ final class AppNavigatorTests: XCTestCase {
 
     func testTheSearchFindsPagesByTheirWords() {
         XCTAssertEqual(SearchPlace.find("gear").first?.title, "Gear")
+        XCTAssertEqual(SearchPlace.find("gallery").first?.place.page, .library(.gallery))
+        XCTAssertEqual(SearchPlace.find("packing").first?.place.page, .library(.gallery))
         XCTAssertEqual(SearchPlace.find("ticket").map(\.title), ["Travel"])
         XCTAssertEqual(SearchPlace.find("check").first?.title, "Check-in")
         XCTAssertEqual(SearchPlace.find("jour stu").map(\.title), ["Journal and Study"])
