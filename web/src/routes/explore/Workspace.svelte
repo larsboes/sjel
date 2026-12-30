@@ -472,14 +472,14 @@
 					{:else}<p class="muted small">No links in this view.</p>{/each}
 				{/if}
 				{#if proposed.length}
-					<h3>Same month · check first</h3>
-					{#each proposed as n}
+					<h3>Possible links · check first</h3>
+					{#each proposed as { node: n, reason }}
 						<button
 							class="row"
 							disabled={busy}
 							onclick={() => (record?.kind === 'film' ? connect(n.id, selected, 'film') : connect(selected, n.id, 'film'))}
 						>
-							Confirm link to {n.label} · {n.start}
+							<span>Confirm link to {n.label}{n.start ? ' · ' + n.start : ''}<small>{reason}</small></span>
 						</button>
 					{/each}
 				{/if}

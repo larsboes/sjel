@@ -65,15 +65,28 @@ export const neighbours = (links: ExploreLink[], id: string) =>
 export function suggestions(node: ExploreNode, nodes: ExploreNode[], links: ExploreLink[]) {
 	if (node.kind !== 'film' && node.kind !== 'trip') return [];
 	const linked = new Set(neighbours(links, node.id).map((n) => n.id));
-	return nodes.filter((n) => {
-		if (n.kind !== (node.kind === 'film' ? 'trip' : 'film') || linked.has(n.id)) return false;
+	const adjacency = new Map<string, Set<string>>();
+	for (const e of links) {
+		if (!['near', 'stop', 'footage'].includes(e.relation)) continue;
+		const set = adjacency.get(e.from) ?? new Set<string>();
+		set.add(e.to);
+		adjacency.set(e.from, set);
+	}
+	const title = (n: ExploreNode) => n.label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+	const contains = (a: string, b: string) => b.length >= 4 && (' ' + a + ' ').includes(' ' + b + ' ');
+	return nodes.flatMap((n) => {
+		if (n.kind !== (node.kind === 'film' ? 'trip' : 'film') || linked.has(n.id)) return [];
 		const [film, trip] = node.kind === 'film' ? [node, n] : [n, node];
-		return (
-			!!film.start &&
-			!!trip.start &&
-			trip.status !== 'cancelled' &&
-			trip.start.slice(0, 7) <= film.start &&
-			(trip.end ?? trip.start).slice(0, 7) >= film.start
-		);
+		if (trip.status === 'cancelled') return [];
+		const reasons = [];
+		if (film.start && trip.start) {
+			if (trip.start.slice(0, 7) > film.start || (trip.end ?? trip.start).slice(0, 7) < film.start) return [];
+			reasons.push('Same month');
+		}
+		if (contains(title(film), title(trip)) || contains(title(trip), title(film))) reasons.push('Similar title');
+		const stops = adjacency.get(trip.id);
+		if (stops && [...(adjacency.get(film.id) ?? [])].some(area =>
+			[...(adjacency.get(area) ?? [])].some(id => stops.has(id)))) reasons.push('Footage near a stop');
+		return reasons.length ? [{ node: n, reason: reasons.join(' · ') }] : [];
 	});
 }

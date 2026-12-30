@@ -188,6 +188,22 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				link(id, area, 'footage', 'Footage near', { source: 'Rounded clip location' });
 			}
 		}
+	// The distance is to a rounded area centre. Never infer a visit or a film assignment from it.
+	const places = [...nodes.values()].filter((p) => p.kind === 'place');
+	const radians = Math.PI / 180;
+	for (const area of nodes.values()) {
+		if (area.kind !== 'footage' || area.lat === undefined || area.lon === undefined) continue;
+		for (const place of places) {
+			if (place.lat === undefined || place.lon === undefined || Math.abs(place.lat - area.lat) > 0.1) continue;
+			const a = Math.sin((place.lat - area.lat) * radians / 2) ** 2 +
+				Math.cos(place.lat * radians) * Math.cos(area.lat * radians) *
+				Math.sin((place.lon - area.lon) * radians / 2) ** 2;
+			const km = 12742 * Math.asin(Math.sqrt(a));
+			if (km <= 10) link(area.id, place.id, 'near', 'Near area centre', {
+				source: km < 1 ? 'Under 1 km' : 'About ' + Math.round(km) + ' km'
+			});
+		}
+	}
 	const edits = decisions(db, people).filter((e) => nodes.has(e.from) && nodes.has(e.to));
 	for (const e of edits)
 		if (e.active) {

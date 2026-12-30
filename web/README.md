@@ -402,7 +402,7 @@ Open `/explore?view=map` for locations or `/explore?tools=1` for the technology 
 
 - On the map, pick a year, trip, film or day. Numbers follow scheduled stops. Saved places and alternatives are separate from visits.
   Country outlines come from the bundled Natural Earth data in world-atlas. The browser sends no coordinates to a tile provider.
-- Choose **Add link** to connect records. Same-month films need confirmation. Remove or undo a link in its details.
+- Choose **Add link** to connect records. Overlapping dates, similar titles or footage near a stop can suggest a film. Confirm the match to save it. Remove or undo a link in its details.
   The server appends each change to `explore_changes` and checks the previous revision inside the transaction. The original records stay intact.
 - `GET /api/explore` and the export omit people. **Show people** loads a separate view from `/api/records/people/explore`.
   Only an explicit meeting marks a person on the map. A shared company, interest or skill connects people through a group.

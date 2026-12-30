@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { frame, markers } from './geo.js';
-import { journey } from './journey.js';
+import { journey, suggestions } from './journey.js';
 
 const a = { id: 'a', kind: 'place', label: 'East', detail: '', lat: 20, lon: 179.8 };
 const b = { ...a, id: 'b', label: 'West', lon: -179.9 };
@@ -39,4 +39,17 @@ test('a confirmed film shares the route of a single trip, never an inferred one'
 		expect(map.places).toEqual([a, b]);
 		expect(map.line.map((p) => p.point)).toEqual([a]);
 	}
+});
+
+test('a possible trip is explained, and a conflicting date rules it out', () => {
+	const film = { id: 'film:b', kind: 'film', label: 'East coast', start: '2025-03', detail: '' };
+	const trip = { id: 'trip:a', kind: 'trip', label: 'East coast by rail', detail: '' };
+	const links = [
+		{ from: film.id, to: 'x', relation: 'footage', label: 'Area' },
+		{ from: 'x', to: 'p', relation: 'near', label: 'Near' },
+		{ from: trip.id, to: 'p', relation: 'stop', label: 'Stop' }
+	];
+	expect(suggestions(film, [trip], links)[0]?.reason).toBe('Similar title · Footage near a stop');
+	expect(suggestions(film, [{ ...trip, start: '2024-03-10' }], links)).toEqual([]);
+	expect(suggestions(trip, [film], [...links, { from: film.id, to: trip.id, relation: 'film', label: 'Linked' }])).toEqual([]);
 });

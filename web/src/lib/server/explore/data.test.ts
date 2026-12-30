@@ -51,6 +51,7 @@ test('people disappear from both ends of a connection and from edit history', ()
 });
 
 test('films sharing a point keep independent links, with no automatic trip assignment', () => {
+	db.query("update places set fields = json_set(fields, '$.coordinates', '15.51 24.62')").run();
 	const films = ['a', 'b'].map((id) => ({
 		id,
 		title: id,
@@ -60,6 +61,7 @@ test('films sharing a point keep independent links, with no automatic trip assig
 	}));
 	store.put('films', Buffer.from(JSON.stringify({ schema_version: 1, generated: '2030-01-01', films })));
 	const data = life(db, store);
+	expect(data.links.some((e) => e.relation === 'near' && e.from.startsWith('footage:') && e.to.startsWith('place:'))).toBe(true);
 	expect(data.links.filter((e) => e.relation === 'footage')).toHaveLength(2);
 	expect(data.links.filter((e) => e.relation === 'film')).toHaveLength(0);
 	const place = data.nodes.find((n) => n.kind === 'place')!;

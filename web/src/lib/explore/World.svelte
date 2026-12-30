@@ -25,7 +25,8 @@
 	const focus = $derived(points.find((p) => p.id === selected));
 	const auto = $derived(frame(points, width, height));
 	const camera = $derived(manual ?? auto);
-	const groups = $derived(markers(points, camera, width, height, selected));
+	// Render positions only after measuring the canvas. Server HTML must have no inline styles.
+	const groups = $derived(width && height ? markers(points, camera, width, height, selected) : []);
 	const signature = $derived(points.map((p) => p.id).join('|'));
 	$effect(() => {
 		void signature;
