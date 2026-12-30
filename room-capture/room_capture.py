@@ -95,6 +95,10 @@ class BusyError(CaptureError):
     code = EXIT_BUSY
 
 
+class WalkError(CaptureError):
+    """The saved map or the new geometry failed validation. Retrying cannot fix it."""
+
+
 class NoPhoneError(CaptureError):
     code = EXIT_NO_PHONE
 
@@ -641,13 +645,15 @@ def walk_reference(scan: Path, base: Path) -> Path:
         and re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{4}", request[k])
         for k in ("source", "primary")
     ):
-        raise CaptureError("Invalid guided walk reference.")
+        raise WalkError("Invalid guided walk reference.")
     source = child(scan.parent, request["source"])
     primary = child(scan.parent, request["primary"])
     guide = read_json(source / "walk-guide.json")
     seed = base / source.name
     merge = read_json(seed / "merge.json")
     world = primary / "worldmap.arworldmap"
+    if not world.is_file():
+        raise CaptureError("Wait for the AR map to sync.")
     if (
         guide.get("format") != "sjel-walk/1"
         or not splat_manifest(seed)
@@ -658,13 +664,12 @@ def walk_reference(scan: Path, base: Path) -> Path:
             request.get(k) != guide[k]
             for k in ("format", "source", "primary", "worldHash")
         )
-        or not world.is_file()
         or world.is_symlink()
         or digest(world) != guide["worldHash"]
         or digest(base / primary.name / "capture.json")
         != merge["combined_inputs"][primary.name]["capture"][0]
     ):
-        raise CaptureError("The guided walk does not match the saved apartment.")
+        raise WalkError("The guided walk does not match the saved apartment.")
     return primary
 
 
@@ -675,6 +680,11 @@ def combine_rooms(
     scans = child(vault / "Areas/Housing", base.name) / "Scans"
     plans, captures, inventory, previous = {}, {}, {}, []
     pending = set()
+    incorporated = set()
+    for saved in subfolders(base):
+        record = saved / "merge.json"
+        if record.is_file():
+            incorporated.update(read_json(record).get("combined_inputs", {}))
     for source in reversed(subfolders(scans)):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(_\d{4})?", source.name):
             continue
@@ -683,7 +693,9 @@ def combine_rooms(
             status = source / "walk-status.json"
             state = read_json(status).get("state") if status.is_file() else None
             # Another guided walk may still be on the phone or need a better wall match.
-            if requested and state not in ("sync", "synced"):
+            if source.name not in incorporated and (
+                state == "review" or (requested and state not in ("sync", "synced"))
+            ):
                 pending.add(folder)
                 continue
         if (source / "merge.json").is_file() and read_json(source / "merge.json").get(
@@ -751,7 +763,7 @@ def combine_rooms(
                 )
             inventory[scan.name]["walk"] = digest(request)
     if requested and scans / requested not in guided:
-        raise CaptureError("The requested scan has no usable guided outline.")
+        raise WalkError("The requested scan has no usable guided outline.")
     reference = next(
         (s for s in captures if s not in guided and captures[s].get("has_depth")), None
     )
@@ -796,7 +808,7 @@ def combine_rooms(
                 plans[anchor], plans[source], relative
             )
         except (ValueError, KeyError, TypeError, IndexError) as error:
-            raise CaptureError(
+            raise WalkError(
                 "The guided walk does not match the floor and walls. Nothing saved."
             ) from error
         moves[source] = moves[anchor] @ relative
@@ -823,7 +835,7 @@ def combine_rooms(
         empty=[k for k, v in inventory.items() if v.get("empty")],
     )
     if any(not result["unique_frames"].get(s.name) for s in guided):
-        raise CaptureError("A guided walk has no distinct photos.")
+        raise WalkError("A guided walk has no distinct photos.")
     reuse = None
     for folder in previous:
         prior = read_json(scans / folder.name / "merge.json")

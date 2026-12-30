@@ -179,15 +179,31 @@ class CombineTests(TemporaryRoot):
                 side_effect=[subprocess.TimeoutExpired("send", 1), None],
             ) as sync,
         ):
+            with mock.patch.object(rc, "refresh", side_effect=rc.BusyError("busy")):
+                auto_refresh.process(self.root, *next(auto_refresh.pending(self.vault)))
+            self.assertEqual(
+                next(auto_refresh.pending(self.vault))[1]["state"], "waiting"
+            )
+            with mock.patch.object(
+                rc, "train", side_effect=rc.CaptureError("low memory")
+            ) as interrupted:
+                auto_refresh.process(self.root, *next(auto_refresh.pending(self.vault)))
+            self.assertEqual(
+                next(auto_refresh.pending(self.vault))[1]["state"], "retry"
+            )
             with self.assertRaises(subprocess.TimeoutExpired):
                 auto_refresh.process(self.root, *next(auto_refresh.pending(self.vault)))
             queued, state = next(auto_refresh.pending(self.vault))
             self.assertEqual(state["state"], "sync")
             auto_refresh.process(self.root, queued, state)
             train.assert_called_once()
+            self.assertEqual(train.call_args.args[1], interrupted.call_args.args[1])
             self.assertEqual(sync.call_count, 2)
             self.assertEqual(sync.call_args.args, (synthetic.FLAT, state["stamp"]))
         self.assertFalse(list(auto_refresh.pending(self.vault)))
+        self.assertEqual(
+            rc.combine_rooms(base, self.vault, None)["unchanged"], state["stamp"]
+        )
         self.assertEqual((original / "splat.ply").read_bytes(), b"existing")
         (reference / "worldmap.arworldmap").write_bytes(b"different")
         with self.assertRaisesRegex(rc.CaptureError, "does not match"):

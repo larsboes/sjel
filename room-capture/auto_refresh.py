@@ -65,9 +65,11 @@ def process(root, scan, state):
     import room_capture as rc
 
     def mark(name, **extra):
+        nonlocal state
         value = {"state": name, **extra}
         if value != state:
             rc.write_json(scan / "walk-status.json", value)
+            state = value
 
     flat = rc.safe_name(scan.parent.parent.name)
     base = rc.child(root / "Rooms", flat)
@@ -86,7 +88,12 @@ def process(root, scan, state):
         return
     if base.is_symlink() or (base / scan.name).is_symlink():
         return
-    rc.walk_reference(scan, base)
+    try:
+        rc.walk_reference(scan, base)
+    except rc.WalkError as error:
+        mark("review")
+        print(error, file=sys.stderr)
+        return
     if state.get("state") == "sync":
         stamp = state["stamp"]
         if not STAMP.fullmatch(stamp):
@@ -99,7 +106,8 @@ def process(root, scan, state):
         if rc.verify_room(local)["frame_count"] != request.get("photos"):
             mark("review")
             return
-        mark("working")
+        attempts = state.get("attempts", 0)
+        mark("working", attempts=attempts)
         try:
             result = rc.refresh(
                 root, flat, lambda *_args, **_kwargs: None, requested=scan.name
@@ -107,8 +115,12 @@ def process(root, scan, state):
         except rc.BusyError:
             mark("waiting")
             return
-        except rc.CaptureError as error:
+        except rc.WalkError as error:
             mark("review")
+            print(error, file=sys.stderr)
+            return
+        except rc.CaptureError as error:
+            mark("retry" if attempts < 2 else "review", attempts=attempts + 1)
             print(error, file=sys.stderr)
             return
         stamp = result.get("stamp") or result["unchanged"]

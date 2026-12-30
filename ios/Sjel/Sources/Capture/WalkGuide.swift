@@ -70,7 +70,8 @@ struct WalkGuide: Decodable, Sendable {
                     let state = data.flatMap { try? JSONDecoder().decode(Status.self, from: $0) }?.state
                     info.message = switch state {
                     case "synced": "Apartment updated. Open Rooms in 3D."
-                    case "review": "The Mac stopped before merging. Check the scan in Mac Rooms."
+                    case "review": "The Mac could not verify this walk. Check the scan in Mac Rooms."
+                    case "retry": "The Mac will retry the update. Keep this iPhone nearby."
                     case "sync": "Merged on Mac. Waiting to sync the 3D view."
                     case "working": "Your Mac is updating the apartment."
                     default: "Waiting for your Mac. Connect and unlock this iPhone."
@@ -123,14 +124,20 @@ final class GuidedWalk {
         roomFromMap = simd_float4x4(columns: (column(0), column(4), column(8), column(12)))
     }
 
+    // The recorder and RoomPlan both save session coordinates. A shifted map would move only the cue.
+    nonisolated static func sameOrigin(_ transform: simd_float4x4) -> Bool {
+        (0..<4).allSatisfy { simd_length(transform[$0] - matrix_identity_float4x4[$0]) < 0.01 }
+    }
+
     func match(_ frame: ARFrame) -> Int? {
         guard case .normal = frame.camera.trackingState,
-              let origin = frame.anchors.first(where: { $0.identifier == anchorID }) else {
+              let origin = frame.anchors.first(where: { $0.identifier == anchorID }),
+              Self.sameOrigin(origin.transform) else {
             aligned = false
             instruction = "Find a familiar corner. Move slowly until the map matches."
             return nil
         }
-        let camera = roomFromMap * origin.transform.inverse * frame.camera.transform
+        let camera = roomFromMap * frame.camera.transform
         guard (0..<4).allSatisfy({ simd_length(camera[$0]) < 1000 }) else { aligned = false; return nil }
         aligned = true
         let (text, onTarget) = current.cue(camera: camera)

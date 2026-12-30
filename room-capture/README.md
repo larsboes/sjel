@@ -98,6 +98,7 @@ It checks the saved map, floor height and matching walls along two axes. A parti
 The Mac saves a separate combined capture and starts from the previous splat.
 It updates the guide and sends only the selected result through [send-scans](../web/send-scans).
 If sync fails, the worker retries that upload without training again.
+It retries training twice after a failure, reusing any completed alignment.
 Check `walk-status.json` beside the new scan for progress.
 For `review`, check `~/Library/Logs/sjel-room-refresh.log` and the scan in Mac Rooms.
 A new guided walk can proceed without a rejected walk. Ordinary scans still use **Refresh Apartment**.

@@ -139,6 +139,9 @@ final class RoomCaptureTests: XCTestCase {
 
     @MainActor
     func testGuidedAnglesAndRequest() throws {
+        XCTAssertTrue(GuidedWalk.sameOrigin(pose()))
+        XCTAssertFalse(GuidedWalk.sameOrigin(pose(x: 0.2)))
+        XCTAssertFalse(GuidedWalk.sameOrigin(pose(degrees: 12)))
         let target = WalkGuide.Target(label: "table", stand: [0, 0, 0], aim: [0, 0, -2], angles: 1)
         XCTAssertTrue(target.cue(camera: pose()).1)
         XCTAssertTrue(target.cue(camera: pose(x: -1)).0.contains("right"))
