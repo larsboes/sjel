@@ -22,23 +22,18 @@ enum CaptureFixture {
         return CaptureTray(store: CaptureDraftStore(root: root), recognizer: Recognizer(), defaults: defaults)
     }
 
-    /// One invented item in a stand-in for the web app.
+    /// Invented records in a stand-in for the web app.
     static func records() -> RecordStore {
-        let items = SampleRecordServer(SharedRecord(id: "desk-lamp", name: "Desk Lamp", revision: "1", fields: [
+        let lamp = SharedRecord(id: "desk-lamp", name: "Desk Lamp", revision: "1", fields: [
             "status": "owned", "category": "home", "packable": "compact", "pack_location": "carry-on", "weight_g": 250,
             "trip_types": ["city"], "width_cm": 24, "depth_cm": 24, "height_cm": 48,
-        ]))
+        ])
         // Only the outfit pictures use them. The gear tests count one item.
-        if ProcessInfo.processInfo.arguments.contains("--clothes") { items.set { $0.records += OutfitSample.clothes() } }
-        let places = SampleRecordServer(SharedRecord(id: "pier", name: "Salt Pier", revision: "1",
-                                                      fields: ["kind": "landmark", "summary": "Along the boardwalk"]))
-        let plan = PlanSample.send([.tasks: PlanSample.tasks(), .events: PlanSample.events(), .goals: PlanSample.goals()])
-        return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString)) { request in
-            let parts = request.url?.pathComponents ?? []
-            if parts.contains("places") { return try await places.send(request) }
-            // An undo names no kind. Only the plan pages of a UI test use it.
-            return try await (parts.contains("items") ? items.send : plan)(request)
-        }
+        let clothes = ProcessInfo.processInfo.arguments.contains("--clothes") ? OutfitSample.clothes() : []
+        let pier = SharedRecord(id: "pier", name: "Salt Pier", revision: "1", fields: ["kind": "landmark", "summary": "Along the boardwalk"])
+        return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString),
+                           send: PlanSample.send([.items: [lamp] + clothes, .places: [pier], .tasks: PlanSample.tasks(),
+                                                  .events: PlanSample.events(), .goals: PlanSample.goals()]))
     }
 
     @MainActor static func camera() -> CaptureCamera {
