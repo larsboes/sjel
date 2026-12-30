@@ -45,6 +45,16 @@ async (page, { origin, trip, engine }) => {
 			await tab.getByRole('button', { name: 'Show people' }).waitFor();
 			is('no person in the graph', await tab.locator('option[value="person:h-ada"]').count(), 0);
 		},
+		async 'follow a goal to a board pin in Explore'(tab) {
+			await tab.goto(origin + '/life/goals/55555555-0000-4000-8000-000000000000');
+			await tab.getByRole('link', { name: 'Connections', exact: true }).click();
+			await tab.getByRole('link', { name: 'Open goal' }).waitFor();
+			await tab.locator('aside .row').filter({ hasText: 'Quiet above the clouds' }).first().click();
+			await tab.getByRole('link', { name: 'Open pin' }).click();
+			await tab.getByRole('heading', { name: 'Picture', exact: true }).waitFor();
+			await tab.getByRole('link', { name: 'Connections', exact: true }).click();
+			await tab.locator('aside .row').filter({ hasText: 'Cross the high route' }).first().waitFor();
+		},
 		async 'open Calendar from Home and change weeks'(tab) {
 			await tab.goto(origin);
 			await tab.getByRole('link', { name: 'Nightly checks failed' }).click();

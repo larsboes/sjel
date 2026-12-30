@@ -17,7 +17,7 @@
 	let area = $state(untrack(() => page.url.searchParams.get('area') ?? ''));
 	let mode = $state<'look' | 'arrange' | 'choose'>('look');
 	let chosen = $state.raw(new Set<string>());
-	let opened = $state('');
+	let opened = $state(untrack(() => page.url.searchParams.get('pin') ?? ''));
 	let adding = $state<File[] | null>(null);
 	let making = $state.raw<Pin[] | null>(null);
 	const pin = $derived(data.pins.find(({ id }) => id === opened));

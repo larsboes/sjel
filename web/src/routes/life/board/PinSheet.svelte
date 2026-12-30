@@ -37,6 +37,7 @@
 			{#if changed}<button class="button primary" disabled={busy}>Save</button>{:else}<button type="button" class="button primary" onclick={makeGoal}>Make a goal</button>{/if}
 			<button type="button" class="button danger" disabled={busy} onclick={remove}>Remove</button>
 		</div>
+		{#if !changed}<a data-sveltekit-reload href="/explore?at=pin:{encodeURIComponent(pin.id)}">Connections</a>{/if}
 		<details>
 			<summary class="muted">Move without dragging</summary>
 			<div class="actions">

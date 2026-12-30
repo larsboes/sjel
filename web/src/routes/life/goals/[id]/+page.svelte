@@ -105,6 +105,7 @@
 		</section>
 		<section class="block">
 			<div class="line"><h2>Belongs to</h2><button type="button" class="button quiet" onclick={() => (sheet = 'links')}>{data.links.length ? 'Change' : 'Add'}</button></div>
+			<a data-sveltekit-reload href="/explore?at=goal:{encodeURIComponent(goal.id)}">Connections</a>
 			{#if data.links.length}
 				<ul class="rows" role="list">{#each data.links as { href, label } (href)}<li class="opens"><a class="name" {href}>{label}</a></li>{/each}</ul>
 			{/if}

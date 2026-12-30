@@ -5,6 +5,7 @@ import type { ExploreLink, ExploreNode } from '#lib/explore/types.js';
 import { asText, readItems, type Fields } from '../gear/items.js';
 import { graph } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
+import { notePage } from '../overview/notes.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
 import { splatOf } from '../rooms/splats.js';
@@ -44,6 +45,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	const circles = new Map<string, { name: string; label: string; members: Set<string> }>();
 	const targets = new Map<string, string>();
 	const imported: [string, string][] = [];
+	const references: [string, string][] = [];
 	function add(kind: string, raw: string, label: string, detail: string, options: Partial<ExploreNode> = {}) {
 		const id = kind + ':' + raw;
 		nodes.set(id, { id, kind, label, detail, ...options });
@@ -56,7 +58,9 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
 			const f = JSON.parse(row.fields) as Fields;
 			const kind = table === 'people' ? 'person' : table.slice(0, -1);
-			const href = ['places', 'tasks'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
+			const href = kind === 'goal' ? '/life/goals/' + url(row.id)
+				: kind === 'pin' ? '/life/board?pin=' + url(row.id)
+				: ['places', 'tasks'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
 			const status = asText(f.status);
 			const detail =
 				kind === 'place'
@@ -102,16 +106,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			if (kind === 'goal') {
 				for (const pin of new Set([f.cover, ...(Array.isArray(f.pins) ? f.pins : [])].filter(Boolean)))
 					link(id, 'pin:' + asText(pin), 'pin', pin === f.cover ? 'Cover' : 'On board');
-				for (const path of Array.isArray(f.links) ? f.links : []) {
-					const match = /^\/(places|gear|trips|tasks)\/([^/?#]+)/.exec(asText(path));
-					if (match) {
-						try {
-							link(id, match[1]!.replace(/s$/, '') + ':' + decodeURIComponent(match[2]!), 'reference', 'Linked record');
-						} catch {
-							/* An incomplete URL cannot identify a record. */
-						}
-					}
-				}
+				for (const path of Array.isArray(f.links) ? f.links : []) references.push([id, asText(path)]);
 			}
 		}
 	}
@@ -167,6 +162,18 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			href: '/rooms/' + url(flat) + '/' + url(stamp)
 		});
 		link(scan, add('flat', flat, flat, 'Room scans'), 'flat', 'Scan of');
+	}
+	// Resolve links against real routes, including the exact scan and project selected on the goal.
+	const notes = snapshots.get('notes');
+	if (notes.state === 'ok') for (const note of notes.data.notes) {
+		const href = notePage(note.id);
+		if (references.some(([, path]) => path === href) || nodes.has('project:' + note.id))
+			add('project', note.id, note.id.split('/').at(-1)!, note.status, { href });
+	}
+	const pages = new Map([...nodes.values()].filter(n => n.href).map(n => [n.href, n.id]));
+	for (const [from, path] of references) {
+		const to = pages.get(path);
+		if (to) link(from, to, 'reference', 'Linked record');
 	}
 	// Imported links establish only a reference. A home base is never a meeting place.
 	for (const [from, raw] of imported) {
