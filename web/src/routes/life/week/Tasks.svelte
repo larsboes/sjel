@@ -98,17 +98,6 @@
 	.name {
 		display: inline-block;
 	}
-	.answers {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.375rem;
-		margin-top: 0.5rem;
-	}
-	.answers > .button:not(.icon) {
-		padding-left: 0.8125rem;
-		padding-right: 0.8125rem;
-		font-size: 0.875rem;
-	}
 	.answers > select.button:not(.icon) {
 		padding-right: 1.875rem;
 		background-color: var(--control);
@@ -150,10 +139,5 @@
 	}
 	.menu button:hover {
 		background: var(--fill);
-	}
-	summary {
-		width: fit-content;
-		line-height: var(--target);
-		cursor: pointer;
 	}
 </style>

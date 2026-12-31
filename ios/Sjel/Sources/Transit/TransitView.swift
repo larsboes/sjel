@@ -454,6 +454,11 @@ struct TransitView: View {
 }
 
 extension Vault {
+    func ticketCopy(_ link: TicketLink) throws -> URL {
+        guard try withAccess({ link.file(in: $0) }) != nil else { throw TicketImport.Problem(link.missing) }
+        return try ticketCopy(link.path)
+    }
+
     func ticketCopy(_ relativePath: String) throws -> URL {
         try withAccess { root in
             let source = root.appendingPathComponent(relativePath)

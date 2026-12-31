@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Original } from '../model.js';
+	import { sourceLink } from '../ticket.js';
 	import Field from './Field.svelte';
 	import Icon from './Icon.svelte';
 	import OwnValues from './OwnValues.svelte';
@@ -34,8 +35,9 @@
 			<h2>Sources</h2>
 			<ul class="rows" role="list">
 				{#each plan.sources as source (source.id)}
+					{const link = $derived(sourceLink(source))}
 					<li class="source">
-						<span>{#if source.url}<a href={source.url} rel="noreferrer">{source.title}</a>{:else}{source.title}{/if}{#if source.notes}<span class="muted small">{source.notes}</span>{/if}</span>
+						<span>{#if link}<a href={link} rel="noreferrer">{source.title}</a>{:else}{source.title}{/if}{#if source.notes}<span class="muted small">{source.notes}</span>{/if}</span>
 						{#if !locked && !used.has(source.id)}<button type="button" class="button icon" aria-label="Remove the source {source.title}" onclick={() => planner.change('Source removed', [{ type: 'remove_source', source_id: source.id }])}><Icon name="close" /></button>{/if}
 					</li>
 				{/each}

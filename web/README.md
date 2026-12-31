@@ -291,7 +291,7 @@ On a narrow screen the first click opens the page.
 | Part | Shows |
 |---|---|
 | Still open | Nights without a stay, times that do not fit, journeys and stays without a booking, kinds of the shortlist with nothing in the plan yet, and open questions. Only from today on. |
-| Bookings and tickets | Items with a code or the state Confirmed, with their sources and links. A ticket shows the name of its PDF, which stays in the vault. During the trip only what comes next. |
+| Bookings and tickets | Items with a code or the state Confirmed, with their sources and links. [A ticket opens its PDF](#tickets-and-arrivals-from-the-iphone). During the trip only what comes next. |
 | Packing | What is not ticked, by the place where Gear says it is stored |
 | Places | How many are planned, which ones wait for a day or have no position, and the trip on [the map](#the-map) |
 | Costs | One total for each currency |
@@ -403,6 +403,8 @@ The [Mail page of the Mac](../mac/Sjel/README.md#mail) sends one operation in `P
 [Travel](../ios/Sjel/README.md) sends a ticket that it read, and each arrival. Both have the shape of [ticket-v1.json](test/ticket-v1.json), which the tests of the server and of the app read.
 
 - **`POST /api/trips/tickets`** adds each leg as a confirmed item. The PDF stays in the vault. The trip gets only its path.
+  - **Its PDF:** wherever the source shows, it is a `sjel://ticket` link ([ticket.ts](src/lib/trips/ticket.ts)). Sjel opens the file from the vault of that device,
+    also offline. A browser on a device without Sjel cannot open it.
   - `trip` is the ID of a trip, `new` or `auto`. A named trip grows by the days of the ticket. `auto` takes the trip that already has the journey, then the shortest one with all days, then a new one.
   - **Same journey:** the same train or flight number on that day, or the same minute without a number. It gets only the fields that it does not have.
     `other_times` in the answer marks a leg whose times differ. The times of the trip stay.
@@ -989,6 +991,8 @@ A card without content does not appear. The last card always does.
 | Next seven days | What is due, its time against the free time, and later deadlines | The same, and a time for a task without one |
 | Goals | The one next step of each goal in focus, goals to look back at, and the first gap of the funding plan | Tick or add a step |
 | Projects | Active projects without a next step | Write one, or Later |
+| Ideas | Tasks that are only an idea, the one that changed last first | Make a task, or Drop |
+| Events | Events without a yes or a no in the next `EVENT_AHEAD` days, or without a day | Go, Maybe or Not |
 | Trips | Trips on the way or within `TRIP_AHEAD` days, with what is open | |
 | System | Failed checks, missed backups, services, security decisions and sources that are old or missing | |
 | Changes | All changes since the last review. The first one covers seven calendar days. | **Mark reviewed** |

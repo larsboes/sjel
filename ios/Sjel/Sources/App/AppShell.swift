@@ -1,4 +1,5 @@
 import CoreSpotlight
+import QuickLook
 import RoomsKit
 import SjelKit
 import SoundscapeKit
@@ -12,6 +13,9 @@ struct AppShell: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var services: AppServices
     @State private var navigator = AppNavigator()
+    /// The PDF of a ticket, above the page whose link opened it.
+    @State private var ticket: URL?
+    @State private var ticketProblem: String?
 
     init(vault: Vault, soundscape: SoundscapePlayer) {
         _services = State(initialValue: AppServices(vault: vault, soundscape: soundscape))
@@ -26,6 +30,10 @@ struct AppShell: View {
     private func open(_ route: SjelRoute) {
         services.plan.choose(route)
         navigator.open(route, keepsBikePage: services.bike.progress != nil)
+    }
+
+    private func open(_ link: TicketLink) {
+        do { ticket = try services.vault.ticketCopy(link) } catch { ticketProblem = error.localizedDescription }
     }
 
     var body: some View {
@@ -91,8 +99,13 @@ struct AppShell: View {
                 }
                 return
             }
+            if let link = TicketLink(url: url) { return services.hold.run { open(link) } }
             if let route = SjelRoute(url: url) { services.hold.run { open(route) } }
         }
+        .quickLookPreview($ticket)
+        .alert("No ticket", isPresented: Binding(get: { ticketProblem != nil }, set: { if !$0 { ticketProblem = nil } })) {
+            Button("OK") {}
+        } message: { Text(ticketProblem ?? "") }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
             if id.hasPrefix("learning:") {

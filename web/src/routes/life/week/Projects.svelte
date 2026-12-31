@@ -51,9 +51,4 @@
 	form .button {
 		flex: none;
 	}
-	summary {
-		width: fit-content;
-		line-height: var(--target);
-		cursor: pointer;
-	}
 </style>

@@ -7,6 +7,7 @@ import { partsOf, shortlistKinds } from './custom.js';
 import { conflictsOf, costsOf, nightsWithoutStay, phaseOf, type Costs } from './insights.js';
 import { nameOf, type Day, type Item, type Plan, type TripView } from './model.js';
 import { hostOf, isPlanned } from './options.js';
+import { sourceLink } from './ticket.js';
 import { addDays, localTime, shortDay } from './time.js';
 import { counted } from '../ui/text.js';
 import type { Preparation } from '../server/trips/preparation.js';
@@ -109,8 +110,11 @@ function packingOf({ packing, gear }: View, stored: Record<string, string>): ToP
 	};
 }
 
-/** The sources and links of a booking. The file of a ticket stays in the vault, so only its name shows. */
+/** The sources and links of a booking. `file` names a PDF that no link opens. */
 function papersOf(plan: Plan, item: Item): Booking['papers'] {
 	const sources = plan.sources.filter((s) => item.source_ids.includes(s.id));
-	return [...sources, ...item.links.map((link) => ({ ...link, notes: '' }))].map(({ title, url, notes }) => ({ title: title || hostOf(url), url, file: /[^/]+\.pdf$/i.exec(notes.trim())?.[0] ?? '' }));
+	return [...sources, ...item.links.map((link) => ({ ...link, notes: '' }))].map(({ title, url, notes }) => {
+		const link = sourceLink({ url, notes });
+		return { title: title || hostOf(url), url: link, file: link ? '' : (/[^/]+\.pdf$/i.exec(notes.trim())?.[0] ?? '') };
+	});
 }

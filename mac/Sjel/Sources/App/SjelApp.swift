@@ -175,7 +175,7 @@ private let captureSceneID = "capture"
                 }
             }
             .onOpenURL { url in
-                if let route = SjelRoute(url: url) { open(route) }
+                if let link = TicketLink(url: url) { open(link) } else if let route = SjelRoute(url: url) { open(route) }
             }
         }
         .defaultLaunchBehavior(.suppressed)
@@ -330,6 +330,15 @@ private let captureSceneID = "capture"
         NSApp.activate()
     }
 
+    /// The ticket opens in its own app, and the window stays on the trip.
+    private func open(_ link: TicketLink) {
+        if let file = link.file(in: SjelPaths.vault), NSWorkspace.shared.open(file) { return }
+        let alert = NSAlert()
+        alert.messageText = "No ticket"
+        alert.informativeText = link.missing
+        alert.runModal()
+    }
+
     private func openSecurityTab() {
         appInventoryTab = .security
         openTool(.appsInventory)
@@ -457,10 +466,8 @@ private struct PageZoomCommands: View {
     }
 
     private func step(_ title: String, _ shortcut: SjelShortcut, larger: Bool) -> some View {
-        // The action reads the zoom again, because a second quick press comes before the menu has the new one.
-        Button(title) { zoom = SjelPageZoom.next(after: zoom, larger: larger) }
-            .keyboardShortcut(shortcut.combination)
-            .disabled(SjelPageZoom.next(after: zoom, larger: larger) == zoom)
+        let next = SjelPageZoom.next(after: zoom, larger: larger)
+        return Button(title) { zoom = next }.keyboardShortcut(shortcut.combination).disabled(next == zoom)
     }
 }
 

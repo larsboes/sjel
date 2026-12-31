@@ -66,14 +66,14 @@ test('what is left to pack stands under the place where it is stored', () => {
 
 test('bookings name their code, their source and the file of a ticket, and currencies stay apart', () => {
 	const trip = view([
-		{ type: 'add_source', source: { id: 'ticket-1', title: 'Ticket ZZ 101', url: '', notes: 'Travel/Tickets/ZZ101.pdf' } },
+		{ type: 'add_source', source: { id: 'ticket-1', title: 'Ticket ZZ 101', url: '', notes: 'Atlas/Events/Trips/Tickets/ZZ101.pdf' } },
 		{ type: 'add_source', source: { id: 'mail', title: 'Mail', url: 'https://mail.example/1', notes: 'Free text' } },
 		add(1, 'flight', { kind: 'transport', booking: 'AB1', state: 'confirmed', source_ids: ['ticket-1', 'mail'], cost_minor: 5000 }),
 		add(2, 'tour', { cost_minor: 900, currency: 'JPY' }), add(2, 'boat', { cost_minor: 100, alternative_to: 'tour' })
 	]);
 	const { bookings, costs } = overviewOf(trip, BEFORE);
 	expect(bookings).toEqual([{ id: 'flight', name: 'flight', when: 'Wed 1 May', code: 'AB1', papers: [
-		{ title: 'Ticket ZZ 101', url: '', file: 'ZZ101.pdf' }, { title: 'Mail', url: 'https://mail.example/1', file: '' }
+		{ title: 'Ticket ZZ 101', url: 'sjel://ticket?file=Atlas%2FEvents%2FTrips%2FTickets%2FZZ101.pdf', file: '' }, { title: 'Mail', url: 'https://mail.example/1', file: '' }
 	] }]);
 	expect(costs!.totals.map((t) => [t.currency, t.minor])).toEqual([['EUR', 5000], ['JPY', 900]]);
 	// On the way only what comes next, and afterwards all of them.

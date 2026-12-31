@@ -10,11 +10,13 @@ import { addDays, daysBetween, localTime, shortDay } from '#lib/trips/time.js';
 import { counted, someOf } from '#lib/ui/text.js';
 import { REPORT_AGE } from '../../../routes/api/today/today.js';
 import { answerTo } from '../answers/answers.js';
+import { asText, webAddress } from '../gear/items.js';
 import { backupDays } from '../overview/backups.js';
 import { health } from '../overview/health.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { loadAll, security, type Freshness } from '../overview/views.js';
 import { openProjects } from '../projects/all.js';
+import { readAllShared } from '../records/store.js';
 import { listTrips, readTrip } from '../trips/service.js';
 import { commitments, type Commitments } from './commitments.js';
 import { goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
@@ -22,6 +24,8 @@ import { week } from './week.js';
 
 /** A trip shows this many days before it starts. */
 const TRIP_AHEAD = 42;
+/** An event without an answer shows this many days before it. The same as in `WeekReview` of the apps. */
+const EVENT_AHEAD = 28;
 /** A review looks at the backups of these days. */
 const BACKUP_DAYS = 7;
 const DAY = 86_400_000;
@@ -35,6 +39,27 @@ type Matter = { title: string; detail: string; href: string };
 const PAGES = { tasks: '/tasks', notes: '/projects', stack: '/projects', decisions: '/security', nightly: '/#nightly' } as const;
 
 const idOf = (stored: { id: string; revision: string } | null) => stored && { id: stored.id, revision: stored.revision };
+
+/** The events that wait for a yes or a no, the next one first. One without a day comes last. */
+function openEvents(db: Database, today: string) {
+	const through = addDays(today, EVENT_AHEAD);
+	return readAllShared(db, 'events').map(({ id, revision, name, fields }) => {
+		const text = (field: string) => asText(fields[field]);
+		return {
+			name, href: '/events/' + encodeURIComponent(id), record: { id, revision }, maybe: text('verdict') === 'maybe', answered: ['go', 'not'].includes(text('verdict')),
+			day: text('day'), until: text('end_day') || text('day'), time: text('time'), place: [text('venue'), text('city')].filter(Boolean).join(', '), price: text('price'), page: webAddress(text('url'))
+		};
+	}).filter(({ answered, day, until }) => !answered && (!day || (until >= today && day <= through)))
+		.sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.time.localeCompare(b.time) || a.name.localeCompare(b.name, 'en'));
+}
+
+/** The one that changed last comes first, because the older ones had their turn. */
+function openIdeas(db: Database) {
+	const changed = new Map(db.query<{ id: string; imported_at: string }, []>('select id, imported_at from tasks').all().map((row) => [row.id, row.imported_at]));
+	return readAllShared(db, 'tasks').filter(({ fields }) => fields.status === 'idea').map(({ id, revision, name, fields }) => ({
+		name, href: '/tasks/' + encodeURIComponent(id), record: { id, revision }, project: asText(fields.project), summary: asText(fields.summary)
+	})).sort((a, b) => changed.get(b.record.id)!.localeCompare(changed.get(a.record.id)!) || a.name.localeCompare(b.name, 'en'));
+}
 
 function tripsAhead(db: Database, now: number) {
 	const all = listTrips(db).filter(({ sample, status }) => !sample && status !== 'cancelled');
@@ -165,6 +190,8 @@ export function review(db: Database, snapshots: SnapshotStore, login: string, no
 	const stuck = projects.filter(({ status, next }) => status === 'active' && !next);
 	const ahead = read('Trips', '/trips', () => tripsAhead(db, now));
 	if (ahead?.newer) lost.push({ title: `${counted(ahead.newer, 'trip')} from a newer release`, detail: 'This version of the app cannot open it.', href: '/trips' });
+	const events = read('Events', '/events', () => openEvents(db, today)) ?? [];
+	const ideas = read('Ideas', '/tasks', () => openIdeas(db)) ?? [];
 	const system = read('Machines', '/', () => systemMatters(db, snapshots, all, now));
 	const backups = backupTimes(snapshots, now);
 	const unread = [...(Object.keys(PAGES) as (keyof typeof PAGES)[]).map(from), backups].filter(({ state }) => state !== 'ok');
@@ -183,6 +210,8 @@ export function review(db: Database, snapshots: SnapshotStore, login: string, no
 			...goals, attention, funding: plan?.funding ?? null
 		},
 		stuck.length > 0 && { id: 'projects' as const, sources: projectSources, stuck },
+		ideas.length > 0 && { id: 'ideas' as const, sources: [own('Tasks', '/tasks')], ideas },
+		events.length > 0 && { id: 'events' as const, sources: [own('Events', '/events')], events },
 		!!ahead?.trips.length && { id: 'trips' as const, sources: [own('Trips', '/trips')], trips: ahead.trips },
 		(!!system?.matters.length || lost.length > 0 || unread.length > 0 || affected.length > 0) && {
 			id: 'system' as const,

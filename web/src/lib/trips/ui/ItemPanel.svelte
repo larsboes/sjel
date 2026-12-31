@@ -6,6 +6,7 @@
 	import { decimals, editMoney, parseMoney } from '../money.js';
 	import { formatDuration, shortDay } from '../time.js';
 	import { parseDuration } from '../options.js';
+	import { sourceLink } from '../ticket.js';
 	import Field from './Field.svelte';
 	import Icon from './Icon.svelte';
 	import OwnFields from './OwnFields.svelte';
@@ -233,9 +234,10 @@
 				{#if item.source_ids.length}
 					<ul class="lines" role="list">
 						{#each view.plan.sources.filter((s) => item.source_ids.includes(s.id)) as source (source.id)}
+							{const link = $derived(sourceLink(source))}
 							<li>
 								<span class="muted small">Source</span>
-								{#if source.url}<a href={source.url} rel="noreferrer">{source.title}</a>{:else}<span>{source.title}</span>{/if}
+								{#if link}<a href={link} rel="noreferrer">{source.title}</a>{:else}<span>{source.title}</span>{/if}
 							</li>
 						{/each}
 					</ul>

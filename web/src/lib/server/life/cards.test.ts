@@ -97,6 +97,37 @@ test('each card holds its own question, and says from where and when its data is
 	for (const { sources } of cards()) for (const { label, href, at } of sources) expect([!!label, href[0], at !== null]).toEqual([true, '/', true]);
 });
 
+test('an event waits for a yes or a no in the next four weeks, and its answer takes it off the card', () => {
+	quiet();
+	add('events', 1, 'Harbour fair', { verdict: 'maybe', day: addDays(today(), 20), end_day: addDays(today(), 22), venue: 'Dock 4', city: 'Alpha' });
+	add('events', 2, 'Late concert', { day: addDays(today(), 28), time: '20:00', price: '18 €', url: 'https://events.example/late' });
+	add('events', 3, 'Next month', { day: addDays(today(), 29) });
+	add('events', 4, 'Over', { day: addDays(today(), -1) });
+	add('events', 5, 'Runs since yesterday', { day: addDays(today(), -1), end_day: today() });
+	add('events', 6, 'Decided', { verdict: 'go', day: addDays(today(), 1) });
+	add('events', 7, 'Not for me', { verdict: 'not', day: addDays(today(), 1) });
+	add('events', 8, 'No day yet');
+	const { events } = card('events')!;
+	expect(events.map(({ name }) => name)).toEqual(['Runs since yesterday', 'Harbour fair', 'Late concert', 'No day yet']);
+	expect(events[1]).toMatchObject({ maybe: true, place: 'Dock 4, Alpha', page: '' });
+	expect(events[2]).toMatchObject({ maybe: false, time: '20:00', price: '18 €', page: 'https://events.example/late' });
+	changeRecords(db, 'events', ME, [{ ...events[0]!.record, values: { verdict: 'not' } }]);
+	expect(card('events')!.events).toHaveLength(3);
+});
+
+test('an idea becomes a task or goes, and the one that changed last comes first', () => {
+	quiet();
+	add('tasks', 1, 'Old idea', { status: 'idea' });
+	add('tasks', 2, 'New idea', { status: 'idea', summary: 'Seen in a shop.' });
+	add('tasks', 3, 'A task');
+	db.query("update tasks set imported_at = '2020-01-01T00:00:00.000Z' where id = ?").run(idOf(1));
+	const { ideas } = card('ideas')!;
+	expect(ideas).toMatchObject([{ name: 'New idea', summary: 'Seen in a shop.' }, { name: 'Old idea' }]);
+	changeRecords(db, 'tasks', ME, [{ ...ideas[0]!.record, values: { status: 'open' } }]);
+	changeRecords(db, 'tasks', ME, [{ ...ideas[1]!.record, values: { status: 'cancelled' } }]);
+	expect(card('ideas')).toBeUndefined();
+});
+
 test('a goal without a step of its own shows the one of its project, and no card names an amount', () => {
 	quiet();
 	add('goals', 1, 'Own a boat', { focus: 'yes', target_eur: '4321' });

@@ -678,6 +678,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('packed', await sum.innerText(), `${done + 1} of ${all + 1} packed`);
 		},
 		async 'see a trip together'(tab) {
+			// The flight is over, so only the item still has its ticket. Sjel opens the PDF from the vault of the device.
+			await tab.goto(`${origin}${trip}?item=flight`, { waitUntil: 'networkidle' });
+			is('the ticket opens in Sjel', await tab.getByRole('dialog').getByRole('link', { name: 'Ticket ZZ101' }).first().getAttribute('href'), 'sjel://ticket?file=Atlas%2FEvents%2FTrips%2FTickets%2FZZ101-ticket.pdf');
 			await tab.goto(`${origin}${trip}`, { waitUntil: 'networkidle' });
 			const card = tab.locator('details', { hasText: 'Overview' }).first();
 			const summary = card.locator('summary').first();
@@ -892,6 +895,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await card.getByLabel('Next step for Repair the old radio').fill('Test the tubes');
 			await saved(tab, () => card.getByRole('button', { name: 'Save' }).tap());
 			await card.getByText('Nothing is left here.').waitFor();
+			await next();
+			await at('Which idea gets a try?');
+			await saved(tab, () => card.getByRole('group', { name: /A shelf that folds away/ }).getByRole('button', { name: 'Make a task' }).tap());
+			await card.getByText('Nothing is left here.').waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo', exact: true }).tap());
+			await card.getByRole('link', { name: 'A shelf that folds away' }).waitFor();
+			await next();
+			await at('Go or not?');
+			const fair = card.getByRole('group', { name: /Harbour design fair/ });
+			is('a Maybe is not offered twice', await fair.getByRole('button').count(), 2);
+			await saved(tab, () => fair.getByRole('button', { name: 'Go', exact: true }).tap());
+			await card.getByText('Nothing is left here.').waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo', exact: true }).tap());
+			await fair.waitFor();
 			await next();
 			await at('Are you ready to go?');
 			await next();

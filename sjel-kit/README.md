@@ -7,6 +7,7 @@ of the [web app's records](../web/README.md#records). Mac security and project s
 |---|---|---|
 | Routes | [SjelRoute.swift](Sources/SjelKit/SjelRoute.swift) | Reads and writes every `sjel://` link. Gives each place a parent and a breadcrumb trail. |
 | History | [NavigationHistory.swift](Sources/SjelKit/NavigationHistory.swift) | Back and Forward over routes. |
+| Ticket | [TicketLink.swift](Sources/SjelKit/TicketLink.swift) | Reads the link to the PDF of a ticket in the vault. It opens no other file. |
 | Moments | [MomentComposer.swift](Sources/SjelKit/MomentComposer.swift) | Picks and orders Today's cards from a `MomentContext`. |
 | Today | [TodayFeed.swift](Sources/SjelKit/TodayFeed.swift), [TodayBoard.swift](Sources/SjelKit/TodayBoard.swift) | The homelab's day with a copy on the device, and what each place on the iPhone's Today says. |
 | Records | [RecordStore.swift](Sources/SjelKit/RecordStore.swift) | Reads and changes the web app's records, with a copy on the device. |

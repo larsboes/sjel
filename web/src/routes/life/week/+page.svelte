@@ -10,7 +10,9 @@
 	import { localTime } from '#lib/trips/time.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import Changes from './Changes.svelte';
+	import Events from './Events.svelte';
 	import Goals from './Goals.svelte';
+	import Ideas from './Ideas.svelte';
 	import Load from './Load.svelte';
 	import Projects from './Projects.svelte';
 	import System from './System.svelte';
@@ -27,6 +29,8 @@
 		week: ['Next seven days', 'Does the week fit?'],
 		goals: ['Goals', 'What moves your goals?'],
 		projects: ['Projects', 'Which project is stuck?'],
+		ideas: ['Ideas', 'Which idea gets a try?'],
+		events: ['Events', 'Go or not?'],
 		trips: ['Trips', 'Are you ready to go?'],
 		system: ['System', 'What needs a look?'],
 		seen: ['Changes', 'Have you seen every change?']
@@ -164,6 +168,8 @@
 						{:else if card.id === 'week'}<Load {card} {saved} active={id === current} />
 						{:else if card.id === 'goals'}<Goals {card} {saved} />
 						{:else if card.id === 'projects'}<Projects projects={card.stuck} {saved} />
+						{:else if card.id === 'ideas'}<Ideas ideas={card.ideas} {saved} />
+						{:else if card.id === 'events'}<Events events={card.events} {saved} />
 						{:else if card.id === 'trips'}<Trips trips={card.trips} />
 						{:else if card.id === 'system'}<System {card} />
 						{:else if marked}<p class="settled"><Icon name="check" />The next review starts with what changes from now on.</p>
@@ -322,6 +328,22 @@
 	}
 	.card :global(.rows a.name:not(:hover)) {
 		color: var(--text);
+	}
+	.card :global(.answers) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		margin-top: 0.5rem;
+	}
+	.card :global(.answers > .button:not(.icon)) {
+		padding-left: 0.8125rem;
+		padding-right: 0.8125rem;
+		font-size: 0.875rem;
+	}
+	.card :global(summary) {
+		width: fit-content;
+		line-height: var(--target);
+		cursor: pointer;
 	}
 	.settled {
 		display: flex;

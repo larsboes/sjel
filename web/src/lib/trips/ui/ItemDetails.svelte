@@ -5,6 +5,7 @@
 	import { nameOf, STATE_LABELS } from '../model.js';
 	import { formatMoney } from '../money.js';
 	import { addDays, formatDuration, localTime, shortDay, zoneName } from '../time.js';
+	import { sourceLink } from '../ticket.js';
 	import OwnValues from './OwnValues.svelte';
 	import ItemPanel from './ItemPanel.svelte';
 	import MapLinks from './MapLinks.svelte';
@@ -131,7 +132,7 @@
 			{#if item.kind !== 'note'}
 				<p class="price">
 					<span class={['number', { muted: item.cost_minor === null }]}>{item.cost_minor === null ? 'No price' : formatMoney(item.cost_minor, item.currency)}</span>
-					<span class="muted small">{STATE_LABELS[item.state]}{#each view.plan.sources.filter((s) => item.source_ids.includes(s.id)) as source (source.id)}, {#if source.url}<a href={source.url} rel="noreferrer">{source.title}</a>{:else}{source.title}{/if}{/each}</span>
+					<span class="muted small">{STATE_LABELS[item.state]}{#each view.plan.sources.filter((s) => item.source_ids.includes(s.id)) as source (source.id)}, {const link = $derived(sourceLink(source))}{#if link}<a href={link} rel="noreferrer">{source.title}</a>{:else}{source.title}{/if}{/each}</span>
 				</p>
 			{/if}
 			{#if item.alternative_to !== null}

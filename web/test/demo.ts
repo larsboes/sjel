@@ -217,7 +217,7 @@ snapshots.put('films', Buffer.from(JSON.stringify({
 db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('film:salt','trip:'+id,'film',today);
 const { plan } = readTrip(db, id);
 const mail = { id: 'mail', title: 'Booking email', url: '', notes: '' };
-const ticket = { id: 'ticket-demo', title: 'Ticket ZZ101', url: '', notes: 'Demo/Tickets/ZZ101-ticket.pdf' };
+const ticket = { id: 'ticket-demo', title: 'Ticket ZZ101', url: '', notes: 'Atlas/Events/Trips/Tickets/ZZ101-ticket.pdf' };
 const sure: ItemChanges = { state: 'confirmed', source_ids: ['mail'] };
 const add = (day: number, key: string, changes: ItemChanges): Operation => ({ type: 'add_item', day_id: plan.days[day]!.id, item: blankItem(key, plan, changes) });
 changeTrip(db, id, {
