@@ -170,4 +170,15 @@ private let testServer = ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVE
             try await store.change(.items, [RecordChange(now, values: ["weight_g": .text("heavy")])])
         }
     }
+
+    /// `SampleHomelabServer` imitates some of these answers. This keeps the readers right when the web app changes one.
+    @Test func everyAnswerOfTheWebAppFitsItsReader() async throws {
+        func read<Answer: HomelabAnswer>(_: Answer.Type) async throws -> Answer {
+            try await SavedAnswer<Answer>(server: try #require(testServer), folder: .temporaryDirectory.appending(path: "answers-\(UUID().uuidString)")).refresh()
+        }
+        #expect(try await read(HomelabProjects.self).projects.isEmpty == false)
+        #expect(try await read(HomelabTools.self).technologies?.isEmpty == false)
+        #expect(try await read(HomelabMap.self).nodes.isEmpty == false)
+        _ = try await (read(HomelabMapScreen.self), read(TodayFeed.self), read(TripCopy.self), read(ExploreSnapshot.self))
+    }
 }

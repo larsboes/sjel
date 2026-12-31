@@ -59,7 +59,19 @@ STARTS = {
     "record-contract": [
         "web/src/hooks.server.ts",
         "web/src/routes/healthz",
-        "web/src/routes/api/records",
+        *(
+            f"web/src/routes/api/{one}"
+            for one in (
+                "records",
+                "projects",
+                "tools",
+                "map",
+                "screens",
+                "today",
+                "explore",
+                "trips/offline",
+            )
+        ),
         "web/test/demo.ts",
         "web/test/serve.ts",
     ],
@@ -275,7 +287,8 @@ def imported(root: Path, starts: list[str]) -> set[str]:
             if path == "./$types.js":
                 continue
             base = root / "web/src/lib" if path.startswith("#lib/") else file.parent
-            target = (base / path.removeprefix("#lib/")).resolve()
+            # `?raw` imports a file as text.
+            target = (base / path.removeprefix("#lib/").removesuffix("?raw")).resolve()
             code = [target.with_suffix(".ts")] if target.suffix == ".js" else []
             real = next((f for f in [*code, target] if f.is_file()), None)
             if real is None or not real.is_relative_to(root):
