@@ -93,26 +93,39 @@ cost in one line. Start the first one when it is local, reversible and fits the 
 
 ## Work in parallel
 
-The session that talks to the owner is the lead. It works alone by default. It may start workers without asking when the gain is clear.
+The session that talks to the owner is the lead. It chooses its mode for each piece of work and may switch at any time without asking:
 
-**Split the work** only for a large change with at least two independent pieces in different files. Do everything else yourself.
+| Mode | When | The lead | Workers |
+|---|---|---|---|
+| Alone (default) | One piece, or pieces in the same files | Does everything | None, or read-only research |
+| Orchestrating | At least two independent pieces in different files | Writes the prompts, does one piece itself, reviews and joins the rest | Write code, one piece each |
+
+**Only the lead builds.** This keeps the Mac cool: one build and one full test for the whole batch, on GitHub where possible.
+
+| | Lead | Worker |
+|---|---|---|
+| Read, search, write code, commit to its own branch | yes | yes |
+| Light checks: `ruff`, `typos`, `bun run check`, one focused `bun test` or Python test | yes | yes |
+| Swift or web builds, `swift test`, Xcode, simulator, `web/smoke`, `verify-all`, `github-check` | yes | no |
+| Merge, push, install, release, edit the notes | yes | no |
+
+Write this table's worker column into each worker's prompt. Swift code from a worker was never compiled, so the lead expects compile errors and fixes them.
 
 - Research across many files, and the review of a risky change: a read-only subagent, without a worktree. The lead saves the findings.
 - Code: at most three workers at once. Name the files that each worker owns in its prompt.
-- All sessions share the [build slot](#keep-the-mac-cool).
+- Sessions of other leads share the [build slot](#keep-the-mac-cool).
 
 **Use one worktree and one branch per code change**, also when you work alone. Other sessions use the main checkout.
 Only a change to prose or a single small file may go directly to `main`. The notes in `sjel-private` always do.
 
 | Worker | Start |
 |---|---|
-| Claude subagent | `shell/lane start <name>`, then name the folder in its prompt. Use `isolation: "worktree"` only for a change without Swift. |
+| Claude subagent | `isolation: "worktree"`, because it does not build. Remove the worktree after the merge. |
 | Pi | `handoff start` from the `pi-handoff` skill |
 | Antigravity or a second Claude Code | `shell/lane start <name>`, write the task to `.build/task.md` there, then start it in auto mode in a Rex pane in that folder |
 | The session itself | `shell/lane start <name>` |
 
-**A worker** commits to its branch. It runs the smallest check of what it changed. It reports the branch,
-what it changed, and the follow-ups. It does not merge, push, install, release or edit the notes.
+**A worker** commits to its branch. It reports the branch, what it changed, what it did not check, and the follow-ups.
 
 **The lead** merges finished branches as one batch:
 
