@@ -197,7 +197,7 @@ struct NightControlsView: View {
                             .foregroundStyle(.white.opacity(0.5))
                     }
                 }
-                CycleTimeline(plan: plan, start: night.bedtime ?? now, now: now, compact: false)
+                CycleTimeline(plan: plan, start: night.bedtime ?? now, now: now)
                     .frame(height: 44)
                     .padding(.horizontal, 28)
                     .opacity(night.phase == .waking ? 0.4 : 1)
@@ -476,7 +476,6 @@ struct CycleTimeline: View {
     let plan: WakePlan
     let start: Date
     let now: Date
-    let compact: Bool
 
     var body: some View {
         Canvas { context, size in
@@ -509,13 +508,11 @@ struct CycleTimeline: View {
                          with: .color(dawnAccent.opacity(0.25)))
             context.fill(Path(ellipseIn: CGRect(x: tx - 4, y: mid - 4, width: 8, height: 8)), with: .color(dawnAccent))
 
-            if !compact {
-                let nx = min(max(x(now), 0), size.width)
-                context.fill(Path(ellipseIn: CGRect(x: nx - 5, y: mid - 5, width: 10, height: 10)), with: .color(.white))
-                for (index, end) in plan.cycleEnds.enumerated() {
-                    context.draw(Text("\(index + 1)").font(.system(size: 9)).foregroundStyle(.white.opacity(0.4)),
-                                 at: CGPoint(x: x(end), y: mid + 15))
-                }
+            let nx = min(max(x(now), 0), size.width)
+            context.fill(Path(ellipseIn: CGRect(x: nx - 5, y: mid - 5, width: 10, height: 10)), with: .color(.white))
+            for (index, end) in plan.cycleEnds.enumerated() {
+                context.draw(Text("\(index + 1)").font(.system(size: 9)).foregroundStyle(.white.opacity(0.4)),
+                             at: CGPoint(x: x(end), y: mid + 15))
             }
         }
         .accessibilityElement()

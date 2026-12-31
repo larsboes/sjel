@@ -675,24 +675,34 @@ private struct SoundscapeTimerDockButton: View {
 }
 
 /// Isolates 15 Hz `visualSnapshot` / `session` / `breathState` reads so `SoundscapeView.body` stays static during playback.
-private struct SoundscapeVisualizerBridge: View {
+struct SoundscapeVisualizerBridge: View {
     let player: SoundscapePlayer
     let focus: CGPoint?
     let dimmed: Bool
+    var isShown = true
+    /// The scene that fits the sound instead of the original artwork, like the tiles of the Sound tab.
+    var fits = false
+
+    private var look: MotionLook {
+        var look = player.look
+        if fits, look.scene == .original { look.scene = .fitting(player.mode) }
+        return look
+    }
 
     var body: some View {
         SoundscapeVisualizer(
             mode: player.mode,
-            isPlaying: player.isPlaying || player.wakeChimeActive,
+            isPlaying: isShown && (player.isPlaying || player.wakeChimeActive),
             snapshot: player.visualSnapshot,
             phase: player.session.phase(for: player.mode),
             progress: player.session.durationSeconds != nil ? player.session.progress : nil,
             breathScale: player.breathState?.scale,
             focus: focus,
-            look: player.look,
-            dimmed: dimmed
+            look: look,
+            dimmed: dimmed,
+            vivid: fits
         )
-        .readsLevels(of: player)
+        .readsLevels(of: player, isShown: isShown)
     }
 }
 

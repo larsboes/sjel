@@ -77,7 +77,7 @@ enum RelevanceDonations {
         var cues = RelevanceCuePlanner.planCues(
             now: quantizedNow,
             trips: legs.filter { $0.arrives > $0.departs }.map { DateInterval(start: $0.departs, end: $0.arrives) },
-            bedtime: isSleepNight ? nil : sleep.bedtimes(now: quantizedNow).first?.bedtime,
+            bedtime: isSleepNight ? nil : sleep.plannedBedtime(now: quantizedNow),
             windDownMinutes: sleep.windDownMinutes,
             flowBlockEnd: flowBlockEnd
         )

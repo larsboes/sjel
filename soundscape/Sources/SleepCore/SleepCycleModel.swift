@@ -211,13 +211,6 @@ public struct WakePlan: Codable, Equatable, Sendable {
             targetCycle = nil
         }
     }
-
-    /// Bedtimes for a given number of full cycles before the latest wake time.
-    public static func bedtimes(wakeBy: Date, profile: SleepProfile, cycles: [Int] = [6, 5, 4]) -> [(cycles: Int, bedtime: Date)] {
-        cycles.map { n in
-            (n, wakeBy.addingTimeInterval(-(Double(n) * profile.cycleMinutes + profile.latencyMinutes) * 60))
-        }
-    }
 }
 
 /// Calibrated restlessness thresholds for phone motion and Watch heart-rate trend.

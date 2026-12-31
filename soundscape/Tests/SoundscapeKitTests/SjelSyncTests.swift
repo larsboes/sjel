@@ -42,10 +42,10 @@ final class SjelSyncTests: XCTestCase {
         XCTAssertEqual(phone.player.pinnedModes, [.focus, .sleep])
 
         // A later change on the iPhone reaches the Mac.
-        phone.night.wakeHour = 7
+        phone.night.times = SleepTimes(bed: 22 * 60 + 30, wake: 7 * 60)
         phone.sync.sync(now: t0.addingTimeInterval(20))
         mac.sync.sync(now: t0.addingTimeInterval(30))
-        XCTAssertEqual(mac.night.wakeHour, 7)
+        XCTAssertEqual(mac.night.times, SleepTimes(bed: 22 * 60 + 30, wake: 7 * 60))
 
         // Nothing changes on a quiet second round.
         mac.sync.sync(now: t0.addingTimeInterval(40))

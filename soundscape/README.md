@@ -124,9 +124,11 @@ a brief gap but does not log another play.
 
 ## Sleep
 
-Choose a night sound under **Sleep**. Tap the wake window to open **Sleep plan**.
-Choose overnight or a nap. For overnight, set the deadline and check the calendar,
-output and alarm presets. **Sleep timing** shows cycle estimates and bedtime reminders.
+Choose a night sound under **Sleep**. Tap the sleep times to open **Sleep plan**. On the iPhone, **Tonight** on the Sound tab opens it too.
+Choose overnight or a nap. For overnight, drag the bed or the alarm on the [dial](Sources/SoundscapeUI/SleepDial.swift),
+or drag the night between them. A dot is the end of a full cycle. The fields below the dial set the exact times.
+A saved plan, such as Weekday, changes the alarm, and the night keeps its length.
+**Remind me to wind down** rings each evening on that device, `windDownMinutes` before bed, and not during a night.
 Choose **Done** to review the plan before you start. Warm Rain remains the initial sound.
 
 | Original | Alternative | Difference |
@@ -201,8 +203,8 @@ a light moment. The Watch writes its sleep stages after the night, so no app can
 ## Sync between Mac and iPhone
 
 [SjelSync](Sources/SoundscapeKit/Sync/SjelSync.swift) shares saved mixes, the listening profile,
-pinned sounds, the sleep plan and alarm presets, the sleep cycle profile and the night history.
-Volume, output, dawn light, Dim and anything armed for tonight stay on each device
+pinned sounds, the sleep plan with the bedtime, the saved plans, the sleep cycle profile and the night history.
+Volume, output, dawn light, Dim, the evening reminder and anything armed for tonight stay on each device
 ([domains](Sources/SoundscapeKit/Sync/SoundscapeSyncDomains.swift)).
 
 Each device writes only its own file, `<device ID>.json`, in `.sjel-sync/` at the vault root,

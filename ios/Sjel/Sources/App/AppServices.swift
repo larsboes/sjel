@@ -254,6 +254,8 @@ final class AppServices {
     func connectNightAndWatch() {
         guard sleep.backupAlarm == nil else { return }
         sleep.backupAlarm = AlarmKitBackup()
+        // A night that ended with the app left the reminder off.
+        sleep.renewBedtimeReminder()
         wristLink.onHeart = { [soundscape, sleep] samples in
             for sample in samples { sleep.recordHeartRateSample(sample.bpm, at: sample.date) }
             soundscape.updateBiometrics(heartRateBpm: samples.last?.bpm, motionCadence: nil)

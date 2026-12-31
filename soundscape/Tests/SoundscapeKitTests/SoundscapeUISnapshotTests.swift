@@ -281,6 +281,29 @@ struct SoundscapeUISnapshotTests {
         #expect(!player.isPlaying)
     }
 
+    @Test("The Sound tab draws its artwork, tonight and the tiles, and starts nothing")
+    func soundTab() throws {
+        let player = SoundscapePlayer.isolated(), night = SleepCycleController.isolated()
+        // Bedtime is in an hour, so the row also has its Start button.
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: Date().addingTimeInterval(3600))
+        let bed = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        night.times = SleepTimes(bed: bed, wake: (bed + 8 * 60) % (24 * 60))
+        #expect(night.isNearBedtime())
+        for (scheme, size) in [(ColorScheme.dark, DynamicTypeSize.large), (.light, .accessibility3)] {
+            let page = VStack(spacing: 16) {
+                SoundStage(player: player, title: "Focus", detail: "Steady pulse", suggests: true, isShown: .constant(false), open: {})
+                TonightRow(player: player, night: night, openNight: {})
+                SleepTimesEditor(night: night)
+                SoundTiles(player: player)
+            }
+            .environment(\.dynamicTypeSize, size)
+            let frame = try #require(render(page, width: 402, height: 2600, scheme: scheme))
+            #expect(pixelStats(frame).distinctSamples > 200)
+        }
+        #expect(!player.isPlaying)
+        #expect(night.phase == .idle)
+    }
+
     @Test("The Sleep page opens beside another sound and leaves it alone")
     func sleepPageKeepsTheSound() throws {
         let player = SoundscapePlayer.isolated()

@@ -195,6 +195,11 @@ public final class SleepCycleController {
     // Settings, kept across launches.
     public var wakeHour: Int { didSet { save() } }
     public var wakeMinute: Int { didSet { save() } }
+    /// The planned bedtime in minutes after midnight. Nil until I set one: then five full cycles fit before the alarm.
+    public private(set) var bedMinutes: Int? { didSet { save() } }
+    /// Tells me every evening when to wind down. This device only, so that not all of them ring.
+    public private(set) var remindsBedtime: Bool { didSet { save() } }
+    public private(set) var reminderProblem: String?
     public var windowMinutes: Int { didSet { save() } }
     public var sound: NightSound { didSet { save() } }
     public var nightLevel: Double {
@@ -249,7 +254,6 @@ public final class SleepCycleController {
     public private(set) var calendarStatus: String?
     public private(set) var checkingCalendar = false
     /// Scheduled wind-down bedtime reminder date, if any.
-    public private(set) var bedtimeReminderDate: Date?
     /// True only after the Watch confirms the current plan has an active or scheduled wrist alarm.
     public var watchAlarmArmed: Bool = false
     /// Whether a paired Watch has the Sjel app. Nil where nothing knows it, such as on the Mac.
@@ -349,6 +353,8 @@ public final class SleepCycleController {
         let stored = defaults.dictionary(forKey: Self.settingsKey) ?? [:]
         wakeHour = stored["wakeHour"] as? Int ?? 7
         wakeMinute = stored["wakeMinute"] as? Int ?? 0
+        bedMinutes = stored["bedMinutes"] as? Int
+        remindsBedtime = stored["remindsBedtime"] as? Bool ?? false
         windowMinutes = stored["windowMinutes"] as? Int ?? 30
         sound = (stored["sound"] as? String).flatMap(NightSound.init(rawValue:)) ?? .warmRain
         nightLevel = stored["nightLevel"] as? Double ?? 0.35
@@ -461,11 +467,6 @@ public final class SleepCycleController {
                       end: windowEnd(after: now), critical: criticalWakeTonight)
     }
 
-    public func bedtimes(now: Date = Date()) -> [(cycles: Int, bedtime: Date)] {
-        WakePlan.bedtimes(wakeBy: windowEnd(after: now), profile: profile)
-            .filter { $0.bedtime > now.addingTimeInterval(-15 * 60) }
-    }
-
     /// Optimal wake times if going to bed now: `now + onsetLatency + N × cycleMinutes`.
     public func optimalWakeOptions(from bedtime: Date = Date()) -> [(cycles: Int, wakeAt: Date, hours: Double)] {
         let onset = bedtime.addingTimeInterval(profile.latencyMinutes * 60)
@@ -476,17 +477,39 @@ public final class SleepCycleController {
         }
     }
 
-    public func setWakeTime(to date: Date, calendar: Calendar = .current) {
-        let comps = calendar.dateComponents([.hour, .minute], from: date)
-        if let h = comps.hour, let m = comps.minute {
-            wakeHour = h
-            wakeMinute = m
+    /// The planned night. An event in the morning can still move the alarm (`windowEnd`).
+    public var times: SleepTimes {
+        get {
+            let wake = wakeHour * 60 + wakeMinute
+            return SleepTimes(bed: bedMinutes ?? SleepTimes.bed(for: 5, wake: wake, profile: profile), wake: wake)
+        }
+        set {
+            guard newValue != times else { return }
+            bedMinutes = newValue.bed
+            (wakeHour, wakeMinute) = newValue.wake.quotientAndRemainder(dividingBy: 60)
+            renewBedtimeReminder()
         }
     }
 
+    /// The bedtime of the night that ends with the next alarm. It can be in the past.
+    public func plannedBedtime(now: Date = Date()) -> Date {
+        usualWake(after: now).addingTimeInterval(-Double(times.length) * 60)
+    }
+
+    /// From three hours before bedtime until the alarm, so that a tap at noon does not start a night.
+    public func isNearBedtime(_ now: Date = Date()) -> Bool {
+        now >= plannedBedtime(now: now).addingTimeInterval(-3 * 3600)
+    }
+
+    public func uses(_ preset: SleepAlarmPreset) -> Bool {
+        preset.hour == wakeHour && preset.minute == wakeMinute
+            && preset.windowMinutes == windowMinutes && preset.headphoneOnlyWake == headphoneOnlyWake
+    }
+
+    /// The bedtime moves with the alarm, so the night keeps its length.
     public func applyAlarmPreset(_ preset: SleepAlarmPreset) {
-        wakeHour = preset.hour
-        wakeMinute = preset.minute
+        let wake = preset.hour * 60 + preset.minute, day = 24 * 60
+        times = SleepTimes(bed: (wake - times.length + day) % day, wake: wake)
         windowMinutes = preset.windowMinutes
         headphoneOnlyWake = preset.headphoneOnlyWake
     }
@@ -518,33 +541,59 @@ public final class SleepCycleController {
 
     private static let bedtimeReminderID = "io.github.larsboes.sjel.bedtime-reminder"
 
-    public func scheduleBedtimeReminder(for bedtime: Date, cycles: Int) async {
+    /// Turning it on asks for notifications once. Without them it stays off and says why.
+    public func setRemindsBedtime(_ on: Bool) async {
+        reminderProblem = nil
+        guard on else {
+            clearBedtimeReminder()
+            remindsBedtime = false
+            return
+        }
         SoundscapeStorage.checkNotTesting("UserNotifications")
         #if canImport(UserNotifications)
-        let center = UNUserNotificationCenter.current()
-        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-        guard granted else { return }
-
-        center.removePendingNotificationRequests(withIdentifiers: [Self.bedtimeReminderID])
-        let fireAt = max(Date().addingTimeInterval(5), bedtime.addingTimeInterval(-20 * 60))
-        let content = UNMutableNotificationContent()
-        content.title = "Time to wind down"
-        content.body = "In bed by \(bedtime.formatted(date: .omitted, time: .shortened)) for \(cycles)× sleep cycles."
-        content.sound = .default
-
-        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireAt)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-        let request = UNNotificationRequest(identifier: Self.bedtimeReminderID, content: content, trigger: trigger)
-        try? await center.add(request)
-        bedtimeReminderDate = fireAt
+        guard (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true else {
+            reminderProblem = "Allow notifications for Sjel in Settings."
+            return
+        }
+        remindsBedtime = true
+        renewBedtimeReminder()
         #endif
     }
 
-    public func cancelBedtimeReminder() {
+    /// The evening reminder, `windDownMinutes` before bed.
+    public var reminderMinutes: Int { (times.bed - windDownMinutes + 24 * 60) % (24 * 60) }
+
+    /// Sets the evening reminder for the current times. It repeats each day.
+    public func renewBedtimeReminder() {
+        guard remindsBedtime, phase == .idle || phase == .morning else { return }
+        #if canImport(UserNotifications)
+        let content = UNMutableNotificationContent()
+        content.title = "Time to wind down"
+        let clock = { (minutes: Int) in String(format: "%02d:%02d", minutes / 60, minutes % 60) }
+        content.body = "In bed by \(clock(times.bed)), up by \(clock(times.wake))."
+        content.sound = .default
+        let at = DateComponents(hour: reminderMinutes / 60, minute: reminderMinutes % 60)
+        // The same identifier replaces the reminder from before.
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: Self.bedtimeReminderID, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: at, repeats: true)))
+        #endif
+    }
+
+    private func clearBedtimeReminder() {
+        guard remindsBedtime else { return }
         #if canImport(UserNotifications)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.bedtimeReminderID])
         #endif
-        bedtimeReminderDate = nil
+    }
+
+    /// Adopts the bedtime from another device. Returns false, and changes nothing, during a night.
+    func applySyncedBedtime(_ minutes: Int?) -> Bool {
+        guard acceptsSyncedSettings else { return false }
+        if minutes != bedMinutes {
+            bedMinutes = minutes
+            renewBedtimeReminder()
+        }
+        return true
     }
 
     /// Reads the last 30 nights and the latest HRV and resting heart rate from Apple Health.
@@ -626,6 +675,8 @@ public final class SleepCycleController {
         wakeStarted = nil
         wakeReason = nil
         phase = .windDown
+        // The reminder must not ring in a night that began early. `stop` brings it back.
+        clearBedtimeReminder()
         plan = previewPlan(now: now)
         nightPlayer = player
 
@@ -745,6 +796,7 @@ public final class SleepCycleController {
         player.visualsActive = true
         wakeGuardBlocked = false
         phase = wakeStarted != nil ? .morning : .idle
+        renewBedtimeReminder()
         if activeKind == .overnight {
             calendarRequest = UUID()
             checkingCalendar = false
@@ -1153,6 +1205,7 @@ public final class SleepCycleController {
         headphoneOnlyWake = settings.headphoneOnlyWake
         napMinutes = settings.napMinutes
         if settings.alarmPresets != alarmPresets { alarmPresets = settings.alarmPresets }
+        renewBedtimeReminder()
         return true
     }
 
@@ -1179,7 +1232,7 @@ public final class SleepCycleController {
     private static let presetsKey = "soundscape.night.alarmPresets"
 
     private func save() {
-        defaults.set([
+        var stored: [String: Any] = [
             "wakeHour": wakeHour,
             "wakeMinute": wakeMinute,
             "windowMinutes": windowMinutes,
@@ -1189,8 +1242,11 @@ public final class SleepCycleController {
             "useCalendar": useCalendar,
             "readyMinutes": readyMinutes,
             "headphoneOnlyWake": headphoneOnlyWake,
-            "napMinutes": napMinutes
-        ], forKey: Self.settingsKey)
+            "napMinutes": napMinutes,
+            "remindsBedtime": remindsBedtime
+        ]
+        stored["bedMinutes"] = bedMinutes
+        defaults.set(stored, forKey: Self.settingsKey)
     }
 
     private func savePresets() {

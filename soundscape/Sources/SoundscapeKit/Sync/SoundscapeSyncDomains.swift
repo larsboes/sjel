@@ -14,6 +14,8 @@ public enum SoundscapeSyncDomains {
                 return true
             },
             domain("sleep.settings", { night.syncedSettings }) { night.applySyncedSettings($0) },
+            // Its own key: an app from before the bedtime would drop it from the settings.
+            domain("sleep.bedtime", { SyncedBedtime(minutes: night.bedMinutes) }) { night.applySyncedBedtime($0.minutes) },
             domain("sleep.profile", { night.profile }) { night.applySyncedProfile($0); return true },
             SyncDomain(key: "sleep.history", merge: .union(mergeHistory),
                        read: { night.loadHistory() ? encode(night.history) : nil },
@@ -24,6 +26,9 @@ public enum SoundscapeSyncDomains {
                        })
         ]
     }
+
+    /// A device without a bedtime says so. The sync skips a value that is nil, and then the device would never get one.
+    private struct SyncedBedtime: Codable { var minutes: Int? }
 
     public static func live(player: SoundscapePlayer, night: SleepCycleController) -> SyncLiveStatus {
         SyncLiveStatus(mode: player.mode, isPlaying: player.isPlaying,

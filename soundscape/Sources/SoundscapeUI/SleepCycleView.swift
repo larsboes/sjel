@@ -102,9 +102,9 @@ struct SleepPlanPanel: View {
     @ViewBuilder
     private func planRows(now: Date) -> some View {
         Button(action: edit) {
-            SjelRow(overnight ? "Wake time" : night.selectedPlanKind.title,
+            SjelRow(overnight ? "Sleep times" : night.selectedPlanKind.title,
                     detail: overnight
-                        ? "Latest \(night.previewPlan(now: now).windowEnd.formatted(date: .omitted, time: .shortened)), \(night.windowMinutes) min window"
+                        ? "\(SleepTimes.clock(night.times.bed)) – \(SleepTimes.clock(night.times.wake)), \(night.windowMinutes) min window"
                         : "\(nap.minutes(for: night)) min",
                     systemImage: "clock") {
                 Image(systemName: "chevron.right").foregroundStyle(SjelText.secondary)
@@ -112,7 +112,7 @@ struct SleepPlanPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Edit wake time, alarm, nap and sound")
+        .accessibilityHint("Edit bedtime, alarm, nap and sound")
         .accessibilityIdentifier("soundscape.sleep.edit")
         Divider()
         SjelRow(night.sound.title, detail: "Night sound", systemImage: night.sound.systemImage) {
@@ -250,25 +250,21 @@ struct SleepSettings: View {
     @Bindable var night: SleepCycleController
     @Binding var nap: NapOptions
     @State private var showingHistory = false
-    @State private var newAlarmPresetName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SettingsGroup("Session") {
+            SettingsGroup(night.selectedPlanKind.isNap ? "Nap" : "Night") {
                 Picker("Plan", selection: $night.selectedPlanKind) {
                     ForEach(SleepSessionKind.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("soundscape.sleep.kind")
-                if night.selectedPlanKind.isNap {
-                    napControls
-                } else {
-                    wakeTime
-                }
+                if night.selectedPlanKind.isNap { napControls } else { SleepTimesEditor(night: night) }
                 WakeRouteStatus(player: player, night: night, nap: nap)
             }
             if night.selectedPlanKind == .overnight {
-                SettingsGroup("Wake settings") {
+                SettingsGroup("Alarm") {
+                    wakeWindow
                     Toggle("Earlier for my first event", isOn: $night.useCalendar)
                     if night.useCalendar {
                         Stepper("Ready in \(night.readyMinutes) min, travel included",
@@ -279,8 +275,17 @@ struct SleepSettings: View {
                     DawnLightPicker()
                     #endif
                 }
-                SettingsGroup("Alarm presets") {
-                    presets
+                SettingsGroup("Evening") {
+                    Toggle(isOn: Binding(get: { night.remindsBedtime }, set: { on in Task { await night.setRemindsBedtime(on) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Remind me to wind down")
+                            Text("Every day at \(SleepTimes.clock(night.reminderMinutes))").font(.subheadline).foregroundStyle(SjelText.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("soundscape.sleep.reminder")
+                    if let problem = night.reminderProblem {
+                        Text(problem).font(.subheadline).foregroundStyle(.orange)
+                    }
                 }
             }
             SettingsGroup("Night sound") {
@@ -302,13 +307,7 @@ struct SleepSettings: View {
             }
             if night.selectedPlanKind == .overnight {
                 SettingsGroup("Sleep timing") {
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        VStack(alignment: .leading, spacing: 12) {
-                            let plan = night.previewPlan(now: context.date)
-                            if plan.fixedStart == nil { cycleHint(plan) }
-                            timingOptions(now: context.date)
-                        }
-                    }
+                    sleepNow
                     footer
                 }
             }
@@ -346,121 +345,36 @@ struct SleepSettings: View {
         }
     }
 
-    private var wakeTime: some View {
-        let binding = Binding<Date>(
-            get: { Calendar.current.date(bySettingHour: night.wakeHour, minute: night.wakeMinute, second: 0, of: Date()) ?? Date() },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                night.wakeHour = parts.hour ?? 7
-                night.wakeMinute = parts.minute ?? 0
+    @ViewBuilder private var wakeWindow: some View {
+        Toggle("Critical Wake Tonight", isOn: $night.criticalWakeTonight)
+        if night.criticalWakeTonight {
+            Text("The first alarm starts \(SleepCycleController.criticalWakeWindowMinutes) minutes before the deadline, regardless of your sleep cycle.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            SettingsPicker(title: "The alarm may ring earlier, at the end of a cycle", value: $night.windowMinutes) {
+                ForEach([20, 30, 45], id: \.self) { Text("\($0) min").tag($0) }
             }
-        )
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Latest wake time").font(.subheadline)
-            DatePicker("Latest wake time", selection: binding, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .accessibilityIdentifier("soundscape.sleep.deadline")
-            Toggle("Critical Wake Tonight", isOn: $night.criticalWakeTonight)
-            if night.criticalWakeTonight {
-                Text("The first alarm starts \(SleepCycleController.criticalWakeWindowMinutes) minutes before the deadline, regardless of your sleep cycle.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                SettingsPicker(title: "Wake window", value: $night.windowMinutes) {
-                    ForEach([20, 30, 45], id: \.self) { Text("\($0) min").tag($0) }
-                }
-            }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                WakeSummary(plan: night.previewPlan(now: context.date))
-            }
+        }
+        // With the event that moves it, so that the dial and the alarm never disagree in silence.
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let plan = night.previewPlan(now: context.date)
+            let event = night.movingEvent(now: context.date).map { ", for \($0.title)" } ?? ""
+            Text("Next: \(plan.windowStart.formatted(date: .omitted, time: .shortened)) – \(plan.windowEnd.formatted(date: .omitted, time: .shortened))\(event)")
+                .font(.subheadline).foregroundStyle(SjelText.secondary).monospacedDigit()
         }
     }
 
-    @ViewBuilder private var presets: some View {
-        ForEach(night.alarmPresets) { preset in
-            HStack {
-                Button {
-                    night.applyAlarmPreset(preset)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(preset.name)
-                        Text("\(preset.timeString) · \(preset.windowMinutes) min")
-                            .monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                if preset.headphoneOnlyWake { Image(systemName: "headphones").accessibilityLabel("Headphones only") }
-                if preset.hour == night.wakeHour && preset.minute == night.wakeMinute &&
-                    preset.windowMinutes == night.windowMinutes && preset.headphoneOnlyWake == night.headphoneOnlyWake {
-                    Image(systemName: "checkmark").foregroundStyle(nightAccent)
-                }
-                Menu {
-                    Button("Delete preset", role: .destructive) { night.deleteAlarmPreset(preset) }
-                } label: {
-                    Label("Options for \(preset.name)", systemImage: "ellipsis.circle")
-                }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-            }
-        }
-        Divider()
-        TextField("Alarm preset name", text: $newAlarmPresetName).textFieldStyle(.roundedBorder)
-        Button("Save alarm preset") {
-            night.saveCurrentAsAlarmPreset(name: newAlarmPresetName)
-            newAlarmPresetName = ""
-        }
-        .disabled(newAlarmPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
-    @ViewBuilder private func timingOptions(now: Date) -> some View {
-        Menu("Choose a cycle end") {
-            ForEach(night.optimalWakeOptions(from: now), id: \.cycles) { option in
-                Button("\(option.wakeAt.formatted(date: .omitted, time: .shortened)) · \(option.cycles) cycles") {
-                    night.setWakeTime(to: option.wakeAt)
+    /// For a night that starts now: the alarm at the end of a cycle.
+    private var sleepNow: some View {
+        Menu("If I sleep now") {
+            ForEach(night.optimalWakeOptions(), id: \.cycles) { option in
+                Button("Up at \(option.wakeAt.formatted(date: .omitted, time: .shortened)) · \(option.cycles) cycles") {
+                    let calendar = Calendar.current, now = Date()
+                    let minutes = { (date: Date) in calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date) }
+                    night.times = SleepTimes(bed: minutes(now), wake: minutes(option.wakeAt))
                 }
             }
         }
-        let options = night.bedtimes(now: now)
-        if !options.isEmpty {
-            Menu("Set bedtime reminder") {
-                ForEach(options, id: \.cycles) { option in
-                    Button("In bed by \(option.bedtime.formatted(date: .omitted, time: .shortened)) · \(option.cycles) cycles") {
-                        Task { await night.scheduleBedtimeReminder(for: option.bedtime, cycles: option.cycles) }
-                    }
-                }
-            }
-        }
-        if let date = night.bedtimeReminderDate {
-            Text("Wind-down reminder at \(date.formatted(date: .omitted, time: .shortened))")
-            Button("Clear reminder") { night.cancelBedtimeReminder() }
-        }
-    }
-
-    private func cycleHint(_ plan: WakePlan) -> some View {
-        HStack(spacing: 12) {
-            CycleTimeline(plan: plan, start: Date(), now: Date(), compact: true)
-                .frame(height: 26)
-            VStack(alignment: .trailing, spacing: 1) {
-                if let cycle = plan.targetCycle {
-                    Text(plan.target.formatted(date: .omitted, time: .shortened))
-                        .font(.headline.monospacedDigit())
-                    Text("end of cycle \(cycle)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("No cycle end")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(dawnAccent)
-                    Text("in this window")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(minWidth: 86, alignment: .trailing)
-        }
-        .padding(10)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous))
     }
 
     private var footer: some View {

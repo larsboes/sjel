@@ -46,6 +46,8 @@ The web pages have a strong sky and clear cards, so the colour shows through. A 
 - **Numbers share one card.** The main figures of a page stand beside each other in one strip, not in a box each.
 - **One accent**, deep teal. Another colour means a state, on the icon only.
 - **On the map and in Space** each kind of record has one hue in both views. Solid means certain, dashed means open, found or approximate.
+- **A sound is a picture.** The Sound tab starts with its artwork, then tonight, then the other sounds as tiles. Its pictures use the scene that fits each sound. The player keeps the original artwork.
+- **Times are set by hand on a dial**, with plain time fields below it for an exact time.
 - **Dark mode is designed, not inverted:** deep colours behind the glass, not flat grey.
 
 Glass and motion (private notes) names the technique, the fallback and the limits for each effect, with a checklist.

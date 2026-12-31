@@ -3,190 +3,88 @@ import SoundscapeKit
 import SoundscapeUI
 import SwiftUI
 
-/// The Sound tab: the player card with its modes, and the headphone alarm.
+/// The Sound tab: the artwork of the sound with Play, tonight, and every sound as a picture.
 struct SoundscapeHomeView: View {
-    @Environment(\.colorScheme) private var colorScheme
     let soundscape: SoundscapePlayer
     let sleep: SleepCycleController
     let arrivalMonitor: ArrivalMonitor
-    /// The page of the player. Nil follows the sound.
-    @Binding var page: SoundscapePage?
     /// Opens the player page. Nil shows Listen.
     let openPlayer: (SoundscapePage?) -> Void
+    @State private var showsArtwork = true
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                soundscapeHeroCard
-                headphoneAlarmCard
+            VStack(spacing: 0) {
+                SoundStage(player: soundscape, title: sleep.phase == .idle ? soundscape.soundTitle : "Sleep Night", detail: detail,
+                           suggests: sleep.phase == .idle, isShown: $showsArtwork) {
+                    openPlayer(sleep.phase == .idle ? nil : .sleep)
+                }
+                VStack(spacing: SjelSpacing.xl) {
+                    VStack(spacing: SjelSpacing.m) {
+                        PlaybackProblem(player: soundscape)
+                        tonight
+                    }
+                    SoundTiles(player: soundscape)
+                }
+                .padding(SjelSpacing.l)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
+        .ignoresSafeArea(edges: .top)
         .sjelBackdrop(hour: TodayClock.hour)
         .navigationTitle("Sound")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .navigationBarTitleDisplayMode(.inline)
+        // The artwork carries the name of the sound. The page says its own name once that is gone.
+        .toolbar { ToolbarItem(placement: .principal) { Text("Sound").font(.headline).opacity(showsArtwork ? 0 : 1) } }
+        .toolbarBackgroundVisibility(showsArtwork ? .hidden : .automatic, for: .navigationBar)
+        .toolbarColorScheme(showsArtwork ? .dark : nil, for: .navigationBar)
+        .scrollEdgeEffectHidden(showsArtwork, for: .top)
     }
 
-    private var soundscapeHeroCard: some View {
-        let suggestion = soundscape.personalSuggestion
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                NavigationLink(value: SoundPage.player) {
-                    HStack(spacing: 14) {
-                        SoundscapeLiveOrb(player: soundscape)
-                            .frame(width: 48, height: 48)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(sleep.phase == .idle ? soundscape.soundTitle : "Sleep Night")
-                                    .font(.headline)
-                                if let health = soundscape.healthSummary {
-                                    Text("\(health.recoveryState.rawValue) \(health.recoveryScore)%")
-                                        .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
-                                        .background(soundscape.mode.accentColor.opacity(0.24), in: Capsule())
-                                        .foregroundStyle(soundscape.mode.accentColor)
-                                }
-                            }
-                            Text(homeSubtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(SjelText.secondary)
-                                .lineLimit(2)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("soundscape.home.open")
-
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        soundscape.togglePlayPause()
-                    }
-                } label: {
-                    Image(systemName: soundscape.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title3.weight(.semibold))
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.tint(soundscape.mode.accentColor.opacity(0.55)).interactive(), in: .circle)
-                .accessibilityLabel(soundscape.isPlaying ? "Pause" : "Play")
+    private var tonight: some View {
+        SjelCard {
+            TonightRow(player: soundscape, night: sleep) { openPlayer(.sleep) }
+            // Without headphones the alarm waits in the player, under Alarm.
+            if soundscape.routeStatus.isHeadphones || soundscape.headphoneAlarmTargetDate != nil || arrivalMonitor.isMonitoring {
+                Divider()
+                headphoneAlarm
             }
-
-            if soundscape.isPlaying {
-                SjelSoundscapePulse(isPlaying: true, accent: soundscape.mode.accentColor)
-                    .transition(.opacity)
-            }
-
-            if suggestion.mode != soundscape.mode && sleep.phase == .idle {
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        soundscape.applyPersonalSuggestion()
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "wand.and.stars")
-                            .foregroundStyle(suggestion.mode.accentColor)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("For you now: \(suggestion.title)")
-                                .font(.caption.weight(.semibold))
-                            Text(suggestion.reason)
-                                .font(.caption2)
-                                .foregroundStyle(SjelText.secondary)
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: SjelRadius.card))
-            }
-
-            PlaybackProblem(player: soundscape)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(soundscape.quickModes) { mode in
-                            quickModeChip(mode)
-                        }
-                    }
-                }
-            }
-            .scrollClipDisabled()
         }
-        .padding(16)
-        // The mode colours one corner of the tile.
-        .background(
-            LinearGradient(colors: [colorScheme == .dark ? soundscape.mode.secondaryColor.opacity(0.5) : soundscape.mode.accentColor.opacity(0.18), .clear],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: SjelRadius.tile, style: .continuous)
-        )
-        .sjelTileSurface()
     }
 
-    private var headphoneAlarmCard: some View {
+    private var headphoneAlarm: some View {
         NavigationLink {
             HeadphoneAlarmView(soundscape: soundscape, sleep: sleep, monitor: arrivalMonitor)
         } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous)
-                        .fill(soundscape.routeStatus.isHeadphones ? Color.green.opacity(0.18) : Color.orange.opacity(0.18))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "headphones")
-                        .foregroundStyle(soundscape.routeStatus.isHeadphones ? .green : .orange)
-                }
+            HStack(spacing: SjelSpacing.m) {
+                Image(systemName: "headphones")
+                    .foregroundStyle(.green)
+                    .frame(width: 40, height: 40)
+                    .background(.green.opacity(0.18), in: .rect(cornerRadius: SjelRadius.inset))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Headphone Alarm")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(soundscape.routeStatus.isHeadphones ? "Headphones ready · \(soundscape.routeStatus.outputName)" : "No headphones connected")
-                        .font(.subheadline)
-                        .foregroundStyle(SjelText.secondary)
-                        .lineLimit(2)
+                    Text("Headphone Alarm").font(.headline)
+                    Text(headphoneText).font(.subheadline).foregroundStyle(SjelText.secondary).lineLimit(2)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(SjelText.secondary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(SjelText.secondary)
             }
-            .padding(SjelSpacing.l)
-            .sjelCardSurface()
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("soundscape.home.headphones")
     }
 
-    private func quickModeChip(_ mode: SoundscapeMode) -> some View {
-        SjelChip(mode.title, systemImage: mode.systemImage, tint: mode.accentColor, isSelected: soundscape.mode == mode && !soundscape.isOwnSound) {
-            if mode == .sleep {
-                openPlayer(.sleep)
-            } else {
-                soundscape.mode = mode
-                page = nil
-            }
-        }
+    private var headphoneText: String {
+        if let target = soundscape.headphoneAlarmTargetDate { return "Wakes you at \(target.formatted(date: .omitted, time: .shortened))" }
+        return arrivalMonitor.isMonitoring ? "Wakes you on arrival" : soundscape.routeStatus.outputName
     }
 
-    private var homeSubtitle: String {
+    private var detail: String {
         switch sleep.phase {
         case .idle:
-            if soundscape.isPlaying {
-                return "\(soundscape.soundSubtitle) · Playing"
-            }
-            return soundscape.healthSummary?.adaptiveInsight ?? "Tap to listen, or set up tonight's wake window"
-        case .windDown, .asleep:
-            return "Night running · alarm by \(sleep.plan?.windowEnd.formatted(date: .omitted, time: .shortened) ?? "")"
-        case .waking: return "Alarm ringing"
-        case .morning: return "Good morning"
+            soundscape.isPlaying ? soundscape.soundSubtitle : soundscape.healthSummary?.adaptiveInsight ?? soundscape.soundSubtitle
+        case .windDown, .asleep: "Alarm by \(sleep.plan?.windowEnd.formatted(date: .omitted, time: .shortened) ?? "")"
+        case .waking: "Alarm rings"
+        case .morning: "Good morning"
         }
     }
 }

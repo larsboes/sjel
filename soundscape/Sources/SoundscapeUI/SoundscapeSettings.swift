@@ -150,7 +150,13 @@ private struct SettingsSwitch: ToggleStyle {
 }
 #endif
 
+extension EnvironmentValues {
+    /// The settings stand on a page of their own, as cards on its sky.
+    @Entry var settingsAreCards = false
+}
+
 struct SettingsGroup<Content: View>: View {
+    @Environment(\.settingsAreCards) private var areCards
     let title: String
     @ViewBuilder let content: () -> Content
 
@@ -165,10 +171,14 @@ struct SettingsGroup<Content: View>: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 14, content: content)
+            let group = VStack(alignment: .leading, spacing: 14, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
+            if areCards {
+                group.sjelCardSurface()
+            } else {
+                group.background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous))
+            }
         }
     }
 }

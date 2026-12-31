@@ -109,12 +109,13 @@ final class DeviceState {
 /// Reads the levels of the sound only while the artwork moves. A still picture does not need them.
 private struct ReadsLevels: ViewModifier {
     let player: SoundscapePlayer
+    let isShown: Bool
     @ArtworkMoves private var moves
     @State private var reads = false
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: moves, initial: true) { set(moves) }
+            .onChange(of: moves && isShown, initial: true) { set(moves && isShown) }
             .onDisappear { set(false) }
     }
 
@@ -126,7 +127,9 @@ private struct ReadsLevels: ViewModifier {
 }
 
 extension View {
-    func readsLevels(of player: SoundscapePlayer) -> some View { modifier(ReadsLevels(player: player)) }
+    func readsLevels(of player: SoundscapePlayer, isShown: Bool = true) -> some View {
+        modifier(ReadsLevels(player: player, isShown: isShown))
+    }
 }
 
 /// A single canvas and clock drive the whole scene.
@@ -149,6 +152,8 @@ public struct SoundscapeVisualizer: View {
     public let look: MotionLook
     /// Controls lie on the scene. It steps back, so that their text stays easy to read.
     public let dimmed: Bool
+    /// Stands on a page like a picture: a dark ground in the colours of the sound.
+    let vivid: Bool
 
     public init(
         mode: SoundscapeMode,
@@ -159,8 +164,10 @@ public struct SoundscapeVisualizer: View {
         breathScale: Double? = nil,
         focus: CGPoint? = nil,
         look: MotionLook = MotionLook(),
-        dimmed: Bool = false
+        dimmed: Bool = false,
+        vivid: Bool = false
     ) {
+        self.vivid = vivid
         self.focus = focus
         self.look = look
         self.dimmed = dimmed
@@ -224,7 +231,10 @@ public struct SoundscapeVisualizer: View {
     /// The still ground behind the canvas. It follows the sound and light or dark.
     @ViewBuilder
     private var backdrop: some View {
-        if look.scene == .original {
+        if vivid {
+            MotionArtwork.vividGround(mode)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: mode)
+        } else if look.scene == .original {
             RadialGradient(
                 colors: colorScheme == .dark
                     ? [

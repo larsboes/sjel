@@ -11,7 +11,7 @@ stay on the Mac.
 |---|---|
 | **[Today](#today)** | What is next, then calendar with the next trip, homelab with what needs you, tasks, me (sleep and check-in) and inbox |
 | **Map** | One [map](../../web/README.md#the-map) of trips, films, places, events and people to stay with. Its bar opens the **Graph** of the same records |
-| **Sound** | The player, tonight's sleep plan and the headphone alarm |
+| **Sound** | The artwork with Play, tonight's sleep times and every sound as a picture. **Start** shows from three hours before bedtime. The headphone alarm shows while headphones are connected, and stays in the player and under Travel |
 | **Library** | Plan (travel, tasks, goals, events), Home (gear, rooms, people, finance) and Workshop (graph, projects, security). **More Screens** holds the others, such as the inbox, the journal and the [homelab](#homelab-and-projects). **Choose** there, or Settings → Screens, moves a screen into the Library. `LibraryScreen` is the table. Some are [single web screens](../../web/README.md#single-web-screens) |
 | **Search** | Every page by its name or another word for it, gear by name, brand, room and shelf, and projects, flats, trips and places by name. It runs on the iPhone |
 

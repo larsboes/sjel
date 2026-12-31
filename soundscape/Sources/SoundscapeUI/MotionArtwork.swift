@@ -160,6 +160,12 @@ struct MotionArtwork: View {
         dark ? Color(red: 0.020, green: 0.024, blue: 0.034) : Color(red: 0.952, green: 0.960, blue: 0.970)
     }
 
+    /// A dark ground in the colours of the sound, for a picture that stands on a page.
+    static func vividGround(_ mode: SoundscapeMode) -> LinearGradient {
+        LinearGradient(colors: [ground(dark: true).mix(with: mode.accentColor, by: 0.34), ground(dark: true).mix(with: mode.secondaryColor, by: 0.5)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     private var ink: Color { Color(Self.ink(warmth: look.warmth, dark: dark)) }
     private var accent: Color { dark ? mode.accentColor : mode.accentColor.readable(in: .light) }
     /// A paused scene rests in the background.

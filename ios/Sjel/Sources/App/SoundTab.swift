@@ -7,7 +7,7 @@ struct SoundTab: View {
     var body: some View {
         NavigationStack(path: $navigator.soundPath) {
             SoundscapeHomeView(soundscape: services.soundscape, sleep: services.sleep, arrivalMonitor: services.arrivalMonitor,
-                               page: $navigator.soundscapePage, openPlayer: navigator.showPlayer)
+                               openPlayer: navigator.showPlayer)
                 .navigationDestination(for: SoundPage.self) { _ in player }
         }
         .id(navigator.stacks[.soundscape])
