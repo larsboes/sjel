@@ -5,9 +5,9 @@ Each project follows its update policy (`projects_overview.load_update_policy`):
 
 - auto: apply security fixes and minor updates (`update-all --max-risk review`), then force
   security fixes that the declared ranges block (`remediate.py security-pin`). Every change is
-  gated by the project's smoke test and committed locally (manifest and lockfiles only).
-  Never pushes. In a dirty checkout of my own repository, the commit goes to DEPS_BRANCH in
-  Sjel's worktree. A repository without a completed scan is not changed.
+  gated by the project's smoke test and committed (manifest and lockfiles only).
+  In my own repositories with an `origin`, the commits go to DEPS_BRANCH in Sjel's worktree, and
+  only that branch is pushed. A repository without a completed scan is not changed.
   Routine Cargo and Go releases younger than COOLDOWN_DAYS are held back. A rescan checks each fix.
 - watch (clients): never change. Report new advisories, available fixes, open Dependabot
   alerts, and lockfile changes that someone else pushed.
@@ -123,6 +123,12 @@ def _git(
         text=True,
         timeout=timeout,
         stdin=subprocess.DEVNULL,
+        # launchd runs this, so nobody can answer a question of Git or SSH.
+        env={
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10",
+        }
+        | dict(os.environ),
     )
 
 
@@ -159,7 +165,7 @@ def _changed_files(result: dict[str, Any]) -> list[str]:
 def commit_update(
     repo: Path, files: list[str], title: str, lines: list[str]
 ) -> tuple[bool, str]:
-    """Commit only the given manifest and lockfiles. Hooks run; nothing is pushed.
+    """Commit only the given manifest and lockfiles. Hooks run. `run_push` pushes later.
 
     The body lists one `- project: package old → new (…)` line per update; `undo` reads it.
     """
@@ -183,7 +189,7 @@ AUTOPILOT_MARK = "Applied by Sjel autopilot"
 
 
 GUEST_WORKTREE_DIR = STATE_DIR / "guest-worktrees"
-# Updates for a dirty checkout of my own repository. Sjel never pushes this branch, and merges it
+# Updates of my own repositories. The only branch that Sjel pushes (`push_deps_branch`). Sjel merges it
 # only for a repository with a `merge` policy (`run_merge`).
 DEPS_BRANCH = prepare.BRANCH_PREFIX + "deps"
 
@@ -200,25 +206,136 @@ def _is_dirty(repo: Path) -> bool:
     return status.returncode == 0 and bool(status.stdout.strip())
 
 
-def _deps_ahead(repo: Path, base: str = "HEAD") -> tuple[str, int]:
-    """(tip of DEPS_BRANCH, number of its commits that `base` does not have)."""
+def _has_origin(repo: Path) -> bool:
+    return _git(repo, "remote", "get-url", "origin").returncode == 0
+
+
+def _uses_deps_branch(repo: Path) -> bool:
+    """Updates of my own repository go to DEPS_BRANCH, except in a clean checkout without an `origin`."""
+    return _has_origin(repo) or _is_dirty(repo)
+
+
+def _deps_start(repo: Path) -> str:
+    """Commit that DEPS_BRANCH starts from: the pushed default branch, else HEAD.
+
+    A start from HEAD would publish my unpushed commits together with the updates.
+    """
+    remote = [f"refs/remotes/origin/{name}" for name in ("HEAD", "main", "master")]
+    for ref in [*remote, "HEAD"]:
+        found = _git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        if found.returncode == 0:
+            return found.stdout.strip()
+    return ""
+
+
+def _fetch_origin(repo: Path) -> None:
+    """Refresh the remote branches. Without a network, the last known state is used."""
+    try:
+        _git(repo, "fetch", "--quiet", "--prune", "origin", timeout=120)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def push_deps_branch(repo: Path) -> dict | None:
+    """Push DEPS_BRANCH to `origin`, never by force. Returns an event if it does not get through.
+
+    Refuses if the branch holds an unpushed commit that the autopilot did not make.
+    """
+    ref = f"refs/heads/{DEPS_BRANCH}"
+    tip = _git(repo, "rev-parse", "--verify", "--quiet", ref).stdout.strip()
+    if not tip or not _has_origin(repo):
+        return None
+    name = _project_name(repo)
+
+    def fail(why: str) -> dict:
+        return event(
+            f"auto-push:{name}:{tip[:12]}",
+            "auto",
+            "action",
+            f"{name}: {DEPS_BRANCH} is not pushed",
+            why,
+            name,
+        )
+
+    new = _git(
+        repo, "log", "-z", "--no-merges", "--format=%h %B", ref, "--not", "--remotes"
+    )
+    if new.returncode != 0:
+        return fail("Git cannot list the new commits.")
+    foreign = [
+        sha
+        for sha, _, message in (
+            entry.partition(" ") for entry in new.stdout.split("\0") if entry
+        )
+        if AUTOPILOT_MARK not in message and not message.startswith('Revert "deps: ')
+    ]
+    if foreign:
+        return fail(
+            f"It contains {counted(len(foreign), 'commit')} that the autopilot did not make "
+            f"({', '.join(foreign[:3])}). Push your own branch first, or delete {DEPS_BRANCH}."
+        )
+    remote = f"refs/remotes/origin/{DEPS_BRANCH}"
+    if _git(repo, "rev-parse", "--verify", "--quiet", remote).stdout.strip() == tip:
+        return None
+    if not _git(repo, "rev-list", "-1", ref, "--not", "--remotes").stdout.strip():
+        # Everything is on GitHub already, for example after a merge.
+        return None
+    try:
+        push = _git(
+            repo,
+            "push",
+            "--quiet",
+            "--set-upstream",
+            "origin",
+            f"{ref}:{ref}",
+            timeout=300,
+        )
+    except subprocess.TimeoutExpired:
+        return fail("The push timed out. The next run tries again.")
+    if push.returncode != 0:
+        return fail(failure_reason(push.stderr.strip() or "git push failed"))
+    return None
+
+
+def _own_auto_repos(overview: dict[str, Any]) -> list[Path]:
+    """Roots of the `auto` repositories that do not commit on a guest branch."""
+    return sorted(
+        {
+            root
+            for p in overview.get("projects", [])
+            if p.get("policy") == "auto" and not p.get("commit_branch")
+            if (root := _repo_root(p["path"]))
+        }
+    )
+
+
+def run_push(overview: dict[str, Any], *, apply: bool, offline: bool) -> list[dict]:
+    """Push DEPS_BRANCH of each own `auto` repository."""
+    if not apply or offline:
+        return []
+    return [ev for repo in _own_auto_repos(overview) if (ev := push_deps_branch(repo))]
+
+
+def _deps_ahead(repo: Path, *bases: str) -> tuple[str, int]:
+    """(tip of DEPS_BRANCH, number of its commits that no commit in `bases` has)."""
     ref = f"refs/heads/{DEPS_BRANCH}"
     tip = _git(repo, "rev-parse", "--verify", "--quiet", ref).stdout.strip()
     if not tip:
         return "", 0
-    ahead = _git(repo, "rev-list", "--count", f"{base}..{ref}").stdout.strip()
+    ahead = _git(repo, "rev-list", "--count", ref, "--not", *bases).stdout.strip()
     return tip, int(ahead) if ahead.isdigit() else 0
 
 
 def deps_branch_event(repo: Path, why: str = "") -> dict | None:
-    """Tell the owner about commits on DEPS_BRANCH that the checked-out branch does not have.
+    """Tell the owner about commits on DEPS_BRANCH that are not merged, here or on `origin`.
 
     `why` is the reason that `run_merge` did not merge them.
     """
-    tip, ahead = _deps_ahead(repo)
+    tip, ahead = _deps_ahead(repo, "HEAD", _deps_start(repo))
     if not ahead:
         return None
     name = _project_name(repo)
+    slug = _github_slug(repo)
     return event(
         f"auto-branch:{name}:{tip[:12]}" + (f":{why[:60]}" if why else ""),
         "auto",
@@ -227,8 +344,12 @@ def deps_branch_event(repo: Path, why: str = "") -> dict | None:
         (
             f"Not merged: {why}"
             if why
-            else "The checkout had uncommitted changes, so the updates are on this branch. "
-            "Sjel does not merge it."
+            else "The project check passed. "
+            + (
+                f"Review it: https://github.com/{slug}/compare/{DEPS_BRANCH}?expand=1 ."
+                if slug
+                else "Sjel does not merge it."
+            )
         )
         + " This entry goes away after the branch is merged or deleted.",
         name,
@@ -243,14 +364,19 @@ def guest_checkout(
     No branch, or `branch` checked out in `repo`: `repo` itself. Otherwise Sjel's own worktree
     of `repo`, which keeps its installed dependencies between runs. The first run creates
     `branch` from HEAD. When HEAD already contains `branch` (you merged it), the branch moves up
-    to HEAD, so new updates start from your current code. Call `release_guest_checkout` after.
+    to HEAD, so new updates start from your current code. DEPS_BRANCH uses `_deps_start` in place
+    of HEAD, and starts again after you delete it on `origin`. Call `release_guest_checkout` after.
     """
     if not branch or _git(repo, "branch", "--show-current").stdout.strip() == branch:
         return repo, None
     wt = (worktrees or GUEST_WORKTREE_DIR) / re.sub(
         r"[^A-Za-z0-9._-]+", "-", name
     ).strip("-")
-    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    head = (
+        _deps_start(repo)
+        if branch == DEPS_BRANCH
+        else _git(repo, "rev-parse", "HEAD").stdout.strip()
+    )
 
     def fail(why: str) -> tuple[None, dict]:
         return None, event(
@@ -276,6 +402,12 @@ def guest_checkout(
             f"Sjel's worktree {wt} has uncommitted changes. Check them, then remove the worktree "
             f"with `git -C {repo} worktree remove --force {wt}`."
         )
+    if branch == DEPS_BRANCH:
+        track = _git(
+            repo, "for-each-ref", "--format=%(upstream:track)", f"refs/heads/{branch}"
+        )
+        if track.stdout.strip() == "[gone]":
+            _git(repo, "branch", "-q", "-D", branch)
     has_branch = (
         _git(
             repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"
@@ -558,7 +690,11 @@ def _commit_event(
 
 
 def run_auto(
-    overview: dict[str, Any], *, apply: bool, log_path: Path = DEFAULT_LOG_PATH
+    overview: dict[str, Any],
+    *,
+    apply: bool,
+    offline: bool = False,
+    log_path: Path = DEFAULT_LOG_PATH,
 ) -> tuple[list[dict], list[dict]]:
     """Update `auto` projects: in-range updates first, then security fixes the ranges block.
 
@@ -575,6 +711,10 @@ def run_auto(
         for p in auto["projects"]
         if p.get("commit_branch") and (root := _repo_root(p["path"]))
     }
+    if apply and not offline:
+        for root in _own_auto_repos(overview):
+            if _has_origin(root):
+                _fetch_origin(root)
     ready = {"projects": [p for p in auto["projects"] if not p.get("scan_gap")]}
     plan = plan_update_all(ready, max_risk="review")
     events: list[dict] = []
@@ -586,7 +726,7 @@ def run_auto(
             continue
         branch = commit_branch.get(main_repo, "")
         worktree = name
-        if not branch and _is_dirty(main_repo):
+        if not branch and _uses_deps_branch(main_repo):
             # One worktree serves all jobs of the repository.
             branch, worktree = DEPS_BRANCH, _project_name(main_repo)
         repo, ev = (
@@ -868,7 +1008,7 @@ def _run_auto_job(
                 "auto",
                 "info",
                 f"{name}: {counted(len(job['packages']), 'update')} wait",
-                f"The folder has no commit yet, so {branch} does not contain it.",
+                f"The folder is not committed or not pushed yet, so {branch} does not contain it.",
                 name,
             )
         )
@@ -2259,7 +2399,7 @@ def run_actions(
             else root.name
         )
         change = apply and root not in gaps
-        if policy == "auto" and not branch and _is_dirty(root):
+        if policy == "auto" and not branch and _uses_deps_branch(root):
             branch = DEPS_BRANCH
         work, ev = (
             guest_checkout(root, branch, name, "actions")
@@ -2808,7 +2948,9 @@ def _run_stages(
     )
     events += merged
     auto_events, commits = stage(
-        "auto", lambda: run_auto(overview, apply=can_change), ([], [])
+        "auto",
+        lambda: run_auto(overview, apply=can_change, offline=offline),
+        ([], []),
     )
     events += auto_events
     events += stage(
@@ -2823,6 +2965,9 @@ def _run_stages(
     events += stage("eol", lambda: run_toolchain_eol(overview, offline=offline), [])
     events += stage(
         "actions", lambda: run_actions(overview, apply=can_change, offline=offline), []
+    )
+    events += stage(
+        "push", lambda: run_push(overview, apply=can_change, offline=offline), []
     )
     events += stage(
         "scheduled",
@@ -3030,7 +3175,10 @@ def undo_commit(
                 f"Cannot check out {branch} in {repo}. Is it checked out elsewhere? No files changed."
             )
         try:
-            return undo_commit(repo, commit, pins_path=pins_path)
+            undone = undo_commit(repo, commit, pins_path=pins_path)
+            if branch == DEPS_BRANCH and (failed := push_deps_branch(repo)):
+                undone["not_pushed"] = failed["detail"]
+            return undone
         finally:
             _git(repo, "checkout", "-q", "--detach")
     rev = _git(repo, "revert", "--no-edit", commit, timeout=120)

@@ -266,24 +266,33 @@ in `projects_overview.py`). `<guest>` is your own branch: `guest_branch` in `~/.
 
 | Folder | Group | Policy | Commits go to | Also reports |
 |---|---|---|---|---|
-| `sjel/` | Sjel & Tools | `auto` | the checked-out branch | |
-| `own/` | Personal & Home | `auto` | the checked-out branch | |
-| `forks/` | Forks | `auto` | the checked-out branch | new commits on `upstream` |
+| `sjel/` | Sjel & Tools | `auto` | `autopilot/deps`, pushed | |
+| `own/` | Personal & Home | `auto` | `autopilot/deps`, pushed | |
+| `forks/` | Forks | `auto` | `autopilot/deps`, pushed | new commits on `upstream` |
 | `collab/` | Collaboration | `auto` | `<guest>` only | Dependabot alerts, lockfile changes others pushed, monthly report |
 | `clients/` | Clients | `auto` | `<guest>` only | Dependabot alerts, lockfile changes others pushed, monthly report |
 | `_archive/` | Archived | `ignore` | nothing | |
+| any other folder, your own GitHub account | Personal & Home | `auto` | `autopilot/deps`, pushed | |
 | any other folder | Other | `watch` | nothing | |
 
-A repository whose GitHub `origin` belongs to another owner also commits only on `<guest>`,
-whatever its folder. The autopilot never pushes, so nothing reaches upstream or a team branch
-without you.
+For a folder that the table does not name, the owner of the GitHub `origin` decides (`project_group`). A repository
+without a GitHub `origin` stays on `watch`.
 
-**Dirty checkouts.** If a repository of mine has uncommitted or untracked files, its updates go to
-the branch `autopilot/deps` (`DEPS_BRANCH` in `autopilot.py`). The commit is made in Sjel's
-worktree, so the checkout, its index and its branch stay as they are. The check runs against the
-last commit, without the uncommitted work. The autopilot never pushes this branch. Needs You shows
-it, with the reason it waits, until it is merged or deleted. A clean checkout gets its commits on the checked-out
-branch. A dirty checkout of `<guest>` waits.
+A repository whose GitHub `origin` belongs to another owner also commits only on `<guest>`,
+whatever its folder. The autopilot never pushes that branch, so nothing reaches upstream or a team
+branch without you.
+
+**Updates on a branch.** In a repository of mine with an `origin`, all updates go to the branch `autopilot/deps`
+(`DEPS_BRANCH` in `autopilot.py`), and the autopilot pushes that branch. It never pushes another branch and never by force.
+The commit is made in Sjel's worktree, so the checkout, its index and its branch stay as they are, also with uncommitted work.
+
+- The branch starts from the pushed default branch, not from the checkout. So it never contains your unpushed commits.
+  A folder that is not pushed yet waits.
+- `push_deps_branch` refuses if the branch holds an unpushed commit that the autopilot did not make. Needs You names it.
+- Needs You shows the branch with a link to its pull request form until the branch is merged or deleted.
+  After a squash or rebase merge, delete the branch on GitHub. The next run starts it again from the default branch.
+- Without an `origin`, a clean checkout gets its commits on the checked-out branch. A dirty one uses `autopilot/deps`, without a push.
+- A dirty checkout of `<guest>` waits. The autopilot does not push `<guest>`.
 
 **Merging `autopilot/deps`.** By default the branch waits for you. A `merge` entry in
 `~/.config/sjel/update-policy.json` names the local branch that the autopilot may merge it into:
@@ -317,7 +326,7 @@ so; remove it with `git -C <repo> worktree remove --force <worktree>` and the ne
 
 | Policy | What the autopilot does |
 |---|---|
-| `auto` | Applies security fixes and minor updates (`update-all --max-risk review`), then forces security fixes that the declared ranges block (see below). Requires a completed scan and a [project check](#project-check). Keeps a change only if the check passes or shows no new named failures. Commits only the manifest and lockfiles locally (`deps: …`); never pushes. |
+| `auto` | Applies security fixes and minor updates (`update-all --max-risk review`), then forces security fixes that the declared ranges block (see below). Requires a completed scan and a [project check](#project-check). Keeps a change only if the check passes or shows no new named failures. Commits only the manifest and lockfiles (`deps: …`), see [Updates on a branch](#autopilot). |
 | `watch` | Never changes the project. Reports new advisories with their fix version, open Dependabot alerts (`gh api …/dependabot/alerts`), and lockfile changes that someone else pushed. |
 | `upstream` | Never changes the project. Reports new commits on `upstream`, and flags them if they change dependency files. |
 | `ignore` | Nothing. |

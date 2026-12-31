@@ -1533,7 +1533,7 @@ class TestProjectsOverview(unittest.TestCase):
         self.assertEqual(
             projects_overview.classify_project_group("_archive/old"), "Archived"
         )
-        # A folder that states no owner gets `watch` through "Other", never `auto`.
+        # A name that states no owner is "Other". `project_group` then asks for the GitHub owner.
         self.assertEqual(projects_overview.classify_project_group("games/x"), "Other")
         self.assertEqual(
             projects_overview.classify_project_group("family-homeserver"), "Other"
@@ -1544,6 +1544,46 @@ class TestProjectsOverview(unittest.TestCase):
             ),
             "Infra",
         )
+
+    def test_unlisted_repository_of_the_own_account_is_auto(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+
+            def repo(name: str, origin: str = "") -> Path:
+                r = Path(tmp, name)
+                (r / "app").mkdir(parents=True)
+                subprocess.run(["git", "init", "-q", str(r)], check=True)
+                if origin:
+                    subprocess.run(
+                        ["git", "-C", str(r), "remote", "add", "origin", origin],
+                        check=True,
+                    )
+                return r
+
+            mine = repo("mine", "https://github.com/Me/mine.git")
+            theirs = repo("theirs", "git@github.com:Acme/app.git")
+            private = repo("private", "server:git/private.git")
+            local = repo("local")
+            policy = projects_overview.load_update_policy(Path(tmp, "none.json"))
+            with mock.patch.object(
+                projects_overview, "own_github_owner", return_value="me"
+            ):
+                group = projects_overview.project_group
+                for path, expected in (
+                    (mine, "auto"),
+                    (mine / "app", "auto"),
+                    (theirs, "watch"),
+                    (private, "watch"),
+                    (local, "watch"),
+                ):
+                    name = path.relative_to(tmp).as_posix()
+                    self.assertEqual(
+                        projects_overview.policy_for(name, group(name, path), policy),
+                        expected,
+                        name,
+                    )
+                # A listed name keeps its group.
+                self.assertEqual(group("mine", mine, {"mine": "Infra"}), "Infra")
+                self.assertEqual(group("clients/mine", mine), "Clients")
 
     def test_parse_bun_and_npm_outdated(self) -> None:
         bun_out = (

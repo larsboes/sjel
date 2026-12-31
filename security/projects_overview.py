@@ -65,10 +65,11 @@ DEFAULT_GROUP_POLICY = {
 }
 
 # The first folder under ~/Developer states who owns the code. A folder not listed here is
-# "Other", which gets `watch`.
+# OWN_GROUP if the repository belongs to your GitHub account, else "Other", which gets `watch`.
+OWN_GROUP = "Personal & Home"
 FOLDER_GROUPS = {
     "sjel": "Sjel & Tools",
-    "own": "Personal & Home",
+    "own": OWN_GROUP,
     "forks": "Forks",
     "collab": "Collaboration",
     "clients": "Clients",
@@ -941,6 +942,21 @@ def own_github_owner() -> str:
     return github_owner(Path(__file__).resolve().parents[1])
 
 
+def project_group(
+    rel_name: str, project_dir: Path, custom_groups: dict[str, str] | None = None
+) -> str:
+    """Group of a project: by name, then by the owner of its GitHub `origin`.
+
+    A repository without a GitHub `origin` or of another owner stays in "Other".
+    """
+    group = classify_project_group(rel_name, custom_groups)
+    if group == "Other":
+        owner = github_owner(project_dir)
+        if owner and owner == own_github_owner():
+            return OWN_GROUP
+    return group
+
+
 def commit_branch_for(group: str, repo_dir: Path) -> str:
     """Branch the autopilot may commit to. "" means the branch that is checked out.
 
@@ -1451,15 +1467,14 @@ def build_projects_overview(
         discovered = [
             d
             for d in discovered
-            if classify_project_group(d[0], custom_groups).lower()
-            == group_filter.lower()
+            if project_group(d[0], d[1], custom_groups).lower() == group_filter.lower()
         ]
     if project_filter:
         discovered = [d for d in discovered if d[0] == project_filter]
 
     def inspect_one(item: tuple[str, Path, bool]) -> dict[str, Any]:
         rel_name, proj_path, is_subproject = item
-        group = classify_project_group(rel_name, custom_groups)
+        group = project_group(rel_name, proj_path, custom_groups)
         proj_policy = policy_for(rel_name, group, update_policy)
         commit_branch = commit_branch_for(group, proj_path)
         ecosystems = detect_ecosystems(proj_path)

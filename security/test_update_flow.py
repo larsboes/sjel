@@ -282,7 +282,9 @@ class TestScanGapBlocksOneRepo(TempCase):
         self.assertEqual(state["events"], [])
 
 
-class TestDirtyRepo(TempCase):
+class UpdateRepoCase(TempCase):
+    """A repository with one update that `remediate_project_update` applies to its lockfile."""
+
     def setUp(self) -> None:
         super().setUp()
         self.worktrees = self.root / "worktrees"
@@ -354,6 +356,8 @@ class TestDirtyRepo(TempCase):
         write(self.repo, {"notes.txt": "work in progress", "new.txt": "staged"})
         git(self.repo, "add", "new.txt")
 
+
+class TestDirtyRepo(UpdateRepoCase):
     def test_update_lands_on_the_deps_branch_and_the_checkout_stays(self) -> None:
         self.make_dirty()
         before = self.snapshot()
@@ -390,7 +394,7 @@ class TestDirtyRepo(TempCase):
         self.assertEqual(git(self.repo, "show", "autopilot/deps:bun.lock"), "v1")
         self.assertEqual(self.snapshot(), before)
 
-    def test_clean_repo_still_commits_on_its_own_branch(self) -> None:
+    def test_clean_repo_without_origin_still_commits_on_its_own_branch(self) -> None:
         _, commits = autopilot.run_auto(self.overview(), apply=True)
         self.assertEqual([c["branch"] for c in commits], [""])
         self.assertEqual((self.repo / "bun.lock").read_text(), "v2")
@@ -597,6 +601,101 @@ class TestDirtyRepo(TempCase):
             )
         self.assertEqual(self.snapshot(), before)
         self.assertIn(new, git(self.repo, "show", f"autopilot/deps:{workflow}"))
+
+
+class TestPushDepsBranch(UpdateRepoCase):
+    """In a repository with an `origin`, updates go to `autopilot/deps`, and only that branch is pushed."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.remote = self.root / "remote.git"
+        subprocess.run(
+            ["git", "init", "-q", "--bare", "-b", "main", str(self.remote)], check=True
+        )
+        git(self.repo, "remote", "add", "origin", str(self.remote))
+        git(self.repo, "push", "-q", "-u", "origin", "main")
+        self.main = git(self.repo, "rev-parse", "main")
+
+    def run_and_push(self, **project) -> tuple[list[dict], list[dict]]:
+        overview = self.overview(**project)
+        events, commits = autopilot.run_auto(overview, apply=True)
+        return events, commits + autopilot.run_push(overview, apply=True, offline=False)
+
+    def remote_ref(self, branch: str) -> str:
+        return git(
+            self.remote,
+            "for-each-ref",
+            "--format=%(objectname)",
+            f"refs/heads/{branch}",
+        )
+
+    def test_clean_checkout_stays_and_only_the_branch_is_pushed(self) -> None:
+        before = self.snapshot()
+        events, (commit,) = self.run_and_push()
+        self.assertEqual(commit["branch"], "autopilot/deps")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.remote_ref("main"), self.main)
+        self.assertEqual(git(self.remote, "show", "autopilot/deps:bun.lock"), "v2")
+        self.assertIn("auto-branch:", events[-1]["key"])
+        # Nothing new: no commit and no failed push.
+        self.assertEqual(self.run_and_push()[1], [])
+
+    def test_unpushed_work_is_never_published(self) -> None:
+        write(self.repo, {"secret.txt": "my work"})
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "not pushed yet")
+        self.run_and_push()
+        self.assertEqual(
+            git(self.remote, "ls-tree", "--name-only", "autopilot/deps").split(),
+            ["bun.lock", "notes.txt", "package.json"],
+        )
+        self.assertEqual(self.remote_ref("main"), self.main)
+
+    def test_a_commit_of_mine_on_the_branch_stops_the_push(self) -> None:
+        write(self.repo, {"secret.txt": "my work"})
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "not pushed yet")
+        git(self.repo, "branch", "autopilot/deps")
+        _, (_, blocked) = self.run_and_push()
+        self.assertTrue(blocked["key"].startswith("auto-push:"))
+        self.assertEqual(blocked["severity"], "action")
+        self.assertEqual(self.remote_ref("autopilot/deps"), "")
+
+    def test_no_push_for_a_guest_repo_a_dry_run_or_offline(self) -> None:
+        overview = self.overview()
+        autopilot.run_auto(overview, apply=True)
+        guest = self.overview(commit_branch="sjel-updates", group="Clients")
+        autopilot.run_push(guest, apply=True, offline=False)
+        autopilot.run_push(overview, apply=False, offline=False)
+        autopilot.run_push(overview, apply=True, offline=True)
+        self.assertEqual(self.remote_ref("autopilot/deps"), "")
+
+    def test_the_branch_follows_main_after_a_merge_on_the_remote(self) -> None:
+        self.run_and_push()
+        git(self.remote, "update-ref", "refs/heads/main", "refs/heads/autopilot/deps")
+        events, commits = self.run_and_push()
+        self.assertEqual((events, commits), ([], []))
+
+    def test_a_branch_deleted_on_the_remote_starts_again_from_main(self) -> None:
+        self.run_and_push()
+        git(self.remote, "update-ref", "-d", "refs/heads/autopilot/deps")
+        _, (commit,) = self.run_and_push()
+        self.assertEqual(git(self.repo, "rev-parse", "autopilot/deps^"), self.main)
+        self.assertTrue(self.remote_ref("autopilot/deps").startswith(commit["commit"]))
+
+    def test_undo_pushes_the_revert(self) -> None:
+        _, (commit,) = self.run_and_push()
+        with (
+            mock.patch.object(autopilot, "STATE_PATH", self.root / "state.json"),
+            mock.patch.object(autopilot, "DEFAULT_SECURITY_DIR", self.root / "out"),
+        ):
+            undone = autopilot.undo_commit(
+                Path(commit["repo"]),
+                commit["commit"],
+                pins_path=self.root / "pins.json",
+            )
+        self.assertNotIn("not_pushed", undone)
+        self.assertEqual(git(self.remote, "show", "autopilot/deps:bun.lock"), "v1")
 
 
 class TestMergeDepsBranch(TempCase):
