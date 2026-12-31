@@ -607,7 +607,9 @@ def osv_scan(target: Target, offline: bool = False) -> list[Finding]:
     ]
     if offline:
         cmd.append("--offline")
-    for excl in OSV_EXCLUDES + nested_worktrees(target):
+    # osv-scanner resolves a relative path against the current folder, so name the full path.
+    worktrees = [str(Path(target.path, path)) for path in nested_worktrees(target)]
+    for excl in OSV_EXCLUDES + worktrees:
         cmd += ["--x-exclude", excl]
     cmd.append(target.path)
     try:

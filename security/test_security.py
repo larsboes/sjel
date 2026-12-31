@@ -526,7 +526,7 @@ class TestScannerRun(unittest.TestCase):
                 scan.grype(target)
                 scan.osv_scan(target)
             self.assertIn("./.claude/worktrees/lane/**", seen[0])
-            self.assertIn(".claude/worktrees/lane", seen[1])
+            self.assertIn(str(repo / ".claude/worktrees/lane"), seen[1])
 
     def test_grype_scans_skip_the_update_check(self) -> None:
         env = self._env(["grype", "dir:/x"])
