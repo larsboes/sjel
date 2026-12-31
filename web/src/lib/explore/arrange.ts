@@ -29,7 +29,8 @@ export function arrange(nodes: ExploreNode[], links: ExploreLink[], by: Arrangem
 			return area?.group ? { title: area.group, part: '' } : { title: PACKAGES, part: n.group ?? '' };
 		}
 		const folders = new Set(ends(n.id, 'from', 'uses').filter((user) => user.kind === 'project').map((user) => user.group ?? ''));
-		return folders.size === 1 ? { title: [...folders][0]!, part: category } : { title: folders.size ? SHARED : UNUSED, part: category };
+		// Without groups inside, because the name of the folder counts here and the colour says the kind.
+		return { title: folders.size === 1 ? [...folders][0]! : folders.size ? SHARED : UNUSED, part: '' };
 	};
 	return new Map(nodes.map((n) => [n.id, place(n)]));
 }

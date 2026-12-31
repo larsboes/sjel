@@ -821,7 +821,7 @@
 		.stage {
 			height: clamp(25rem, 54svh, 39rem);
 		}
-		aside {
+		aside.panel {
 			height: auto;
 			overflow: visible;
 		}
