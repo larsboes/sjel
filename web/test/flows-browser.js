@@ -1171,6 +1171,13 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await context.close();
 		}
 	}
+	// These look at the whole trip and at every record, so a change of another flow would break them. They go first, one after the other.
+	const alone = ['see a trip together', 'review the week card by card'];
+	for (const name of alone) {
+		if (!(name in flows)) throw new Error(`No flow is called “${name}”.`);
+		const at = pending.findIndex(([one]) => one === name);
+		if (at >= 0) await run(pending.splice(at, 1)[0]);
+	}
 	await Promise.all(Array.from({ length: Math.min(count, workers) }, async () => {
 		while (pending.length) await run(pending.shift());
 	}));
