@@ -499,6 +499,35 @@ class TestScannerRun(unittest.TestCase):
             scan.run(cmd)
         return sp.call_args.kwargs["env"] or {}
 
+    def test_scanners_leave_out_linked_worktrees_inside_the_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "demo"
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(
+                [*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True
+            )
+            for folder in (repo / ".claude/worktrees/lane", Path(tmp) / "outside"):
+                subprocess.run(
+                    [*git, "worktree", "add", "-q", "--detach", str(folder)], check=True
+                )
+            target = scan.Target("demo", "repo", str(repo))
+            self.assertEqual(scan.nested_worktrees(target), [".claude/worktrees/lane"])
+            seen: list[list[str]] = []
+
+            def fake_run(cmd: list[str], **_: object) -> subprocess.CompletedProcess:
+                seen.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, "{}", "")
+
+            with (
+                mock.patch.object(scan, "run", side_effect=fake_run),
+                mock.patch.object(scan.shutil, "which", return_value="/bin/x"),
+            ):
+                scan.grype(target)
+                scan.osv_scan(target)
+            self.assertIn("./.claude/worktrees/lane/**", seen[0])
+            self.assertIn(".claude/worktrees/lane", seen[1])
+
     def test_grype_scans_skip_the_update_check(self) -> None:
         env = self._env(["grype", "dir:/x"])
         self.assertEqual(env["GRYPE_DB_AUTO_UPDATE"], "false")
@@ -4613,7 +4642,7 @@ class TestEfficiencyOptimizations(unittest.TestCase):
                     scan.main()
                 self.assertEqual(seen, [expected])
 
-    def test_brew_outdated_passes_no_auto_update_and_scan_skips_when_offline_or_repos(
+    def test_brew_outdated_passes_no_auto_update_and_scan_skips_it_only_when_offline(
         self,
     ) -> None:
         captured_env: list[dict] = []
@@ -4629,7 +4658,8 @@ class TestEfficiencyOptimizations(unittest.TestCase):
             self.assertEqual(triage.brew_outdated_formulae(), {"jq"})
         self.assertEqual(captured_env[0].get("HOMEBREW_NO_AUTO_UPDATE"), "1")
 
-        # scan.py skips brew_outdated_formulae on --only repos and skips overview on --skip-overview,
+        # scan.py asks Homebrew on --only repos too, because the digest also ranks the kept brew rows.
+        # It skips brew_outdated_formulae on --offline and the overview on --skip-overview,
         # calls gitleaks version once, and runs build_projects_overview & tool version probes outside report_lock.
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
@@ -4655,7 +4685,7 @@ class TestEfficiencyOptimizations(unittest.TestCase):
                 lock_events.append(("overview", locked[0]))
                 return {"projects": []}
 
-            brew_spy = mock.Mock(side_effect=AssertionError("brew should be skipped"))
+            brew_spy = mock.Mock(return_value=set())
 
             argv = [
                 "scan.py",
@@ -4683,13 +4713,14 @@ class TestEfficiencyOptimizations(unittest.TestCase):
                 ),
             ):
                 scan.main()
-            brew_spy.assert_not_called()
+            brew_spy.assert_called_once_with()
             # All tool version probes and overview ran outside report_lock
             self.assertTrue(all(not held for _, held in lock_events), lock_events)
             # gitleaks version probed exactly once
             self.assertEqual(sum(1 for name, _ in lock_events if name == "gitleaks"), 1)
 
             # With --skip-overview, build_projects_overview is never called
+            brew_spy = mock.Mock(side_effect=AssertionError("brew should be skipped"))
             overview_spy = mock.Mock(
                 side_effect=AssertionError("overview should be skipped")
             )
@@ -4709,6 +4740,7 @@ class TestEfficiencyOptimizations(unittest.TestCase):
             ):
                 scan.main()
             overview_spy.assert_not_called()
+            brew_spy.assert_not_called()
             decisions = json.loads((out / "decisions.json").read_text())
             self.assertIsNone(decisions["projects"])
 

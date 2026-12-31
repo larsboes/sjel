@@ -58,6 +58,9 @@ For nested `Cargo.lock` files, the repository scan asks `cargo locate-project --
 which manifest owns the lockfile. Both scanners ignore a member's lockfile when Cargo identifies
 a different workspace root in the repository. If Cargo is unavailable or fails, the finding stays.
 
+Grype and osv-scanner leave out linked worktrees inside a repository (`nested_worktrees` in `scan.py`). They are second checkouts of
+the same project, and the autopilot must not commit in them.
+
 osv-scanner ([google/osv-scanner](https://github.com/google/osv-scanner), optional) supplements
 grype with OpenSSF `MAL-*` malicious-package advisories and lockfile matches. Findings are enriched
 with CISA's Known Exploited Vulnerabilities (KEV) catalog (cached for 24h in

@@ -499,11 +499,34 @@ def active_lockfiles(target: Target, findings: list[Finding]) -> list[Finding]:
     return kept
 
 
+def nested_worktrees(target: Target) -> list[str]:
+    """Linked worktrees inside a repository, relative to it. Each is a second checkout of the same project."""
+    if target.kind != "repo" or not Path(target.path, ".git/worktrees").is_dir():
+        return []
+    try:
+        res = subprocess.run(
+            ["git", "-C", target.path, "worktree", "list", "--porcelain", "-z"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    root = Path(target.path).resolve()
+    paths = [
+        Path(line.removeprefix("worktree ")).resolve()
+        for line in res.stdout.split("\0")
+        if line.startswith("worktree ")
+    ]
+    return [str(p.relative_to(root)) for p in paths if root in p.parents]
+
+
 def grype(target: Target) -> list[Finding]:
     cmd = ["grype", f"dir:{target.path}", "-o", "cyclonedx-json", "-q"]
     excludes = GRYPE_EXCLUDES + (
         INSTALLED_GRYPE_EXCLUDES if target.kind != "repo" else []
     )
+    excludes = excludes + [f"./{path}/**" for path in nested_worktrees(target)]
     for pattern in excludes:
         cmd += ["--exclude", pattern]
     try:
@@ -584,7 +607,7 @@ def osv_scan(target: Target, offline: bool = False) -> list[Finding]:
     ]
     if offline:
         cmd.append("--offline")
-    for excl in OSV_EXCLUDES:
+    for excl in OSV_EXCLUDES + nested_worktrees(target):
         cmd += ["--x-exclude", excl]
     cmd.append(target.path)
     try:
@@ -1431,9 +1454,9 @@ def main() -> None:
         versions={t.name: t.version for t in rows if t.version},
     )
     delta["verdict_alerts"] = verdict_alerts
-    outdated_brew = (
-        None if args.offline or args.only == "repos" else brew_outdated_formulae()
-    )
+    # The digest ranks the kept rows too, so a scan of one repository also needs this.
+    # Without it, each formula with a finding looks upgradable.
+    outdated_brew = None if args.offline else brew_outdated_formulae()
     digest = build_digest(
         curr_snapshot,
         delta,
