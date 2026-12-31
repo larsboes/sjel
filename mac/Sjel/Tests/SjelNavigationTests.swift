@@ -52,7 +52,7 @@ enum SjelNavigationTests {
                 #expect(place.tool.webArea == area, "\(area)")
             }
         }
-        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.board.sidebarRow == .goals)
+        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.timeline.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.board.sidebarRow == .goals)
         #expect(SjelRoute.web(.world).macPlace == MacPlace(tool: .worldMap))
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }

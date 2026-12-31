@@ -168,6 +168,7 @@ No calendar, reminder or body of a task is sent in the snapshot.
 Home shows today on a scale of hours, with a line for the calendar and one for the running trip, and then the next day with events.
 On a phone the scale is a small picture above the list. Open **Calendar** for a day or a Monday-to-Sunday week.
 A wide screen shows the week as a grid of hours, a narrow one as a list. The last events stay visible while newer ones load.
+[**Timeline**](#timeline) shows the calendar together with trips, tasks and the homelab.
 The dates above the calendar open the date picker. With the keyboard, Tab from there shows a field for the date, and Return goes to it.
 Home, Day and Week use Berlin time. They include every readable Google calendar, even unchecked or hidden ones.
 Use **Calendars** to hide sources in this browser. **Show all** restores the default. Only opaque exclusion keys persist.
@@ -204,6 +205,23 @@ The code is in [src/routes](src/routes/+page.svelte).
 - **Navigation:** [areas.ts](src/lib/search/areas.ts) lists every area with its group. The bar of the phone has room for four areas and **More**,
   which opens the others and the light or dark setting.
 - **Unknown:** a missing or unreadable scan or trip is named below the heading. Then Home never says that nothing needs the owner.
+
+### Timeline
+
+`/calendar/timeline` is the third view of the calendar: one lane each for events, trips, tasks with a due date and homelab jobs, over 3 days to a quarter.
+`date` is the first day and `days` is 3, 14, 42 or 91. An address without a date opens at today.
+
+- **Move:** scroll, or use the buttons above. With the focus on the timeline, the arrow keys move by a day, or by a week in the quarter, Page Up and Page Down by a screen,
+  Home goes to today, and plus and minus zoom. In a lane, the arrow keys go from item to item, and Return opens one.
+- **Places:** [timeline.ts](src/lib/calendar/timeline.ts) puts each item on the clock of Berlin, with equally wide days also when summer time changes. From two weeks on, an item fills its days.
+  Items never cover each other. A lane with more than `ROOMY` tracks cuts the names, and the card of an item has the whole one.
+- **Trips:** a dashed bar is an idea. The days of a decided trip are tinted over all lanes. Up to two weeks also show the journeys of a trip that is not over. Cancelled trips and samples are left out.
+- **Tasks:** open ones with a due date, from the app and the vault. A task overdue from before the first day is counted beside the lane.
+- **Homelab:** the runs and missed days of the backups, the last Mac copy and the last full nightly checks. All of them are past, because no source holds the time of a planned run.
+  The states of the services have no times either, so they are not here.
+- **Unknown:** hatched days have no answer from their source, and the note beside the lane says why. They are never shown as free.
+- **Calendar:** the page asks `/api/calendar` for each week in sight, two at a time, and again after five minutes ([horizon.svelte.ts](src/routes/calendar/timeline/horizon.svelte.ts)).
+- **Narrow screen:** a list by day. It joins the days without an entry and shows only jobs that failed or were missed.
 
 ### Today on the iPhone
 
@@ -758,6 +776,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | Life | More Screens | Native | Goals with the board and the year in one place. Native has the goals and the look back |
 | Board | More Screens | Goals → Board | A free canvas of pictures (Svelte Flow) |
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
+| [Timeline](#timeline) | In Calendar | Calendar → Timeline | Four sources on one scale. The same page is a list on a phone |
 | Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
 | [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |

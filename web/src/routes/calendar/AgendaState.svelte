@@ -33,7 +33,7 @@
 				{/each}
 				<button type="button" class="button quiet" disabled={!hidden.length} onclick={() => agenda.hide([])}>Show all</button>
 			</div>
-			<p class="small muted">Applies to Home, Day and Week in this browser.</p>
+			<p class="small muted">Applies to Home and the whole calendar in this browser.</p>
 		</details>
 	{:else}
 		<p class="muted small">Primary calendar only. Reconnect Google to include other calendars.</p>

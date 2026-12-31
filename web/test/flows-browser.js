@@ -284,6 +284,54 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await field.press('Enter');
 			await tab.waitForURL((url) => url.searchParams.get('date') === '2031-07-02' && url.searchParams.get('view') === 'week');
 		},
+		async 'move, zoom and open the timeline of the calendar'(tab) {
+			await tab.goto(`${origin}/calendar?date=2031-05-07&view=week`);
+			await tab.getByRole('link', { name: 'Timeline' }).click();
+			await tab.waitForURL(`${origin}/calendar/timeline?date=2031-05-07`);
+			// A phone has a list by day.
+			await tab.getByRole('heading', { name: 'Wednesday 7 May' }).waitFor();
+			await tab.getByText('Nothing planned').first().waitFor();
+			await tab.goto(`${origin}/calendar/timeline`);
+			await tab.getByRole('link', { name: 'Six days on the Salt Coast' }).waitFor();
+			is('it fits the phone', await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+			await tab.setViewportSize({ width: 1280, height: 800 });
+			const view = tab.getByRole('group', { name: /^Timeline, / });
+			const range = () => view.getAttribute('aria-label');
+			const changed = (before) => tab.waitForFunction((old) => document.querySelector('[role=group][aria-label^="Timeline, "]').getAttribute('aria-label') !== old, before);
+			const event = tab.getByRole('link', { name: /^Market day/ }).first();
+			await event.waitFor();
+			// Each day adds up while the arrow key repeats, and the address follows.
+			let before = await range();
+			await view.focus();
+			await view.press('ArrowRight');
+			await view.press('ArrowRight');
+			await changed(before);
+			await tab.waitForURL(/date=/);
+			await view.press('Home');
+			await tab.waitForFunction((old) => document.querySelector('[role=group][aria-label^="Timeline, "]').getAttribute('aria-label') === old, before);
+			await tab.waitForURL((url) => !url.searchParams.has('date'));
+			await view.press('-');
+			await tab.waitForURL((url) => url.searchParams.get('days') === '42');
+			await tab.getByRole('link', { name: 'Quarter' }).click();
+			await tab.waitForURL((url) => url.searchParams.get('days') === '91');
+			await tab.getByRole('link', { name: /^Winter cabin .*Idea/ }).waitFor();
+			// A later quarter reads its own weeks.
+			before = await range();
+			await tab.getByRole('link', { name: 'Next quarter' }).click();
+			await changed(before);
+			await tab.getByRole('link', { name: 'Today', exact: true }).click();
+			// The arrow keys go through the items of a lane, and a card shows what the short text leaves out.
+			const task = tab.getByRole('link', { name: /^Renew the library card/ });
+			await task.waitFor();
+			await task.focus();
+			await task.press('ArrowRight');
+			is('the next task', await tab.evaluate(() => document.activeElement.textContent.trim().startsWith('Return the borrowed tent')), true);
+			await tab.locator('.tip').getByText('Demo').waitFor();
+			await tab.keyboard.press('Escape');
+			is('the card closes', await tab.locator('.tip').count(), 0);
+			await tab.keyboard.press('Enter');
+			await tab.getByRole('heading', { name: 'Return the borrowed tent' }).waitFor();
+		},
 		async 'add a task, tick its steps, finish it and take that back'(tab) {
 			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);
 			await tab.getByRole('button', { name: 'New task' }).click();
