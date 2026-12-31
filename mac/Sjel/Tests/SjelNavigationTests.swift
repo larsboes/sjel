@@ -32,11 +32,13 @@ enum SjelNavigationTests {
 
     /// A rare tool stays out of the sidebar and the tabs until the owner turns it on. Its link still opens it.
     @Test static func aQuietToolShowsOnlyWhileItIsOpen() {
-        #expect(!SjelTool.wishlist.isShownByDefault && SjelTool.outfits.isShownByDefault && SjelTool.worldMap.isShownByDefault)
-        #expect(SjelTool.gear.shownTabs(open: .gear).map(\.tool) == [.gear, .outfits])
-        #expect(SjelTool.gear.shownTabs(open: .wishlist).map(\.tool) == [.gear, .outfits, .wishlist])
+        #expect(!SjelTool.places.isShownByDefault && SjelTool.outfits.isShownByDefault && SjelTool.worldMap.isShownByDefault)
+        #expect(SjelTool.gear.shownTabs(open: .gear).map(\.tool) == [.gear, .outfits, .wishlist])
+        #expect(SjelTool.trip.shownTabs(open: .trip).map(\.tool) == [.trip, .planner])
+        #expect(SjelTool.trip.shownTabs(open: .places).map(\.tool) == [.trip, .planner, .places], "an open tool shows its tab anyway")
+        #expect(SjelTool.rooms.shownTabs(open: .rooms).map(\.tool) == [.rooms, .roomsWeb])
         #expect(SjelTool.finance.shownTabs(open: .finance).map(\.tool) == [.finance, .investments], "Investments has what the native page lacks")
-        #expect(SjelTool.rooms.shownTabs(open: .rooms).isEmpty, "one tab needs no bar")
+        #expect(SjelTool.soundscape.shownTabs(open: .soundscape).isEmpty, "one tab needs no bar")
         #expect(SjelTool.allCases.filter { $0.isShownByDefault && $0.sidebarRow == $0 }.count == 18, "a new row must earn its place in the sidebar")
     }
 

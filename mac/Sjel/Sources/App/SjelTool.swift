@@ -131,8 +131,8 @@ enum SjelTool: String, Hashable, CaseIterable {
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
     /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
-    private static let quiet: Set<SjelTool> = [.planner, .tasks, .week, .board, .sonyHeadphones, .wishlist, .roomsWeb, .places, .documents,
-                                               .projects, .homelab, .services, .atlas, .techMap, .agents]
+    private static let quiet: Set<SjelTool> = [.tasks, .week, .board, .sonyHeadphones, .places, .documents, .projects, .homelab,
+                                               .services, .atlas, .techMap, .agents]
 
     var isShownByDefault: Bool { !Self.quiet.contains(self) }
 
