@@ -91,6 +91,7 @@ Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory.
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.
 Returning to a page can show its last result while Sjel refreshes it.
+**View › Zoom In** (⌘+) and **Zoom Out** (⌘−) change the size of all pages. **Actual Size** is ⌘⌥0, because ⌘0 opens Today. In the Stack map, these keys zoom the map.
 
 **Capture to Inbox** and **Log to Journal** are Shortcuts, Spotlight and Siri actions, the same
 as on the iPhone ([rules](../../sjel-kit/Sources/SjelKit/VaultCapture.swift)). Neither opens a
@@ -201,7 +202,7 @@ You. Neither sends questions, project names, trip details or findings to a model
   An arrow behind the count opens the decision in Needs You. A count without an arrow has no open decision, for example because it is snoozed.
 - **Map** places GitHub stars, own repositories, forks, contributions and everything in use by topic. Colour marks what is in use, and
   the shape marks what is mine, forked or contributed to. Click a dot for its uses and its similar repositories, with the words that they
-  share. Drag or use two fingers to move. Pinch, or use a mouse wheel, to zoom. ⌘+, ⌘− and ⌘0 also zoom, and the arrow keys go to
+  share. Drag or use two fingers to move. Pinch, or use a mouse wheel, to zoom. ⌘+, ⌘− and ⌘⌥0 also zoom, and the arrow keys go to
   the next dot. **Add to Radar…** saves a judgement in the vault. [`security/stars.py`](../../security/README.md#repository-map) makes the list.
 - The inspector links to the projects, the security findings and the note in Obsidian. A question mark behind a verdict means that
   an agent proposed it.

@@ -307,6 +307,7 @@ struct RoomsView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
+            .sjelPageZoom()
             .inspectorColumnWidth(min: Self.inspectorWidth, ideal: 340, max: 400)
         }
         .toolbar {

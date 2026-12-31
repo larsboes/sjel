@@ -182,6 +182,8 @@ private let captureSceneID = "capture"
         .defaultSize(width: 1130, height: 790)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(after: .toolbar) { PageZoomCommands() }
+
             CommandMenu("Soundscape") {
                 Button(soundscape.isPlaying ? "Pause Soundscape" : "Play Soundscape") {
                     soundscape.togglePlayPause()
@@ -442,6 +444,24 @@ private struct SoundscapePopoutHUD: View {
     }
 }
 
+/// View → Zoom. One size for all pages. The sidebar and the toolbar keep theirs.
+private struct PageZoomCommands: View {
+    static let key = "sjel.pageZoom"
+    @AppStorage(key) private var zoom = 1.0
+
+    var body: some View {
+        step("Zoom In", .zoomIn, larger: true)
+        step("Zoom Out", .zoomOut, larger: false)
+        Button("Actual Size") { zoom = 1 }.keyboardShortcut(SjelShortcut.actualSize.combination).disabled(zoom == 1)
+        Divider()
+    }
+
+    private func step(_ title: String, _ shortcut: SjelShortcut, larger: Bool) -> some View {
+        let next = SjelPageZoom.next(after: zoom, larger: larger)
+        return Button(title) { zoom = next }.keyboardShortcut(shortcut.combination).disabled(next == zoom)
+    }
+}
+
 /// The main window. Its detail column is in `SjelWindowDetail.swift`, its ⌘K entries are in `SjelWindowPalette.swift`.
 struct SjelWindow: View {
     @Bindable var soundscape: SoundscapePlayer
@@ -468,6 +488,8 @@ struct SjelWindow: View {
     @State private var lastTabByRow: [SjelTool: SjelTool] = [:]
     /// The Inventory tab to reopen from the toolbar's Inventory section.
     @AppStorage("sjel.lastInventoryTab") private var lastInventoryTab: AppInventoryView.Tab = .apps
+
+    @AppStorage(PageZoomCommands.key) private var pageZoom = 1.0
 
     private var pageRoute: SjelRoute { .page(tool: tool ?? .today, tab: appInventoryTab) }
 
@@ -558,6 +580,8 @@ struct SjelWindow: View {
             // The update banner belongs to the detail column. On the whole split view it slides
             // under the sidebar and the window toolbar.
             Group { detail }
+            .sjelPageZoom(tool?.zoomsItself != true)
+            .environment(\.sjelPageZoom, pageZoom)
             .safeAreaBar(edge: .top, spacing: 0) {
                 // Today has a toolbar button for a waiting update, so the bar does not push its panels down.
                 if updater.shouldShowBanner, tool != .today || updater.isUpdating || updater.lastError != nil {

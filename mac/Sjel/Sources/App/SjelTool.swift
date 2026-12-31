@@ -128,6 +128,9 @@ enum SjelTool: String, Hashable, CaseIterable {
                      palette: .init(subtitle: area.words), leftOut: [.popover])
     }
 
+    /// WebKit zooms a web page, and the Map is one too. A page with an inspector zooms its parts itself. The stage of Rooms has its own zoom.
+    var zoomsItself: Bool { webArea != nil || [.worldMap, .rooms, .appsInventory].contains(self) }
+
     /// The page of the web app that this tool shows.
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
@@ -224,6 +227,10 @@ struct SjelShortcut {
     static let palette = SjelShortcut("k")
     static let back = SjelShortcut("[")
     static let forward = SjelShortcut("]")
+    static let zoomIn = SjelShortcut("+")
+    static let zoomOut = SjelShortcut("-")
+    /// ⌘0 opens Today.
+    static let actualSize = SjelShortcut("0", [.command, .option])
     static let playPause = SjelShortcut("p", [.control, .option])
     static let cycleANC = SjelShortcut("a", [.control, .option])
     static let popOut = SjelShortcut("s", [.command, .option])
@@ -233,7 +240,7 @@ struct SjelShortcut {
     /// One for each of the first nine sounds.
     static let modes = (1...9).map { SjelShortcut(Character("\($0)"), .control) }
 
-    static let all = [palette, back, forward, playPause, cycleANC, popOut, flow, capture] + modes + SjelTool.allCases.compactMap(\.info.shortcut)
+    static let all = [palette, back, forward, zoomIn, zoomOut, actualSize, playPause, cycleANC, popOut, flow, capture] + modes + SjelTool.allCases.compactMap(\.info.shortcut)
 
     var combination: KeyboardShortcut { KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers) }
 

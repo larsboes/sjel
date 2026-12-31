@@ -41,6 +41,9 @@ public struct SjelWebScreen: View {
 private struct SjelWebPage: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    #if os(macOS)
+    @Environment(\.sjelPageZoom) private var zoom
+    #endif
     @State private var model: SjelWebModel
     @State private var attempt = 0
     private let onAway: (() -> Void)?
@@ -53,6 +56,9 @@ private struct SjelWebPage: View {
     var body: some View {
         WebView(model.page)
             .webViewContentBackground(.hidden)
+            #if os(macOS)
+            .webZoom(zoom)
+            #endif
             .opacity(model.state == .shown ? 1 : 0)
             .overlay {
                 switch model.state {

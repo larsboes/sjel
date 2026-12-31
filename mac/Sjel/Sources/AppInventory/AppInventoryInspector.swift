@@ -25,6 +25,7 @@ extension AppInventoryView {
                 .padding(SjelSpacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .sjelPageZoom()
         .inspectorColumnWidth(min: 260, ideal: 320, max: 460)
     }
 

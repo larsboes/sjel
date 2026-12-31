@@ -239,6 +239,7 @@ struct AppInventoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sjelPageZoom()
         .inspector(isPresented: inspectorShown) { inspectorContent }
         // The default for the header, the list and the inspector.
         .buttonStyle(.glass)
