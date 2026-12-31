@@ -13,19 +13,18 @@ struct ScenePicker: View {
         Binding(get: { player.look }, set: { player.look = $0 })
     }
 
-    /// The original first, then the scene that suits the sound.
+    /// The scene that suits the sound comes first.
     static func order(for mode: SoundscapeMode) -> [MotionScene] {
         let fitting = MotionScene.fitting(mode)
-        return [.original, fitting] + MotionScene.allCases.filter { $0 != .original && $0 != fitting }
+        return [fitting] + MotionScene.choices.filter { $0 != fitting }
     }
 
     var body: some View {
+        let shown = look.wrappedValue.scene.shown(for: player.mode)
         SettingsGroup("Scene for \(player.soundTitle)") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 10)], spacing: 12) {
                 ForEach(Self.order(for: player.mode)) { scene in
-                    SceneTile(scene: scene, mode: player.mode, selected: look.wrappedValue.scene == scene) {
-                        look.wrappedValue.scene = scene
-                    }
+                    SceneTile(scene: scene, mode: player.mode, selected: shown == scene) { look.wrappedValue.scene = scene }
                 }
             }
             if scenePhase == .active, !moves {
@@ -33,7 +32,7 @@ struct ScenePicker: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
-        if look.wrappedValue.scene != .original {
+        if shown.isAdjustable {
             SettingsGroup("Motion") {
                 slider("Density", look.density)
                 slider("Speed", look.speed)
@@ -41,10 +40,38 @@ struct ScenePicker: View {
                 slider("Reaction to sound", look.reaction)
             }
         }
+        SettingsGroup("All sounds") {
+            Button("Use \(shown.title) for all sounds", systemImage: "square.on.square") { player.setSceneOfAllModes(shown) }
+                .accessibilityIdentifier("soundscape.scene.all")
+            Button("Give each sound its own scene again", systemImage: "arrow.uturn.backward") { player.setSceneOfAllModes(.automatic) }
+                .accessibilityIdentifier("soundscape.scene.reset")
+            Text("Sounds that you made keep their scene.").font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 
     private func slider(_ title: String, _ value: Binding<Double>) -> some View {
         SoundscapeParamSlider(title: title, value: value, tint: player.mode.accentColor)
+    }
+}
+
+/// All scenes in one row on the artwork, so the big picture changes behind the finger.
+struct SceneStrip: View {
+    let player: SoundscapePlayer
+    @ScaledMetric(relativeTo: .subheadline) private var tileWidth = 84
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: SjelSpacing.m) {
+                ForEach(ScenePicker.order(for: player.mode)) { scene in
+                    SceneTile(scene: scene, mode: player.mode, selected: player.look.scene.shown(for: player.mode) == scene) {
+                        player.look.scene = scene
+                    }
+                    .frame(width: min(tileWidth, 130))
+                }
+            }
+        }
+        .scrollClipDisabled()
+        .sensoryFeedback(.selection, trigger: player.look.scene)
     }
 }
 
@@ -54,18 +81,16 @@ struct SceneTile: View {
     let mode: SoundscapeMode
     let selected: Bool
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous)
         Button(action: action) {
             VStack(spacing: 6) {
-                picture
+                ScenePicture(scene: scene, mode: mode)
                     .frame(height: 72)
                     .frame(maxWidth: .infinity)
-                    .background(MotionArtwork.ground(dark: colorScheme == .dark))
                     .clipShape(shape)
-                    .overlay(shape.strokeBorder(selected ? mode.accentColor : .primary.opacity(0.12), lineWidth: selected ? 2 : 1))
+                    .overlay(shape.strokeBorder(selected ? mode.accentColor : .primary.opacity(0.12), lineWidth: selected ? 2.5 : 1))
                 Text(scene.title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
@@ -78,17 +103,25 @@ struct SceneTile: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("soundscape.scene.\(scene.rawValue)")
     }
+}
 
-    @ViewBuilder
-    private var picture: some View {
-        let dark = colorScheme == .dark
-        if scene == .original {
-            SoundscapeArtwork(mode: mode, dark: dark, time: 0, energy: 1, reactive: false,
-                              snapshot: AudioVisualSnapshot(), progress: nil, breathScale: nil, focus: nil)
-        } else {
-            MotionArtwork(look: MotionLook(scene: scene), mode: mode, dark: dark,
-                          field: MotionField(phase: MotionField.stillPhase, density: 0.3),
-                          energy: 1, progress: nil, breathScale: nil, focus: nil)
+/// One still moment of a scene, small. It looks the same in light and dark mode.
+struct ScenePicture: View {
+    let scene: MotionScene
+    let mode: SoundscapeMode
+    var phase = MotionField.stillPhase
+
+    var body: some View {
+        let shown = scene.shown(for: mode)
+        Group {
+            if shown.isAdjustable {
+                MotionArtwork(look: MotionLook(scene: shown), mode: mode, dark: true, field: MotionField(phase: phase, density: 0.35),
+                              energy: 1, progress: nil, breathScale: nil, focus: nil)
+            } else {
+                SoundscapeArtwork(scene: shown, mode: mode, dark: true, time: phase * MotionPace.loop, energy: 1, reactive: false,
+                                  snapshot: AudioVisualSnapshot(), progress: nil, breathScale: nil, focus: nil)
+            }
         }
+        .background(MotionArtwork.vividGround(mode))
     }
 }

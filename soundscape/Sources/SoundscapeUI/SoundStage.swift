@@ -11,6 +11,8 @@ public struct SoundStage: View {
     private let open: () -> Void
     @Binding private var isShown: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var height: CGFloat = 400
+    /// The row of scenes is open.
+    @State private var choosing = false
 
     /// `suggests`: offers the sound that fits this moment. `isShown` says whether the artwork is on the screen.
     public init(player: SoundscapePlayer, title: String, detail: String, suggests: Bool, isShown: Binding<Bool>, open: @escaping () -> Void) {
@@ -25,12 +27,12 @@ public struct SoundStage: View {
     public var body: some View {
         ZStack(alignment: .bottom) {
             Button(action: open) {
-                SoundscapeVisualizerBridge(player: player, focus: nil, dimmed: false, isShown: isShown, fits: true)
+                SoundscapeVisualizerBridge(player: player, focus: nil, dimmed: false, isShown: isShown, vivid: true)
                     .background(MotionArtwork.ground(dark: true))
                     .overlay(alignment: .bottom) {
                         // The words keep their contrast on every scene.
                         LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 190)
+                            .frame(height: choosing ? 300 : 190)
                     }
                     .contentShape(.rect)
             }
@@ -40,8 +42,12 @@ public struct SoundStage: View {
             .accessibilityIdentifier("soundscape.home.open")
 
             VStack(alignment: .leading, spacing: SjelSpacing.m) {
-                suggestion
-                HStack(alignment: .center, spacing: SjelSpacing.l) {
+                if choosing {
+                    SceneStrip(player: player).foregroundStyle(.white)
+                } else {
+                    suggestion
+                }
+                HStack(alignment: .center, spacing: SjelSpacing.m) {
                     VStack(alignment: .leading, spacing: SjelSpacing.xs) {
                         Text(title).font(.largeTitle.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
                         Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.82)).lineLimit(2)
@@ -50,6 +56,20 @@ public struct SoundStage: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     Spacer(minLength: 0)
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { choosing.toggle() }
+                    } label: {
+                        Image(systemName: choosing ? "checkmark" : "swirl.circle.righthalf.filled")
+                            .font(.title3.weight(.semibold))
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                            .foregroundStyle(.white)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 48, height: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel(choosing ? "Close the scenes" : "Change the scene")
+                    .accessibilityIdentifier("soundscape.home.scene")
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { player.togglePlayPause() }
                     } label: {

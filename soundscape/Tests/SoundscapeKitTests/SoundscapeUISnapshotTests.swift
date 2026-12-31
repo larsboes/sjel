@@ -181,15 +181,16 @@ struct SoundscapeUISnapshotTests {
         }
     }
 
-    @Test("Each field moves with the clock and freezes without motion")
+    @Test("Each scene moves with the clock and freezes without motion, on every sound")
     func modeArtwork() throws {
-        #expect(SoundscapeField(.focus) == .orbit)
-        #expect(SoundscapeField(.relax) == .stars)
-        #expect(SoundscapeField(.bedside) == .still)
-        for mode in SoundscapeMode.allCases {
+        let modes = SoundscapeMode.allCases
+        // Every scene once, and every sound with a different one.
+        for (index, scene) in (MotionScene.choices + MotionScene.choices).enumerated() {
+            let mode = modes[index % modes.count]
             func frame(_ time: Double, animated: Bool, level: Float = 0.2) throws -> UInt64 {
                 let snapshot = AudioVisualSnapshot(bandLevels: BandLevels(level, level), rms: level)
-                let view = SoundscapeVisualizer(mode: mode, isPlaying: true, snapshot: snapshot, phase: .steady)
+                let view = SoundscapeVisualizer(mode: mode, isPlaying: true, snapshot: snapshot, phase: .steady,
+                                                look: MotionLook(scene: scene))
                 let art = view.artwork(at: time, origin: .zero, animated: animated)
                 let renderer = ImageRenderer(content: art.frame(width: 220, height: 220))
                 renderer.colorMode = .linear
@@ -198,10 +199,10 @@ struct SoundscapeUISnapshotTests {
             }
             let start = try frame(0, animated: true)
             let later = try frame(3, animated: true)
-            #expect(start != later, "Missing motion in \(mode.title)")
+            #expect(start != later, "Missing motion in \(scene.title) on \(mode.title)")
             let still = try frame(0, animated: false)
             let frozen = try frame(3, animated: false, level: 0.9)
-            #expect(still == frozen, "Unwanted motion in \(mode.title)")
+            #expect(still == frozen, "Unwanted motion in \(scene.title) on \(mode.title)")
         }
     }
 

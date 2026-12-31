@@ -125,7 +125,8 @@ public struct SoundscapeView: View {
                     #if os(macOS)
                     .frame(width: SoundscapePanel.width, height: 480)
                     #else
-                    .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.72), .large])
+                    // The scenes leave the artwork in sight, so each choice shows at once.
+                    .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(panel == .scene ? 0.46 : 0.72), .large])
                     .presentationDragIndicator(.visible)
                     #endif
             }
@@ -680,14 +681,8 @@ struct SoundscapeVisualizerBridge: View {
     let focus: CGPoint?
     let dimmed: Bool
     var isShown = true
-    /// The scene that fits the sound instead of the original artwork, like the tiles of the Sound tab.
-    var fits = false
-
-    private var look: MotionLook {
-        var look = player.look
-        if fits, look.scene == .original { look.scene = .fitting(player.mode) }
-        return look
-    }
+    /// On the dark ground of the tiles, also in light mode.
+    var vivid = false
 
     var body: some View {
         SoundscapeVisualizer(
@@ -698,9 +693,9 @@ struct SoundscapeVisualizerBridge: View {
             progress: player.session.durationSeconds != nil ? player.session.progress : nil,
             breathScale: player.breathState?.scale,
             focus: focus,
-            look: look,
+            look: player.look,
             dimmed: dimmed,
-            vivid: fits
+            vivid: vivid
         )
         .readsLevels(of: player, isShown: isShown)
     }

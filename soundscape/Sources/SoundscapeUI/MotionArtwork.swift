@@ -177,7 +177,7 @@ struct MotionArtwork: View {
         context.drawLayer { layer in
             layer.opacity = strength
             switch look.scene {
-            case .original: break
+            case .automatic, .circles, .stars, .rain, .waves, .forest, .fire: break
             case .flow: flow(in: &layer, size: size, center: center, orb: orb)
             case .arcs: arcs(in: &layer, size: size, center: center)
             case .rings: rings(in: &layer, center: center, orb: orb)

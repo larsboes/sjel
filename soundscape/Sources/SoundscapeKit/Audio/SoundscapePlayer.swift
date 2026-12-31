@@ -262,7 +262,7 @@ public final class SoundscapePlayer {
 
     /// The scene of the sound that plays, saved for each sound.
     package var look: MotionLook {
-        get { own?.look ?? looks[mode] ?? MotionLook(for: mode) }
+        get { own?.look ?? look(for: mode) }
         set {
             guard own != nil else {
                 looks[mode] = newValue
@@ -272,6 +272,19 @@ public final class SoundscapePlayer {
             // The picture is a setting like the ones of a mode. Only the parts wait for **Save changes**.
             if let ownID, ownPreset?.own?.look != newValue { changePreset(ownID) { $0.own?.look = newValue } }
         }
+    }
+
+    /// The scene of a mode, also while another sound plays.
+    package func look(for mode: SoundscapeMode) -> MotionLook { looks[mode] ?? MotionLook(for: mode) }
+
+    /// Gives every mode this scene. `automatic` gives each one its own again. The own sounds keep theirs.
+    package func setSceneOfAllModes(_ scene: MotionScene) {
+        for mode in SoundscapeMode.allCases {
+            var look = look(for: mode)
+            look.scene = scene
+            looks[mode] = look
+        }
+        savePlayerState()
     }
 
     package var arrival: Date? {

@@ -28,7 +28,7 @@ final class OwnSoundTests: XCTestCase {
         XCTAssertEqual(newer.natureLevel, 0, "An unknown place must not sound like rain")
         XCTAssertEqual(newer.noise, 1)
         XCTAssertEqual(newer.pad, 0)
-        XCTAssertEqual(newer.look.scene, .original)
+        XCTAssertEqual(newer.look.scene, .automatic)
         XCTAssertEqual(newer.look.speed, 0)
         XCTAssertEqual(newer.look.density, 0.5)
         XCTAssertTrue(try decode("{}").isSilent)
@@ -50,7 +50,27 @@ final class OwnSoundTests: XCTestCase {
         let player = SoundscapePlayer.isolated(defaults: defaults)
         XCTAssertEqual(player.mode, .ocean)
         XCTAssertFalse(player.isOwnSound)
-        XCTAssertEqual(player.look.scene, .original)
+        XCTAssertEqual(player.look.scene, .automatic)
+    }
+
+    @MainActor
+    func testOneSceneForAllSoundsAndBack() throws {
+        let suite = "scene-all-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: testSuite(suite)))
+        defer { defaults.removePersistentDomain(forName: testSuite(suite)) }
+        let first = SoundscapePlayer.isolated(defaults: defaults)
+        first.mode = .rain
+        XCTAssertEqual(first.look.scene.shown(for: .rain), .fitting(.rain), "Nothing chosen shows the scene that suits the sound")
+        first.look.speed = 0.9
+        first.setSceneOfAllModes(.circles)
+
+        let second = SoundscapePlayer.isolated(defaults: defaults)
+        XCTAssertTrue(SoundscapeMode.allCases.allSatisfy { second.look(for: $0).scene == .circles })
+        XCTAssertEqual(second.look(for: .rain).speed, 0.9, "Only the scene changes")
+        second.setSceneOfAllModes(.automatic)
+        XCTAssertEqual(second.look.scene.shown(for: .rain), .fitting(.rain))
+        // The saved name of the time with one fixed picture for each sound.
+        XCTAssertEqual(MotionScene(rawValue: "original"), .automatic)
     }
 
     @MainActor
@@ -63,7 +83,7 @@ final class OwnSoundTests: XCTestCase {
         first.look.scene = .drift
         first.look.speed = 0.8
         first.mode = .focus
-        XCTAssertEqual(first.look.scene, .original)
+        XCTAssertEqual(first.look.scene, .automatic)
         first.startOwnSound()
         first.look.scene = .arcs
         XCTAssertEqual(first.own?.look.scene, .arcs)
@@ -73,7 +93,7 @@ final class OwnSoundTests: XCTestCase {
         XCTAssertEqual(second.look.scene, .arcs)
         second.mode = .focus
         XCTAssertFalse(second.isOwnSound, "Choosing the mode under an own sound leaves the own sound")
-        XCTAssertEqual(second.look.scene, .original)
+        XCTAssertEqual(second.look.scene, .automatic)
         second.mode = .rain
         XCTAssertEqual(second.look.scene, .drift)
         XCTAssertEqual(second.look.speed, 0.8)

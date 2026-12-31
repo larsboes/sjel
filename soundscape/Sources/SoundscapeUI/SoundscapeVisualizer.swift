@@ -1,23 +1,6 @@
 import SoundscapeKit
 import SwiftUI
 
-/// Each scene gets one field behind the glowing contours.
-enum SoundscapeField: Equatable {
-    case orbit, stars, rain, ocean, forest, fire, still
-
-    init(_ mode: SoundscapeMode) {
-        switch mode {
-        case .adaptive, .focus, .binaural, .energize, .transit: self = .orbit
-        case .study, .cafe, .relax, .meditate, .nightSky: self = .stars
-        case .rain: self = .rain
-        case .ocean: self = .ocean
-        case .forest: self = .forest
-        case .fireplace: self = .fire
-        case .brownNoise, .sleep, .bedside: self = .still
-        }
-    }
-}
-
 /// Eases the artwork into and out of motion. Scene time integrates the energy, so a pause
 /// glides to a stop and Play continues from the same frame instead of jumping.
 struct VisualClock: Equatable {
@@ -169,6 +152,8 @@ public struct SoundscapeVisualizer: View {
     ) {
         self.vivid = vivid
         self.focus = focus
+        var look = look
+        look.scene = look.scene.shown(for: mode)
         self.look = look
         self.dimmed = dimmed
         self.mode = mode
@@ -199,7 +184,7 @@ public struct SoundscapeVisualizer: View {
                     }
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.9), value: Picture(mode: mode, scene: look.scene))
                 }
-                .opacity(dimmed && look.scene != .original ? 0.72 : 1)
+                .opacity(dimmed && look.scene.isAdjustable ? 0.72 : 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -231,10 +216,10 @@ public struct SoundscapeVisualizer: View {
     /// The still ground behind the canvas. It follows the sound and light or dark.
     @ViewBuilder
     private var backdrop: some View {
-        if vivid {
+        if vivid || (colorScheme == .dark && look.scene.isAdjustable) {
             MotionArtwork.vividGround(mode)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: mode)
-        } else if look.scene == .original {
+        } else if !look.scene.isAdjustable {
             RadialGradient(
                 colors: colorScheme == .dark
                     ? [
@@ -267,8 +252,9 @@ public struct SoundscapeVisualizer: View {
     func artwork(at time: TimeInterval, energy: Double = 1, origin: CGPoint, animated: Bool) -> some View {
         let shown = animated ? energy : (isPlaying ? 1 : 0)
         let center = focus.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
-        if look.scene == .original {
+        if !look.scene.isAdjustable {
             SoundscapeArtwork(
+                scene: look.scene,
                 mode: mode,
                 dark: colorScheme == .dark,
                 time: animated ? time : 0,
@@ -291,8 +277,9 @@ public struct SoundscapeVisualizer: View {
     }
 }
 
-/// Draws one field, the contours around Play and the session ring.
+/// Draws one of the scenes without settings, and the session ring.
 struct SoundscapeArtwork: View {
+    let scene: MotionScene
     let mode: SoundscapeMode
     let dark: Bool
     let time: TimeInterval
@@ -319,6 +306,9 @@ struct SoundscapeArtwork: View {
 
     private func fraction(_ value: Double) -> Double { value - floor(value) }
 
+    /// Sparks, stars and drops grow with the picture, so a full screen looks as rich as a tile.
+    private func growth(_ size: CGSize) -> CGFloat { min(max(min(size.width, size.height) / 180, 1), 2.4) }
+
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let t = time
         let center = focus ?? CGPoint(x: size.width / 2, y: size.height / 2)
@@ -344,10 +334,12 @@ struct SoundscapeArtwork: View {
             )
         )
 
-        switch SoundscapeField(mode) {
-        case .orbit:
-            drawOrbits(in: &context, center: center, radius: orbRadius, time: t, rms: rms)
-        case .ocean:
+        switch scene {
+        case .circles:
+            // A sound for the night gets no comets.
+            if mode.anchor != .sleep { drawOrbits(in: &context, center: center, radius: orbRadius, time: t, rms: rms) }
+            drawContours(in: &context, center: center, radius: orbRadius * (1 + breath + rms * 0.20), time: t)
+        case .waves:
             drawOcean(in: &context, size: size, center: center, time: t, rms: rms)
         case .fire:
             drawFireplace(in: &context, size: size, center: center, time: t, rms: rms)
@@ -357,25 +349,8 @@ struct SoundscapeArtwork: View {
             drawForest(in: &context, size: size, time: t, rms: rms)
         case .stars:
             drawStarlight(in: &context, size: size, center: center, time: t)
-        case .still:
+        case .automatic, .flow, .arcs, .rings, .drift:
             break
-        }
-
-        // A shared wave travels through the contours. The middle stays open for Play.
-        let rings = mode.anchor == .sleep ? 2 : 4
-        for layer in 0..<rings {
-            let depth = Double(layer) / Double(rings - 1)
-            let scale = 0.72 + depth * 0.55
-            let radius = orbRadius * scale * (1 + breath + rms * 0.20)
-            let path = contour(center: center, radius: radius, time: t, layer: layer)
-            let veil = blend(0.08, 0.16) * (1 - 0.65 * depth)
-            context.fill(path, with: .radialGradient(
-                Gradient(colors: [.clear, mode.accentColor.opacity(veil), mode.secondaryColor.opacity(veil * 0.5)]),
-                center: center, startRadius: radius * 0.15, endRadius: radius * 1.05
-            ))
-            let ink = layer == 0 ? (dark ? Color.white : mode.accentColor) : mode.accentColor
-            let opacity = (dark ? blend(0.46, 0.70) : blend(0.54, 0.78)) * (1 - 0.60 * depth)
-            context.stroke(path, with: .color(ink.opacity(opacity)), lineWidth: layer == 0 ? 1.5 : 1)
         }
 
         if let progress, progress > 0 {
@@ -385,6 +360,24 @@ struct SoundscapeArtwork: View {
     }
 
     // MARK: - Fields
+
+    /// A shared wave travels through the contours. The middle stays open for Play.
+    private func drawContours(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat, time: TimeInterval) {
+        let rings = mode.anchor == .sleep ? 2 : 4
+        for layer in 0..<rings {
+            let depth = Double(layer) / Double(rings - 1)
+            let radius = radius * (0.72 + depth * 0.55)
+            let path = contour(center: center, radius: radius, time: time, layer: layer)
+            let veil = blend(0.08, 0.16) * (1 - 0.65 * depth)
+            context.fill(path, with: .radialGradient(
+                Gradient(colors: [.clear, mode.accentColor.opacity(veil), mode.secondaryColor.opacity(veil * 0.5)]),
+                center: center, startRadius: radius * 0.15, endRadius: radius * 1.05
+            ))
+            let ink = layer == 0 ? (dark ? Color.white : mode.accentColor) : mode.accentColor
+            let opacity = (dark ? blend(0.46, 0.70) : blend(0.54, 0.78)) * (1 - 0.60 * depth)
+            context.stroke(path, with: .color(ink.opacity(opacity)), lineWidth: layer == 0 ? 1.5 : 1)
+        }
+    }
 
     /// Two counter-rotating rings of comets. The outer track stays free for elapsed time.
     private func drawOrbits(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat,
@@ -419,7 +412,7 @@ struct SoundscapeArtwork: View {
     }
 
     private func drawStarlight(in context: inout GraphicsContext, size: CGSize, center: CGPoint, time t: TimeInterval) {
-        let count = mode == .nightSky ? 30 : 16
+        let count = 54
         let spreadX = size.width * 0.46
         let spreadY = size.height * 0.46
         for i in 0..<count {
@@ -428,17 +421,21 @@ struct SoundscapeArtwork: View {
             let fy = cos(seed * 4.7 + t * 0.08)
             let point = CGPoint(x: center.x + CGFloat(fx) * spreadX, y: center.y + CGFloat(fy) * spreadY)
             let band = reactive ? Double(snapshot.band(i % BandLevels.count)) * energy : 0
-            let radius = CGFloat(3.5 + fraction(seed) * 7.5) * (1.0 + CGFloat(band) * 0.55)
+            let magnitude = fraction(seed * 7.7)
+            let radius = growth(size) * CGFloat(3 + magnitude * magnitude * 11) * (1.0 + CGFloat(band) * 0.55)
             let twinkle = 0.65 + 0.35 * sin(t * (0.6 + fraction(seed * 2.3) * 0.7) + seed)
-            let alpha = (blend(0.11, 0.09) + band * 0.18) * twinkle
+            let alpha = min(blend(0.30, 0.42) + band * 0.30, 0.8) * twinkle
             context.fill(
                 Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)),
                 with: .radialGradient(Gradient(colors: [mode.accentColor.opacity(alpha), .clear]),
                                       center: point, startRadius: 0, endRadius: radius)
             )
-            // A few stars glint: a faint cross at the brightest moment of their twinkle.
-            if i.isMultiple(of: 5) {
-                let reach = radius * CGFloat(1.4 + twinkle)
+            let core = radius * 0.15
+            context.fill(Path(ellipseIn: CGRect(x: point.x - core, y: point.y - core, width: core * 2, height: core * 2)),
+                         with: .color((dark ? Color.white : mode.accentColor).opacity(min(alpha * 2, 0.95))))
+            // The large stars glint: a fine cross at the brightest moment of their twinkle.
+            if magnitude > 0.72 {
+                let reach = radius * CGFloat(0.7 + twinkle)
                 var cross = Path()
                 cross.move(to: CGPoint(x: point.x - reach, y: point.y))
                 cross.addLine(to: CGPoint(x: point.x + reach, y: point.y))
@@ -471,12 +468,12 @@ struct SoundscapeArtwork: View {
             body.addLine(to: CGPoint(x: 0, y: size.height))
             body.closeSubpath()
             context.fill(body, with: .linearGradient(
-                Gradient(colors: [mode.accentColor.opacity(blend(0.05, 0.11)), mode.secondaryColor.opacity(0.02), .clear]),
+                Gradient(colors: [mode.accentColor.opacity(blend(0.12, 0.20)), mode.secondaryColor.opacity(0.05), .clear]),
                 startPoint: CGPoint(x: center.x, y: yBase - 20),
                 endPoint: CGPoint(x: center.x, y: size.height)
             ))
             // Foam along the crest, brighter on the near waves.
-            let foam = blend(0.05, 0.16) * (0.5 + 0.5 * Double(wave) / 3)
+            let foam = blend(0.22, 0.46) * (0.5 + 0.5 * Double(wave) / 3)
             context.stroke(crest, with: .color((dark ? Color.white : mode.accentColor).opacity(foam)), lineWidth: 1)
         }
     }
@@ -485,23 +482,23 @@ struct SoundscapeArtwork: View {
                                time t: TimeInterval, rms: CGFloat) {
         // The hearth glows from below the frame.
         let hearth = CGPoint(x: center.x, y: size.height * 1.04)
-        let reach = size.width * 0.62
+        let reach = max(size.width * 0.8, size.height * 0.5)
         // A full circle, so the gradient reaches clear before the edge.
         context.fill(Path(ellipseIn: CGRect(x: hearth.x - reach, y: hearth.y - reach, width: 2 * reach, height: 2 * reach)),
                      with: .radialGradient(
-                        Gradient(colors: [Color(red: 1.0, green: 0.48, blue: 0.18).opacity(blend(0.06, 0.14 + Double(rms) * 0.12)), .clear]),
+                        Gradient(colors: [Color(red: 1.0, green: 0.48, blue: 0.18).opacity(blend(0.42, 0.55 + Double(rms) * 0.30)), .clear]),
                         center: hearth, startRadius: 0, endRadius: reach))
 
-        for i in 0..<28 {
+        for i in 0..<56 {
             let seed = Double(i) * 1.371
             let rise = 0.12 + 0.10 * fraction(seed * 0.71)
-            let cycle = fraction(t * rise + seed)
+            let cycle = fraction(t * rise + MotionField.noise(i, 4))
             let sway = sin(seed * 7.1 + t * (0.8 + fraction(seed) * 0.6)) * Double(size.width) * 0.12 * cycle
-            let x = center.x + CGFloat((fraction(seed * 0.43) - 0.5) * Double(size.width) * 0.36 + sway)
+            let x = center.x + CGFloat((fraction(seed * 0.618) - 0.5) * Double(size.width) * 0.72 + sway)
             let y = size.height * 0.92 - CGFloat(cycle) * size.height * 0.78
             let flicker = 0.7 + 0.3 * sin(t * (6 + fraction(seed * 3) * 5) + seed)
-            let r = CGFloat(2.5 + fraction(seed) * 5.0) * CGFloat(1.0 - cycle * 0.6)
-            let alpha = pow(1.0 - cycle, 1.3) * blend(0.12, 0.36 + Double(rms) * 0.20) * flicker
+            let r = growth(size) * CGFloat(3 + fraction(seed * 5.3) * 7) * CGFloat(1.0 - cycle * 0.6)
+            let alpha = pow(1.0 - cycle, 1.3) * blend(0.55, 0.85 + Double(rms) * 0.15) * flicker
             context.fill(
                 Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                 with: .radialGradient(
@@ -515,7 +512,7 @@ struct SoundscapeArtwork: View {
     /// Three depths of rain. Near drops fall faster, longer and brighter, and ring where they land.
     private func drawRain(in context: inout GraphicsContext, size: CGSize, time t: TimeInterval) {
         let ink = mode.accentColor
-        for i in 0..<36 {
+        for i in 0..<78 {
             let seed = Double(i) * 2.173
             let depth = Double(i % 3) / 2
             let near = 1 - depth
@@ -523,22 +520,22 @@ struct SoundscapeArtwork: View {
             let fall = fraction(t * speed + seed)
             let x = CGFloat(fraction(seed * 0.618)) * size.width
             let landing = size.height * CGFloat(0.80 + 0.14 * fraction(seed * 0.29))
-            let length = CGFloat(10 + 16 * near)
+            let length = growth(size) * CGFloat(14 + 26 * near)
             let y = CGFloat(fall) * (landing + length) - length
-            let slant = CGFloat(2 + 2 * near)
+            let slant = growth(size) * CGFloat(2 + 2 * near)
             var line = Path()
             line.move(to: CGPoint(x: x, y: y))
             line.addLine(to: CGPoint(x: x - slant, y: y + length))
-            let alpha = blend(0.10, 0.30) * (1 - depth * 0.55)
+            let alpha = blend(0.42, 0.78) * (1 - depth * 0.62)
             context.stroke(line, with: .linearGradient(
                 Gradient(colors: [.clear, ink.opacity(alpha)]),
                 startPoint: CGPoint(x: x, y: y), endPoint: CGPoint(x: x - slant, y: y + length)
-            ), lineWidth: 0.8 + 0.6 * near)
+            ), lineWidth: (0.8 + 0.6 * near) * growth(size).squareRoot())
 
             // The ring of the previous drop spreads while the next one falls.
             if near == 1, fall < 0.18 {
                 let ring = CGFloat(fall / 0.18)
-                let w = 4 + 16 * ring
+                let w = growth(size) * (6 + 30 * ring)
                 context.stroke(Path(ellipseIn: CGRect(x: x - slant - w / 2, y: landing - w * 0.14, width: w, height: w * 0.28)),
                                with: .color(ink.opacity(alpha * Double(1 - ring))), lineWidth: 0.8)
             }
@@ -556,21 +553,21 @@ struct SoundscapeArtwork: View {
             shaft.addLine(to: CGPoint(x: x0 + top * 3.2 + size.height * 0.30, y: size.height))
             shaft.addLine(to: CGPoint(x: x0 + size.height * 0.30, y: size.height))
             shaft.closeSubpath()
-            let alpha = blend(0.02, 0.05) * (0.6 + 0.4 * sin(t * 0.2 + Double(beam) * 2.1))
+            let alpha = blend(0.13, 0.22) * (0.6 + 0.4 * sin(t * 0.2 + Double(beam) * 2.1))
             context.fill(shaft, with: .linearGradient(
                 Gradient(colors: [mode.accentColor.opacity(alpha), .clear]),
                 startPoint: CGPoint(x: x0, y: 0), endPoint: CGPoint(x: x0, y: size.height * 0.85)
             ))
         }
 
-        for i in 0..<22 {
+        for i in 0..<34 {
             let seed = Double(i) * 1.913
             let baseX = CGFloat(fraction(seed * 0.381)) * size.width
             let baseY = CGFloat(fraction(seed * 0.723)) * size.height
             let px = baseX + CGFloat(sin(t * 0.42 + seed) * 22.0)
             let py = baseY + CGFloat(cos(t * 0.32 + seed) * 12.0)
-            let r = CGFloat(8.0 + fraction(seed) * 16.0) * (1.0 + rms * 0.35)
-            let alpha = (0.07 + 0.07 * (0.5 + 0.5 * sin(t * 0.75 + seed))) * blend(0.4, 1.0)
+            let r = growth(size) * CGFloat(4 + pow(fraction(seed * 3.1), 2) * 20) * (1.0 + rms * 0.35)
+            let alpha = (0.22 + 0.34 * (0.5 + 0.5 * sin(t * 0.75 + seed))) * blend(0.7, 1.0)
             context.fill(
                 Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
                 with: .radialGradient(Gradient(colors: [mode.accentColor.opacity(alpha), .clear]),

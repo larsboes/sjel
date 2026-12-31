@@ -50,14 +50,17 @@ so a full mix stays near the level of a single part.
 
 ### Scenes
 
-**Scene** in the panel offers the original artwork and four [motion scenes](Sources/SoundscapeUI/MotionArtwork.swift):
-Flow, Arcs, Rings and Drift. The original is the default of each mode. The scene that suits the mode comes next in the list.
+Every sound can have every scene. The swap button on the artwork of the Sound tab and **Scene** in the player show them as pictures.
+A sound starts with the scene that suits it ([`MotionScene`](Sources/SoundscapeKit/Model/MotionLook.swift)). **All sounds** in the panel gives
+every mode one scene, or each its own again. Own sounds keep theirs. The choice of a mode stays on the device.
+Four [motion scenes](Sources/SoundscapeUI/MotionArtwork.swift) (Flow, Arcs, Rings, Drift) have a density, a speed, a warmth and a reaction.
+The [others](Sources/SoundscapeUI/SoundscapeVisualizer.swift) (Circles, Stars, Rain, Waves, Forest, Fire) only follow the sound.
 The choice and its density, speed, warmth and reaction are saved for each sound.
 
 - The scenes follow the band levels of the sound that plays, never the microphone. The sound changes only size and brightness.
-- A scene is a function of its loop phase. Each movement fits into `MotionPace.loop` a whole number of times, so the loop has no seam.
+- A motion scene is a function of its loop phase. Each movement fits into `MotionPace.loop` a whole number of times, so the loop has no seam.
 - The drawing stops while the app is not active or playback is paused. Reduce Motion, Low Power Mode and the system's
-  reduced resource use show a still picture. This also applies to the original artwork and to Zen.
+  reduced resource use show a still picture. This also applies to Zen.
 - They use Canvas, not a `.metal` file, because a shader needs the separate Metal toolchain on each Mac that builds Sjel.
 
 ### Stay here
@@ -285,7 +288,7 @@ SJEL_LISTEN_DIR="$PWD/soundscape/.build/listening/own" \
     swift test -Xswiftc -O --package-path soundscape --filter OwnSoundTests/testRenderLoudnessComparison
 ```
 
-The cost test draws each scene in an almost transparent window and prints the processor and graphics time next to the original artwork.
+The cost test draws each scene in an almost transparent window and prints the processor and graphics time next to an empty window.
 Compare two rounds before you call a difference real. The last command writes own sounds and modes for the loudness measurement below.
 
 ### Compare Focus and the coastal observatory

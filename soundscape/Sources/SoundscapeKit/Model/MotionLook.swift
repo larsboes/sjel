@@ -1,22 +1,45 @@
 import Foundation
 
-/// What moves behind the player. `original` is the artwork that belongs to the sound.
+/// What moves behind the player. Every sound can have every scene.
 public enum MotionScene: String, CaseIterable, Codable, Sendable, Identifiable {
-    case original, flow, arcs, rings, drift
+    /// Nothing chosen: the scene that suits the sound. Its saved name is from the time when each sound had one fixed picture.
+    case automatic = "original"
+    case flow, arcs, rings, drift
+    case circles, stars, rain, waves, forest, fire
+
+    /// The scenes to choose from.
+    package static let choices = allCases.filter { $0 != .automatic }
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .original: "Original"
+        case .automatic: "Automatic"
         case .flow: "Flow"
         case .arcs: "Arcs"
         case .rings: "Rings"
         case .drift: "Drift"
+        case .circles: "Circles"
+        case .stars: "Stars"
+        case .rain: "Rain"
+        case .waves: "Waves"
+        case .forest: "Forest"
+        case .fire: "Fire"
         }
     }
 
-    /// The scene that suits a sound. The picker shows it first after the original.
+    /// These loop and have a density, a speed, a warmth and a reaction. The others only follow the sound.
+    package var isAdjustable: Bool {
+        switch self {
+        case .flow, .arcs, .rings, .drift: true
+        case .automatic, .circles, .stars, .rain, .waves, .forest, .fire: false
+        }
+    }
+
+    /// The scene to draw for a sound.
+    package func shown(for mode: SoundscapeMode) -> MotionScene { self == .automatic ? .fitting(mode) : self }
+
+    /// The scene that suits a sound. The picker shows it first.
     package static func fitting(_ mode: SoundscapeMode) -> MotionScene {
         switch mode {
         case .focus, .energize, .transit, .forest: .flow
@@ -36,7 +59,7 @@ public struct MotionLook: Codable, Equatable, Sendable {
     /// How much the scene answers to the sound that plays.
     public var reaction: Double
 
-    public init(scene: MotionScene = .original, density: Double = 0.5, speed: Double = 0.4,
+    public init(scene: MotionScene = .automatic, density: Double = 0.5, speed: Double = 0.4,
                 warmth: Double = 0.5, reaction: Double = 0.5) {
         self.scene = scene
         self.density = Self.unit(density, 0.5)
@@ -45,7 +68,7 @@ public struct MotionLook: Codable, Equatable, Sendable {
         self.reaction = Self.unit(reaction, 0.5)
     }
 
-    /// Every sound starts with its original artwork. The other values already suit the sound.
+    /// Every sound starts with the scene that suits it, and so do the other values.
     package init(for mode: SoundscapeMode) {
         let tone = mode == .adaptive ? SoundscapeMode.focus.defaultParams : mode.defaultParams
         self.init(density: tone.density, speed: tone.motion, warmth: tone.warmth)
@@ -57,12 +80,12 @@ public struct MotionLook: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case scene, density, speed, warmth, reaction }
 
-    /// A scene of a newer version falls back to the original. A missing value gets its default.
+    /// A scene of a newer version falls back to the automatic one. A missing value gets its default.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let standard = MotionLook()
         self.init(
-            scene: (try c.decodeIfPresent(String.self, forKey: .scene)).flatMap(MotionScene.init) ?? .original,
+            scene: (try c.decodeIfPresent(String.self, forKey: .scene)).flatMap(MotionScene.init) ?? .automatic,
             density: try c.decodeIfPresent(Double.self, forKey: .density) ?? standard.density,
             speed: try c.decodeIfPresent(Double.self, forKey: .speed) ?? standard.speed,
             warmth: try c.decodeIfPresent(Double.self, forKey: .warmth) ?? standard.warmth,

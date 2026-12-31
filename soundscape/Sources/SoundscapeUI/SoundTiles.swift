@@ -14,14 +14,14 @@ public struct SoundTiles: View {
             if !player.ownSounds.isEmpty {
                 group("My sounds") {
                     ForEach(player.ownSounds) { sound in
-                        tile(sound.name, mode: sound.mode, scene: sound.own?.look.scene, selected: player.ownID == sound.id) { player.applyPreset(sound) }
+                        tile(sound.name, mode: sound.mode, scene: sound.own?.look.scene ?? .automatic, selected: player.ownID == sound.id) { player.applyPreset(sound) }
                     }
                 }
             }
             ForEach([SoundscapeAnchor.focus, .unwind, .nature]) { anchor in
                 group(anchor.title) {
                     ForEach((anchor == .focus ? [.adaptive] : []) + anchor.branches) { mode in
-                        tile(mode.title, mode: mode, scene: nil, selected: player.mode == mode && !player.isOwnSound) { player.mode = mode }
+                        tile(mode.title, mode: mode, scene: player.look(for: mode).scene, selected: player.mode == mode && !player.isOwnSound) { player.mode = mode }
                             .accessibilityIdentifier("soundscape.tile.\(mode.rawValue)")
                             .contextMenu {
                                 let pinned = player.isPinnedMode(mode)
@@ -42,8 +42,8 @@ public struct SoundTiles: View {
         }
     }
 
-    private func tile(_ title: String, mode: SoundscapeMode, scene: MotionScene?, selected: Bool, choose: @escaping () -> Void) -> some View {
-        SoundPicture(title: title, mode: mode, scene: scene ?? .original, selected: selected, plays: selected && player.isPlaying) {
+    private func tile(_ title: String, mode: SoundscapeMode, scene: MotionScene, selected: Bool, choose: @escaping () -> Void) -> some View {
+        SoundPicture(title: title, mode: mode, scene: scene, selected: selected, plays: selected && player.isPlaying) {
             if selected {
                 player.togglePlayPause()
             } else {
@@ -58,7 +58,6 @@ public struct SoundTiles: View {
 struct SoundPicture: View {
     let title: String
     let mode: SoundscapeMode
-    /// The original artwork is too fine for a tile, so it shows the scene that fits the sound.
     let scene: MotionScene
     let selected: Bool
     let plays: Bool
@@ -74,12 +73,9 @@ struct SoundPicture: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SjelRadius.card, style: .continuous)
         Button(action: action) {
-            MotionArtwork(look: MotionLook(scene: scene == .original ? .fitting(mode) : scene), mode: mode, dark: true,
-                          field: MotionField(phase: phase, density: 0.35),
-                          energy: 1, progress: nil, breathScale: nil, focus: nil)
+            ScenePicture(scene: scene, mode: mode, phase: phase)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .background(MotionArtwork.vividGround(mode))
                 .overlay(alignment: .bottom) {
                     HStack(spacing: SjelSpacing.s) {
                         Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)

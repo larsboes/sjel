@@ -8,7 +8,7 @@ import XCTest
 
 @MainActor
 final class MotionSceneTests: XCTestCase {
-    private static let moving = MotionScene.allCases.filter { $0 != .original }
+    private static let moving = MotionScene.choices.filter(\.isAdjustable)
     private static let levels = AudioVisualSnapshot(bands: [0.10, 0.16, 0.14, 0.09, 0.06, 0.04, 0.02, 0.01], rms: 0.2)
 
     private func picture(_ scene: MotionScene, phase: Double, size: CGSize, dark: Bool = true, mode: SoundscapeMode = .focus,
@@ -144,6 +144,13 @@ final class MotionSceneTests: XCTestCase {
             }
         }
 
+        for scene in MotionScene.choices {
+            for mode in [SoundscapeMode.energize, .rain] {
+                let renderer = ImageRenderer(content: ScenePicture(scene: scene, mode: mode).frame(width: 390, height: 400))
+                try write(renderer.cgImage, "stage-\(mode.rawValue)-\(scene.rawValue)")
+            }
+        }
+
         // The settings need a window: `ImageRenderer` draws no scroll view and no slider. A window draws no glass.
         let player = SoundscapePlayer.isolated()
         let night = SleepCycleController.isolated()
@@ -202,9 +209,8 @@ final class MotionSceneTests: XCTestCase {
             throw XCTSkip("Set SJEL_SCENE_COST=1 to measure the drawing cost.")
         }
         _ = NSApplication.shared
-        var cases: [(String, SoundscapeMode, MotionScene)] = [("nothing", .focus, .original)]
-        cases += [SoundscapeMode.focus, .study, .ocean, .fireplace].map { ("original \($0.rawValue)", $0, .original) }
-        cases += Self.moving.map { ("scene \($0.rawValue)", .focus, $0) }
+        var cases: [(String, SoundscapeMode, MotionScene)] = [("nothing", .focus, .automatic)]
+        cases += MotionScene.choices.map { ("scene \($0.rawValue)", .focus, $0) }
         for round in 1...2 {
             for (name, mode, scene) in cases {
                 let cost = try drawingCost(mode: mode, scene: scene, draws: name != "nothing", seconds: 8)
