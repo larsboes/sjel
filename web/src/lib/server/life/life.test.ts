@@ -21,7 +21,7 @@ import { createTrip, deleteTrip, undeleteTrip } from '../trips/service.js';
 import { settings } from '../settings/migrations.js';
 import { markWeek, week } from './week.js';
 import { exportLife, toCanvas } from './export.js';
-import { areasOf, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
+import { areasOf, goalMarks, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
 import { readPicture, storePicture, storeSmall, withoutNotes } from './pictures.js';
 
 const ME = 'me@example.com';
@@ -156,6 +156,18 @@ test('a move of several pins is one change, and an old revision moves none', () 
 	refused(409, () => changeRecords(db, 'pins', ME, [edit('pins', 1, { x: '70' }), old]));
 	undoChange(db, ME, batch);
 	expect([fields('pins', 1).x, fields('pins', 2).x]).toEqual([0, 10]);
+});
+
+test('a goal lends its picture to its steps and to the pages it links to, and the one in focus wins', () => {
+	const [one, two] = ['a'.repeat(64), 'b'.repeat(64)];
+	add('pins', 1, 'One', { picture: one });
+	add('pins', 2, 'Two', { picture: two });
+	const links = ['/projects/plan/Projects/Home/Home'];
+	add('goals', 3, 'Quiet', { pins: [idOf(1)], links });
+	add('goals', 4, 'In focus', { pins: [idOf(2)], focus: 'yes', links });
+	add('goals', 5, 'Done', { pins: [idOf(1)], status: 'done', links: ['/trips/x'] });
+	add('tasks', 6, 'Step', { goal: idOf(3) });
+	expect(goalMarks(db)).toEqual({ steps: { [idOf(6)]: { name: 'Quiet', picture: one } }, pictures: { [links[0]!]: two } });
 });
 
 test('a step of a goal is a task, and the form of a task keeps the goal', () => {

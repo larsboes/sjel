@@ -15,6 +15,7 @@ import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
 import { createRecord } from '../src/lib/server/records/edit.js';
 import { sizeFor, tidy, type Placed } from '../src/lib/life/layout.js';
+import { storePicture as storeGearPicture } from '../src/lib/server/gear/pictures.js';
 import { storePicture, storeSmall } from '../src/lib/server/life/pictures.js';
 import { recordDay } from '../src/lib/server/finance/history.js';
 import { finance as financeArea } from '../src/lib/server/finance/migrations.js';
@@ -223,6 +224,7 @@ const picture = async (name: string) => {
 	storeSmall(folder, id, bytes);
 	return id;
 };
+for (const [item, drawn] of [['g-boots', 'peaks'], ['g-swim', 'sea']] as const) storeGearPicture(db, folder, item, await Bun.file(join(import.meta.dir, 'pictures', `${drawn}.jpg`)).bytes());
 const idOf = (kind: number, n: number) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const board: [area: string, name: string, picture: string, ratio: number][] = [
 	['travel', 'Quiet above the clouds', 'peaks', 1.25], ['home', 'Warm light, few things', 'cabin', 1.25], ['people', 'Say yes first, then learn how.', '', 0.7],
@@ -238,7 +240,7 @@ for (const [n, [area, name, drawn]] of board.entries()) {
 const year = Number(today.slice(0, 4));
 const goal = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'goals', 'demo', { id: idOf(5, n), name, values, text: '' });
 goal(0, 'Cross the high route in summer', { area: 'travel', focus: 'yes', by: String(year + 1), pins: [idOf(4, 0), idOf(4, 3)], why: 'I want to carry little and stay out for days.', done_when: 'Six huts, one bag under seven kilos.', links: [`/trips/${id}`] });
-goal(1, 'A flat that is finished', { area: 'home', focus: 'yes', by: String(year + 1), pins: [idOf(4, 1)], why: 'I want to invite people without tidying first.' });
+goal(1, 'A flat that is finished', { area: 'home', focus: 'yes', by: String(year + 1), pins: [idOf(4, 1)], links: ['/projects/plan/Projects/Demo/Demo'], why: 'I want to invite people without tidying first.' });
 goal(2, 'Climb twice a week', { area: 'body', focus: 'yes', pins: [idOf(4, 4)] });
 goal(3, 'Speak a third language', { area: 'people' });
 goal(4, 'Run ten kilometres', { area: 'body', by: String(year - 1) });

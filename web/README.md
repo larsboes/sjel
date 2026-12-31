@@ -408,12 +408,13 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 
 ## Projects
 
-`/projects` leads with the open projects from the owner's notes, each with its next step. The repositories of the snapshots are below them.
+`/projects` leads with the next step of the most important project. Below it stand the open projects from the owner's notes, the ones with a next step first. The repositories of the snapshots are below them.
 
 **Project notes:** each line of `~/.config/sjel/project-folders` on the Mac is `<name> = <folder>`. [notes.ts](notes.ts) reads the Markdown notes there with
 `type: project` or `type: workstream` that are not closed, and `push-snapshots` sends them whole, as the snapshot `notes`. Only enable this for the private homelab.
 
 - **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
+- **Picture:** a project shows the picture of an open [goal](#goals-and-the-board) that links to it. A group without one shows its first letter.
 - **One project:** `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
 - **Editing** uses the [same hourly sync](#next-steps) for the next step and the Markdown text. The note on the Mac stays the source.
@@ -728,9 +729,12 @@ curl http://127.0.0.1:5198/api/actions/finish -H 'X-Sjel: 1' -H 'Content-Type: a
 
 ## Tasks
 
-`/tasks` shows every open task in the order of [Home](#home), with a search and a menu of projects. A task is a [record](#records) that the app owns.
+`/tasks` shows every open task under **Now**, **Next** or **Later**, with a search and a menu of projects. A task is a [record](#records) that the app owns.
 It is the only task list. Small errands belong here too.
 
+- **Now** holds what is started, due by today or has the priority `now`. **Next** holds the priority `soon` and what is due in the next seven days.
+  Each group has the order of [Home](#home).
+- **Goal:** a step of a [goal](#goals-and-the-board) shows the name and the picture of the goal.
 - **Ideas:** a task with the state `idea` is written down and not decided. It stands under **Ideas** and never on Home or Today. **Make a task** keeps its ID.
 - **Reminder:** `remind_at` is a local date with a time. The iPhone alerts. `due` stays a day.
 
@@ -806,6 +810,8 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
 
 `/gear` shows the imported items: a list, the wishlist with the buying order, a packing list by kind of trip and a page
 for each item. [items.ts](src/lib/server/gear/items.ts) reads the same fields as the native Gear screens.
+
+**Filter** also holds the grouping, the pictures view and **Move items**. The number of items shows while a search or a filter is on.
 
 Items change through the [shared editor](#records). One address is only for gear:
 

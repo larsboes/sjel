@@ -9,6 +9,7 @@
 	import type { Option } from '#lib/ui/filter.js';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { listQuery } from '#lib/ui/query.js';
+	import Icon from '#lib/trips/ui/Icon.svelte';
 	import { counted } from '#lib/ui/text.js';
 	import type { PageData as ItemData } from './[id]/$types.js';
 	import Beside from '#lib/ui/Beside.svelte';
@@ -63,7 +64,7 @@
 			return value ? [{ name, label: value === 'all' ? 'Any state' : label }] : [];
 		})
 	);
-	/** The choices stay folded, so the items start near the top. */
+	/** The choices, the view and Move stay folded, so the items start near the top. */
 	let open = $state(false);
 
 	function address(change: Record<string, string>): string {
@@ -153,7 +154,7 @@
 {/snippet}
 
 <GearHead full title="Items" editable={data.editable}>
-	{#if data.editable}<button type="button" class="button primary" onclick={() => sheet?.open()}>New item</button>{/if}
+	{#if data.editable}<button type="button" class="button primary icon" aria-label="New item" onclick={() => sheet?.open()}><Icon name="plus" /></button>{/if}
 </GearHead>
 
 {#if list.total}
@@ -164,6 +165,8 @@
 		legend="State"
 		options={[]}
 		selected={filters.status}
+		tight
+		narrowed={!!filters.search || active.length > 0}
 		result="{list.count} of {counted(list.total, 'item')}"
 	>
 		{#snippet more()}
@@ -184,24 +187,22 @@
 					<option value="kind">Group by kind</option>
 					<option value="none">Sort by name</option>
 				</select>
+				{#if pictured}
+					<span class="segments" role="group" aria-label="View">
+						{#each [['', 'List'], ['grid', 'Pictures']] as const as [view, label] (view)}
+							<a
+								href={address({ view })}
+								data-sveltekit-reset="false"
+								aria-current={(view === 'grid') === grid ? 'true' : undefined}>{label}</a
+							>
+						{/each}
+					</span>
+				{/if}
+				{#if data.editable && list.count && !selecting}
+					<button type="button" class="button quiet" onclick={() => { selecting = true; open = false; }}>Move items…</button>
+				{/if}
 			</div>
 			{#if wantsGrid}<input type="hidden" name="view" value="grid" />{/if}
-		{/snippet}
-		{#snippet actions()}
-			{#if pictured}
-				<span class="segments" role="group" aria-label="View">
-					{#each [['', 'List'], ['grid', 'Pictures']] as const as [view, label] (view)}
-						<a
-							href={address({ view })}
-							data-sveltekit-reset="false"
-							aria-current={(view === 'grid') === grid ? 'true' : undefined}>{label}</a
-						>
-					{/each}
-				</span>
-			{/if}
-			{#if data.editable && list.count && !selecting}
-				<button type="button" class="button quiet" onclick={() => (selecting = true)}>Move…</button>
-			{/if}
 		{/snippet}
 	</Filters>
 	{#if active.length}

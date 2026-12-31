@@ -6,6 +6,8 @@
 	import Undo from '#lib/records/Undo.svelte';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import { send } from '#lib/records/send.js';
+	import type { TaskRow } from '#lib/server/overview/tasks.js';
+	import Icon from '#lib/trips/ui/Icon.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { matcher } from '#lib/ui/filter.js';
@@ -15,11 +17,15 @@
 	let { data } = $props();
 	const { search, get } = $derived(listQuery(page.url));
 	const project = $derived(get('project'));
-	const projects = $derived([...new Set([...data.tasks.map((t) => t.project), project])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'en')));
+	const all = $derived(data.groups.flatMap(({ tasks }) => tasks));
+	const projects = $derived([...new Set([...all.map((t) => t.project), project])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'en')));
+	const goalOf = (record: TaskRow['record']) => (record ? data.goals[record.id] : undefined);
 	const found = $derived.by(() => {
 		const matches = matcher(search);
-		return data.tasks.filter((t) => (!project || t.project === project) && matches(t.title, t.project));
+		const keep = ({ title, project: of, record }: TaskRow) => (!project || of === project) && matches(title, of, goalOf(record)?.name ?? '');
+		return data.groups.map(({ name, tasks }) => ({ name, tasks: tasks.filter(keep) })).filter(({ tasks }) => tasks.length);
 	});
+	const count = $derived(found.reduce((n, { tasks }) => n + tasks.length, 0));
 	let sheet = $state<ReturnType<typeof RecordForm>>();
 	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
 	$effect(() => {
@@ -51,14 +57,14 @@
 <div class="block">
 	<div class="page-head">
 		<h1>Tasks</h1>
-		<button type="button" class="button primary" onclick={() => sheet?.open()}>New task</button>
+		<button type="button" class="button primary icon" aria-label="New task" onclick={() => sheet?.open()}><Icon name="plus" /></button>
 	</div>
 	<Undo bind:message bind:batch />
 	{#if data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
 </div>
 
-{#if data.tasks.length}
-	<Filters label="Search tasks" {search} name="filter" legend="Filter" options={[]} selected="" result="{found.length} of {counted(data.tasks.length, 'task')}">
+{#if all.length}
+	<Filters label="Search tasks" {search} name="filter" legend="Filter" options={[]} selected="" tight narrowed={!!(search || project)} result="{count} of {counted(all.length, 'task')}">
 		{#snippet more()}
 			<select name="project" aria-label="Project" value={project}>
 				<option value="">All projects</option>
@@ -67,14 +73,14 @@
 		{/snippet}
 	</Filters>
 {/if}
-<div class="block"><TaskRows tasks={found} empty={data.tasks.length ? 'Nothing matches.' : 'No open tasks.'} /></div>
+<div class="block"><TaskRows groups={found} goals={data.goals} empty={all.length ? 'Nothing matches.' : 'No open tasks.'} /></div>
 
 {#if data.ideas.length}
 	<section class="panel" aria-labelledby="ideas">
 		<h2 id="ideas">Ideas <span class="count">{data.ideas.length}</span></h2>
 		<ul class="rows" role="list">
 			{#each data.ideas as idea (idea.id)}
-				<li class="row opens">
+				<li class="row tight opens">
 					<a class="name" href={idea.href}>{idea.title}</a>
 					<span class="facts">
 						{#if idea.project}<span>{idea.project}</span>{/if}

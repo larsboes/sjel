@@ -12,6 +12,7 @@
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import { send } from '#lib/trips/ui/planner.svelte.js';
 	import Sheet from '#lib/trips/ui/Sheet.svelte';
+	import Lead from '#lib/ui/Lead.svelte';
 	import { counted } from '#lib/ui/text.js';
 
 	let { data } = $props();
@@ -98,14 +99,7 @@
 {#if error}<p class="problem" role="alert">{error}</p>{/if}
 {#if first}
 	{const phase = $derived(phaseOf(first, data.now))}
-	<a class={['first', { pictured: first.picture }]} href={href(first)}>
-		{#if first.picture}<Picture id={first.picture} large />{/if}
-		<span class={{ pane: first.picture }}>
-			<span class="when">{phase.text}</span>
-			<span class="title">{first.title}</span>
-			<span class="days">{formatRange(first.start, first.end)} · {counted(first.days, 'day')}</span>
-		</span>
-	</a>
+	<Lead href={href(first)} picture={first.picture} above={phase.text} title={first.title} below={`${formatRange(first.start, first.end)} · ${counted(first.days, 'day')}`} />
 {/if}
 {#if coming.length}<section class="block">{@render head('Later', 'coming')}{@render list(coming)}</section>{/if}
 {#if ideas.length}<section class="block">{@render head('No dates yet', 'ideas')}{@render list(ideas)}</section>{/if}
@@ -131,10 +125,6 @@
 {#if creates}<Sheet title="New trip" onclose={() => (creates = false)}><NewTrip /></Sheet>{/if}
 
 <style>
-	.actions .primary {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
 	/* Below its button. A browser without anchors shows it as a sheet at the lower edge. */
 	[popover] {
 		inset: auto 0.75rem calc(5.5rem + env(safe-area-inset-bottom));
@@ -220,52 +210,5 @@
 		line-height: var(--target);
 		color: var(--muted);
 		cursor: pointer;
-	}
-	.first {
-		display: grid;
-		gap: 0.25rem;
-		padding: clamp(1.125rem, 4vw, 1.75rem);
-		border-radius: 1.5rem;
-		background: var(--deep-paint);
-		box-shadow: var(--deep-shadow);
-		color: var(--on-deep);
-		text-decoration: none;
-		transition: scale var(--spring);
-	}
-	.first > span {
-		display: grid;
-		gap: 0.25rem;
-	}
-	.first.pictured {
-		position: relative;
-		align-content: end;
-		min-height: min(24rem, 52svh);
-		padding: 0.75rem;
-		border-radius: 1.875rem;
-		box-shadow: var(--raise);
-		overflow: clip;
-	}
-	.first > .pane {
-		position: relative;
-		padding: 0.875rem 1.125rem 1rem;
-	}
-	.first:active {
-		scale: 0.985;
-	}
-	.first:hover .title {
-		text-decoration: underline;
-		text-decoration-thickness: 1px;
-		text-underline-offset: 0.2em;
-	}
-	.when,
-	.days {
-		color: var(--on-deep-muted);
-		font-weight: 560;
-	}
-	.title {
-		font-size: 1.625rem;
-		font-weight: 660;
-		letter-spacing: -0.025em;
-		line-height: 1.2;
 	}
 </style>

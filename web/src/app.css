@@ -543,6 +543,8 @@ a.name:not(:hover) {
 .button.icon {
 	width: var(--target);
 	padding: 0;
+}
+.button.icon:not(.primary) {
 	background: none;
 	color: var(--muted);
 }
@@ -553,7 +555,7 @@ a.name:not(:hover) {
 	.button.primary:hover {
 		background: color-mix(in oklab, var(--accent) 88%, var(--text));
 	}
-	.button:is(.quiet, .icon):hover {
+	.button:is(.quiet, .icon:not(.primary)):hover {
 		background: var(--fill);
 	}
 	.button.danger:hover {

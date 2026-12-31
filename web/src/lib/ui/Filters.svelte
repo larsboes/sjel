@@ -15,11 +15,15 @@
 		result: string;
 		/** The server filters this list, so typing waits for a pause. */
 		remote?: boolean;
+		/** The search and the menus share one line, also on a phone. */
+		tight?: boolean;
+		/** Off while the list shows everything. Then only a screen reader gets the result. */
+		narrowed?: boolean;
 		more?: Snippet;
 		/** Buttons for the whole list, beside the result. */
 		actions?: Snippet;
 	};
-	let { label, search, name, legend, options, selected, result, remote = false, more, actions }: Props = $props();
+	let { label, search, name, legend, options, selected, result, remote = false, tight = false, narrowed = true, more, actions }: Props = $props();
 	let form: HTMLFormElement;
 	/** Bound, because a plain value would wipe the letters that somebody types before the page has started. */
 	let text = $derived(search);
@@ -54,7 +58,7 @@
 		update();
 	}}
 >
-	<div class="top">
+	<div class={['top', { tight }]}>
 		<label class="visually-hidden" for="search">{label}</label>
 		<div class="field">
 		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20 20" /></svg>
@@ -84,7 +88,7 @@
 	</fieldset>
 	{/if}
 	<button class="visually-hidden">Search</button>
-	<div class="result">
+	<div class={narrowed ? 'result' : 'visually-hidden'}>
 		<p class="muted small" role="status">{result}</p>
 		{@render actions?.()}
 	</div>
@@ -127,6 +131,9 @@
 		display: grid;
 		flex: 1 1 16rem;
 		min-width: 0;
+	}
+	.tight .field {
+		flex-basis: 9rem;
 	}
 	.field .icon {
 		position: absolute;

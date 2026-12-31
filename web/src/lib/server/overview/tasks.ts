@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import { isDate, localTime } from '#lib/trips/time.js';
+import { addDays, isDate, localTime } from '#lib/trips/time.js';
 import { ZONE } from '#lib/overview-time.js';
 import { readAllShared } from '../records/store.js';
 import { flag, integer, nullable, object, ShapeError, text } from '../shape.js';
@@ -94,3 +94,14 @@ export function priorities(rows: OpenTask[], now: number) {
 		}));
 }
 export type TaskRow = ReturnType<typeof priorities>[number];
+
+const SOON = 7;
+/** The open tasks by what is next: started, due or marked for now, then the next days, then the rest. */
+export function byNext(rows: OpenTask[], now: number) {
+	const today = localTime(now, ZONE).date;
+	const until = (day: string, due: string | null) => !!due && due <= day;
+	const groups = Map.groupBy(rows, ({ doing, priority, due }) =>
+		doing || priority === 1 || until(today, due) ? 'Now' : priority === 2 || until(addDays(today, SOON), due) ? 'Next' : 'Later'
+	);
+	return (['Now', 'Next', 'Later'] as const).map((name) => ({ name, tasks: priorities(groups.get(name) ?? [], now) }));
+}

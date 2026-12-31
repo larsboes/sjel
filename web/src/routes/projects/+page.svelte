@@ -2,10 +2,12 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { projectList } from '#lib/projects.js';
+	import Mark from './Mark.svelte';
 	import PlanRow from './PlanRow.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import DataAges from '#lib/ui/DataAges.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
+	import Lead from '#lib/ui/Lead.svelte';
 	import { listQuery } from '#lib/ui/query.js';
 	import { counted } from '#lib/ui/text.js';
 
@@ -20,6 +22,10 @@
 	$effect(() => {
 		if (wanted) open = true;
 	});
+	/** What is next comes first. The order of the owner stays inside both halves. */
+	const plans = $derived(data.plans.map((group) => ({ ...group, active: group.active.toSorted((a, b) => Number(!a.next) - Number(!b.next)) })));
+	/** The first step of the most important group. */
+	const lead = $derived(plans.flatMap(({ main, active }) => [...(main?.status === 'active' ? [main] : []), ...active]).find(({ next }) => next));
 	const updates = $derived(data.projects.reduce((n, p) => n + p.updates, 0));
 </script>
 
@@ -29,12 +35,15 @@
 
 {#if data.notes.state !== 'ok'}<DataAge of={data.notes} />{/if}
 
-{#if data.plans.length}
+{#if lead}
+	<div data-full><Lead href={lead.href} picture={data.pictures[lead.href] ?? ''} above="Next in {lead.name}" title={lead.next} /></div>
+{/if}
+{#if plans.length}
 	<div class="plans" data-full>
-		{#each data.plans as group (group.name)}
+		{#each plans as group (group.name)}
 			<ul class="rows" role="list">
-				{#if group.main}<PlanRow of={group.main} main />{:else}<li><h2>{group.name}</h2></li>{/if}
-				{#each group.active as row (row.href)}<PlanRow of={row} />{/each}
+				{#if group.main}<PlanRow of={group.main} main picture={data.pictures[group.main.href]} led={group.main === lead} />{:else}<li class="head"><Mark name={group.name} picture="" /><h2>{group.name}</h2></li>{/if}
+				{#each group.active as row (row.href)}<PlanRow of={row} picture={data.pictures[row.href]} led={row === lead} />{/each}
 				{#if group.later.length}
 					<li>
 						<details>
@@ -107,6 +116,11 @@
 	.plans > ul {
 		margin-bottom: 1rem;
 		break-inside: avoid;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: 0.875rem;
 	}
 	summary {
 		display: flex;

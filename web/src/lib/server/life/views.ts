@@ -39,6 +39,7 @@ function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks
 		pinIds: chosen,
 		cover: textOf(fields.cover),
 		area: textOf(fields.area),
+		links: listOf(fields.links),
 		doneWhen: textOf(fields.done_when),
 		status: textOf(fields.status) || 'open',
 		focus: fields.focus === 'yes',
@@ -60,6 +61,17 @@ export function nextOfFocus(db: Database) {
 		if (focus && status === 'open' && step && !step.done) return { id, name, picture, step: { name: step.name, href: step.href } };
 	}
 	return null;
+}
+
+/** The picture and the name that the steps of a goal and the pages it links to share with it. The goals in focus come first. */
+export function goalMarks(db: Database) {
+	const steps: Record<string, { name: string; picture: string }> = {};
+	const pictures: Record<string, string> = {};
+	for (const { name, picture, links, steps: own } of goalsOf(db).filter(({ status }) => status === 'open').toSorted((a, b) => Number(b.focus) - Number(a.focus))) {
+		for (const { id } of own) steps[id] = { name, picture };
+		if (picture) for (const href of links) pictures[href] ??= picture;
+	}
+	return { steps, pictures };
 }
 
 /** In December a year is nearly over, so its goals ask for an answer and a new goal gets the next one. */
@@ -99,14 +111,14 @@ export function goalPage(db: Database, notes: Note[], id: string) {
 	const goals = goalsOf(db, pins);
 	const groups = linkable(db, notes);
 	const pages = groups.flatMap((group) => group.pages);
-	const links = listOf(record.fields.links);
 	const areas = areasOf(goals, pins).map(({ name }) => name);
+	const goal = goals.find((one) => one.id === id)!;
 	return {
 		record,
-		goal: goals.find((goal) => goal.id === id)!,
+		goal,
 		why: textOf(record.fields.why),
 		pins, groups, areas,
-		links: links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
+		links: goal.links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
 		focused: goals.filter((goal) => goal.focus && goal.status === 'open' && goal.id !== id),
 		form: formOf('goals', record.fields, ['area', 'by', 'target_eur', 'why', 'done_when', 'status']).map((field) => (field.name === 'area' ? { ...field, suggest: areas } : field))
 	};

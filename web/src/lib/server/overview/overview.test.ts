@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectTasks } from '../../../../tasks.js';
-import { priorities, task } from './tasks.js';
+import { byNext, priorities, task, type OpenTask } from './tasks.js';
 import { decisions, stack, stars } from '../../../../test/fixtures.js';
 import { SnapshotStore } from './snapshots.js';
 import { formatAge, parseTime } from '#lib/overview-time.js';
@@ -55,6 +55,13 @@ test('Home only receives open project task metadata and ranks overdue tasks firs
 	for (const path of ['../elsewhere.md', 'Projects/X/Tasks/../Outside.md', 'Projects/X/Tasks/Credentials/S.md'])
 		expect(() => store.put('tasks', bytes({ ...data, tasks: [{ ...data.tasks[0], path }] }))).toThrow();
 	expect(views.loadAll(store).tasks).toEqual(loaded);
+});
+
+test('open tasks stand under what is next', () => {
+	const open = (title: string, more: Partial<OpenTask> = {}): OpenTask => ({ path: title, title, project: '', folder: null, href: title, priority: 3, due: null, doing: false, record: null, ...more });
+	const rows = [open('Rest'), open('Soon', { priority: 2 }), open('In a week', { due: '2030-01-08' }), open('In eight days', { due: '2030-01-09' }), open('Today', { due: '2030-01-01' }), open('Missed', { due: '2029-12-30' }), open('Started', { doing: true }), open('Marked', { priority: 1 })];
+	const groups = byNext(rows, Date.parse('2030-01-01T12:00:00Z')).map(({ name, tasks }) => [name, tasks.map(({ title }) => title)]);
+	expect(groups).toEqual([['Now', ['Missed', 'Marked', 'Today', 'Started']], ['Next', ['Soon', 'In a week']], ['Later', ['In eight days', 'Rest']]]);
 });
 
 test('a project inside another one keeps its own name and priority', () => {
