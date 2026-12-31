@@ -105,5 +105,12 @@
 	</section>
 {/if}
 
+{#if data.part}
+	<section class="block">
+		<h2>Part of</h2>
+		<ul class="rows" role="list"><RepositoryRow of={data.part} /></ul>
+	</section>
+{/if}
+
 {#key plan.name}<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={{ project: plan.name }} saved={() => refreshAll()} />{/key}
 {#if stored && data.edit}{#key stored.id}<RecordForm bind:this={edit} kind="projects" one="project" form={data.edit} record={stored} hasNote={data.hasNote} {saved} />{/key}{/if}

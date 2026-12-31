@@ -153,6 +153,7 @@ extension RecordKind {
             RecordField("next", "Next step", .text),
             RecordField("due", "Due", .date),
             RecordField("goal", "Goal", .record, of: .goals),
+            RecordField("repository", "Repository", .text),
             RecordField("links", "Belongs to", .links),
             RecordField("summary", "Summary", .long),
         ]

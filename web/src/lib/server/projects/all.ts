@@ -31,6 +31,7 @@ function withRecord(record: SharedRecord, note: Note | undefined): Project {
 		closed: CLOSED.includes(status),
 		due: asText(fields.due),
 		goal: asText(fields.goal),
+		repository: asText(fields.repository),
 		stored: record
 	};
 }
@@ -47,9 +48,14 @@ export function projectsOf(db: Database, notes: Note[]): Project[] {
 }
 export const openProjects = (db: Database, notes: Note[]) => projectsOf(db, notes).filter(({ closed }) => !closed);
 
-/** The form of a project. It offers the open goals, and the one that the project has. */
-export function projectForm(db: Database, record?: SharedRecord) {
+/** The form of a project. It offers the open goals and the `repositories`, and the ones that the project has. */
+export function projectForm(db: Database, record?: SharedRecord, repositories: string[] = []) {
 	const goals = readAllShared(db, 'goals').filter(({ id, fields }) => !fields.status || fields.status === 'open' || id === record?.fields.goal);
-	const options = [{ value: '', label: 'None' }, ...goals.map(({ id, name }) => ({ value: id, label: name }))];
-	return formOf('projects', record?.fields, ['status', 'priority', 'next', 'due', 'goal', 'summary']).map((field) => (field.name === 'goal' ? { ...field, options } : field));
+	const none = { value: '', label: 'None' };
+	const paths = [...new Set([...repositories, asText(record?.fields.repository)])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'en'));
+	const options: Record<string, { value: string; label: string }[]> = {
+		goal: [none, ...goals.map(({ id, name }) => ({ value: id, label: name }))],
+		repository: [none, ...paths.map((path) => ({ value: path, label: path }))]
+	};
+	return formOf('projects', record?.fields, ['status', 'priority', 'next', 'due', 'goal', 'repository', 'summary']).map((field) => (options[field.name] ? { ...field, options: options[field.name] } : field));
 }

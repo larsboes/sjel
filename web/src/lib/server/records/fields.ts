@@ -187,6 +187,8 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		next: { label: 'Next step', type: 'text' },
 		due: { label: 'Due', type: 'date' },
 		goal: { label: 'Goal', type: 'record', of: 'goals' },
+		/** The path of a Git repository below ~/Developer. Several projects can be a part of one. */
+		repository: { label: 'Repository', type: 'text' },
 		links: { label: 'Belongs to', type: 'links' },
 		summary
 	}

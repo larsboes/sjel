@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Workshop } from '#lib/server/projects/workshop.js';
 
-	/** The numbers of a project or a client. Each one leads to its section. */
-	let { tasks, overdue, workshop }: { tasks: number; overdue: number; workshop: Workshop | null } = $props();
+	/** The numbers of a project, a repository or a client. Each one leads to its section. */
+	let { tasks, overdue, workshop, at = 'repositories' }: { tasks: number; overdue: number; workshop: Workshop | null; /** The section with the updates. */ at?: string } = $props();
 	const updates = $derived(workshop?.repositories.reduce((sum, one) => sum + one.updates, 0) ?? 0);
 </script>
 
@@ -18,7 +18,7 @@
 	{@render figure('Open tasks', tasks, 'tasks', overdue ? `${overdue} overdue` : '')}
 	{#if workshop}
 		{#if workshop.found === null}<div><dt>Open findings</dt><dd>Unknown</dd></div>{:else}{@render figure('Open findings', workshop.found, 'findings', workshop.urgent ? `${workshop.urgent} urgent` : '')}{/if}
-		{#if updates}{@render figure('Updates', updates, 'repositories')}{/if}
+		{#if updates}{@render figure('Updates', updates, at)}{/if}
 	{/if}
 </dl>
 

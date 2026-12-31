@@ -96,3 +96,21 @@ test('a client that is one repository does not show it again beside its project'
 	const bakery = record('1', 'Bakery');
 	expect(joined([bakery], ['clients/bakery']).client('bakery', [])).toMatchObject({ projects: [bakery], alone: [] });
 });
+
+test('projects in a folder with the name of a repository are parts of it, and a project can name another one', () => {
+	const [sails, hull, crew] = [note('Boat/Sails'), note('Boat/Hull', { closed: true }), note('Boat/Crew', { repository: 'own/people' })];
+	const [first, second, gone] = [record('1', 'First film', { repository: 'film' }), record('2', 'Second film', { repository: 'film' }), record('3', 'Lost', { repository: 'own/lost' })];
+	const { partOf, projectsIn, repositoriesOf, clientOfProject } = joined([sails, hull, crew, first, second, gone], ['own/boat', 'own/people', 'film'], { film: CLIENT });
+	expect([sails, crew, first, second, gone].map(partOf)).toEqual(['own/boat', null, 'film', 'film', null]);
+	expect(projectsIn('own/boat')).toEqual([sails]);
+	expect(projectsIn('film')).toEqual([first, second]);
+	// It is the only one that names this repository, so the repository is its own.
+	expect(repositoriesOf(crew)).toEqual(['own/people']);
+	expect(projectsIn('own/people')).toEqual([crew]);
+	expect(clientOfProject(first)).toBe('film');
+	// The project with the name of the repository keeps it.
+	const film = record('4', 'Film');
+	const named = joined([film, first], ['film']);
+	expect(named.projectsIn('film')).toEqual([film, first]);
+	expect(named.repositoriesOf(film)).toEqual(['film']);
+});

@@ -12,11 +12,12 @@ export function load() {
 	const { db, snapshots } = getApp();
 	const all = loadAll(snapshots, recordTasks(db));
 	const projects = projectsOf(db, all.notes?.notes ?? []);
+	const repositories = repositoriesIn(all, snapshots);
 	return {
 		plans: noteGroups(projects.filter(({ closed }) => !closed), all.tasks?.tasks ?? [], Date.now()),
 		closed: projects.filter(({ closed }) => closed).map(({ name, href, status }) => ({ name, href, status })),
-		clients: match(projects, repositoriesIn(all, snapshots)).clients,
-		form: projectForm(db),
+		clients: match(projects, repositories).clients,
+		form: projectForm(db, undefined, repositories.names),
 		pictures: goalMarks(db).pictures,
 		notes: all.freshness('notes'),
 		projects: projectRows(all),

@@ -101,6 +101,7 @@ EXAMPLES = {
     "/projects/plan/[...id]": [
         "/projects/plan/Projects/Demo/Demo",
         "/projects/plan/Workshop/Auto",
+        "/projects/plan/Auto/Roof",
     ],
     "/projects/client/[name]": ["/projects/client/bakery"],
     "/rooms/[flat]/[stamp]": ["/rooms/Demo%20flat/2026-01-31_1830"],

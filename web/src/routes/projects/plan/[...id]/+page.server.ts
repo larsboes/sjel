@@ -28,7 +28,9 @@ export const load: PageServerLoad = ({ params }) => {
 	const body = waiting && !waiting.problem && waiting.was === note!.body ? waiting.body : found.body;
 	const plan = notePlan(projects, all.tasks?.tasks ?? [], { ...found, body }, Date.now());
 	const goal = found.goal ? goalsOf(db).find(({ id }) => id === found.goal) : undefined;
-	const joined = match(projects, repositoriesIn(all, snapshots));
+	const repositories = repositoriesIn(all, snapshots);
+	const joined = match(projects, repositories);
+	const part = joined.partOf(found);
 	return {
 		plan: hasNote ? plan : { ...plan, blocks: blocksOf(body, inApp) },
 		text: note && !note.vault ? { note: note.id, was: note.body, waiting } : null,
@@ -41,7 +43,9 @@ export const load: PageServerLoad = ({ params }) => {
 		goal: goal ? { name: goal.name, href: `/life/goals/${goal.id}` } : null,
 		client: joined.clientOfProject(found),
 		work: workshop(all, snapshots, joined.repositoriesOf(found)),
-		edit: stored ? projectForm(db, stored) : null,
+		/** The repository that this project shares with others. Its own page has the findings and tools. */
+		part: part && workshop(all, snapshots, [part])!.repositories[0]!,
+		edit: stored ? projectForm(db, stored, repositories.names) : null,
 		form: taskForm(db, projects.filter(({ closed }) => !closed)),
 		age: hasNote || all.freshness('notes').state !== 'ok' ? all.freshness('notes') : null
 	};

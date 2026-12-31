@@ -473,8 +473,11 @@ A note whose record does not exist counts as a note without `record`. **New proj
 - **Match:** the one repository, or the one folder of repositories below `~/Developer`, with the name of the record or the note. A folder brings every repository in it.
   A record with the whole path as its name, such as `own/app`, always matches that repository.
 - **Two repositories with the name:** the one in a folder with the name of a folder around the note wins. A note in the folder of a client never gets a repository of somebody else.
+- **Several projects in one repository:** a note in a folder with the name of a repository is a part of it. **Edit → Repository** names one by hand, and wins over every name.
+  The page of such a project links to the repository, which has the findings, tools and templates of all.
 - **No certain match:** the page shows nothing about repositories. This is also so when two open projects have the name of one repository.
-- **Way back:** `/projects/<path>` links to the closest project around the repository and to its client.
+- **The repository:** `/projects/<path>` leads with the next step of its most important project. Then come its projects and their open tasks, the findings, updates, tools and templates.
+  It links to its client, and to the project of the folder around it.
 
 ### Clients
 

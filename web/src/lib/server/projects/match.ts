@@ -1,6 +1,7 @@
 /**
- * Which repositories belong to a project, and which projects and tasks belong to a client. Nothing on the Mac records
- * this, so the names and the folders say it. A match that is not certain is no match.
+ * Which repositories belong to a project, which projects are a part of one repository, and which projects and tasks belong
+ * to a client. A project can name its repository. Otherwise the names and the folders say it. A match that is not certain
+ * is no match.
  */
 import { clientOf, isCollection } from '#lib/explore/folders.js';
 import { key } from '../../../routes/api/projects/projects.js';
@@ -53,18 +54,35 @@ export type Client = {
 export function match(projects: Project[], known: Repositories) {
 	const { names, groups } = known;
 	const find = finder(known);
-	const claims = Map.groupBy(projects, ({ id, name, hasNote }) => (hasNote ? find([name, nameOf(id)], around(id)) : find([name], [])));
-	/** The project of each path. A closed project steps back for an open one, and two open ones leave it to neither. */
+	const isKnown = ({ repository }: Project) => names.includes(repository);
+	const claims = Map.groupBy(projects, (project) => {
+		const { id, name, hasNote, repository } = project;
+		if (isKnown(project)) return repository;
+		return hasNote ? find([name, nameOf(id)], around(id)) : find([name], []);
+	});
+	/**
+	 * The project of each path. A closed project steps back for an open one, and two open ones leave it to neither.
+	 * A project that only names the repository steps back for the one that has its name.
+	 */
 	const owners = new Map<string, Project>();
 	for (const [path, all] of claims) {
 		const open = all.filter(({ closed }) => !closed);
-		const [first, second] = open.length ? open : all;
+		const left = open.length ? open : all;
+		const named = left.filter((project) => !isKnown(project));
+		const [first, second] = named.length ? named : left;
 		if (path && first && !second) owners.set(path, first);
 	}
 	const paths = new Map([...owners].map(([path, { id }]) => [id, path]));
 	const repositoriesOf = ({ id }: Project): string[] => {
 		const path = paths.get(id);
 		return path === undefined ? [] : names.filter((name) => isIn(name, path)).sort((a, b) => a.localeCompare(b, 'en'));
+	};
+	/** The repository that a project shares with others: the one that it names, or the closest folder around its note with the name of one. */
+	const partOf = (project: Project): string | null => {
+		if (paths.has(project.id)) return null;
+		if (isKnown(project)) return project.repository;
+		const folders = project.hasNote ? around(project.id).reverse() : [];
+		return folders.map((folder) => find([folder], [])).find((path) => path !== null && names.includes(path)) ?? null;
 	};
 	/** The closest project around a repository. */
 	const ownerPath = (repository: string) => [...owners.keys()].filter((path) => isIn(repository, path)).sort((a, b) => b.length - a.length)[0];
@@ -75,7 +93,10 @@ export function match(projects: Project[], known: Repositories) {
 		const found = new Set(repositories.length ? repositories.map((name) => clientOf(name, groups)) : clientNames.filter((client) => folders.some((folder) => same(folder, client))));
 		return found.size === 1 ? [...found][0]! : null;
 	};
-	const clientOfProject = (project: Project) => clientFor(repositoriesOf(project), project.hasNote ? around(project.id) : []);
+	const clientOfProject = (project: Project) => {
+		const part = partOf(project);
+		return clientFor(part === null ? repositoriesOf(project) : [part], project.hasNote ? around(project.id) : []);
+	};
 
 	function client(name: string, tasks: OpenTask[]): Client | null {
 		const repositories = names.filter((one) => clientOf(one, groups) === name).sort((a, b) => a.localeCompare(b, 'en'));
@@ -103,6 +124,12 @@ export function match(projects: Project[], known: Repositories) {
 
 	return {
 		repositoriesOf,
+		partOf,
+		/** The open projects of one repository: its own first, then the ones that are a part of it. */
+		projectsIn: (repository: string): Project[] => {
+			const own = owners.get(repository);
+			return [...(own && !own.closed ? [own] : []), ...projects.filter((project) => !project.closed && partOf(project) === repository)];
+		},
 		projectOf: (repository: string): Project | null => owners.get(ownerPath(repository) ?? '') ?? null,
 		clientOfProject,
 		clients: clientNames,

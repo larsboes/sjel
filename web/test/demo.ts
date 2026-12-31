@@ -68,7 +68,10 @@ const notes = {
 		project('Workshop/Bench', { vault: '', next: 'Sand the top.' }),
 		// Each has the name of a repository.
 		project('Workshop/Auto', { vault: '', next: 'Update the brakes.' }),
-		project('Workshop/Bakery', { vault: '', next: 'Send the first draft.' })
+		project('Workshop/Bakery', { vault: '', next: 'Send the first draft.' }),
+		// Their folder has the name of a repository.
+		project('Auto/Roof', { vault: '', priority: 1, next: 'Order the canvas.' }),
+		project('Auto/Paint', { vault: '', status: 'later', next: 'Choose the colour.' })
 	]
 };
 /** One template is a project of its own, and one is only a list. */

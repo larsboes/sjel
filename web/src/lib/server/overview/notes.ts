@@ -31,12 +31,14 @@ export type Project = Note & {
 	due: string;
 	/** The ID of a goal. */
 	goal: string;
+	/** The path of a repository below ~/Developer that the owner chose. */
+	repository: string;
 	stored: SharedRecord | null;
 };
 /** The group of the projects that are only records. */
 export const WITHOUT_NOTE = 'Without a note';
 export const projectOf = (note: Note): Project => ({
-	...note, name: nameOf(note.id), href: notePage(note.record || note.id), hasNote: true, closed: false, due: '', goal: '', stored: null
+	...note, name: nameOf(note.id), href: notePage(note.record || note.id), hasNote: true, closed: false, due: '', goal: '', repository: '', stored: null
 });
 const inVault = (vault: string, file: string) => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file)}`;
 
@@ -57,6 +59,12 @@ export function row(found: Project, tasks: Task[], now: number) {
 	};
 }
 export type NoteRow = ReturnType<typeof row>;
+
+/** The projects of one client or one repository: what is next comes first, and what waits comes last. */
+export const planRows = (projects: Project[], tasks: Task[], pictures: Record<string, string>, now: number) =>
+	projects
+		.map((project) => ({ ...row(project, tasks, now), priority: project.priority ?? 3, picture: pictures[project.href] ?? '' }))
+		.sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || Number(!a.next) - Number(!b.next) || a.priority - b.priority || a.name.localeCompare(b.name, 'en'));
 
 /** The projects by their outer folder, the most important group first. In a group, the main note leads. */
 export function noteGroups(notes: Project[], tasks: Task[], now: number) {
