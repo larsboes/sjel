@@ -205,6 +205,7 @@ class LifeTests(unittest.TestCase):
             "schema": 1,
             "goals": [{"id": "g", "name": "Invented Goal"}],
             "steps": [],
+            "projects": [],
             "pins": [{"id": "p"}],
             "canvas": {"nodes": [], "edges": []},
             "pictures": [self.PICTURE],
@@ -262,6 +263,11 @@ class LifeTests(unittest.TestCase):
             self.life = before | wrong
             self.assertEqual(self.run_main()[0], 1)
             self.life = before
+        # An older release does not know the projects.
+        del self.life["projects"]
+        self.life["goals"] = []
+        code, printed = self.run_main()
+        self.assertEqual((code, "projects" in printed), (1, True))
         self.assertIn("Invented", (self.out / "goals.json").read_text())
 
 

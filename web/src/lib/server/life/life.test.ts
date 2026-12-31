@@ -196,7 +196,9 @@ test('a step of a goal is a task, and the form of a task keeps the goal', () => 
 	expect(taskForm(db, []).map((field) => field.name)).not.toContain('goal');
 	change('tasks', 1, { priority: 'now' });
 	expect(fields('tasks', 1)).toEqual({ goal: idOf(1), priority: 'now' });
+	add('projects', 3, 'Boat', { goal: idOf(1), next: 'Paint it' });
 	expect(exportLife(db).steps.map((step) => step.name)).toEqual(['Call the harbour']);
+	expect(exportLife(db).projects.map(({ name, fields }) => [name, fields.next])).toEqual([['Boat', 'Paint it']]);
 });
 
 test('the pages show the next step, a picture and what needs an answer', () => {

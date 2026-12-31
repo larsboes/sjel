@@ -1,4 +1,4 @@
-/** Goals and pins as open files. The board is a JSON Canvas (https://jsoncanvas.org), which Obsidian opens. */
+/** Goals, projects and pins as open files. The board is a JSON Canvas (https://jsoncanvas.org), which Obsidian opens. */
 import type { Database } from 'bun:sqlite';
 import { readAllShared, type SharedRecord } from '../records/store.js';
 
@@ -59,6 +59,7 @@ export function exportLife(db: Database) {
 	const goals = readAllShared(db, 'goals');
 	const pins = readAllShared(db, 'pins');
 	const steps = readAllShared(db, 'tasks').filter(({ fields }) => textOf(fields.goal));
+	const projects = readAllShared(db, 'projects');
 	const pictures = [...new Set(pins.map(({ fields }) => textOf(fields.picture)).filter(Boolean))].sort();
-	return { schema: 1, goals, steps, pins, canvas: toCanvas(pins), pictures };
+	return { schema: 1, goals, steps, projects, pins, canvas: toCanvas(pins), pictures };
 }

@@ -685,7 +685,7 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places, people, tasks, goals, pins, events and outfits have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals, pins, events, outfits and projects have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
 A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
 The Swift apps get the same table: after a change, run `bun src/lib/server/records/swift.ts`. A test compares both.
@@ -707,6 +707,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once.
   The trip lists the place in `places` and, until scheduled, in `loose`. This changes the place revision, not the itinerary.
   `google_cid` is decimal text, not a JavaScript number. Keep the original `google_url` and geocoding source `osm_url` separate from the website.
+- **Projects:** a record holds the state, priority, next step, dates and goal of a project. The pages do not read them yet. They still show the [project notes](#projects).
 - **Stale revision:** nothing changes, and several records change together or not at all.
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
@@ -828,7 +829,7 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
 | `POST /api/life/pictures` | A JPEG with its longer side up to `LONGEST_SIDE.large`. The answer `{ id }` goes into the field `picture` of a pin. |
 | `PUT /api/life/pictures/<id>` | The small copy, for lists and the board |
 | `GET /api/life/pictures/<id>` | The large copy, or the small one with `?size=small` |
-| `GET /api/life/export` | Goals, steps, pins, the board as JSON Canvas and the IDs of the pictures |
+| `GET /api/life/export` | Goals, steps, projects, pins, the board as JSON Canvas and the IDs of the pictures |
 
 - **A picture never changes**, so a browser keeps it for a year. Its ID is the hash of its content. A change or an undo never deletes the file.
 - **No position:** [pictures.ts](src/lib/server/life/pictures.ts) removes the notes of the camera, such as the place and the time, before it stores a file.

@@ -44,7 +44,7 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		scan: { title: 'Room scan', summary: 'What the phone measured.' }
 	},
 	Technology: {
-		project: { title: 'Project', summary: 'A repository or a project note.' },
+		project: { title: 'Project', summary: 'A repository, or something that I work on, with its next step.', records: 'projects' },
 		technology: { title: 'Technology', summary: 'Something that projects are built with, with a verdict.' },
 		package: { title: 'Package', summary: 'An installed package with its findings.' },
 		mac: { title: 'Device', summary: 'A machine with its own packages.' },

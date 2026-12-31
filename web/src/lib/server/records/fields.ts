@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
@@ -177,6 +177,17 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		occasion: { label: 'Occasion', type: 'word' },
 		planned: { label: 'Planned for', type: 'date' },
 		worn: { label: 'Worn on', type: 'days' },
+		summary
+	},
+	/** The state of a project. Its long text stays in a Markdown note, where the work changes it. */
+	projects: {
+		status: { label: 'State', type: 'choice', choices: ['open', 'waiting', 'later', 'done', 'dropped'], unset: 'open' },
+		/** 1 is the most important. */
+		priority: { label: 'Priority', type: 'choice', choices: ['1', '2', '3'] },
+		next: { label: 'Next step', type: 'text' },
+		due: { label: 'Due', type: 'date' },
+		goal: { label: 'Goal', type: 'record', of: 'goals' },
+		links: { label: 'Belongs to', type: 'links' },
 		summary
 	}
 };

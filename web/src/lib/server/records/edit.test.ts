@@ -247,6 +247,20 @@ test('events and outfits check their times, days and pieces', () => {
 	refused(422, () => createRecord(db, 'outfits', ME, { id: crypto.randomUUID(), name: 'Bad', values: { worn: ['soon'] }, text: '' }));
 });
 
+test('a project has a state, a next step and a goal, and a change goes back', () => {
+	createRecord(db, 'goals', ME, { id: OTHER, name: 'Sail once', values: {}, text: '' });
+	add('projects', 'Boat', { priority: '1', next: 'Ask the harbour', due: '2027-05-01', goal: OTHER });
+	const first = readShared(db, 'projects', ID)!.fields;
+	expect(first).toEqual({ priority: '1', next: 'Ask the harbour', due: '2027-05-01', goal: OTHER });
+	refused(422, () => change('projects', ID, { values: { status: 'active' } }));
+	refused(422, () => change('projects', ID, { values: { priority: '4' } }));
+	refused(422, () => change('projects', ID, { values: { goal: 'nothing' } }));
+	const { batch } = change('projects', ID, { values: { status: 'waiting', next: '' } });
+	expect(readShared(db, 'projects', ID)!.fields).toEqual({ priority: '1', due: '2027-05-01', goal: OTHER, status: 'waiting' });
+	undoChange(db, ME, batch);
+	expect(readShared(db, 'projects', ID)!.fields).toEqual(first);
+});
+
 test('an idea becomes a task with the same ID, and a reminder needs a date with a time', () => {
 	createRecord(db, 'tasks', ME, { id: ID, name: 'A folding shelf', values: { status: 'idea', minutes: '45' }, text: '' });
 	const set = (values: Record<string, unknown>) => changeRecords(db, 'tasks', ME, [{ id: ID, revision: readShared(db, 'tasks', ID)!.revision, values }]);

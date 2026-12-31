@@ -2,12 +2,12 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Keep a readable history of the goals and the board of the Sjel web app on this Mac.
+"""Keep a readable history of the goals, the projects and the board of the Sjel web app on this Mac.
 
 Usage: web/export-life [<url>] [--out <folder>]     such as http://127.0.0.1:5181
 Without <url> it reads the address from ~/.config/sjel/web-url.
 Without --out it uses ~/Library/Application Support/Sjel/Life.
-The folder has goals.json, steps.json, pins.json, board.canvas for Obsidian and the pictures. It is a Git repository
+The folder has goals.json, steps.json, projects.json, pins.json, board.canvas for Obsidian and the pictures. It is a Git repository
 of its own without a remote. A run makes one commit when something changed. It never deletes a picture. It prints totals only.
 """
 
@@ -31,6 +31,7 @@ CLOUD = Path.home() / "Library/Mobile Documents"
 FILES = {
     "goals": "goals.json",
     "steps": "steps.json",
+    "projects": "projects.json",
     "pins": "pins.json",
     "canvas": "board.canvas",
 }
@@ -115,6 +116,10 @@ def main(argv: list[str] | None = None) -> int:
         life = call(url, "/api/life/export")
         if life.get("schema") != SCHEMA:
             raise Failed("The app sent another format. Update this tool.")
+        if missing := [part for part in FILES if part not in life]:
+            raise Failed(
+                f"The app sent no {', '.join(missing)}. Release the web app first."
+            )
         folder = prepare(args.out)
         new = save(folder, url, life)
         changed = commit(folder)
@@ -126,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"The export failed ({type(error).__name__}).", file=sys.stderr)
         return 1
     totals = ", ".join(
-        f"{part} {len(life[part])}" for part in ("goals", "steps", "pins")
+        f"{part} {len(life[part])}" for part in ("goals", "steps", "projects", "pins")
     )
     print(
         f"{totals}, new pictures {new}. {'Saved' if changed else 'No change'}: {folder}"
