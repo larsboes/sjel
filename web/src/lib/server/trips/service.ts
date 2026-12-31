@@ -115,7 +115,7 @@ function summaries(db: Database, deleted: boolean): TripSummary[] {
 	const locked = vaultOwns(db);
 	const home = locked ? 'vault' : 'app';
 	const all = new Map<string, TripSummary>(
-		tripHeads(db).map((head) => [head.id, { ...head, home, windows: [], length: null, sample: false, newer: false }])
+		tripHeads(db).map((head) => [head.id, { ...head, home, windows: [], length: null, sample: false, picture: '', newer: false }])
 	);
 	const rows = db
 		.query<PlanRow, []>(
@@ -135,10 +135,10 @@ function summaryOf(row: PlanRow): TripSummary {
 	if (plan.format !== 1) {
 		// Only the name is read, because the rest can have another meaning.
 		const title = typeof plan.title === 'string' && plan.title ? plan.title : 'Trip without a readable name';
-		return { id: row.trip_id, title, status: '', start: null, end: null, timezone: 'UTC', days: 0, home: 'app', windows: [], length: null, sample: false, newer: true };
+		return { id: row.trip_id, title, status: '', start: null, end: null, timezone: 'UTC', days: 0, home: 'app', windows: [], length: null, sample: false, picture: '', newer: true };
 	}
-	const { title, status, start, end, timezone, days, windows, length, sample, custom } = completePlan(plan);
-	return { id: row.trip_id, title, status, start, end, timezone, days: days.length, home: 'app', windows, length, sample, newer: false, ideasHidden: custom.hidden.includes('ideas') };
+	const { title, status, start, end, timezone, days, windows, length, sample, picture, custom } = completePlan(plan);
+	return { id: row.trip_id, title, status, start, end, timezone, days: days.length, home: 'app', windows, length, sample, picture, newer: false, ideasHidden: custom.hidden.includes('ideas') };
 }
 
 export function readTrip(db: Database, id: string): TripView {

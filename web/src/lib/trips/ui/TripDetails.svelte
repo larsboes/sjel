@@ -6,6 +6,7 @@
 	import Arrange from './Arrange.svelte';
 	import Field from './Field.svelte';
 	import OwnFields from './OwnFields.svelte';
+	import PictureField from './PictureField.svelte';
 	import { send, type Planner } from './planner.svelte.js';
 
 	let { planner, deletes = false }: { planner: Planner; /** Opens with the question about the deletion. */ deletes?: boolean } = $props();
@@ -57,6 +58,7 @@
 
 <div class="details">
 	<Field label="Name" value={plan.title} onsave={(title) => save({ title })} />
+	<PictureField picture={plan.picture} save={(picture) => save({ picture })} />
 	<form onsubmit={saveDates}>
 		<div class="two">
 			<div class="field"><label for="{uid}-start">First day</label><input id="{uid}-start" class="input" type="date" bind:value={start} /></div>

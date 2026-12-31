@@ -182,7 +182,10 @@ The code is in [src/routes](src/routes/+page.svelte).
 - **List:** the security decisions, in the order of [needs.ts](src/routes/needs.ts).
 - **Nightly checks** come with `push-snapshots --refresh`. The `nightly` snapshot contains only the time of the last full run and the names of failed suites.
   A failure links to Machines. A report older than 36 hours is marked out of date. A partial run never clears a failure.
-- **Old data:** one line below the heading names all old sources and links to the list of sources at the end of the page.
+- **Picture:** the [picture of the trip](#trips) stands behind the next stop. When something else comes first, it leads the trip instead.
+- **Goal:** below the tasks stands the next step of the first goal in focus, unless the list above shows that task already.
+- **Machines** have a panel only while a check, a service or a backup is failed, old or unknown. Otherwise one line at the end opens them.
+- **Old data:** one line at the end of the page names the old sources and opens the list of all sources.
 - **Navigation:** [areas.ts](src/lib/search/areas.ts) lists every area with its group. The bar of the phone has room for four areas and **More**,
   which opens the others and the light or dark setting.
 - **Unknown:** a missing or unreadable scan or trip is named below the heading. Then Home never says that nothing needs the owner.
@@ -259,6 +262,8 @@ The preview stays out of the offline copy. Sample trips and trips with packing h
 - **Move the trips to the app or back:** `POST /api/trips/owner`, see [Move the trips](#move-the-trips).
 - **Imported trip:** the plan starts from the vault records, which the app never changes. The Notes tab shows each
   imported field and text.
+- **Picture:** **Edit the trip** adds one. `picture` in `update_trip` holds the ID of a stored copy, as on the [board](#goals-and-the-board), and an empty text removes it.
+  The browser makes the copies without the position, and the original stays in Photos.
 - **Names:** `GET /api/trips` answers `{"trips": [{"id", "title", "editable"}]}`, for a tool that adds to a shortlist.
 - **Change:** `POST /api/trips/<id>/changes` takes typed operations and the revision that they were made for. A stale
   revision gets status 409, and nothing is stored. Each change adds a row to `trip_plans`. Undo adds an earlier plan as a new revision.

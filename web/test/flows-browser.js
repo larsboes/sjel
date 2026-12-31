@@ -315,6 +315,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);
+			await tab.getByRole('button', { name: 'Add', exact: true }).click();
+			await tab.getByRole('link', { name: 'Trains' }).last().waitFor();
 			await tab.getByRole('button', { name: 'New trip' }).click();
 			await tab.getByLabel('Name').fill('Invented weekend');
 			await tab.getByLabel('I know the dates').check();
@@ -329,6 +331,34 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('the time read from the text', (await item.locator('.time').innerText()).trim(), '10:30');
 			is('the name without the time', await item.locator('.what').innerText(), 'Invented museum');
 			is('days', await tab.locator('[data-day]').count(), 3);
+		},
+		async 'give a trip a picture and take it away'(tab) {
+			await tab.goto(`${origin}/trips`);
+			const large = tab.locator('main a img');
+			await large.waitFor();
+			await tab.goto(origin + trip);
+			const old = (await (await tab.request.get(`${origin}/api${trip}`)).json()).plan.picture;
+			await tab.getByRole('button', { name: 'Edit the trip' }).click();
+			// First the two copies go up, then the trip changes.
+			const change = tab.waitForResponse((r) => r.url().endsWith('/changes'));
+			await tab.getByLabel('Change the picture').evaluate(async (input) => {
+				const canvas = new OffscreenCanvas(40, 30);
+				canvas.getContext('2d').fillRect(0, 0, 40, 30);
+				const files = new DataTransfer();
+				files.items.add(new File([await canvas.convertToBlob({ type: 'image/png' })], 'invented.png', { type: 'image/png' }));
+				input.files = files.files;
+				input.dispatchEvent(new Event('change', { bubbles: true }));
+			});
+			is('the trip is saved', (await change).status(), 200);
+			const { picture } = (await (await tab.request.get(`${origin}/api${trip}`)).json()).plan;
+			is('a new picture', picture.length === 64 && picture !== old, true);
+			await tab.goto(`${origin}/trips`);
+			is('the picture leads', await large.getAttribute('src'), `/api/life/pictures/${picture}`);
+			await tab.goto(origin + trip);
+			await tab.getByRole('button', { name: 'Edit the trip' }).click();
+			await saved(tab, () => tab.getByRole('button', { name: 'Remove', exact: true }).click());
+			await tab.goto(`${origin}/trips`);
+			is('no picture', await large.count(), 0);
 		},
 		async 'follow the next stop without losing a planning day'(tab) {
 			const { plan } = await (await tab.request.get(`${origin}/api${trip}`)).json();

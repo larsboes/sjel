@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { RequestError } from '../body.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { backupDatabase, migrate, openDatabase } from '../database.js';
@@ -188,9 +189,20 @@ test('Home gets the next item, the stay, the conflicts and the packing of the da
 test('a plan of the release before gets the new fields', () => {
 	const id = createTrip(db, { ...FRESH, operations: [{ type: 'add_day', day: { id: 'd', title: '' } }, { type: 'add_item', day_id: 'd', item: blankItem('i', { currency: 'EUR' }, { title: 'Boat' }) }] });
 	const full = readTrip(db, id).plan;
-	db.run("update trip_plans set plan = json_remove(plan, '$.windows', '$.length', '$.shortlist', '$.questions', '$.sample', '$.days[0].items[0].minutes')");
+	db.run("update trip_plans set plan = json_remove(plan, '$.windows', '$.length', '$.shortlist', '$.questions', '$.sample', '$.picture', '$.days[0].items[0].minutes')");
 	expect(readTrip(db, id).plan).toEqual(full);
-	expect(listTrips(db).find((t) => t.id === id)).toMatchObject({ windows: [], length: null, sample: false });
+	expect(listTrips(db).find((t) => t.id === id)).toMatchObject({ windows: [], length: null, sample: false, picture: '' });
+});
+
+test('a trip keeps the ID of its picture, and nothing else', () => {
+	const id = createTrip(db, FRESH);
+	const picture = 'a'.repeat(64);
+	const set = (value: unknown) => parseChange(change(readTrip(db, id).revision, [{ type: 'update_trip', changes: { picture: value } } as never]));
+	changeTrip(db, id, set(picture));
+	expect(listTrips(db).find((t) => t.id === id)?.picture).toBe(picture);
+	for (const wrong of ['../sjel.sqlite', 'A'.repeat(64), 'https://example.org/a.jpg', null]) expect(() => set(wrong)).toThrow(RequestError);
+	changeTrip(db, id, set(''));
+	expect(readTrip(db, id).plan.picture).toBe('');
 });
 
 test('a shortlist entry needs four values, and the rest is checked', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picture from '#lib/life/Picture.svelte';
 	import { phaseOf } from '#lib/trips/insights.js';
 	import { formatRange } from '#lib/trips/time.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
@@ -6,17 +7,21 @@
 	import type { Current } from './moment.js';
 
 	/** The trip that runs or comes next. The next stop is in `Now`. */
-	let { trip: current, readable, now }: { trip: Current | null; readable: boolean; now: number } = $props();
+	let { trip: current, readable, now, pictured }: { trip: Current | null; readable: boolean; now: number; /** Shows the picture of the trip, when it has one. */ pictured: boolean } = $props();
 	const today = $derived(current?.today);
 	const href = $derived(`/trips/${encodeURIComponent(current?.trip.id ?? '')}`);
 </script>
 
 {#if current}
 	{const { trip } = $derived(current)}
-	<div>
-		<p class="phase">{phaseOf(trip, now).text}</p>
-		<h2><a {href}>{trip.title}</a></h2>
-		<p class="muted small">{formatRange(trip.start, trip.end)}</p>
+	{const picture = $derived(pictured ? trip.picture : '')}
+	<div class={{ picture }}>
+		{#if picture}<Picture id={picture} large />{/if}
+		<div class={{ pane: picture }}>
+			<p class="phase">{phaseOf(trip, now).text}</p>
+			<h2><a {href}>{trip.title}</a></h2>
+			<p class="muted small">{formatRange(trip.start, trip.end)}</p>
+		</div>
 	</div>
 	{#if today?.stay}<p><Icon name="stay" /><span>{today.stay.name} <span class="muted">{today.stay.text}</span></span></p>{/if}
 	{#if today?.bare}<p class="warn"><Icon name="alert" />No stay for tonight</p>{/if}
@@ -33,6 +38,20 @@
 {/if}
 
 <style>
+	/* The picture reaches the edges of the card around it. */
+	.picture {
+		position: relative;
+		display: grid;
+		align-items: end;
+		min-height: 13rem;
+		margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 0.25rem;
+		padding: 0.625rem;
+		border-radius: var(--radius);
+	}
+	.pane {
+		position: relative;
+		padding: 0.75rem 1rem;
+	}
 	h2 {
 		font-size: 1.25rem;
 		line-height: 1.25;

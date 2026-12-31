@@ -249,7 +249,7 @@ test('a journey search reaches the search service only with its header and a sma
 	});
 	try {
 		expect(await page()).not.toContain('Search is not available');
-		// One in the sidebar, and one beside the title of Trips.
+		// One in the sidebar, and one in the menu of Trips.
 		expect([await links('/'), await links('/trips')]).toEqual([1, 2]);
 		const { 'X-Sjel': _, ...noHeader } = WRITE;
 		expect((await send('POST', '/api/journeys', wanted, noHeader)).status).toBe(403);

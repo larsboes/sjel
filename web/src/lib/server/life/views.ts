@@ -53,6 +53,15 @@ export function goalsOf(db: Database, pins = pinsOf(db)): Goal[] {
 	return readAllShared(db, 'goals').map((goal) => goalOf(goal, pins, tasks)).toSorted((a, b) => (a.by ?? 9999) - (b.by ?? 9999));
 }
 
+/** One line for Home: the next step of the first goal in focus that has one. */
+export function nextOfFocus(db: Database) {
+	for (const { id, name, picture, focus, status, steps } of goalsOf(db)) {
+		const step = steps[0];
+		if (focus && status === 'open' && step && !step.done) return { id, name, picture, step: { name: step.name, href: step.href } };
+	}
+	return null;
+}
+
 /** In December a year is nearly over, so its goals ask for an answer and a new goal gets the next one. */
 export function yearsAt(now: number) {
 	const [year, month] = localTime(now, ZONE).date.split('-').map(Number) as [number, number];

@@ -1,5 +1,6 @@
 import { health } from '#lib/server/overview/health.js';
 import { getApp } from '#lib/server/app.js';
+import { nextOfFocus } from '#lib/server/life/views.js';
 import { loadAll, security } from '#lib/server/overview/views.js';
 import { priorities, recordTasks } from '#lib/server/overview/tasks.js';
 import { currentTrip, listTrips } from '#lib/server/trips/service.js';
@@ -17,6 +18,16 @@ function readTrips(now: number) {
 	}
 }
 
+/** Null without a goal in focus that has an open step. A goal that cannot be read never stops Home. */
+function readGoal() {
+	try {
+		return nextOfFocus(getApp().db);
+	} catch {
+		console.error('Cannot read the goals for Home.');
+		return null;
+	}
+}
+
 export async function load() {
 	const all = loadAll(getApp().snapshots, recordTasks(getApp().db));
 	const found = all.decisions && security(all.decisions);
@@ -24,6 +35,7 @@ export async function load() {
 	return {
 		now,
 		trips: readTrips(now),
+		goal: readGoal(),
 		tasks: all.tasks ? priorities(all.tasks.tasks, now) : null,
 		taskAge: all.freshness('tasks'),
 		health: health(),

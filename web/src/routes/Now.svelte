@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Picture from '#lib/life/Picture.svelte';
 	import { formatClock, ZONE } from '#lib/overview-time.js';
 	import { untilText } from '#lib/trips/insights.js';
 	import { localTime, shortDay } from '#lib/trips/time.js';
@@ -10,6 +11,9 @@
 	const today = $derived(localTime(now, ZONE).date);
 	const near = $derived(!!first && isNear(first, now));
 	const plan = $derived(trip ? `/trips/${encodeURIComponent(trip.trip.id)}` : '');
+
+	/** Only a stop belongs to the trip. An event of the calendar has no picture. */
+	const picture = $derived(first?.kind === 'stop' ? (trip?.trip.picture ?? '') : '');
 
 	const nameOf = (moment: Moment) => (moment.kind === 'stop' ? moment.stop.name : moment.event.title);
 	/** Large, so without the zone. The line below names it when it is not Berlin. */
@@ -30,36 +34,43 @@
 	};
 </script>
 
-<section class={{ near }} aria-labelledby="now">
-	<h2 id="now">{first?.running ? 'Now' : 'Next'}{#if first}<span>{[dayOf(first), untilOf(first)].filter(Boolean).join(' · ')}</span>{/if}</h2>
-	{#if first}
-		<p class="what">
-			{#if clockOf(first)}<span class="clock wide-type number">{clockOf(first)}</span>{/if}
-			<strong>{nameOf(first)}</strong>
-		</p>
-		{#if detailOf(first)}<p class="soft detail">{detailOf(first)}</p>{/if}
-		{#if first.kind === 'stop'}
-			<p class="links">
-				<a class="lead" href={plan}>Open today</a>
-				{#if first.stop.directions}
-					<a href={first.stop.directions.href} rel="noreferrer">Directions<span class="visually-hidden"> to {first.stop.directions.name} in Google Maps</span></a>
-				{/if}
+<section class={{ near, pictured: picture }} aria-labelledby="now">
+	{#if picture}<Picture id={picture} large />{/if}
+	<div class={['content', { pane: picture }]}>
+		<h2 id="now">{first?.running ? 'Now' : 'Next'}{#if first}<span>{[dayOf(first), untilOf(first)].filter(Boolean).join(' · ')}</span>{/if}</h2>
+		{#if first}
+			<p class="what">
+				{#if clockOf(first)}<span class="clock wide-type number">{clockOf(first)}</span>{/if}
+				<strong>{nameOf(first)}</strong>
 			</p>
-		{:else if first.event.url}
-			<p class="links"><a class="lead" href={first.event.url} rel="noreferrer">Open the event</a></p>
+			{#if detailOf(first)}<p class="soft detail">{detailOf(first)}</p>{/if}
+			{#if first.kind === 'stop'}
+				<p class="links">
+					<a class="lead" href={plan}>Open today</a>
+					{#if first.stop.directions}
+						<a href={first.stop.directions.href} rel="noreferrer">Directions<span class="visually-hidden"> to {first.stop.directions.name} in Google Maps</span></a>
+					{/if}
+				</p>
+			{:else if first.event.url}
+				<p class="links"><a class="lead" href={first.event.url} rel="noreferrer">Open the event</a></p>
+			{/if}
+		{:else}
+			<p class="what"><strong>{agenda.schedule ? 'The next seven days are free' : agenda.message || 'Reading the calendar…'}</strong></p>
 		{/if}
-	{:else}
-		<p class="what"><strong>{agenda.schedule ? 'The next seven days are free' : agenda.message || 'Reading the calendar…'}</strong></p>
-	{/if}
+	</div>
 </section>
 
 <style>
 	/* One line of facts when nothing is near, on a phone two or three. */
-	section {
+	.content {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.125rem 1.25rem;
+	}
+	section {
+		display: grid;
+		align-items: center;
 		min-height: 4.5rem;
 		padding: 0.875rem clamp(1rem, 4vw, 1.5rem);
 		border-radius: 1.5rem;
@@ -103,9 +114,23 @@
 		margin-left: auto;
 	}
 	.near {
+		padding-block: clamp(1rem, 3vw, 1.5rem);
+	}
+	.near .content {
 		align-items: end;
 		gap: 0.375rem 1.5rem;
-		padding-block: clamp(1rem, 3vw, 1.5rem);
+	}
+	.pictured {
+		position: relative;
+		align-items: end;
+		min-height: min(20rem, 46svh);
+		padding: 0.75rem;
+		border-radius: 1.875rem;
+		box-shadow: var(--raise);
+	}
+	.pictured .pane {
+		position: relative;
+		padding: 0.875rem 1.125rem 1rem;
 	}
 	.near :is(h2, .detail) {
 		flex: 1 0 100%;

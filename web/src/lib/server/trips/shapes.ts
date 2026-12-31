@@ -1,4 +1,5 @@
 import { RequestError } from '../body.js';
+import { isPictureId } from '../life/pictures.js';
 import { exactly, filled, flag, integer, list, nullable, number, object, optional, record, ShapeError, text, type Of, type Shape } from '../shape.js';
 import { blankItem, blankOption, KINDS, OPTION_KINDS, OPTION_STATUS, STATES, type Change, type Item, type Option, type OptionChanges, type Operation, type Packed, type PackingChange } from '#lib/trips/model.js';
 import { FIELD_TYPES, KIND_ICONS, type Value, type Values } from '#lib/trips/custom.js';
@@ -105,6 +106,7 @@ const strictCurrency = (sent: { currency?: string }, path: string) =>
 	sent.currency ? { currency: sent.currency } : fail(`${path}.currency`, 'is missing');
 
 const urlOrNone: Shape<string> = (value, path) => (value === '' ? '' : url(value, path));
+const pictureOrNone: Shape<string> = (value, path) => (value === '' || isPictureId(text(value, path)) ? (value as string) : fail(path, 'is not the ID of a picture'));
 const sourceFields = { title: upTo(200, filled), url: urlOrNone, notes: long };
 /** A leg or a stay. The operation gives it its source, and it replaces nothing. */
 const booking: Shape<Item> = (value, path) => {
@@ -160,7 +162,8 @@ const operations: { [T in Operation['type']]: Shape<Extract<Operation, { type: T
 			types: limited(upTo(50, filled), 20),
 			notes: long,
 			length: nullable(strict({ min: between(1, 366), max: between(1, 366) })),
-			sample: flag
+			sample: flag,
+			picture: pictureOrNone
 		})
 	}),
 	set_dates: strict({ type: exactly('set_dates'), start: nullable(date), end: nullable(date), move_days: flag }),

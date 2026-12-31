@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import Picture from '#lib/life/Picture.svelte';
 	import { refreshAll } from '$app/navigation';
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import { counted } from '#lib/ui/text.js';
@@ -58,7 +59,15 @@
 	/** Everything that is older than it should be, in one line. */
 	const readings = $derived([...data.data, data.taskAge, ...(data.nightly ? [data.nightly.age] : [])]);
 	const old = $derived(readings.filter(({ state }) => state === 'old'));
-	let sources: HTMLDetailsElement;
+	const lateBackup = (stamp: number | null, days: number) => stamp === null || stamp > now || now - stamp > days * 86_400_000;
+	/** Machines that are fine wait in one line at the end. Anything failed, old or unknown shows them. */
+	const trouble = $derived(
+		(!!data.nightly && (data.nightly.failed.length > 0 || data.nightly.age.state !== 'ok')) ||
+			(!!data.health && (!reported || !!report?.failures || report!.services.some(({ state }) => state !== 'active') || data.health.backups.some(({ stamp, days }) => lateBackup(stamp, days))))
+	);
+	const shownTasks = $derived(data.tasks?.slice(0, TASKS) ?? []);
+	/** The step of a goal is a task too, so it never shows twice. */
+	const goal = $derived(data.goal && !shownTasks.some(({ href }) => href === data.goal!.step.href) ? data.goal : null);
 	const agenda = new Agenda();
 	$effect(() => {
 		if (visibility !== 'visible') return;
@@ -67,6 +76,8 @@
 	});
 	const events = $derived((agenda.schedule?.days ?? []).flatMap((day) => agenda.events(day)));
 	const first = $derived(moments(current?.today?.next, events, now)[0]);
+	/** A page has one large picture: on what comes next when that is a stop of the trip, else on the trip. */
+	const leads = $derived(first?.kind === 'stop');
 	/** Only a complete calendar can say when the day is free. */
 	const rest = $derived.by(() => {
 		const day = agenda.schedule?.days.find(({ date }) => date === today);
@@ -87,6 +98,60 @@
 <svelte:head><title>Home · Sjel</title></svelte:head>
 <svelte:document bind:visibilityState={visibility} />
 
+{#snippet machines()}
+	<ul class="rows" role="list">
+		{#if report?.machine && reported}
+			{const { name, temperature, load, memory } = $derived(report.machine)}
+			<li>
+				<span class="name">{name}</span>
+				<p class="facts number">
+					{#if temperature !== null}<span>{Math.round(temperature)} °C</span>{/if}
+					{#if load !== null}<span>Load {load.toFixed(1)}</span>{/if}
+					{#if memory}<span>{(memory.used / 1024).toFixed(1)} of {(memory.total / 1024).toFixed(1)} GB memory</span>{/if}
+				</p>
+			</li>
+		{/if}
+		{#if data.nightly}
+			{const { failed, age } = $derived(data.nightly)}
+			<li id="nightly">
+				<div class="line"><span class="name">Nightly checks</span><span class="muted small">{age.age}</span></div>
+				{#if age.state === 'old'}<p class="state">Out of date</p>{/if}
+				{#if failed.length}
+					<p class="state">Failed · {failed.join(', ')}</p>
+					<p class="small">Run <code>shell/gate-log</code> on the Mac for the history.</p>
+				{:else if age.state === 'ok'}<p class="muted small">All passed</p>{/if}
+			</li>
+		{/if}
+		{#if data.health}
+			{#if report && reported}
+				{const down = $derived(report.services.filter(({ state }) => state !== 'active'))}
+				{#if report.failures}<li class="line"><span>{counted(report.failures, 'failed unit')}</span><span class="muted small">{formatAge(report.at, now)}</span></li>{/if}
+				{#each down as service (service.name)}
+					<li class="line"><span>{service.name}</span><span class="state">{service.state}</span></li>
+				{/each}
+				{#if report.services.length > down.length}
+					<li>
+						<details>
+							<summary>{counted(report.services.length - down.length, 'service')} active</summary>
+							<p class="muted small">{report.services.filter((s) => !down.includes(s)).map(({ name }) => name).join(', ')}</p>
+						</details>
+					</li>
+				{/if}
+			{:else}
+				<li class="state">Service status {report ? 'out of date' : 'unavailable'}</li>
+			{/if}
+			{#each data.health.backups as { label, stamp, days }}
+				{const known = $derived(stamp !== null && stamp <= now)}
+				{const late = $derived(known && lateBackup(stamp, days))}
+				<li class="line">
+					<span>{label}</span>
+					<span class={['small', late || !known ? 'state' : 'muted']}>{late ? 'Old · ' : ''}{known && stamp !== null ? formatAge(stamp, now) : 'Unknown'}</span>
+				</li>
+			{/each}
+		{/if}
+	</ul>
+{/snippet}
+
 <header data-wide>
 	<h1>{longDay(today)}</h1>
 	<p class="rest">{rest}</p>
@@ -95,9 +160,6 @@
 			Not known now:
 			{#each unknown as { name, href, why }, i (name + why)}{i ? '; ' : ''}<a {href}>{name}</a>, {why}{/each}.
 		</p>
-	{/if}
-	{#if old.length}
-		<p class="small state">Old data: {old[0]!.label}{old.length > 1 ? ` and ${old.length - 1} more` : ''}, {old[0]!.age}. <a href="#data" onclick={() => (sources.open = true)}>Show the sources</a></p>
 	{/if}
 	{#if data.security?.gap}<p class="notice">{data.security.gap}</p>{/if}
 </header>
@@ -122,75 +184,34 @@
 			{#if data.tasks}<span class="muted small">{data.taskAge.age}</span>{/if}
 		</div>
 		<TaskRows
-			tasks={data.tasks?.slice(0, TASKS) ?? []}
+			tasks={shownTasks}
 			rest={data.tasks?.slice(TASKS)}
 			empty={data.tasks ? 'No open tasks.' : `${STATES[data.taskAge.state] || 'Not known'}.`}
 		/>
+		{#if goal}
+			<a class="goal" href="/life/goals/{encodeURIComponent(goal.id)}">
+				<span class="thumb"><Picture id={goal.picture} /></span>
+				<span><b>{goal.step.name}</b><span class="muted small">{goal.name}</span></span>
+			</a>
+		{/if}
 	</section>
-	<section class="panel trip"><Trip trip={current ?? null} readable={!!data.trips} {now} /></section>
+	<section class="panel trip"><Trip trip={current ?? null} readable={!!data.trips} {now} pictured={!leads} /></section>
 
-	{#if data.health || data.nightly}
-		<section class="panel machines">
-			<h2>Machines</h2>
-			<ul class="rows" role="list">
-				{#if report?.machine && reported}
-					{const { name, temperature, load, memory } = $derived(report.machine)}
-					<li>
-						<span class="name">{name}</span>
-						<p class="facts number">
-							{#if temperature !== null}<span>{Math.round(temperature)} °C</span>{/if}
-							{#if load !== null}<span>Load {load.toFixed(1)}</span>{/if}
-							{#if memory}<span>{(memory.used / 1024).toFixed(1)} of {(memory.total / 1024).toFixed(1)} GB memory</span>{/if}
-						</p>
-					</li>
-				{/if}
-				{#if data.nightly}
-					{const { failed, age } = $derived(data.nightly)}
-					<li id="nightly">
-						<div class="line"><span class="name">Nightly checks</span><span class="muted small">{age.age}</span></div>
-						{#if age.state === 'old'}<p class="state">Out of date</p>{/if}
-						{#if failed.length}
-							<p class="state">Failed · {failed.join(', ')}</p>
-							<p class="small">Run <code>shell/gate-log</code> on the Mac for the history.</p>
-						{:else if age.state === 'ok'}<p class="muted small">All passed</p>{/if}
-					</li>
-				{/if}
-				{#if data.health}
-					{#if report && reported}
-						{const down = $derived(report.services.filter(({ state }) => state !== 'active'))}
-						{#if report.failures}<li class="line"><span>{counted(report.failures, 'failed unit')}</span><span class="muted small">{formatAge(report.at, now)}</span></li>{/if}
-						{#each down as service (service.name)}
-							<li class="line"><span>{service.name}</span><span class="state">{service.state}</span></li>
-						{/each}
-						{#if report.services.length > down.length}
-							<li>
-								<details>
-									<summary>{counted(report.services.length - down.length, 'service')} active</summary>
-									<p class="muted small">{report.services.filter((s) => !down.includes(s)).map(({ name }) => name).join(', ')}</p>
-								</details>
-							</li>
-						{/if}
-					{:else}
-						<li class="state">Service status {report ? 'out of date' : 'unavailable'}</li>
-					{/if}
-					{#each data.health.backups as { label, stamp, days }}
-						{const known = $derived(stamp !== null && stamp <= now)}
-						{const late = $derived(stamp !== null && now - stamp > days * 86400000)}
-						<li class="line">
-							<span>{label}</span>
-							<span class={['small', late || !known ? 'state' : 'muted']}>{late ? 'Old · ' : ''}{known && stamp !== null ? formatAge(stamp, now) : 'Unknown'}</span>
-						</li>
-					{/each}
-				{/if}
-			</ul>
-		</section>
-	{/if}
+	{#if trouble}<section class="panel machines"><h2>Machines</h2>{@render machines()}</section>{/if}
 </div>
 
 <footer>
 	{#if updates}<p class="muted small">{updates} <a href="/security#projects">Show the updates</a></p>{/if}
-	<details id="data" bind:this={sources}>
-		<summary class="muted small">{fresh ? 'Data from the Mac is up to date' : 'Data from the Mac'}</summary>
+	{#if (data.health || data.nightly) && !trouble}
+		<details>
+			<summary class="muted small">Machines and checks are fine</summary>
+			{@render machines()}
+		</details>
+	{/if}
+	<details>
+		<summary class={['small', old.length ? 'state' : 'muted']}>
+			{#if old.length}Old data: {old[0]!.label}{old.length > 1 ? ` and ${old.length - 1} more` : ''}, {old[0]!.age}{:else}{fresh ? 'Data from the Mac is up to date' : 'Data from the Mac'}{/if}
+		</summary>
 		<ul class="rows" role="list">
 			{#each readings as source (source.name)}
 				<li class="row">
@@ -249,6 +270,33 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+	.goal {
+		display: flex;
+		align-items: center;
+		gap: 0.875rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--line);
+		color: inherit;
+		text-decoration: none;
+	}
+	.goal > span:last-child {
+		display: grid;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.goal b {
+		font-weight: 560;
+	}
+	.goal:hover b {
+		color: var(--accent);
+	}
+	.thumb {
+		position: relative;
+		flex: none;
+		width: 2.875rem;
+		height: 2.875rem;
+		border-radius: 0.875rem;
 	}
 	h2 a {
 		color: inherit;

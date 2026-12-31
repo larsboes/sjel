@@ -16,7 +16,7 @@ The look that the owner wants for the iPhone and the Mac. The [vision](Vision.md
 
 Minimal, glassy, calm and high quality. The app looks almost empty until something matters, and then shows exactly that.
 Beauty is a reason of its own. A lovely element may stay although it has no other use.
-The web pages have a strong sky and clear cards, so the colour shows through. A page leads with a picture where one exists, as Life does. Open: which other pages follow (life board (private notes)).
+The web pages have a strong sky and clear cards, so the colour shows through. A page leads with a picture where one exists, as Life, Home and Trips do. A page has one large picture. Open: whether Gear, Tasks and Projects follow (life board (private notes)).
 
 ## Show what is needed
 

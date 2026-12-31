@@ -160,6 +160,8 @@ export type Plan = {
 	questions: Question[];
 	/** An example that came with the app. The owner can keep it as a trip of their own. */
 	sample: boolean;
+	/** The ID of a stored picture, or an empty text. It leads the list of trips and Home. */
+	picture: string;
 	custom: Custom;
 };
 
@@ -233,6 +235,8 @@ export type TripSummary = {
 	windows: Window[];
 	length: Length | null;
 	sample: boolean;
+	/** The ID of a stored picture, or an empty text. */
+	picture: string;
 	/** Avoid offering a train shortcut to a hidden shortlist. */
 	ideasHidden?: boolean;
 	/** A newer release wrote it, so this one cannot open it. */
@@ -250,7 +254,7 @@ export type BookingTrip = Pick<TripSummary, 'id' | 'title' | 'timezone'> & {
 };
 
 export type TripChanges = Partial<
-	Pick<Plan, 'title' | 'status' | 'timezone' | 'currency' | 'budget_minor' | 'types' | 'notes' | 'length' | 'sample'>
+	Pick<Plan, 'title' | 'status' | 'timezone' | 'currency' | 'budget_minor' | 'types' | 'notes' | 'length' | 'sample' | 'picture'>
 >;
 export type ItemChanges = Partial<Omit<Item, 'id'>>;
 
@@ -384,6 +388,7 @@ export function blankPlan(changes: Partial<Plan> & Pick<Plan, 'title' | 'timezon
 		shortlist: [],
 		questions: [],
 		sample: false,
+		picture: '',
 		custom: blankCustom(),
 		...changes
 	};

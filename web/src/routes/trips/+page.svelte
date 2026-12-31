@@ -2,10 +2,12 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import Picture from '#lib/life/Picture.svelte';
 	import { phaseOf, pickCurrent } from '#lib/trips/insights.js';
 	import type { TripSummary } from '#lib/trips/model.js';
 	import { lengthText, windowsText } from '#lib/trips/possible.js';
 	import { formatRange } from '#lib/trips/time.js';
+	import Icon from '#lib/trips/ui/Icon.svelte';
 	import NewTrip from '#lib/trips/ui/NewTrip.svelte';
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import { send } from '#lib/trips/ui/planner.svelte.js';
@@ -14,6 +16,7 @@
 
 	let { data } = $props();
 	let creates = $state(false);
+	let menu: HTMLElement;
 	onMount(keepCopy);
 	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
 	$effect(() => {
@@ -46,34 +49,46 @@
 			error = (problem as Error).message;
 		}
 	}
+	/** The shortest way to compare is beside the trips that are still open. */
+	const comparesAt = $derived(known.length < 2 ? '' : ideas.length ? 'ideas' : coming.length ? 'coming' : 'past');
 	const href = (trip: TripSummary) => `/trips/${encodeURIComponent(trip.id)}`;
 </script>
 
 <svelte:head><title>Trips · Sjel</title></svelte:head>
 
+{#snippet head(title: string, id: string)}
+	<div class="line"><h2>{title}</h2>{#if comparesAt === id}<a href="/trips/compare">Compare</a>{/if}</div>
+{/snippet}
+
 {#snippet list(trips: TripSummary[])}
+	{const pictured = $derived(trips.some((trip) => trip.picture))}
 	<ul class="rows" role="list">
 		{#each trips as trip (trip.id)}
-			<li class="row opens">
-				<a class="name" href={href(trip)}>{trip.title}</a>
-				<span class="facts">
-					<span>{when(trip)}</span>
-					{#if trip.status === 'cancelled'}<span>Cancelled</span>{/if}
-					{#if trip.sample}<span>Sample</span>{/if}
-					{#if trip.home === 'vault'}<span>Vault</span>{/if}
-				</span>
+			<li class="opens trip">
+				{#if pictured}<div class="thumb"><Picture id={trip.picture} /></div>{/if}
+				<div class="row">
+					<a class="name" href={href(trip)}>{trip.title}</a>
+					<span class="facts">
+						<span>{when(trip)}</span>
+						{#if trip.status === 'cancelled'}<span>Cancelled</span>{/if}
+						{#if trip.sample}<span>Sample</span>{/if}
+						{#if trip.home === 'vault'}<span>Vault</span>{/if}
+					</span>
+				</div>
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
-<div class="head">
+<div class="page-head">
 	<h1>Trips</h1>
-	<a class="button" data-sveltekit-reload href="/explore/map">Travel map</a>
-	<a class="trains" href="/journeys">{data.trains ? 'Trains' : 'Add a train'}</a>
 	<div class="actions">
-		{#if known.length > 1}<a class="button" href="/trips/compare">Compare</a>{/if}
-		<button type="button" class="button primary" onclick={() => (creates = true)}>New trip</button>
+		<a class="button icon" data-sveltekit-reload href="/explore/map" aria-label="Travel map"><Icon name="activity" /></a>
+		<button type="button" class="button primary icon" aria-label="Add" popovertarget="add"><Icon name="plus" /></button>
+		<div id="add" popover="auto" class="glass" bind:this={menu}>
+			<button type="button" onclick={() => { menu.hidePopover(); creates = true; }}><Icon name="plus" />New trip</button>
+			<a href="/journeys"><Icon name="transport" />{data.trains ? 'Trains' : 'Add a train'}</a>
+		</div>
 	</div>
 </div>
 
@@ -83,15 +98,18 @@
 {#if error}<p class="problem" role="alert">{error}</p>{/if}
 {#if first}
 	{const phase = $derived(phaseOf(first, data.now))}
-	<a class="first" href={href(first)}>
-		<span class="when">{phase.text}</span>
-		<span class="title">{first.title}</span>
-		<span class="days">{formatRange(first.start, first.end)} · {counted(first.days, 'day')}</span>
+	<a class={['first', { pictured: first.picture }]} href={href(first)}>
+		{#if first.picture}<Picture id={first.picture} large />{/if}
+		<span class={{ pane: first.picture }}>
+			<span class="when">{phase.text}</span>
+			<span class="title">{first.title}</span>
+			<span class="days">{formatRange(first.start, first.end)} · {counted(first.days, 'day')}</span>
+		</span>
 	</a>
 {/if}
-{#if coming.length}<section class="block"><h2>Later</h2>{@render list(coming)}</section>{/if}
-{#if ideas.length}<section class="block"><h2>No dates yet</h2>{@render list(ideas)}</section>{/if}
-{#if past.length}<section class="block"><h2>Past</h2>{@render list(past)}</section>{/if}
+{#if coming.length}<section class="block">{@render head('Later', 'coming')}{@render list(coming)}</section>{/if}
+{#if ideas.length}<section class="block">{@render head('No dates yet', 'ideas')}{@render list(ideas)}</section>{/if}
+{#if past.length}<section class="block">{@render head('Past', 'past')}{@render list(past)}</section>{/if}
 {#if newer.length}
 	<section class="block">
 		<h2>Needs a newer version of the app</h2>
@@ -113,21 +131,73 @@
 {#if creates}<Sheet title="New trip" onclose={() => (creates = false)}><NewTrip /></Sheet>{/if}
 
 <style>
-	.head {
+	.actions .primary {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+	/* Below its button. A browser without anchors shows it as a sheet at the lower edge. */
+	[popover] {
+		inset: auto 0.75rem calc(5.5rem + env(safe-area-inset-bottom));
+		width: auto;
+		margin: 0;
+		padding: 0.375rem;
+		border: 0;
+		border-radius: 1.375rem;
+		background: var(--glass-strong);
+		box-shadow: var(--shadow);
+		color: var(--text);
+	}
+	@supports (position-area: block-end) {
+		[popover] {
+			inset: auto;
+			min-width: 12rem;
+			margin-block: 0.5rem;
+			position-area: block-end span-inline-start;
+		}
+	}
+	[popover] > * {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: 2.75rem;
+		padding: 0 1rem 0 0.75rem;
+		border: 0;
+		border-radius: 1rem;
+		background: none;
+		color: inherit;
+		font-weight: 560;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	[popover] > :hover {
+		background: var(--fill);
+	}
+	.line {
+		display: flex;
+		align-items: baseline;
 		justify-content: space-between;
 		gap: 1rem;
 	}
-	.trains {
-		align-content: center;
-		min-height: var(--target);
-		margin-inline-end: auto;
+	.line a {
+		padding-block: 0.75rem;
+		margin-block: -0.75rem;
 	}
-	.actions {
+	.trip {
 		display: flex;
-		gap: 0.5rem;
+		align-items: center;
+		gap: 0.875rem;
+	}
+	.trip > .row {
+		flex: 1;
+		min-width: 0;
+	}
+	.thumb {
+		position: relative;
+		flex: none;
+		width: 2.875rem;
+		height: 2.875rem;
+		border-radius: 0.875rem;
 	}
 	.deleted {
 		display: flex;
@@ -161,6 +231,23 @@
 		color: var(--on-deep);
 		text-decoration: none;
 		transition: scale var(--spring);
+	}
+	.first > span {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.first.pictured {
+		position: relative;
+		align-content: end;
+		min-height: min(24rem, 52svh);
+		padding: 0.75rem;
+		border-radius: 1.875rem;
+		box-shadow: var(--raise);
+		overflow: clip;
+	}
+	.first > .pane {
+		position: relative;
+		padding: 0.875rem 1.125rem 1rem;
 	}
 	.first:active {
 		scale: 0.985;

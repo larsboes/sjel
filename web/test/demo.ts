@@ -228,6 +228,7 @@ const board: [area: string, name: string, picture: string, ratio: number][] = [
 	['travel', 'Quiet above the clouds', 'peaks', 1.25], ['home', 'Warm light, few things', 'cabin', 1.25], ['people', 'Say yes first, then learn how.', '', 0.7],
 	['travel', 'Mornings like this', 'sea', 1.25], ['body', 'Walk before the hard question', 'forest', 1.25], ['home', 'Fewer things, used for longer.', '', 0.7]
 ];
+changeTrip(db, id, { base_revision: readTrip(db, id).revision, summary: 'Picture', operations: [{ type: 'update_trip', changes: { picture: await picture('sea') } }] });
 const spots: Placed[] = tidy(board.map(([area, , , ratio], n) => ({ id: idOf(4, n), area, box: { x: 0, y: 0, ...sizeFor(ratio) } })));
 for (const [n, [area, name, drawn]] of board.entries()) {
 	const { box } = spots.find(({ id }) => id === idOf(4, n))!;
