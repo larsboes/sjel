@@ -301,20 +301,6 @@ const plan = object({
 });
 
 const overview = object({
-	months: optional(
-		list(
-			object({
-				month: text,
-				income: text,
-				spending: text,
-				net: text,
-				savings_rate: optional(nullable(number), null),
-				rows: integer,
-				statement_checked: flag
-			})
-		),
-		[]
-	),
 	categories: optional(
 		list(
 			object({
@@ -337,6 +323,9 @@ const overview = object({
 		[]
 	)
 });
+
+/** The last complete months for the chart. A month without rows is not in the ledger, which is not the same as zero. */
+const year = list(object({ month: text, income: text, spending: text, net: text, rows: integer, statement_checked: flag }));
 
 const allocation = object({
 	as_of: text,
@@ -467,7 +456,8 @@ export const finance = object({
 	overview: optional(nullable(overview), null),
 	rules: optional(nullable(rules), null),
 	month: optional(nullable(month), null),
-	sales: optional(nullable(sales), null)
+	sales: optional(nullable(sales), null),
+	year: optional(nullable(year), null)
 });
 
 export type FinanceSnapshot = Of<typeof finance>;
@@ -478,6 +468,7 @@ export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
 export type FinanceRules = Of<typeof rules>;
 export type FinanceMonth = Of<typeof month>;
 export type FinanceSales = Of<typeof sales>;
+export type FinanceYear = Of<typeof year>;
 export type FinancePolicy = Of<typeof policy>;
 export type GuidePosition = FinanceGuide['positions'][number];
 export type NetWorthPosition = FinanceNetWorth['positions'][number];

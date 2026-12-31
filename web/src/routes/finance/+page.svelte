@@ -11,6 +11,7 @@
 	import { deadline, needsAttention } from '#lib/tax-returns.js';
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
+	import Spending from './Spending.svelte';
 
 	let { data } = $props();
 
@@ -21,6 +22,7 @@
 	const returns = $derived(data.finance?.tax_returns?.returns ?? []);
 	const plan = $derived(data.finance?.plan ?? null);
 	const overview = $derived(data.finance?.overview ?? null);
+	const months = $derived((data.finance?.year ?? []).filter((m) => m.rows));
 
 	const kindParts = $derived.by(() => {
 		if (!netWorth) return [];
@@ -331,27 +333,31 @@
 				</section>
 			{/if}
 
-			{#if overview && (overview.months.length || overview.categories.length)}
+			{#if months.length || overview?.categories.length}
 				<section class="panel block">
 					<h2>Income and spending</h2>
-					{#if overview.months.length}
-						<ul class="rows" role="list">
-							{#each [...overview.months].reverse().slice(0, 6) as m (m.month)}
-								<li class="row">
-									<div>
-										<span class="name">{formatMonth(m.month)}</span>
-										<p class="muted small">{m.statement_checked ? 'Statement checked' : 'Not checked'}</p>
-									</div>
-									<span class="facts number">
-										<span>+{formatEur(m.income)}</span>
-										<span>−{formatEur(m.spending)}</span>
-										<strong>{formatEur(m.net, true)}</strong>
-									</span>
-								</li>
-							{/each}
-						</ul>
+					{#if data.finance.year}<Spending year={data.finance.year} />{/if}
+					{#if months.length}
+						<details>
+							<summary class="small">Months in detail</summary>
+							<ul class="rows" role="list">
+								{#each [...months].reverse() as m (m.month)}
+									<li class="row">
+										<div>
+											<span class="name">{formatMonth(m.month)}</span>
+											<p class="muted small">{m.statement_checked ? 'Statement checked' : 'Not checked'}</p>
+										</div>
+										<span class="facts number">
+											<span>+{formatEur(m.income)}</span>
+											<span>−{formatEur(m.spending)}</span>
+											<strong>{formatEur(m.net, true)}</strong>
+										</span>
+									</li>
+								{/each}
+							</ul>
+						</details>
 					{/if}
-					{#if overview.categories.length}
+					{#if overview?.categories.length}
 						<h3 class="group-title">Top categories</h3>
 						<div class="cat-list">
 							{#each overview.categories.slice(0, 8) as c (c.category)}
@@ -416,6 +422,12 @@
 	.warn {
 		color: var(--warn);
 		font-weight: 550;
+	}
+	summary {
+		width: fit-content;
+		padding-block: 0.5rem;
+		color: var(--muted);
+		cursor: pointer;
 	}
 	.rule-row {
 		display: grid;

@@ -89,12 +89,13 @@ def homelab(source, action, as_json):
     repo = repository()
     key = Path.home() / ".local/state/sjel" / repo
     if action == "status":
-        snapshots = restic("snapshots", "--tag", "sjel-vault", "--latest", "1")
+        snapshots = restic("snapshots", "--tag", "sjel-vault")
         latest = max(snapshots, key=lambda row: row["time"], default=None)
         result = {
             "destination": repo,
             "latest": latest and latest["id"],
             "time": latest and latest["time"],
+            "runs": sorted(row["time"] for row in snapshots),
         }
         print(
             json.dumps(result)

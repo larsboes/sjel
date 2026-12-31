@@ -132,10 +132,22 @@ const finance = {
 		gaps: []
 	},
 	overview: {
-		months: [{ month: '2026-11', income: '3000.00', spending: '2000.00', net: '1000.00', savings_rate: 33.3, rows: 40, statement_checked: true }],
 		categories: [{ category: 'Groceries', monthly_avg: '300.00', total: '900.00', change_pct: null }],
 		upcoming: []
-	}
+	},
+	// Twelve invented months. The ledger starts in the second one.
+	year: [0, 1850, 2100, 1920, 2640, 1780, 2010, 3120, 1690, 1890, 2230, 2000].map((spent, i) => ({
+		month: `${i ? 2026 : 2025}-${String(i || 12).padStart(2, '0')}`, income: '3000.00', spending: `${spent}.00`, net: `${3000 - spent}.00`, rows: spent ? 40 : 0, statement_checked: i > 6
+	}))
+};
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+const backups = {
+	schema_version: 1,
+	generated: daysAgo(0),
+	backups: [
+		{ name: 'Web app', since: daysAgo(40), checked: daysAgo(0), runs: Array.from({ length: 30 }, (_, i) => daysAgo(i)).filter((_, i) => i !== 9) },
+		{ name: 'Vault', since: daysAgo(18), checked: daysAgo(0), runs: Array.from({ length: 19 }, (_, i) => daysAgo(i)).filter((_, i) => i !== 3 && i !== 4) }
+	]
 };
 const machine = {
 	schema_version: 1,
@@ -157,7 +169,7 @@ const storage = {
 		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, backups, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

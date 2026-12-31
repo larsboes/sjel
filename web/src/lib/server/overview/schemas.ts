@@ -8,6 +8,7 @@ import { templates } from './templates.js';
 import { task } from './tasks.js';
 import {
 	exactly,
+	filled,
 	flag,
 	integer,
 	list,
@@ -153,6 +154,11 @@ const stars = object({
 });
 
 const tasks = object({ schema_version: exactly(1), generated: text, tasks: list(task) });
+/** `web/push-snapshots --refresh` sends the times. Before `since` and after `checked` nobody knows whether a backup ran. */
+const backups = object({
+	schema_version: exactly(1), generated: text,
+	backups: list(object({ name: filled, since: nullable(text), checked: nullable(text), runs: list(text) }))
+});
 const nightly = object({ schema_version: exactly(1), generated: text, failed: list(text) });
 const notes = object({ schema_version: exactly(1), generated: text, notes: list(note) });
 
@@ -195,7 +201,7 @@ const films = object({
 	})), [])
 });
 
-export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, atlas, templates, finance, machine, storage };
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, backups, atlas, templates, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

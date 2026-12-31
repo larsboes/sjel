@@ -70,6 +70,11 @@ struct SleepPlanPanel: View {
                 SjelCard {
                     planRows(now: context.date)
                 }
+                let trend = SleepTrend(history: night.history, health: night.healthNights, now: context.date)
+                if trend.nights.count > 1 {
+                    Text("Last \(SleepTrend.days) nights").font(.headline).accessibilityAddTraits(.isHeader)
+                    SjelCard { SleepTrendChart(trend: trend) }
+                }
             }
         }
         .sheet(isPresented: $showsHistory) { SleepHistorySheet(night: night) }

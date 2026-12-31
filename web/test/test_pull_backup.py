@@ -1,6 +1,7 @@
 """web/pull-backup with a real Restic repository in a temporary folder. `ssh` and `sudo` are stand-ins that
 run the command here, so nothing contacts a node. The passphrase and the data are invented."""
 
+import json
 import os
 import shutil
 import sqlite3
@@ -8,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -108,6 +110,13 @@ class PullBackupTests(unittest.TestCase):
         self.assertEqual(self.log.read_text(), "backup-copied\n")
         self.assertEqual(self.home.stat().st_mode & 0o777, 0o700)
         shutil.rmtree(self.node)
+        known = json.loads(self.main("--status", "--json")[1])
+        made = [p.stat().st_mtime for p in (self.copy / "snapshots").iterdir()]
+        self.assertEqual(
+            [datetime.fromisoformat(at).timestamp() for at in known["runs"]],
+            [int(at) for at in made],
+        )
+        self.assertGreaterEqual(known["checked"], known["runs"][-1])
         code, text = self.main("--test")
         self.assertEqual(code, 0, text)
         self.assertIn("1 tables, 2 rows", text)

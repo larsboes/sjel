@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackupDays from './BackupDays.svelte';
 	import { onMount, untrack } from 'svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { refreshAll } from '$app/navigation';
@@ -153,6 +154,7 @@
 				</li>
 			{/each}
 		{/if}
+		{#if data.backups.length}<li><BackupDays rows={data.backups} {now} /></li>{/if}
 	</ul>
 {/snippet}
 
@@ -206,7 +208,7 @@
 
 <footer>
 	{#if updates}<p class="muted small">{updates} <a href="/security#projects">Show the updates</a></p>{/if}
-	{#if (data.health || data.nightly) && !trouble}
+	{#if (data.health || data.nightly || data.backups.length) && !trouble}
 		<details>
 			<summary class="muted small">Machines and checks are fine</summary>
 			{@render machines()}

@@ -44,6 +44,8 @@ stay on the Mac.
 - **Travel → Wake me** opens the headphone alarm for the tracked booking. Tap the leg to set the timer.
   It uses scheduled arrival, not live delays. Check the output and wake time. An arrival watch needs a separate location choice.
 - **Sleep → Sleep history** opens the records directly from the plan.
+- **Sleep → Last 30 nights** shows the hours of each night and the average. Tap a bar to read its night.
+  Apple Health wins over Sjel's own log. Naps do not count, and a night without a record has no bar.
 
 ## Today
 

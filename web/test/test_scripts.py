@@ -515,6 +515,10 @@ class PushTests(unittest.TestCase):
                     "holdings": ["omit"],
                 }
                 return mock.Mock(stdout=json.dumps(report).encode())
+            if "--months" in command:
+                month = dict.fromkeys(self.push.YEAR, 1) | {"salary": "omit"}
+                report = {"cash_flow": {"months": [month]}}
+                return mock.Mock(stdout=json.dumps(report).encode())
             return mock.Mock(stdout=json.dumps(figures).encode())
 
         sent = self.file.parent / "state/sent"
@@ -529,6 +533,9 @@ class PushTests(unittest.TestCase):
             self.assertEqual(json.loads(body)["broker_returns"], {"points": []})
             for part in ("rules", "month", "sales"):
                 self.assertEqual(json.loads(body)[part], figures)
+            self.assertEqual(
+                json.loads(body)["year"], [dict.fromkeys(self.push.YEAR, 1)]
+            )
             self.assertNotIn(b"omit", body)
             self.assertEqual(check(), ("unchanged", ""))
             figures["total_eur"] = "2.00"
@@ -565,6 +572,10 @@ class PushTests(unittest.TestCase):
             mock.patch.object(self.push, "STATE", self.file.parent),
             mock.patch.object(self.push, "GATES", self.file.parent / "gates.jsonl"),
             mock.patch.object(self.push, "URL_FILE", self.file.parent / "web-url"),
+            mock.patch.object(self.push, "WEB_BACKUP", self.file.parent / "web-backup"),
+            mock.patch.object(
+                self.push, "VAULT_BACKUP", self.file.parent / "vault-backup"
+            ),
             mock.patch.object(
                 self.push, "ATLAS_SETTING", self.file.parent / "atlas-folder"
             ),
@@ -607,6 +618,37 @@ class PushTests(unittest.TestCase):
             send.assert_not_called()
             self.assertEqual(self.run_main("--refresh"), (0, ""))
             send.assert_called_once_with()
+
+    def test_backups_send_only_times_and_leave_out_one_that_does_not_answer(self):
+        today = self.push.datetime.now().astimezone().replace(microsecond=0)
+        old = today - self.push.timedelta(days=100)
+        times = [at.astimezone().isoformat() for at in (old, today)]
+        web = {"checked": times[1], "runs": times}
+
+        def run(command, **_):
+            if "pull-backup" in command[0]:
+                return mock.Mock(stdout=json.dumps(web).encode())
+            raise OSError
+
+        for name in ("web-backup", "vault-backup"):
+            self.file.with_name(name).touch()
+        code, error = self.run_main(
+            self.url, "--refresh", runs=mock.Mock(side_effect=run)
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("backups: no answer from Vault\n", error)
+        sent = [json.loads(r[2]) for r in self.requests if r[0].endswith("/backups")]
+        self.assertEqual(
+            sent[0]["backups"],
+            [
+                {
+                    "name": "Web app",
+                    "since": times[0],
+                    "checked": times[1],
+                    "runs": times[1:],
+                }
+            ],
+        )
 
     def test_nightly_omits_paths_and_test_output_and_skips_partial_runs(self):
         full = {

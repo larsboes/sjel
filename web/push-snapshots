@@ -10,6 +10,7 @@ Without <url> it reads the address from ~/.config/sjel/web-url.
 still sends the last file. The security scan makes decisions.json on its own schedule.
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
+With --refresh it also sends the times of the backups of the web app and the vault.
 It sends the templates from ~/.config/sjel/templates.toml, when that file exists.
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
 Before that it writes the proposed text and next steps that the owner changed in the app into those notes.
@@ -29,7 +30,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -42,6 +43,10 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 # DEFAULT_OUT in security/stack.py and security/stars.py.
 STATE = Path.home() / ".local/state/sjel/security"
 GATES = Path.home() / ".local/state/sjel/build/gates.jsonl"
+# Each file exists only when that backup is set up (web/pull-backup and vault-backup/).
+WEB_BACKUP = Path.home() / "Library/Application Support/Sjel/Web backup/receipt.json"
+VAULT_BACKUP = Path.home() / ".config/sjel/vault-backup.json"
+BACKUP_DAYS = 60
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
 TEMPLATES = Path.home() / ".config/sjel/templates.toml"
 PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
@@ -184,6 +189,63 @@ def push_nightly(url: str, file: Path) -> str:
     return ""
 
 
+def push_backups(url: str) -> str:
+    """Sends only the times of the backups. A backup that does not answer is left out, so the app shows it as unknown."""
+    tools = Path(__file__).resolve().parent
+    sources = (
+        ("Web app", WEB_BACKUP, [str(tools / "pull-backup")]),
+        (
+            "Vault",
+            VAULT_BACKUP,
+            ["python3", str(tools.parent / "vault-backup/snapshots.py")],
+        ),
+    )
+    now = datetime.now().astimezone()
+    rows, silent = [], []
+    for name, setting, command in sources:
+        if not setting.exists():
+            continue
+        action = "--status" if name == "Web app" else "status"
+        try:
+            done = subprocess.run(
+                [*command, action, "--json"],
+                check=True,
+                capture_output=True,
+                timeout=TIMEOUT,
+            )
+            found = json.loads(done.stdout)
+            runs = [datetime.fromisoformat(at).astimezone() for at in found["runs"]]
+            # The vault answers from the node itself, so it knows everything until now.
+            checked = found.get("checked", now.isoformat(timespec="seconds"))
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            silent.append(name)
+            continue
+        first = min(runs, default=None)
+        rows.append(
+            {
+                "name": name,
+                "since": first and first.isoformat(timespec="seconds"),
+                "checked": checked,
+                "runs": [
+                    at.isoformat(timespec="seconds")
+                    for at in runs
+                    if now - at < timedelta(days=BACKUP_DAYS)
+                ],
+            }
+        )
+    error = ""
+    if rows:
+        body = {
+            "schema_version": 1,
+            "generated": now.isoformat(timespec="seconds"),
+            "backups": rows,
+        }
+        error = send_new(url, "backups", json.dumps(body).encode())
+    if silent and not error:
+        error = f"no answer from {' and '.join(silent)}"
+    return error
+
+
 def notes_command(setting: Path) -> list[str]:
     return ["bun", str(Path(__file__).resolve().with_name("notes.ts")), str(setting)]
 
@@ -241,6 +303,10 @@ def allocation_summary(report: dict) -> dict:
     }
 
 
+# What the chart of the last year needs of each month.
+YEAR = ("month", "income", "spending", "net", "rows", "statement_checked")
+
+
 def capture_finance() -> str:
     """Keep local collection independent of upload success. Never log subprocess data."""
     try:
@@ -284,6 +350,7 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "policy": ["policy-check", "--json"],
         "allocation": ["targets", "--json"],
         "overview": ["overview", "--json"],
+        "year": ["overview", "--months", "12", "--json"],
         # After the guide, which fills the cache of prices.
         "rules": ["rules-check", "--json"],
         "month": ["month-plan", "--json"],
@@ -308,7 +375,12 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
                 timeout=TIMEOUT,
             )
             report = json.loads(done.stdout)
-            parts[key] = allocation_summary(report) if key == "allocation" else report
+            if key == "allocation":
+                report = allocation_summary(report)
+            elif key == "year":
+                months = report["cash_flow"]["months"]
+                report = [{name: m[name] for name in YEAR} for m in months]
+            parts[key] = report
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             parts[key] = None
     missing = [key for key, part in parts.items() if part is None]
@@ -582,6 +654,11 @@ def main(argv: list[str] | None = None) -> int:
         if error:
             print(f"nightly: {error}", file=sys.stderr)
             failed = True
+    if args.refresh and (WEB_BACKUP.exists() or VAULT_BACKUP.exists()):
+        error = push_backups(args.url)
+        failed |= bool(error)
+        if error:
+            print(f"backups: {error}", file=sys.stderr)
     if ATLAS_SETTING.exists():
         error = push_atlas(args.url, ATLAS_SETTING)
         failed |= bool(error)

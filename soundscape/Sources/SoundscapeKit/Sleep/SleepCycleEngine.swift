@@ -249,6 +249,8 @@ public final class SleepCycleController {
     /// False while the saved history exists but cannot be read. `history` then has only the nights since the launch.
     @ObservationIgnored private var historyIsLoaded = false
     public private(set) var healthStatus: String?
+    /// The nights of Apple Health since the last sync. Empty until then, and on the Mac.
+    public private(set) var healthNights: [SleepTrend.Night] = []
     /// The first event tomorrow morning, read when the plan panel opens.
     public private(set) var morningEvent: MorningEvent?
     public private(set) var calendarStatus: String?
@@ -611,6 +613,7 @@ public final class SleepCycleController {
             return
         }
         let nights = await reader.nights(days: 30)
+        healthNights = SleepTrend.nights(nights)
         profile = SleepProfile.estimate(from: nights)
         history = NightCalibration.annotate(history, with: nights)
         for index in history.indices.prefix(14) where history[index].needsHeartRise {

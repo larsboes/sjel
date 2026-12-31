@@ -137,6 +137,9 @@ Review skipped goals and any change of accounts before saving. Archiving hides a
 The page recommends nothing and has no button for an order. A copy older than a day calls no rule fine and shows no amount ([own-plan.ts](src/lib/server/finance/own-plan.ts)).
 Change a rule on the Mac. The page shows it after the next upload. `SJEL_DEMO_PLAN=1 bun run demo` shows the page with a complete policy.
 
+**Income and spending** shows what each of the last 12 months cost, with the monthly average as a line. A running month is not in it.
+A month without rows in the ledger has no bar. **Months in detail** lists income and spending of each.
+
 **Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
 This part of the snapshot carries only class weights, differences, coverage and cost totals.
 Missing classifications hide the overall difference. Partial cost coverage hides the full cost rate.
@@ -179,6 +182,9 @@ Run `SJEL_DEMO_CALENDAR=1 bun test/serve.ts <demo folder>` for invented events i
 
 The read-only `SJEL_STATUS_DIR` holds the node status and backup markers. Home hides its states and figures after five minutes.
 **Machines** shows the temperature, load and memory of the node when its `status.json` has `node`, `cpu` and `memory`. No other machine has a source.
+Below them, one mark for each of the last 30 days shows whether the web app and the vault had a backup.
+The times come from `web/pull-backup --status --json` and [`vault-backup/snapshots.py`](../vault-backup/snapshots.py), which only `web/push-snapshots --refresh` reads.
+A day after the last look at the backups is unknown, not missed ([backups.ts](src/lib/server/overview/backups.ts)).
 Missing backup evidence is unknown. The age warnings match the node’s USB and Mac copy thresholds.
 The status of the reader process does not prove that the owner has signed in.
 

@@ -5,7 +5,7 @@
 """Keep a second copy of the web app's encrypted backup on this Mac.
 
 Usage: web/pull-backup [--now]     copy the new files and check them. Without --now only when the last copy is old
-       web/pull-backup --status    show the last copy
+       web/pull-backup --status    show the last copy. With --json also the time of each backup that the node made
        web/pull-backup --test      restore the newest backup from this copy, check it and delete the result
 
 The node makes the Restic backup each night. This Mac holds only encrypted files and no key.
@@ -219,6 +219,21 @@ def status() -> str:
     return f"Copied: {when('copied')}\nRestore tested: {when('tested')}\nSize: {size / 1e6:.1f} MB"
 
 
+def runs() -> dict[str, object]:
+    """The time of each backup. The copy keeps the snapshots that the node has removed, with their times.
+    Nothing is known about the time after `checked`."""
+
+    def stamp(at: float) -> str:
+        return dt.datetime.fromtimestamp(at, dt.UTC).isoformat(timespec="seconds")
+
+    copied = read_receipt().get("copied")
+    made = (p.stat().st_mtime for p in (HOME / "restic/snapshots").glob("*"))
+    return {
+        "checked": stamp(copied) if copied else None,
+        "runs": [stamp(at) for at in sorted(made)],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -226,9 +241,12 @@ def main(argv: list[str] | None = None) -> int:
     action = parser.add_mutually_exclusive_group()
     for name in ("--now", "--status", "--test"):
         action.add_argument(name, action="store_true")
+    parser.add_argument("--json", action="store_true", help="With --status, as JSON")
     args = parser.parse_args(argv)
+    if args.json and not args.status:
+        parser.error("--json needs --status")
     if args.status:
-        print(status())
+        print(json.dumps(runs()) if args.json else status())
         return 0
     if not (args.now or args.test):
         if time.time() - read_receipt().get("copied", 0) < PULL_HOURS * 3600:

@@ -196,13 +196,6 @@ struct SleepHistorySheet: View {
     @State private var archive: [SleepCycleArchive.Session] = []
     @State private var archiveFailed = false
 
-    private var recentDurationPoints: [(index: Int, label: String, hours: Double)] {
-        night.history.prefix(14).reversed().enumerated().map { idx, record in
-            let label = record.bedtime.formatted(.dateTime.weekday(.abbreviated))
-            return (idx, label, record.sleptHours)
-        }
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -218,31 +211,9 @@ struct SleepHistorySheet: View {
                     LabeledContent("Early wake", value: night.allowEarlyWake ? "On (movement / wrist)" : "Off (calibrated)")
                 }
 
-                if recentDurationPoints.count >= 2 {
-                    Section("Recent Duration") {
-                        Chart(recentDurationPoints, id: \.index) { item in
-                            BarMark(
-                                x: .value("Night", item.index),
-                                y: .value("Hours", item.hours)
-                            )
-                            .foregroundStyle(nightAccent.gradient)
-                            .cornerRadius(4)
-                        }
-                        .chartXAxis(.hidden)
-                        .chartYAxis {
-                            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                                AxisGridLine()
-                                AxisValueLabel {
-                                    if let h = value.as(Double.self) {
-                                        Text("\(Int(h.rounded()))h")
-                                            .font(.caption2)
-                                    }
-                                }
-                            }
-                        }
-                        .frame(height: 110)
-                        .padding(.vertical, 4)
-                    }
+                let trend = SleepTrend(history: night.history, health: night.healthNights)
+                if trend.nights.count > 1 {
+                    Section("Last \(SleepTrend.days) Nights") { SleepTrendChart(trend: trend).padding(.vertical, 4) }
                 }
 
                 Section("Recent Sessions") {
