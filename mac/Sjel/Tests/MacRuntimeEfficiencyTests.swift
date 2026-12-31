@@ -11,38 +11,28 @@ struct MacRuntimeEfficiencyTests {
 
         // Initial check always runs so any leftover paused state is reconciled.
         #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: false, thermal: .nominal, power: ac,
-            lastPausedCount: 0, lastThermal: nil, lastPower: nil
+            hasCheckedOnce: false, power: ac,
+            lastPausedCount: 0, lastPower: nil
         ))
-        // Idle steady-state nominal + AC + nothing paused skips Python spawn.
+        // Idle steady-state on AC + nothing paused skips Python spawn.
         #expect(!HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .nominal, power: ac,
-            lastPausedCount: 0, lastThermal: .nominal, lastPower: ac
-        ))
-        // Non-nominal thermal always runs.
-        #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .fair, power: ac,
-            lastPausedCount: 0, lastThermal: .nominal, lastPower: ac
+            hasCheckedOnce: true, power: ac,
+            lastPausedCount: 0, lastPower: ac
         ))
         // On battery runs (for heavy processes & charge thresholds).
         #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .nominal, power: battery,
-            lastPausedCount: 0, lastThermal: .nominal, lastPower: ac
+            hasCheckedOnce: true, power: battery,
+            lastPausedCount: 0, lastPower: ac
         ))
         // Transition from battery back to AC runs to clear state.
         #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .nominal, power: ac,
-            lastPausedCount: 0, lastThermal: .nominal, lastPower: battery
-        ))
-        // Transition from elevated thermal back to nominal runs.
-        #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .nominal, power: ac,
-            lastPausedCount: 0, lastThermal: .serious, lastPower: ac
+            hasCheckedOnce: true, power: ac,
+            lastPausedCount: 0, lastPower: battery
         ))
         // Active paused processes always reconcile until resumed.
         #expect(HardwareGuard.shouldReconcile(
-            hasCheckedOnce: true, thermal: .nominal, power: ac,
-            lastPausedCount: 2, lastThermal: .nominal, lastPower: ac
+            hasCheckedOnce: true, power: ac,
+            lastPausedCount: 2, lastPower: ac
         ))
     }
 

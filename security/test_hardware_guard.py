@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import _test_home  # noqa: F401  (first: points HOME at a temp folder)
+import io
 import json
 import signal
+import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from http.client import HTTPConnection
+from pathlib import Path
 from unittest.mock import patch
 
 import hardware_guard as guard
@@ -59,12 +63,10 @@ class Recorder:
         return {p for p, s in self.calls if s == sig}
 
 
-def run(
-    thermal="nominal", battery=False, charge=100, state=None, rows=None, self_pid=41
-):
+def run(battery=False, charge=100, state=None, rows=None, self_pid=41):
     send = Recorder()
     new_state, report = guard.reconcile(
-        rows or table(), thermal, battery, charge, state or {}, self_pid, NOW, send
+        rows or table(), battery, charge, state or {}, self_pid, NOW, send
     )
     return new_state, report, send
 
@@ -205,29 +207,17 @@ class SampleTest(unittest.TestCase):
 
 
 class DecideTest(unittest.TestCase):
-    def test_cool_on_ac_pauses_nothing(self) -> None:
-        self.assertEqual(guard.decide("nominal", False, 100, {}).groups, set())
+    def test_on_ac_pauses_nothing(self) -> None:
+        self.assertEqual(guard.decide(False, 100, {}).groups, set())
 
     def test_on_battery_pauses_heavy_only(self) -> None:
-        self.assertEqual(guard.decide("nominal", True, 80, {}).groups, {"heavy"})
-
-    def test_hot_pauses_everything(self) -> None:
-        self.assertEqual(
-            guard.decide("serious", False, 100, {}).groups, {"heavy", "agent"}
-        )
-
-    def test_fair_keeps_a_hot_pause_until_nominal(self) -> None:
-        self.assertTrue(guard.decide("fair", False, 100, {"hot": True}).hot)
-        self.assertFalse(guard.decide("fair", False, 100, {}).hot)
-        self.assertFalse(guard.decide("nominal", False, 100, {"hot": True}).hot)
+        self.assertEqual(guard.decide(True, 80, {}).groups, {"heavy"})
 
     def test_low_battery_pauses_everything_with_hysteresis(self) -> None:
-        self.assertEqual(
-            guard.decide("nominal", True, 29, {}).groups, {"heavy", "agent"}
-        )
-        self.assertTrue(guard.decide("nominal", True, 33, {"low": True}).low)
-        self.assertFalse(guard.decide("nominal", True, 35, {"low": True}).low)
-        self.assertFalse(guard.decide("nominal", False, 10, {"low": True}).low)
+        self.assertEqual(guard.decide(True, 29, {}).groups, {"heavy", "agent"})
+        self.assertTrue(guard.decide(True, 33, {"low": True}).low)
+        self.assertFalse(guard.decide(True, 35, {"low": True}).low)
+        self.assertFalse(guard.decide(False, 10, {"low": True}).low)
 
 
 class ReconcileTest(unittest.TestCase):
@@ -237,8 +227,10 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(report["newly_paused"], 3)
         self.assertEqual({p["pid"] for p in state["paused"]}, {11, 20, 21})
 
-    def test_hot_pauses_agent_tree_but_not_macos_or_sjel_or_callers(self) -> None:
-        _, _, send = run(thermal="critical")
+    def test_low_battery_pauses_agent_tree_but_not_macos_or_sjel_or_callers(
+        self,
+    ) -> None:
+        _, _, send = run(battery=True, charge=20)
         stopped = send.pids(signal.SIGSTOP)
         self.assertTrue({31, 32}.issubset(stopped))
         self.assertNotIn(33, stopped)  # macOS program
@@ -246,7 +238,7 @@ class ReconcileTest(unittest.TestCase):
         self.assertNotIn(41, stopped)  # the guard
 
     def test_guard_never_pauses_its_own_agent_shell(self) -> None:
-        _, _, send = run(thermal="serious", self_pid=32)
+        _, _, send = run(battery=True, charge=20, self_pid=32)
         stopped = send.pids(signal.SIGSTOP)
         self.assertNotIn(31, stopped)
         self.assertNotIn(32, stopped)
@@ -264,6 +256,25 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(new_state["paused"], [])
         self.assertEqual(report["resumed"], 3)
 
+    def test_ac_resumes_a_heat_pause_of_an_earlier_version(self) -> None:
+        state, _, _ = run(battery=True, charge=20)
+        new_state, _, send = run(state={**state, "hot": True, "low": False})
+        self.assertTrue({31, 32}.issubset(send.pids(signal.SIGCONT)))
+        self.assertEqual(new_state["paused"], [])
+
+    def test_heat_from_an_older_app_pauses_nothing(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(guard.services, "live_process_rows", return_value=table()),
+            patch.object(guard.os, "kill") as kill,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            command = "reconcile --thermal critical --power ac --charge 100"
+            state = str(Path(folder) / "state.json")
+            self.assertEqual(guard.main(["--state", state, *command.split()]), 0)
+        kill.assert_not_called()
+        self.assertEqual(json.loads(out.getvalue())["paused"], 0)
+
     def test_reused_pid_is_not_resumed(self) -> None:
         state, _, _ = run(battery=True, charge=80)
         rows = table()
@@ -272,7 +283,7 @@ class ReconcileTest(unittest.TestCase):
         self.assertNotIn(11, send.pids(signal.SIGCONT))
 
     def test_release_resumes_everything(self) -> None:
-        state, _, _ = run(thermal="serious")
+        state, _, _ = run(battery=True, charge=20)
         send = Recorder()
         report = guard.release(table(), state, NOW, send)
         self.assertEqual(send.pids(signal.SIGCONT), {p["pid"] for p in state["paused"]})

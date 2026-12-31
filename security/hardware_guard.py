@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Pause guarded background work while the Mac runs hot or on battery, and resume it after.
+"""Pause guarded background work while the Mac runs on battery, and resume it after.
 
-Sjel for Mac reports the thermal state and the power source and calls `reconcile`. This
+macOS manages the temperature, so heat pauses nothing.
+Sjel for Mac reports the power source and calls `reconcile`. This
 script decides which process trees to pause and sends SIGSTOP or SIGCONT. It records each
 process it paused, so it resumes only those, and only while the PID still names the same
 process. `release` resumes everything it paused; Sjel calls it when it quits.
@@ -28,8 +29,6 @@ STATE_FILE = (
     Path.home() / "Library" / "Application Support" / "Sjel" / "hardware-guard.json"
 )
 
-HOT_STATES = ("serious", "critical")  # pause at these thermal states
-COOL_STATE = "nominal"  # resume only here; "fair" keeps the current decision
 LOW_CHARGE = 30  # percent on battery: below it, every group pauses
 RESUME_CHARGE = 35  # percent on battery: a low-charge pause ends at or above it
 START_TOLERANCE = 3  # seconds: a recorded start time still names the same process
@@ -40,7 +39,7 @@ class Rule:
     """A process tree the guard may pause: the root matches `root`, descendants follow."""
 
     name: str
-    group: str  # heavy: pauses on battery and when hot. agent: pauses when hot or low.
+    group: str  # heavy: pauses on battery. agent: pauses only at a low charge.
     root: str  # regex searched in the root process's full command line
 
 
@@ -57,31 +56,24 @@ RULES = (
 @dataclass
 class Decision:
     groups: set[str]
-    hot: bool
     low: bool
     reasons: list[str]
 
 
-def decide(
-    thermal: str, on_battery: bool, charge: int, previous: dict[str, Any]
-) -> Decision:
-    """Which groups to pause. Hot and low-charge pauses hold until clearly over."""
-    hot = thermal in HOT_STATES or (bool(previous.get("hot")) and thermal != COOL_STATE)
+def decide(on_battery: bool, charge: int, previous: dict[str, Any]) -> Decision:
+    """Which groups to pause. A low-charge pause holds until clearly over."""
     low = on_battery and (
         charge < LOW_CHARGE or (bool(previous.get("low")) and charge < RESUME_CHARGE)
     )
     groups: set[str] = set()
     reasons: list[str] = []
-    if hot:
-        groups |= {"heavy", "agent"}
-        reasons.append(f"thermal state {thermal}")
     if low:
         groups |= {"heavy", "agent"}
         reasons.append(f"battery at {charge}%")
     elif on_battery:
         groups.add("heavy")
         reasons.append("on battery")
-    return Decision(groups, hot, low, reasons)
+    return Decision(groups, low, reasons)
 
 
 def _ancestors(rows: dict[int, services.ProcessRow], pid: int) -> set[int]:
@@ -138,7 +130,6 @@ def _signal(send: Callable[[int, int], None], pid: int, sig: int) -> bool:
 
 def reconcile(
     rows: dict[int, services.ProcessRow],
-    thermal: str,
     on_battery: bool,
     charge: int,
     state: dict[str, Any],
@@ -147,7 +138,7 @@ def reconcile(
     send: Callable[[int, int], None] = os.kill,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Bring the paused set in line with the decision. Returns (new state, report)."""
-    decision = decide(thermal, on_battery, charge, state)
+    decision = decide(on_battery, charge, state)
     wanted = find_targets(rows, decision.groups, self_pid)
     recorded = {int(p["pid"]): p for p in state.get("paused", [])}
 
@@ -177,7 +168,6 @@ def reconcile(
         )
 
     new_state = {
-        "hot": decision.hot,
         "low": decision.low,
         "reasons": decision.reasons,
         "paused": paused,
@@ -235,9 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     p_rec = sub.add_parser(
         "reconcile", help="pause or resume to match the current conditions"
     )
-    p_rec.add_argument(
-        "--thermal", required=True, choices=["nominal", "fair", "serious", "critical"]
-    )
+    # Ignored. Installed apps up to v2026.12.31 still send it.
+    p_rec.add_argument("--thermal", help=argparse.SUPPRESS)
     p_rec.add_argument("--power", required=True, choices=["ac", "battery"])
     p_rec.add_argument(
         "--charge", type=int, required=True, help="battery percent; 100 without one"
@@ -279,12 +268,11 @@ def main(argv: list[str] | None = None) -> int:
         report = release(rows, state, now)
         _save_state(
             args.state,
-            {"hot": False, "low": False, "reasons": [], "paused": [], "updated": now},
+            {"low": False, "reasons": [], "paused": [], "updated": now},
         )
     else:
         new_state, report = reconcile(
             rows,
-            args.thermal,
             args.power == "battery",
             args.charge,
             state,

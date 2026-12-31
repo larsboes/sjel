@@ -741,18 +741,17 @@ macOS and Sjel processes. Quit apps in the app itself.
 
 ### Hardware guard
 
-While Sjel runs, it pauses background work when the Mac runs hot or on battery, and resumes it
-afterwards. [`security/hardware_guard.py`](../../security/hardware_guard.py) owns the rules
-(`RULES`, `HOT_STATES`, `LOW_CHARGE`) and sends SIGSTOP and SIGCONT. `HardwareGuard` reports
-the macOS thermal state and the power source on each change and every minute. It skips the check while
-the Mac is cool, on AC power and has nothing paused. It posts a
+While Sjel runs, it pauses background work when the Mac runs on battery, and resumes it
+afterwards. macOS manages the temperature, so heat pauses nothing. [`security/hardware_guard.py`](../../security/hardware_guard.py) owns the rules
+(`RULES`, `LOW_CHARGE`) and sends SIGSTOP and SIGCONT. `HardwareGuard` reports
+the power source on each change and every minute. It skips the check while
+the Mac is on AC power and has nothing paused. It posts a
 notification when it pauses or resumes work.
 
 | Condition | Pauses |
 |---|---|
 | On battery | The local LLM runner (Ollama) and the Music queue worker, with their child processes |
-| Thermal state serious or critical, until it is nominal again | The above, plus processes started by agent shells |
-| On battery below `LOW_CHARGE` percent, until `RESUME_CHARGE` | The same as when hot |
+| On battery below `LOW_CHARGE` percent, until `RESUME_CHARGE` | The above, plus processes started by agent shells |
 
 It pauses only these process trees, and never Sjel, macOS processes or its own callers. It records each
 process it paused and resumes only those, so a PID that names a new process stays untouched.

@@ -2,9 +2,9 @@ import Foundation
 import IOKit.ps
 import UserNotifications
 
-/// Pauses guarded background work while the Mac runs hot or on battery, and resumes it after.
+/// Pauses guarded background work while the Mac runs on battery, and resumes it after.
 /// `security/hardware_guard.py` owns the rules: which processes, which thresholds, and the signals.
-/// This class reports the thermal state and the power source, and tells the owner what changed.
+/// This class reports the power source, and tells the owner what changed.
 @MainActor
 final class HardwareGuard {
     static let shared = HardwareGuard()
@@ -35,7 +35,6 @@ final class HardwareGuard {
     private var checkAgain = false
     private var hasCheckedOnce = false
     private var lastPausedCount = 0
-    private var lastThermalState: ProcessInfo.ThermalState?
     private var lastPower: Power?
 
     /// Off during tests: a test host must not pause the owner's processes.
@@ -47,9 +46,6 @@ final class HardwareGuard {
 
     func start() {
         guard isEnabled, timer == nil else { return }
-        NotificationCenter.default.addObserver(
-            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
-        ) { _ in Task { @MainActor in HardwareGuard.shared.check() } }
         if let source = IOPSNotificationCreateRunLoopSource({ _ in
             Task { @MainActor in HardwareGuard.shared.check() }
         }, nil)?.takeRetainedValue() {
@@ -72,20 +68,16 @@ final class HardwareGuard {
     }
 
     /// True when `hardware_guard.py reconcile` needs to run. Skips spawning Python when
-    /// nominal on AC with nothing paused after an initial check has reconciled any prior state.
+    /// on AC with nothing paused after an initial check has reconciled any prior state.
     nonisolated static func shouldReconcile(
         hasCheckedOnce: Bool,
-        thermal: ProcessInfo.ThermalState,
         power: Power,
         lastPausedCount: Int,
-        lastThermal: ProcessInfo.ThermalState?,
         lastPower: Power?
     ) -> Bool {
         if !hasCheckedOnce { return true }
         if lastPausedCount > 0 { return true }
-        if thermal != .nominal { return true }
         if power.onBattery { return true }
-        if let lastThermal, lastThermal != thermal { return true }
         if let lastPower, lastPower.onBattery != power.onBattery { return true }
         return false
     }
@@ -95,23 +87,18 @@ final class HardwareGuard {
             checkAgain = true
             return
         }
-        let thermal = ProcessInfo.processInfo.thermalState
         let power = Self.readPower()
         guard Self.shouldReconcile(
             hasCheckedOnce: hasCheckedOnce,
-            thermal: thermal,
             power: power,
             lastPausedCount: lastPausedCount,
-            lastThermal: lastThermalState,
             lastPower: lastPower
         ) else {
-            lastThermalState = thermal
             lastPower = power
             return
         }
         isChecking = true
         let arguments = [Self.scriptURL.path, "reconcile",
-                         "--thermal", Self.name(thermal),
                          "--power", power.onBattery ? "battery" : "ac",
                          "--charge", String(power.charge)]
         Task {
@@ -120,7 +107,6 @@ final class HardwareGuard {
             if let report {
                 hasCheckedOnce = true
                 lastPausedCount = report.paused
-                lastThermalState = thermal
                 lastPower = power
                 await Self.notify(report)
             }
@@ -128,16 +114,6 @@ final class HardwareGuard {
                 checkAgain = false
                 check()
             }
-        }
-    }
-
-    static func name(_ state: ProcessInfo.ThermalState) -> String {
-        switch state {
-        case .nominal: "nominal"
-        case .fair: "fair"
-        case .serious: "serious"
-        case .critical: "critical"
-        @unknown default: "serious"
         }
     }
 
