@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { projectNotes, writeSteps, writeTexts } from '../../../../notes.js';
+import { projectNotes, writeHeaders, writeSteps, writeTexts } from '../../../../notes.js';
 import { migrate } from '../database.js';
 import { projects } from './migrations.js';
 import { giveStep, giveText, textFor, waitingTexts, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
@@ -137,4 +137,23 @@ test('a concurrent change stays on disk and the submitted text stays available f
 	expect(settleSteps(db, { settled: [], texts }).settled).toBe(0);
 	mkdirSync(join(folder, '.obsidian'));
 	expect(writeTexts([['Projects', folder]], changes)[0]!.problem).toContain('folders');
+});
+
+test('a move changes only its fields of the header, and never a note that somebody changed', () => {
+	const file = join(folder, 'Shed', 'Shed.md');
+	const move = (was: Record<string, unknown>) =>
+		writeHeaders([['Projects', folder]], [{ note: id, was, set: { record: '7e1-a' }, remove: ['next', 'summary', 'status'] }]).problems;
+	const was = { type: 'project', next: 'Paint', summary: 'Two lines\n', tags: ['a'] };
+	const lines = ['---', 'type: project', '# Kept', 'next: Paint', 'summary: >', '  Two', '  lines', 'tags:', '- a', '---', 'next: in the text', ''];
+	writeFileSync(file, lines.join('\r\n'));
+	expect(move({ ...was, next: 'Older' })).toEqual([{ note: id, problem: 'The note changed on the Mac.' }]);
+	expect(readFileSync(file, 'utf8')).toBe(lines.join('\r\n'));
+	expect(move(was)).toEqual([]);
+	const after = ['---', 'type: project', '# Kept', 'record: 7e1-a', 'tags:', '- a', '---', 'next: in the text', ''].join('\r\n');
+	expect(readFileSync(file, 'utf8')).toBe(after);
+	expect(move(was)).toEqual([]);
+	// The hourly sync must not bring the field back.
+	expect(writeSteps([['Projects', folder]], [{ note: id, was: '', next: 'Oil' }]).settled[0]!.problem).toContain('is a record now');
+	writeFileSync(file, '---\n{type: project, next: Paint}\n---\n');
+	expect(move({ type: 'project', next: 'Paint' })[0]!.problem).toContain('only an editor');
 });

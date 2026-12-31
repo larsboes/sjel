@@ -7,6 +7,7 @@ import importlib.machinery
 import importlib.util
 import json
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -525,7 +526,7 @@ class ProjectTrialTests(unittest.TestCase):
         self.assertIn("A/Boat, B/Boat", plan.questions[0])
         self.assertEqual(plan.linked, 1)
         self.assertIn("Gone: no open project", plan.remarks[0])
-        plan = self.plan(("A/Boat", {}), known=[{"name": "Boat"}])
+        plan = self.plan(("A/Boat", {}), known=[{"id": "x", "name": "Boat"}])
         self.assertIn("a record in the app", plan.questions[0])
 
     def test_closed_and_moved_projects_stay(self):
@@ -539,14 +540,21 @@ class ProjectTrialTests(unittest.TestCase):
 
         def call(url, path, *body):
             asked.append((path, body))
-            return {"kinds": [{"records": "tasks"}], "records": []}
+            return {"kinds": [{"records": "tasks"}], "records": [], "steps": []}
 
         headers = [
-            {"id": "A/Boat", "vault": "", "closed": False, "fields": {"priority": 4}}
+            {
+                "id": "A/Boat",
+                "file": "f",
+                "vault": "",
+                "closed": False,
+                "fields": {"priority": 4},
+            }
         ]
         with (
             mock.patch.object(self.move, "call", call),
             mock.patch.object(self.move, "read_headers", lambda _: headers),
+            mock.patch.object(self.move, "not_committed", lambda _: False),
             redirect_stdout(StringIO()) as out,
             redirect_stderr(StringIO()),
         ):
@@ -555,6 +563,141 @@ class ProjectTrialTests(unittest.TestCase):
             self.assertEqual(self.move.main([URL]), 0)
         self.assertTrue(all(body == () for _, body in asked))
         self.assertIn("Release it before a move", out.getvalue())
+
+
+class ProjectMoveTests(unittest.TestCase):
+    """The move with real files and Git, against an app in memory."""
+
+    BOAT = "---\ntype: project\nstatus: active\npriority: 1\nsummary: >\n  Two\n  lines\nnext: 'Paint: blue'\ncreated: 2030-01-01\n---\n\n# Boat\n"
+    SHED = "---\ntype: project\nstatus: waiting\n---\nWood\n"
+
+    def setUp(self):
+        self.move = load("move-projects")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.setting = self.folder / "folders"
+        self.setting.write_text(f"Work = {self.folder}\n")
+        self.boat, self.shed = (self.folder / f"{n}.md" for n in ("Boat", "Shed"))
+        self.boat.write_text(self.BOAT)
+        self.shed.write_text(self.SHED)
+        self.git("init", "-q")
+        self.commit()
+        self.records, self.steps, self.writes = {}, [], []
+        patch = mock.patch.object(self.move, "call", self.call)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def git(self, *args):
+        own = (
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@example.com",
+        )
+        subprocess.run(["git", "-C", str(self.folder), *own, *args], check=True)
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "x", "--allow-empty")
+
+    def call(self, url, path, body=None, method=None):
+        if body is not None:
+            self.writes.append(path)
+        if path == "/api/model":
+            return {"kinds": [{"records": "projects"}]}
+        if path == "/api/backups":
+            return {"backup": "copy.sqlite"}
+        if path == "/api/projects/next":
+            return {"steps": self.steps}
+        if method == "DELETE":
+            self.assertEqual(body, {"revision": "r"})
+            del self.records[path.rsplit("/", 1)[-1]]
+        elif path == "/api/records/projects" and body:
+            fields = body["values"]
+            self.records[body["id"]] = body | {"fields": fields, "revision": "r"}
+        elif path != "/api/records/projects":
+            return {"records": []}
+        return {"records": list(self.records.values())}
+
+    def run_main(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.move.main([URL, "--folders", str(self.setting), *args])
+        return code, out.getvalue() + err.getvalue()
+
+    def test_there_and_back(self):
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.assertEqual(self.writes[0], "/api/backups")
+        id = self.move.id_of("Work/Boat")
+        self.assertEqual(
+            self.boat.read_text(),
+            f"---\ntype: project\nrecord: {id}\ncreated: 2030-01-01\n---\n\n# Boat\n",
+        )
+        self.assertEqual(self.records[id]["fields"]["next"], "Paint: blue")
+        self.commit()
+        self.records[id]["fields"] |= {"status": "done", "next": "Sail"}
+        self.assertEqual(self.run_main("--back", "--write")[0], 0)
+        self.assertEqual(self.records, {})
+        text = self.boat.read_text()
+        for line in ("status: done", "priority: 1", "next: Sail"):
+            self.assertIn(f"\n{line}\n", text)
+        self.assertNotIn("record:", text)
+        self.assertEqual(self.shed.read_text(), self.SHED)
+
+    def test_only_one_part_moves(self):
+        self.assertEqual(self.run_main("--only", "Work/Shed", "--write")[0], 0)
+        self.assertEqual(self.boat.read_text(), self.BOAT)
+        self.assertEqual(len(self.records), 1)
+        self.assertEqual(self.run_main("--only", "Wo", "--write")[0], 2)
+
+    def test_a_change_of_somebody_else_stops_the_move(self):
+        self.steps = [{"note": "Work/Shed"}]
+        code, text = self.run_main("--write")
+        self.assertEqual(code, 1)
+        self.assertIn("Work/Shed: a next step waits", text)
+        self.steps = []
+        self.boat.write_text(self.BOAT + "More\n")
+        code, text = self.run_main("--write")
+        self.assertEqual(code, 1)
+        self.assertIn("Work/Boat: the note is not committed", text)
+        self.assertEqual(self.writes, [])
+
+    def test_a_value_that_the_app_changed_stops_before_the_notes(self):
+        real = self.call
+
+        def shorter(url, path, body=None, method=None):
+            if path == "/api/records/projects" and body:
+                body = copy.deepcopy(body)
+                body["values"].pop("next", None)
+            return real(url, path, body, method)
+
+        with mock.patch.object(self.move, "call", shorter):
+            code, text = self.run_main("--write")
+        self.assertEqual(code, 2)
+        self.assertIn("No note was changed", text)
+        self.assertEqual(self.boat.read_text(), self.BOAT)
+        # The next run finds the wrong record and does not take it for its own.
+        self.assertEqual(self.run_main("--write")[0], 2)
+        self.assertEqual(self.boat.read_text(), self.BOAT)
+
+    def test_a_move_that_stopped_goes_on(self):
+        real, seen = self.move.set_headers, []
+
+        def half(setting, edits):
+            seen.append(len(edits))
+            return real(setting, edits[:1])
+
+        with mock.patch.object(self.move, "set_headers", half):
+            self.assertEqual(self.run_main("--write")[0], 1)
+        self.commit()
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.assertEqual((seen, len(self.records)), ([2], 2))
+        for note in (self.boat, self.shed):
+            self.assertIn("record: ", note.read_text())
 
 
 class ScanTests(unittest.TestCase):

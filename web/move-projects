@@ -2,17 +2,24 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Report what a move of the project notes into records of the Sjel web app would do. It writes nothing.
+"""Move the state and the next step of the project notes into records of the Sjel web app, or back.
 
 Usage: web/move-projects [<url>]           totals, and each value that needs an answer
        web/move-projects [<url>] --list    also one line for each project
        web/move-projects [<url>] --json    the planned records, for a program
        web/move-projects [<url>] --answer "<note>:<field>=<value>"    plan with another value than the note has
+       web/move-projects [<url>] --only <group or note>    only this part, repeatable
+       web/move-projects [<url>] --back    what the way back would do
+       ... --write    do it
 
 It reads the headers of the notes in the folders of ~/.config/sjel/project-folders, and the tasks and goals of the app.
 The text of a note stays where it is. A closed project does not move.
+Without --write it changes nothing. With it, the app first makes a backup. Then it makes the records, reads them back and
+compares each value. Only then a header gets `record: <ID>` and loses the fields that moved. A run that stopped can run again.
+--back writes the values of the records into the headers and deletes these records.
+Each note must be committed first, so Git has the way back too.
 Without <url> it reads the address from ~/.config/sjel/web-url.
-Exit 1 means that a value needs an answer before a move. Exit 2 means that the command failed.
+Exit 1 means that something stops the move. Exit 2 means that the command failed.
 """
 
 from __future__ import annotations
@@ -35,6 +42,7 @@ from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 SETTING = Path.home() / ".config/sjel/project-folders"
 NOTES = Path(__file__).resolve().with_name("notes.ts")
+RECORDS = "/api/records/projects"
 KIND = "projects"
 # The words in the notes, and the state that each one becomes.
 STATES = {
@@ -47,6 +55,8 @@ STATES = {
     "later": "later",
     "planned": "later",
 }
+# The way back. The word “idea” comes back as “later”.
+WORDS = {"open": "active"}
 PRIORITIES = ("1", "2", "3")
 # The same limits as in src/lib/server/records/edit.ts.
 LONGEST = {"next": 500, "summary": 4000}
@@ -71,15 +81,26 @@ class Plan:
     linked: int = 0
 
 
-def read_headers(setting: Path) -> list[dict]:
+def notes(setting: Path, action: str, sent: list | None = None) -> dict:
     if not setting.exists():
         raise Failed(f"There is no {setting}, so no folder is known.")
     run = subprocess.run(
-        ["bun", str(NOTES), str(setting), "--headers"], capture_output=True, text=True
+        ["bun", str(NOTES), str(setting), action],
+        input=json.dumps(sent),
+        capture_output=True,
+        text=True,
     )
     if run.returncode:
         raise Failed(run.stderr.strip() or "Cannot read the project notes.")
-    return json.loads(run.stdout)["projects"]
+    return json.loads(run.stdout)
+
+
+def read_headers(setting: Path) -> list[dict]:
+    return notes(setting, "--headers")["projects"]
+
+
+def is_part(note: str, only: list[str]) -> bool:
+    return not only or any(note == one or note.startswith(f"{one}/") for one in only)
 
 
 def is_date(text: str) -> bool:
@@ -149,13 +170,20 @@ def with_answers(headers: list[dict], answers: list[str]) -> list[dict]:
     ]
 
 
+def id_of(note: str) -> str:
+    return str(uuid.uuid5(SPACE, note))
+
+
 def make_plan(
     headers: list[dict], tasks: list[dict], goals: list[dict], known: list[dict]
 ) -> Plan:
     plan = Plan()
     names: dict[str, list[str]] = defaultdict(list)
+    # A move that stopped left records whose notes have no ID yet.
+    own = {id_of(one["id"]) for one in headers if not one["fields"].get("record")}
     for record in known:
-        names[record["name"]].append("a record in the app")
+        if record["id"] not in own:
+            names[record["name"]].append("a record in the app")
     goal_of: dict[str, list[dict]] = defaultdict(list)
     for goal in goals:
         for link in goal["fields"].get("links") or []:
@@ -184,7 +212,7 @@ def make_plan(
             )
         plan.records.append(
             {
-                "id": str(uuid.uuid5(SPACE, note)),
+                "id": id_of(note),
                 "name": name,
                 "note": note,
                 "values": values,
@@ -244,7 +272,145 @@ def show(plan: Plan, ready: bool, everything: bool) -> None:
             print("\n".join(f"  {line}" for line in lines))
     if not ready:
         print("\nThe app has no projects yet. Release it before a move.")
-    print("\nNothing was written.")
+
+
+def not_committed(file: str) -> bool:
+    run = subprocess.run(
+        ["git", "-C", str(Path(file).parent), "status", "--porcelain", "--", file],
+        capture_output=True,
+        text=True,
+    )
+    return bool(run.returncode or run.stdout.strip())
+
+
+def obstacles(chosen: list[dict], steps: list[dict]) -> list[str]:
+    """What would lose a change of somebody else, or could not be taken back."""
+    waiting = {step["note"] for step in steps}
+    found = []
+    for one in chosen:
+        if one["vault"]:
+            found.append(
+                f"{one['id']}: it is in the vault, where this app writes nothing"
+            )
+        elif not_committed(one["file"]):
+            found.append(f"{one['id']}: the note is not committed")
+        if one["id"] in waiting:
+            found.append(f"{one['id']}: a next step waits. Run web/push-snapshots")
+    return found
+
+
+def differs(plan: list[dict], stored: dict[str, dict]) -> list[str]:
+    return [
+        one["note"]
+        for one in plan
+        if (record := stored.get(one["id"])) is None
+        or record["name"] != one["name"]
+        or record["fields"] != one["values"]
+    ]
+
+
+def stored_projects(url: str) -> dict[str, dict]:
+    return {one["id"]: one for one in call(url, RECORDS)["records"]}
+
+
+def set_headers(setting: Path, edits: list[dict]) -> set[str]:
+    """Returns the notes that have the new header, as a new look at the files says."""
+    for one in notes(setting, "--set", edits)["problems"]:
+        print(f"{one['note']}: {one['problem']}", file=sys.stderr)
+    now = {one["id"]: one["fields"] for one in read_headers(setting)}
+    return {
+        edit["note"]
+        for edit in edits
+        if (fields := now.get(edit["note"])) is not None
+        and not fields.keys() & set(edit["remove"])
+        and edit["set"].items() <= fields.items()
+    }
+
+
+def finish(done: int, planned: int, verb: str) -> int:
+    print(f"{verb}: {done} of {planned} projects.")
+    if done:
+        print("Now commit the notes, then run web/push-snapshots.")
+    if done < planned:
+        print("The others are as before. Run the command again.")
+    return int(done < planned)
+
+
+def show_stops(stops: list[str]) -> None:
+    if stops:
+        print(f"\nStops the move: {len(stops)}")
+        print("\n".join(f"  {line}" for line in stops))
+
+
+def move(url: str, setting: Path, headers: list[dict], records: list[dict]) -> int:
+    if not records:
+        print("Nothing is left to move.")
+        return 0
+    before = stored_projects(url)
+    again = [one for one in records if one["id"] in before]
+    if other := differs(again, before):
+        raise Failed(f"The app has other values already: {', '.join(other)}")
+    print(f"Backup in the app: {call(url, '/api/backups', {})['backup']}")
+    for one in records:
+        if one["id"] not in before:
+            call(url, RECORDS, {key: one[key] for key in ("id", "name", "values")})
+    if other := differs(records, stored_projects(url)):
+        raise Failed(
+            f"No note was changed. The app stored other values: {', '.join(other)}"
+        )
+    was = {one["id"]: one["fields"] for one in headers}
+    edits = [
+        {
+            "note": one["note"],
+            "was": was[one["note"]],
+            "set": {"record": one["id"]},
+            "remove": list(MOVED),
+        }
+        for one in records
+    ]
+    return finish(len(set_headers(setting, edits)), len(records), "Moved")
+
+
+def back(url: str, setting: Path, chosen: list[dict], write: bool) -> int:
+    stored = stored_projects(url)
+    if lost := [one["id"] for one in chosen if one["fields"]["record"] not in stored]:
+        raise Failed(f"The app has no record for {', '.join(lost)}")
+    edits = []
+    for one in chosen:
+        record = stored[one["fields"]["record"]]
+        values = record["fields"]
+        status = values.get("status", "open")
+        given = {"status": WORDS.get(status, status)}
+        given |= {name: values[name] for name in MOVED[1:] if values.get(name)}
+        if "priority" in given:
+            given["priority"] = int(given["priority"])
+        if values.get("goal"):
+            print(f"  {one['id']}: its goal has no place in a note")
+        if record["name"] != one["id"].rsplit("/", 1)[-1]:
+            print(f"  {one['id']}: its name in the app is “{record['name']}”")
+        edits.append(
+            {
+                "note": one["id"],
+                "was": one["fields"],
+                "set": given,
+                "remove": ["record"],
+            }
+        )
+    print(f"Projects that go back into their notes: {len(edits)}")
+    if not write or not edits:
+        return 0
+    print(f"Backup in the app: {call(url, '/api/backups', {})['backup']}")
+    done = set_headers(setting, edits)
+    for one in chosen:
+        if one["id"] in done:
+            record = stored[one["fields"]["record"]]
+            call(
+                url,
+                f"{RECORDS}/{record['id']}",
+                {"revision": record["revision"]},
+                "DELETE",
+            )
+    return finish(len(done), len(edits), "Back in the notes")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -262,20 +428,57 @@ def main(argv: list[str] | None = None) -> int:
         help="use this value, repeatable",
     )
     parser.add_argument("--folders", type=Path, default=SETTING, metavar="FILE")
+    parser.add_argument(
+        "--only", action="append", default=[], metavar="GROUP", help="only this part"
+    )
+    parser.add_argument("--back", action="store_true", help="the other direction")
+    parser.add_argument("--write", action="store_true", help="do it")
     args = parser.parse_args(argv)
+    if args.json and (args.write or args.back):
+        parser.error("--json only shows the plan of a move")
     try:
         with redirect_stdout(sys.stderr):
             url = choose_url(args.url)
-        headers = with_answers(read_headers(args.folders), args.answer)
+        found = read_headers(args.folders)
+        for one in args.only:
+            if not any(is_part(header["id"], [one]) for header in found):
+                raise Failed(f"No project note is in {one}.")
+        headers = with_answers(found, args.answer)
         kinds = {kind["records"] for kind in call(url, "/api/model")["kinds"]}
 
         def records(kind: str) -> list[dict]:
             return call(url, f"/api/records/{kind}")["records"]
 
         ready = KIND in kinds
+        chosen = [
+            one
+            for one in found
+            if is_part(one["id"], args.only)
+            and bool(one["fields"].get("record")) == args.back
+            and (args.back or not one["closed"])
+        ]
+        steps = call(url, "/api/projects/next")["steps"]
+        stops = obstacles(chosen, steps)
+        if args.back:
+            show_stops(stops)
+            if stops and args.write:
+                return 1
+            code = back(url, args.folders, chosen, args.write)
+            if not args.write:
+                print("\nNothing was written.")
+            return code or int(bool(stops))
         plan = make_plan(
             headers, records("tasks"), records("goals"), records(KIND) if ready else []
         )
+        plan.records = [one for one in plan.records if is_part(one["note"], args.only)]
+        if args.write:
+            show_stops(plan.questions + stops)
+            if plan.questions or stops:
+                print("\nNothing was written.")
+                return 1
+            if not ready:
+                raise Failed("The app has no projects yet. Release it before a move.")
+            return move(url, args.folders, found, plan.records)
     except Failed as problem:
         print(problem, file=sys.stderr)
         return 2
@@ -284,7 +487,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(planned, ensure_ascii=False, indent=2))
     else:
         show(plan, ready, args.list)
-    return 1 if plan.questions else 0
+        show_stops(stops)
+        print("\nNothing was written.")
+    return int(bool(plan.questions or stops))
 
 
 if __name__ == "__main__":

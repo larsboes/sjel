@@ -45,7 +45,7 @@ test('only open projects are read, and a copy of another version is refused', ()
 test('the headers keep each value, and name the closed projects too', () => {
 	put('work/Boat.md', 'type: project\nstatus: dropped\npriority: 4\ndue: 2030-02-01\nsources: [a]');
 	const { projects } = projectHeaders([['Workshop', join(folder, 'work')]]);
-	expect(projects).toEqual([{ id: 'Workshop/Boat', vault: '', closed: true, fields: { type: 'project', status: 'dropped', priority: 4, due: '2030-02-01', sources: ['a'] } }]);
+	expect(projects).toEqual([{ id: 'Workshop/Boat', file: join(folder, 'work', 'Boat.md'), vault: '', closed: true, fields: { type: 'project', status: 'dropped', priority: 4, due: '2030-02-01', sources: ['a'] } }]);
 });
 
 test('a wrong header names its note, and a wrong setting is refused', () => {

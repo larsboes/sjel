@@ -3,6 +3,7 @@
  *
  *   bun notes.ts <settings file>             print the notes
  *   bun notes.ts <settings file> --headers   print the header of each project, also of the closed ones
+ *   bun notes.ts <settings file> --set       change header fields as the standard input says, for web/move-projects
  *   bun notes.ts <settings file> --write     write steps and project text from the standard input into their notes
  *
  * Each line of the settings file is `<name> = <folder>`. The name starts the ID of every note in that folder.
@@ -46,7 +47,7 @@ function* projectFiles(folders: [name: string, folder: string][]) {
 				}
 				if (!TYPES.includes(words(fields.type))) continue;
 				const status = words(fields.status) || 'active';
-				yield { id: `${name}/${path.slice(0, -3)}`.normalize('NFC'), vault, status, closed: CLOSED.includes(status), fields, body: parts[2]! };
+				yield { id: `${name}/${path.slice(0, -3)}`.normalize('NFC'), file: join(folder, path), vault, status, closed: CLOSED.includes(status), fields, body: parts[2]! };
 			}
 		}
 	}
@@ -55,7 +56,7 @@ function* projectFiles(folders: [name: string, folder: string][]) {
 /** For web/move-projects. The values are as the note has them. */
 export const projectHeaders = (folders: [string, string][]) => ({
 	schema_version: 1,
-	projects: [...projectFiles(folders)].map(({ id, vault, closed, fields }) => ({ id, vault, closed, fields }))
+	projects: [...projectFiles(folders)].map(({ id, file, vault, closed, fields }) => ({ id, file, vault, closed, fields }))
 });
 
 export function projectNotes(folders: [string, string][]) {
@@ -87,6 +88,7 @@ function writeStep(folders: [string, string][], { note, was, next }: Step): stri
 	const header = HEADER.exec(old);
 	if (!header || header.index) return 'The note has no header.';
 	const fields = (YAML.parse(header[1]!) ?? {}) as Record<string, unknown>;
+	if (words(fields.record)) return 'This project is a record now. Change the step in the app.';
 	// An earlier run wrote it and could not say so.
 	if (words(fields.next) === next) return '';
 	if (words(fields.next) !== was) return 'The note changed on the Mac.';
@@ -102,6 +104,58 @@ function writeStep(folders: [string, string][], { note, was, next }: Step): stri
 	const from = old.indexOf('\n') + 1;
 	return replaceNote(file, old, old.slice(0, from) + changed + old.slice(from + header[1]!.length));
 }
+
+type HeaderEdit = { note: string; was: Record<string, unknown>; set: Record<string, string | number>; remove: string[] };
+/** A word as it is, and any other text in quotes. */
+const yaml = (value: string | number) => (typeof value === 'number' || (/^[\w-]+$/.test(value) && YAML.parse(value) === value) ? String(value) : JSON.stringify(value));
+
+/** Sets and removes fields of one note, and only while its header is what the caller read. Returns a problem or an empty text. */
+function writeHeader(folders: [string, string][], { note, was, set, remove }: HeaderEdit): string {
+	const file = fileOf(folders, note);
+	if (!file) return 'The note is not there any more.';
+	const old = readFileSync(file, 'utf8');
+	const header = HEADER.exec(old);
+	if (!header || header.index) return 'The note has no header.';
+	const fields = (YAML.parse(header[1]!) ?? {}) as Record<string, unknown>;
+	const wanted = { ...Object.fromEntries(Object.entries(fields).filter(([key]) => !remove.includes(key))), ...set };
+	// An earlier run wrote it.
+	if (deepEquals(fields, wanted)) return '';
+	if (!deepEquals(fields, was)) return 'The note changed on the Mac.';
+	const end = header[1]!.includes('\r\n') ? '\r\n' : '\n';
+	const kept: string[] = [];
+	let at = -1;
+	let skips = false;
+	for (const line of header[1]!.split(/(?<=\n)/)) {
+		const key = /^([\w-]+)[ \t]*:/.exec(line)?.[1];
+		// Other lines belong to the field above them, such as the rest of a long text.
+		if (key) skips = remove.includes(key) || key in set;
+		else if (line.startsWith('#')) skips = false;
+		if (!skips) kept.push(line);
+		else if (at < 0) at = kept.length;
+	}
+	kept.splice(at < 0 ? kept.length : at, 0, ...Object.entries(set).map(([key, value]) => `${key}: ${yaml(value)}${end}`));
+	const changed = kept.join('');
+	let after: unknown;
+	try {
+		after = YAML.parse(changed);
+	} catch {}
+	if (!deepEquals(after, wanted)) return 'The header of the note has a form that only an editor can change.';
+	const from = old.indexOf('\n') + 1;
+	return replaceNote(file, old, old.slice(0, from) + changed + old.slice(from + header[1]!.length));
+}
+
+/** The notes that did not change, each with its reason. */
+export const writeHeaders = (folders: [string, string][], edits: HeaderEdit[]) => ({
+	problems: edits.flatMap((edit) => {
+		let problem: string;
+		try {
+			problem = writeHeader(folders, edit);
+		} catch {
+			problem = 'The Mac could not write the note.';
+		}
+		return problem ? [{ note: edit.note, problem }] : [];
+	})
+});
 
 function replaceNote(file: string, old: string, updated: string): string {
 	const copy = join(dirname(file), `.${crypto.randomUUID()}.sjel-new`);
@@ -175,6 +229,8 @@ if (import.meta.main) {
 		if (process.argv[3] === '--write') {
 			const { steps, texts } = (await Bun.stdin.json()) as { steps: Step[]; texts?: Edit[] };
 			process.stdout.write(JSON.stringify({ ...writeSteps(folders, steps), ...(texts && { texts: writeTexts(folders, texts) }) }));
+		} else if (process.argv[3] === '--set') {
+			process.stdout.write(JSON.stringify(writeHeaders(folders, (await Bun.stdin.json()) as HeaderEdit[])));
 		} else process.stdout.write(JSON.stringify(process.argv[3] === '--headers' ? projectHeaders(folders) : projectNotes(folders)));
 	} catch (error) {
 		console.error((error as Error).message);

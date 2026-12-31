@@ -446,11 +446,26 @@ A note whose record does not exist counts as a note without `record`. **New proj
   If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
 
-### Trial of the move to records
+### Move to records
 
-[move-projects](move-projects) reports what the headers of these notes would become as [records](#records). It writes nothing, in the notes or in the app.
+[move-projects](move-projects) makes a [record](#records) from the header of each note. Without `--write` it only reports.
 Each value that a record cannot hold needs an answer first. The exit code is then 1. `--list` shows each project, and `--json` prints the planned records.
 `--answer "<note>:<field>=<value>"` plans with another value than the note has.
+
+| Command | Effect |
+|---|---|
+| `web/move-projects` | Reports the plan and each thing that stops it |
+| `web/move-projects --only <group or note> --write` | Moves one part |
+| `web/move-projects --write` | Moves the rest |
+| `web/move-projects --back --write` | Writes the records into the headers again and deletes these records. `--only` works too |
+
+1. A note with an uncommitted change, a next step that waits for the Mac or a missing answer stops the whole run before the first write.
+2. The app stores a checked copy of its database.
+3. The command makes the records, reads them back and compares each value. A difference stops it before the first note.
+4. Each header gets `record: <ID>` and loses `status`, `priority`, `next`, `due` and `summary`.
+5. Commit the notes and run `web/push-snapshots`. Until then the pages show a moved project twice.
+
+A run that stopped can run again. After the way back, the state `idea` is `later`, and a goal is only in the history of the app.
 Two runs plan the same IDs. The text of a note and its other fields stay where they are.
 
 ### Next steps
@@ -1036,7 +1051,7 @@ To restore for real, use a new private folder:
 |---|---|
 | `sjel.sqlite` | The records, trip plans, packing lists, settings, and the answers to decisions and next steps that wait for the Mac |
 | `snapshots/` | The last valid `decisions`, `stack`, `stars` and optional `tasks` |
-| `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records and each move of the trips. Nothing deletes them. |
+| `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records, each move of the trips and each `POST /api/backups`. Nothing deletes them. |
 | `media/gear/` | Pictures of items. They are copies. |
 | `media/life/` | Pictures of the board, each with a small copy. The originals stay in Photos. |
 
