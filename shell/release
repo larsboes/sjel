@@ -146,6 +146,7 @@ def preview(root: Path, options: argparse.Namespace) -> int:
             ("TEST", "Test"),
             ("CACHED", "Reuse suites"),
             ("SKIP", "Unavailable"),
+            ("AFTER", "Test on GitHub after the release"),
             ("RUN", "Run checks"),
             ("SAME", "Reuse checks"),
         ):
@@ -209,6 +210,35 @@ def tag_release(root: Path, commit: str) -> str:
     return name
 
 
+def red_main() -> str:
+    """Why main is not known to be good, or nothing. While it is not, no release goes out before the complete tests."""
+    run = subprocess.run(
+        ["gh", "run", "list", "--workflow", "apps.yml", "--branch", "main"]
+        + ["--status", "completed", "--limit", "20", "--json", "conclusion,headSha"],
+        cwd=CHECKOUT,
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode:
+        return "GitHub does not say whether main passed its last complete test"
+    runs = [one for one in json.loads(run.stdout) if one["conclusion"] != "cancelled"]
+    if runs and runs[0]["conclusion"] == "success":
+        return ""
+    where = runs[0]["headSha"][:9] if runs else "an unknown commit"
+    return f"the last complete test of main failed at {where}"
+
+
+def follows() -> bool:
+    """True if the gate left an app suite for GitHub. Asked before the tag, which starts a new comparison."""
+    run = subprocess.run(
+        ["shell/affected", "--follow", "--release"],
+        cwd=CHECKOUT,
+        capture_output=True,
+        text=True,
+    )
+    return bool(run.stdout.strip())
+
+
 def clear_builds() -> None:
     """Low disk space costs the next release its warm build. A failed release keeps the builds for the retry."""
     subprocess.run([HERE / "clear-builds", CHECKOUT])
@@ -222,14 +252,18 @@ def release(root: Path, options: argparse.Namespace) -> int:
         raise ReleaseError("The release commit changed. Preview the update again.")
     prepare_checkout(root, commit)
     tags = git(root, "tag", "--list", TAGS, "--points-at", commit).splitlines()
+    later = False
     if options.check or not tags:
         # The gate usually passed for the same files just before the merge. `--check` repeats everything.
         mode = "--all" if options.check else "--release"
         if not options.check:
             # What GitHub passed for this commit does not run again here. The gate runs the rest, so a failure is no error.
             step(CHECKOUT, "python3", "shell/github-check", "--pushed")
+            if reason := red_main():
+                os.environ["SJEL_WAIT"] = reason
         if not step(CHECKOUT, "bash", "shell/verify-all", mode):
             raise ReleaseError("The gate failed. Nothing was tagged or installed.")
+        later = not options.check and follows()
     if options.check:
         if not step(CHECKOUT, "bash", "mac/Sjel/build.sh") or not step(
             CHECKOUT, "bash", "ios/Sjel/deploy.sh", "--build-only"
@@ -260,6 +294,10 @@ def release(root: Path, options: argparse.Namespace) -> int:
     if failed:
         raise ReleaseError(
             f"{name} is tagged, but not installed on: {', '.join(failed)}. Run shell/release again to retry."
+        )
+    if later:
+        print(
+            "The complete app tests run on GitHub now. Wait for them with: shell/github-check --after"
         )
     print(f"Installed {name} on: {', '.join(device for device, _ in installs)}.")
     return 0

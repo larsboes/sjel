@@ -63,6 +63,8 @@ elif [[ "${2:-}" == --plan ]]; then
 fi
 
 swift_suites=""
+# The app suites that GitHub runs after the release of a small change (WAITS in shell/affected).
+follows=""
 swift=""
 focus=""
 portable=""
@@ -78,6 +80,7 @@ case "$mode" in
 esac
 if [[ -n "$swift" ]]; then
     swift_suites="$(shell/affected "$mode")" || exit 1
+    follows="$(shell/affected --follow "$mode")" || exit 1
 fi
 
 # shell/time-limit ends each check when this process is gone.
@@ -457,6 +460,7 @@ if [[ -n "$plan" ]]; then
             printf 'CACHED\t%s\n' "$suite"
         fi
     done
+    for suite in $follows; do printf 'AFTER\t%s\n' "$suite"; done
     exit 0
 fi
 # True if this suite must run. Otherwise it records why not.
@@ -471,6 +475,8 @@ must_run() {
         reason="  SKIP  %-20s ($no_contract)"
     elif in_list "$1" "$swift_suites"; then
         reason="  SAME  %-20s (these files passed in the last day)"
+    elif in_list "$1" "$follows"; then
+        reason="  AFTER %-20s (small change: GitHub tests it on main)"
     elif [[ "$1" == ios/flows && "$mode" != --all ]]; then
         reason="  SKIP  %-20s (runs each night)"
     fi

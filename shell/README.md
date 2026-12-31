@@ -19,7 +19,7 @@ The terminal setup for this Mac and the repo-wide checks.
 | [`build-slot`](build-slot) | Runs one heavy command at a time on this Mac ([build load](#build-load)). | `python3 -m unittest shell/test_build_slot.py` |
 | [`time-limit`](time-limit) | Ends a command and everything that it started after a number of seconds. | `python3 -m unittest shell/test_time_limit.py` |
 | [`lane`](lane) | Hands out the worktrees for code changes, so that a session starts in a compiled one. | `python3 -m unittest shell/test_lane.py` |
-| [`github-check`](github-check) | [Runs the full app suites of a finished batch on GitHub](#build-load) before the merge. | `python3 -m unittest shell/test_github_check.py` |
+| [`github-check`](github-check) | [Runs the full app suites of a finished batch on GitHub](#build-load) before the merge, or with `--after` once a small change is out. | `python3 -m unittest shell/test_github_check.py` |
 | [`clear-builds`](clear-builds) | [Preview or clear generated builds](#build-cleanup). The low-space rule runs after `lane done` and `release`. | `python3 -m unittest shell/test_clear_builds.py` |
 | [`release`](release) | Checks the pushed `main`, tags it and [installs native changes](../AGENTS.md#release-the-apps) on the Mac, iPhone and Watch. `--pending` lists what waits. `--plan` [previews the work](#preview-a-release). | `python3 -m unittest shell/test_release.py` |
 | [`auto-push`](auto-push) | Pushes the finished commits of a repository and [reports what does not get through](#automatic-push). | `python3 -m unittest shell/test_auto_push.py` |
@@ -92,6 +92,10 @@ Several sessions work on this Mac at the same time. These rules keep their build
   because Apple's image analysis fails on a virtual Mac.
   Each run tests what changed since the newest commit in its history that passed. So `main` skips what passed on the check branch, and a cancelled or failed run is made up for by the next one.
   GitHub compiles everything each time. A saved compile cache did not make a changed app faster (measured 2026-12-30).
+- **Small changes release first.** `WAITS`, `STORES` and `SMALL_LINES` in [`affected`](affected) decide what must pass the app suites before a release.
+  The merge compares with `origin/main`, and a release with the release before. For the rest the gate shows `AFTER`, and GitHub tests the push to `main`.
+  A failed or unknown last run on `main` makes the next release wait. The [rule](../AGENTS.md#small-changes-release-first) has the steps.
+  A failure that no session sees shows in **Needs You** after the nightly run.
 - **The complete run is at night.** In the quiet hours of the night queue, `verify-all --all` runs once a night (`local.sjel.night-check`). `night-queue report` and `shell/gate-log` show the result.
 - **Timings.** `log.jsonl` records queue time, elapsed time, CPU time and exit status.
   The outer run includes the individual Xcode phases. `gate-log` excludes phases marked as nested.

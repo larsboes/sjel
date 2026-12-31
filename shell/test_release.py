@@ -42,18 +42,23 @@ class ReleaseTests(unittest.TestCase):
         self.commit("mac/Sjel/App.swift", "one")
         self.git("push", "-q", "-u", "origin", "main")
         self.steps, self.failing = [], ""
+        self.red, self.later, self.waited = "", False, None
 
         def step(root, *command):
             if command[1] == "shell/verify-all":
+                self.waited = os.environ.get("SJEL_WAIT")
                 self.gate_path = os.environ["PATH"].split(os.pathsep)
             self.steps.append(" ".join(command[1:]))
             return not self.failing or self.failing not in self.steps[-1]
 
+        self.real_red_main = release.red_main
         for name, value in {
             "CHECKOUT": self.checkout,
             "main_checkout": lambda: self.repo,
             "step": step,
             "clear_builds": lambda: self.steps.append("clear"),
+            "red_main": lambda: self.red,
+            "follows": lambda: self.later,
         }.items():
             patcher = patch.object(release, name, value)
             patcher.start()
@@ -111,6 +116,31 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.run_release("--mac")[0], 0)
         self.assertEqual(self.steps, ["mac/Sjel/build.sh --install", "clear"])
         self.assertEqual(len(self.tags()), 1)
+
+    def test_a_small_change_names_the_test_that_follows(self):
+        self.later = True
+        self.assertIn("--after", self.run_release()[1])
+        self.assertIsNone(self.waited)
+        self.assertNotIn("--after", self.run_release()[1], "the same tag again")
+
+    def test_after_a_failure_on_main_the_complete_tests_come_first(self):
+        self.red = "main failed"
+        self.assertEqual(self.run_release()[0], 0)
+        self.assertEqual(self.waited, "main failed")
+
+    def test_the_newest_finished_run_decides_about_main(self):
+        red_main = self.real_red_main
+
+        def answer(*results, code=0):
+            runs = [{"conclusion": r, "headSha": "0123456789ab"} for r in results]
+            done = subprocess.CompletedProcess([], code, json.dumps(runs), "")
+            with patch.object(release.subprocess, "run", return_value=done):
+                return red_main()
+
+        self.assertEqual(answer("cancelled", "success", "failure"), "")
+        self.assertIn("012345678", answer("failure", "success"))
+        self.assertTrue(answer())
+        self.assertTrue(answer("success", code=1))
 
     def test_a_failed_gate_leaves_no_tag(self):
         self.failing = "verify-all"

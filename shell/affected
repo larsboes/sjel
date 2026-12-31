@@ -19,6 +19,8 @@ check fail, and no result can depend on the content of an unlisted file. UNCONFI
 suite whose same content passed in the last day, in any worktree, with the same tools.
 --files SUITE [BASE] prints the changed files that this suite is built from or reads, since the merge base or since BASE.
 It fails without a base.
+--waits [release] prints why the suites in FOLLOW must pass first, and nothing for a small change. The change starts at the
+merge base with origin/main, or with `release` at the last release. --follow MODE prints the suites that may come after it.
 --mark SUITE prints the file that remembers a pass of this suite with the present content.
 --snapshot FILE saves the content of every file in the checkout. --since FILE prints the files that differ from it now.
 With suites after FILE, --since prints only the files that these suites are built from or read.
@@ -84,6 +86,39 @@ WEB_BUILD = [
 ]
 # Too slow for a merge or a release.
 LATER = {"ios/flows"}
+# The two app suites take 11 minutes on GitHub, which tests every push to main. So after a small change they follow the release.
+FOLLOW = {"mac/Sjel", "ios/Sjel"}
+# A fault in sleep, alarms or stored data costs more than a second release, so these files wait for the complete tests.
+WAITS = (
+    "soundscape/*",
+    "photo-review/*",
+    "vault-intake/*",
+    "ios/Sjel/Sources/Sleep/*",
+    "ios/Sjel/Sources/Vault/Vault.swift",
+    "ios/Sjel/Sources/Vault/VaultFiles.swift",
+    "ios/Sjel/Watch/*",
+    "*Alarm*.swift",
+    "*Health*.swift",
+    "*Store.swift",
+    "*Storage.swift",
+    "*Sync.swift",
+    "*Writer.swift",
+    "sjel-kit/Sources/SjelKit/DeviceCalendar.swift",
+    "sjel-kit/Sources/SjelKit/SavedAnswer.swift",
+    "sjel-kit/Sources/SjelKit/VaultCapture.swift",
+    "sjel-kit/Sources/SjelKit/Plan/SharedItem.swift",
+    "*.entitlements",
+)
+# The same in any other app file: a changed line that stores, moves or deletes something, or that belongs to the night.
+STORES = re.compile(
+    r"\.write\(|(remove|move|replace|trash|copy)Item|deleteAssets|PHAssetChange|EKEventStore|AlarmManager|HKHealthStore|"
+    r"night.?(marker|guard|stale)|(during|no).night|sqlite|\b(store|books?)\.(change|add|delete|undo)\(",
+    re.IGNORECASE,
+)
+# Changed lines of the apps without their tests. More than this is not a small change.
+SMALL_LINES = 600
+TEST_FILE = re.compile(r"(^|/)(UI)?[Tt]ests/")
+RELEASES = "v20[0-9][0-9].*"
 PACKAGES = {"photo-review", "learning", "rooms", "vault-intake", "sjel-kit", "homelab"}
 # Git's ordinary pathspec wildcards, like fnmatchcase, match across slashes.
 # The reading jobs have their own Python check. Keep unknown inputs in the Swift graph.
@@ -406,6 +441,74 @@ def changed_files(root: Path, since: str = "origin/main") -> list[str] | None:
     return None if edited is None or new is None else edited + new
 
 
+def waits(root: Path, since: str) -> list[str]:
+    """Why the suites in FOLLOW must pass before a release. Empty for a small change."""
+
+    def git(*args: str) -> str:
+        run = ["git", "-C", str(root), *args]
+        return subprocess.run(run, capture_output=True, text=True, check=True).stdout
+
+    if os.environ.get("SJEL_WAIT"):
+        return [os.environ["SJEL_WAIT"]]
+    changed = changed_files(root, since)
+    if changed is None:
+        return ["there is no earlier commit to compare with"]
+    if gate := sorted(GATE & set(changed)):
+        return [f"{name} decides what is tested" for name in gate]
+    watched = set().union(*(read_by(root, suite) for suite in FOLLOW))
+    files = sorted(
+        name
+        for name in set(changed)
+        if build_input(name) and within(name, watched) and not TEST_FILE.search(name)
+    )
+    if not files:
+        return []
+    reasons = [
+        f"{name} is about sleep, alarms or stored data"
+        for name in files
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in WAITS)
+    ]
+    base = git("merge-base", "HEAD", since).strip()
+    known = set(git("ls-files", "-z", "--", *files).split("\0"))
+    lines = 0
+    for name in files:
+        if name in known or not (root / name).is_file():
+            diff = git("diff", "--no-renames", "--unified=0", base, "--", name)
+            edits = [
+                line[1:]
+                for line in diff.splitlines()
+                if line[:1] in "+-" and line[:3] not in ("+++", "---")
+            ]
+        else:
+            edits = (root / name).read_text(errors="replace").splitlines()
+        lines += len(edits)
+        found = next((line.strip() for line in edits if STORES.search(line)), None)
+        if found and not any(reason.startswith(f"{name} ") for reason in reasons):
+            reasons.append(f"{name} stores something: {found[:80]}")
+    if lines > SMALL_LINES:
+        reasons.append(f"{lines} changed lines are more than {SMALL_LINES}")
+    return reasons
+
+
+def last_release(root: Path) -> str:
+    """The newest release tag in this history. Without one, a name that Git does not know, so everything waits."""
+    run = subprocess.run(
+        ["git", "-C", str(root), "describe", "--tags", "--abbrev=0"]
+        + ["--match", RELEASES, "HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    return run.stdout.strip() or "no-release"
+
+
+def following(root: Path, mode: str) -> set[str]:
+    """The suites that may run after the merge or the release."""
+    if mode not in ("--changed", "--release"):
+        return set()
+    since = last_release(root) if mode == "--release" else "origin/main"
+    return set() if waits(root, since) else FOLLOW
+
+
 def tool_versions() -> str:
     commands = (["xcodebuild", "-version"], ["swift", "--version"], ["sw_vers"])
     return "".join(
@@ -632,6 +735,12 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--mark"]:
         print(mark(ROOT, argv[1], tools_of(argv[1])))
         return 0
+    if argv[:1] == ["--waits"]:
+        since = last_release(ROOT) if argv[1:] == ["release"] else "origin/main"
+        sys.stdout.writelines(f"{reason}\n" for reason in waits(ROOT, since))
+        return 0
+    if argv[:1] == ["--follow"] and argv[1:] not in (["--changed"], ["--release"]):
+        return 0
     if argv[:1] == ["--snapshot"]:
         Path(argv[1]).write_text(json.dumps(contents(ROOT, set())))
         return 0
@@ -665,6 +774,17 @@ def main(argv: list[str]) -> int:
         else:
             everything = {"--all", "--release"} & set(argv)
             lines = affected(ROOT, None if everything else changed_files(ROOT))
+            mode = next((a for a in argv if a in ("--changed", "--release")), "")
+            later = following(ROOT, mode)
+            if argv[:1] == ["--follow"]:
+                # What has passed already needs no second run after the release.
+                lines = [
+                    s for s in lines if s in later and not has_passed(ROOT, s, mode)
+                ]
+            else:
+                lines = [
+                    s for s in lines if s not in later or has_passed(ROOT, s, mode)
+                ]
         if "--all" not in argv:
             lines = [suite for suite in lines if suite not in LATER]
         if argv[:1] == ["--pending"] and "--all" not in argv:

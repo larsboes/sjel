@@ -2,8 +2,11 @@
 """Run the complete test suites of both apps on GitHub before a merge, so that this Mac does not have to.
 
     shell/github-check            push this commit, wait, and print one line for each job
+    shell/github-check --always   the same for a small change, which otherwise goes to main first
+    shell/github-check --after    wait for the result of this commit on main, after the release of a small change
     shell/github-check --pushed   take what GitHub has finished for this commit, without a wait (shell/release)
 
+A small change needs no complete run before the merge: `shell/affected --waits` says why one is not small.
 The commit must be clean and contain the present `main`. It goes to a `check/` branch of the public repository, so read
 the diff first. The branch goes away when the run ends. Exit code 0 means that every job passed.
 
@@ -125,14 +128,32 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--pushed", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pushed", action="store_true")
+    mode.add_argument("--always", action="store_true")
+    mode.add_argument("--after", action="store_true")
     options = parser.parse_args(argv)
     try:
         if options.pushed:
             # main skips what passed on the check branch, so the result can be on either.
             runs = runs_of(run("git", "rev-parse", "HEAD"), "--event", "push")
             return 0 if runs and same_xcode() and report(runs, marks()) else 1
+        if options.after:
+            commit = run("git", "rev-parse", "HEAD")
+            # Another session can have open files here. Then the result does not count for them.
+            clean = not run("git", "status", "--porcelain")
+            remember = marks() if clean and same_xcode() else {}
+            print(f"GitHub checks {commit[:9]} on main.", flush=True)
+            return 0 if report(wait_for(commit, "main"), remember) else 1
         commit = commit_to_check()
+        reasons = run("shell/affected", "--waits")
+        if not reasons and not options.always:
+            print(
+                "No complete run needed before the merge. After the release, run shell/github-check --after."
+            )
+            return 0
+        if reasons:
+            print(f"The complete tests come first:\n{reasons}", flush=True)
         branch = f"check/{commit[:9]}"
         remember = marks() if same_xcode() else {}
         if not remember:

@@ -118,7 +118,8 @@ what it changed, and the follow-ups. It does not merge, push, install, release o
 
 1. Read each diff. Compare it with the task and look for removed behavior.
 2. Rebase the first branch onto `main` and each next branch onto the one before it.
-3. Run `shell/github-check` on the last branch when the batch reaches an app. GitHub runs the full app suites, and the Mac stays free.
+3. Run `shell/github-check` on the last branch when the batch reaches an app. For a [small change](#small-changes-release-first) it returns at once.
+   Otherwise GitHub runs the full app suites, and the Mac stays free.
    Then run `bash shell/verify-all --changed` once for the whole batch. It reuses those results. Without a network, or when GitHub fails for a
    reason of its own, `verify-all` runs the suites here.
 4. In the main checkout, run `git merge --ff-only <last branch>`. If Git refuses because of another session's files, stop and tell the owner.
@@ -146,6 +147,21 @@ Keep the release checks, build slot and night guard. Follow any narrower instruc
 **Use plain `shell/release`.** It reuses each result of the last day whose files did not change, and runs no iPhone UI flow.
 Do not run `--check` or `verify-all --all` first: the nightly run already repeats everything. Use them only when the owner asks for a complete run,
 or after an Xcode or macOS update.
+
+### Small changes release first
+
+The owner chose this on 2026-12-31: a small change goes out before the full app tests, which take 11 minutes. Sleep, alarms and stored data still wait.
+[`affected`](shell/affected) decides, not the session. `shell/affected --waits` prints each reason to wait, and nothing for a small change.
+
+1. Before the merge, run the test class of what you changed and look at the change in the simulator or in a drawing. The gate no longer does it for you.
+2. Merge and release as usual. The Swift packages, the web app and the light checks still run before the release.
+3. Then run `shell/github-check --after` in the background, and tell the owner that the full tests still run.
+4. If they fail, fix the fault at once and release again. Until `main` passes, each release waits for the full tests.
+
+- If a small change can still harm sleep, an alarm or stored data, use `shell/github-check --always`. Then add its file to `WAITS`.
+- Never split a change, or reword a line, to get below the limit.
+
+### Tags and installs
 
 The tag is `v` and the date, such as `v2026.12.23`. A second release on that day ends in `.2`. The release command pushes its tag; do not create one by hand.
 `build.sh --install` and `deploy.sh` refuse a checkout that is not a clean tagged release. Use `--unreleased` only when the

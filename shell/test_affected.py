@@ -139,7 +139,7 @@ class Affected(unittest.TestCase):
     def test_only_the_full_run_has_the_flows(self):
         def printed(*argv):
             output = io.StringIO()
-            changed = mock.patch.object(affected, "changed_files", lambda _: None)
+            changed = mock.patch.object(affected, "changed_files", lambda *_: None)
             passed = mock.patch.object(affected, "has_passed", lambda *_, **__: False)
             with changed, passed, contextlib.redirect_stdout(output):
                 self.assertEqual(affected.main(list(argv)), 0)
@@ -382,6 +382,94 @@ class Remembered(unittest.TestCase):
         self.assertEqual(pending("--changed"), "")
         self.assertEqual(pending("--release"), "")
         self.assertEqual(pending("--all"), "rooms\n")
+
+
+class Waits(unittest.TestCase):
+    """What must pass before a release, in a repository with one commit on main."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.invalid")
+        for app in affected.FOLLOW:
+            self.write(f"{app}/project.yml", "name: Sjel")
+        self.write("ios/Sjel/Sources/Transit/Board.swift", "let title = 1\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "one")
+        self.git("tag", "base")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)
+
+    def write(self, name, text):
+        file = self.root / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+
+    def waits(self):
+        return affected.waits(self.root, "base")
+
+    def test_a_small_change_of_a_screen_does_not_wait(self):
+        self.write("ios/Sjel/Sources/Transit/Board.swift", "let title = 2\n")
+        self.write("ios/Sjel/tests/BoardTests.swift", "file.write(to: place)\n" * 900)
+        self.write("web/src/Page.svelte", "text")
+        self.assertEqual(self.waits(), [])
+
+    def test_sleep_alarms_and_stored_data_wait(self):
+        for name in (
+            "ios/Sjel/Sources/Sleep/SleepView.swift",
+            "ios/Sjel/Watch/WristAlarm.swift",
+            "ios/Sjel/Sources/Capture/CaptureStore.swift",
+            "mac/Sjel/Sjel.entitlements",
+        ):
+            self.write(name, "text\n")
+            self.assertEqual(len(self.waits()), 1, name)
+            (self.root / name).unlink()
+        board = "ios/Sjel/Sources/Transit/Board.swift"
+        for line in (
+            "try FileManager.default.removeItem(at: file)",
+            "try data.write(to: file)",
+            "try await books.change(.tasks, edits)",
+            "def check_no_night(allow):",
+        ):
+            self.write(board, f"let title = 1\n{line}\n")
+            self.assertIn(line, "".join(self.waits()))
+        # Also a line that goes away, and a file that goes away.
+        self.git("commit", "-q", "-a", "-m", "two")
+        self.git("tag", "-f", "base")
+        self.write(board, "let title = 1\n")
+        self.assertIn("check_no_night", "".join(self.waits()))
+        (self.root / board).unlink()
+        self.assertIn("check_no_night", "".join(self.waits()))
+
+    def test_a_large_change_a_changed_gate_and_no_base_wait(self):
+        board = "ios/Sjel/Sources/Transit/Board.swift"
+        self.write(board, "let a = 1\n" * (affected.SMALL_LINES + 1))
+        self.assertIn("changed lines", self.waits()[0])
+        self.write(board, "let title = 1\n")
+        self.write("shell/verify-all", "text")
+        self.assertIn("shell/verify-all", self.waits()[0])
+        self.assertTrue(affected.waits(self.root, affected.last_release(self.root)))
+        with mock.patch.dict(os.environ, SJEL_WAIT="main failed"):
+            self.assertEqual(self.waits(), ["main failed"])
+
+    def test_a_release_compares_with_the_release_before(self):
+        self.git("tag", "-a", "v2026.12.01", "-m", "one")
+        self.write("ios/Sjel/Sources/Transit/Board.swift", "let title = 2\n")
+        self.git("commit", "-q", "-a", "-m", "two")
+        self.assertEqual(affected.last_release(self.root), "v2026.12.01")
+        self.assertEqual(affected.following(self.root, "--release"), affected.FOLLOW)
+        self.assertEqual(affected.following(self.root, "--all"), set())
+
+    def test_the_named_files_exist(self):
+        for pattern in affected.WAITS:
+            if "*" not in pattern:
+                self.assertTrue((ROOT / pattern).is_file(), pattern)
+            elif pattern.endswith("/*"):
+                self.assertTrue((ROOT / pattern[:-2]).is_dir(), pattern)
 
 
 class Lists(unittest.TestCase):

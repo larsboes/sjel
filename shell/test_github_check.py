@@ -49,11 +49,13 @@ class GitHubCheckTests(unittest.TestCase):
         shutil.copy(TOOL, self.repo / "shell/github-check")
         self.program(
             self.repo / "shell/affected",
-            f'#!/bin/bash\necho "{self.passed}/${{2//\\//-}}"\n',
+            f'#!/bin/bash\nif [[ $1 == --waits ]]; then cat "{self.home}/reasons"; exit; fi\n'
+            f'echo "{self.passed}/${{2//\\//-}}"\n',
         )
         (self.repo / ".github/workflows/apps.yml").write_text(
             "XCODE: /Applications/Xcode_27.3.app\n"
         )
+        (self.home / "reasons").write_text("Alarm.swift is about alarms\n")
         self.commit("one")
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "-c", "agent/work")
@@ -129,6 +131,23 @@ class GitHubCheckTests(unittest.TestCase):
         asked = (self.home / "answers.asked").read_text()
         self.assertNotIn("--branch", asked)
         self.assertIn("--event push", asked)
+
+    def test_a_small_change_goes_to_main_first(self):
+        (self.home / "reasons").write_text("")
+        code, out = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("--after", out)
+        self.assertFalse((self.home / "answers.asked").exists())
+        self.assertIn("SUCCESS   Mac app", self.check(GOOD, "--always")[1])
+
+    def test_the_result_on_main_comes_after_the_release(self):
+        jobs = {"Mac app": "success", "iPhone app": "failure"}
+        code, out = self.check({**GOOD, "Apps": jobs}, "--after")
+        self.assertEqual(code, 1)
+        self.assertIn("FAILURE   iPhone app", out)
+        self.assertIn("--branch main", (self.home / "answers.asked").read_text())
+        self.assertEqual(self.remembered(), ["mac-Sjel"])
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "check/*"), "")
 
     def test_both_workflows_start_for_a_check_branch(self):
         for name in ("apps", "check"):
