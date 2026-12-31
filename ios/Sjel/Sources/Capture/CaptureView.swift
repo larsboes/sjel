@@ -26,7 +26,6 @@ struct CaptureView: View {
 
     @Environment(Vault.self) private var vault
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
     let tray: CaptureTray
     let camera: CaptureCamera
     let flats: [String]
@@ -38,7 +37,7 @@ struct CaptureView: View {
     @State private var problem: String?
 
     var body: some View {
-        viewfinder
+        CameraViewfinder(camera: camera)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.black)
             .safeAreaInset(edge: .bottom, spacing: 0) { controls }
@@ -69,46 +68,6 @@ struct CaptureView: View {
             .onDisappear { camera.stop() }
     }
 
-    // MARK: Viewfinder
-
-    @ViewBuilder private var viewfinder: some View {
-        switch camera.state {
-        case .starting:
-            ProgressView().tint(.white).accessibilityLabel("Starting the camera")
-        case .running:
-            preview.accessibilityLabel("Camera").overlay {
-                Color.white.opacity(camera.isTaking ? 0.35 : 0).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        case .denied:
-            message("Sjel may not use the camera", detail: "Allow it in Settings, or add photos from the library.") {
-                Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(.glass)
-            }
-        case .unavailable(let reason):
-            message("No camera", detail: reason) { EmptyView() }
-        }
-    }
-
-    @ViewBuilder private var preview: some View {
-        #if DEBUG
-        if let sample = camera.sample {
-            Color.clear.overlay { Image(uiImage: sample).resizable().scaledToFill() }.clipped()
-        } else {
-            CameraPreview(device: camera.device).ignoresSafeArea(edges: .top)
-        }
-        #else
-        CameraPreview(device: camera.device).ignoresSafeArea(edges: .top)
-        #endif
-    }
-
-    private func message(_ title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
-        ContentUnavailableView {
-            Label(title, systemImage: "camera")
-        } description: {
-            Text(detail)
-        } actions: { action() }
-            .environment(\.colorScheme, .dark)
-    }
-
     // MARK: Controls
 
     private var controls: some View {
@@ -127,7 +86,7 @@ struct CaptureView: View {
                 .accessibilityLabel("Add photos from the library")
                 .accessibilityIdentifier("capture.library")
                 Spacer()
-                shutter
+                ShutterButton(camera: camera, take: take)
                 Spacer()
                 review
             }
@@ -203,19 +162,6 @@ struct CaptureView: View {
             .glassEffect(.regular.interactive(), in: .capsule)
     }
 
-    private var shutter: some View {
-        Button(action: take) {
-            Circle().fill(.white).frame(width: 64, height: 64)
-                .padding(5)
-                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                .contentShape(.circle)
-        }
-        .disabled(camera.state != .running)
-        .opacity(camera.state == .running ? 1 : 0.35)
-        .accessibilityLabel("Take photo")
-        .accessibilityIdentifier("capture.shutter")
-    }
-
     private var review: some View {
         let count = tray.drafts.count
         return Button { page = .review } label: {
@@ -270,6 +216,68 @@ struct CaptureView: View {
             }
             problem = failed == 0 ? nil : "\(failed) of \(items.count) photos could not be loaded from the library."
         }
+    }
+}
+
+/// The live picture of the camera, or why there is none.
+struct CameraViewfinder: View {
+    @Environment(\.openURL) private var openURL
+    let camera: CaptureCamera
+
+    var body: some View {
+        switch camera.state {
+        case .starting:
+            ProgressView().tint(.white).accessibilityLabel("Starting the camera")
+        case .running:
+            preview.accessibilityLabel("Camera").overlay {
+                Color.white.opacity(camera.isTaking ? 0.35 : 0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        case .denied:
+            message("Sjel may not use the camera", detail: "Allow it in Settings, or add photos from the library.") {
+                Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(.glass)
+            }
+        case .unavailable(let reason):
+            message("No camera", detail: reason) { EmptyView() }
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        #if DEBUG
+        if let sample = camera.sample {
+            Color.clear.overlay { Image(uiImage: sample).resizable().scaledToFill() }.clipped()
+        } else {
+            CameraPreview(device: camera.device).ignoresSafeArea(edges: .top)
+        }
+        #else
+        CameraPreview(device: camera.device).ignoresSafeArea(edges: .top)
+        #endif
+    }
+
+    private func message(_ title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "camera")
+        } description: {
+            Text(detail)
+        } actions: { action() }
+            .environment(\.colorScheme, .dark)
+    }
+}
+
+struct ShutterButton: View {
+    let camera: CaptureCamera
+    let take: () -> Void
+
+    var body: some View {
+        Button(action: take) {
+            Circle().fill(.white).frame(width: 64, height: 64)
+                .padding(5)
+                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                .contentShape(.circle)
+        }
+        .disabled(camera.state != .running)
+        .opacity(camera.state == .running ? 1 : 0.35)
+        .accessibilityLabel("Take photo")
+        .accessibilityIdentifier("capture.shutter")
     }
 }
 

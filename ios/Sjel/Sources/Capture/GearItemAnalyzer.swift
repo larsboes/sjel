@@ -117,6 +117,8 @@ enum GearItemAnalyzer {
 
     /// Shared CoreImage context reused across all subject cutouts so Metal/GPU state isn't recreated per photo.
     private static let sharedCIContext = CIContext(options: nil)
+    /// A studio off-white.
+    private static let backdrop = CIColor(red: 0.96, green: 0.96, blue: 0.97)
 
     /// Lifts the foreground subject onto a clean studio off-white backdrop using an already-computed
     /// Vision instance mask so `VNGenerateForegroundInstanceMaskRequest` runs once per photo.
@@ -130,8 +132,7 @@ enum GearItemAnalyzer {
         do {
             let maskPixelBuffer = try observation.generateScaledMaskForImage(forInstances: observation.allInstances, from: handler)
             let maskCI = CIImage(cvPixelBuffer: maskPixelBuffer)
-            let backdrop = CIImage(color: CIColor(red: 0.96, green: 0.96, blue: 0.97, alpha: 1.0))
-                .cropped(to: inputCI.extent)
+            let backdrop = CIImage(color: backdrop).cropped(to: inputCI.extent)
 
             guard let blend = CIFilter(name: "CIBlendWithMask") else { return nil }
             blend.setValue(inputCI, forKey: kCIInputImageKey)
@@ -159,6 +160,22 @@ enum GearItemAnalyzer {
         } catch {
             return nil
         }
+    }
+
+    /// The piece alone on the backdrop, cropped to its outline with a small margin. All pieces then have about the same size.
+    nonisolated static func productPhoto(from image: UIImage) -> UIImage? {
+        guard let input = uprightInput(image) else { return nil }
+        let request = VNGenerateForegroundInstanceMaskRequest(), handler = VNImageRequestHandler(ciImage: input, options: [:])
+        guard (try? handler.perform([request])) != nil, let seen = request.results?.first, !seen.allInstances.isEmpty,
+              let buffer = try? seen.generateMaskedImage(ofInstances: seen.allInstances, from: handler, croppedToInstancesExtent: true) else { return nil }
+        return onBackdrop(CIImage(cvPixelBuffer: buffer))
+    }
+
+    nonisolated static func onBackdrop(_ piece: CIImage) -> UIImage? {
+        let margin = max(piece.extent.width, piece.extent.height) * 0.08
+        let frame = piece.extent.insetBy(dx: -margin, dy: -margin).integral
+        let whole = piece.composited(over: CIImage(color: backdrop).cropped(to: frame))
+        return sharedCIContext.createCGImage(whole, from: frame).map { UIImage(cgImage: $0) }
     }
 
     // MARK: - Vision Helpers

@@ -62,6 +62,11 @@ extension VaultFiles {
         return SavedCapture(item: item.name, isNew: known == nil, files: stored.map(\.path))
     }
 
+    /// Adds one photo to an item of the web app. It becomes the newest one, so the gallery shows it.
+    func addPhoto(_ photo: URL, to item: GearItem, day: String = scanDay(), gear: GearModel) async throws -> SavedCapture {
+        try await saveItem(NewItem(name: item.name, status: item.status, category: item.category), photos: [photo], existing: item.name, day: day, gear: gear)
+    }
+
     private func storeItemFiles(_ name: String, photos: [URL], pages: [URL], day: String) throws -> [(path: String, section: String)] {
         guard !photos.isEmpty || !pages.isEmpty else { throw ScanError("There is no photo to save.") }
         let folder = "Atlas/Items/Assets/\(name)"

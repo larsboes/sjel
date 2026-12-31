@@ -17,6 +17,17 @@ import Testing
         #expect(layer("Running Socks") == nil && layer("Desk Lamp", "home") == nil)
     }
 
+    @Test func thePiecesWornMostGetTheirPhotoFirst() {
+        let items = Dictionary(uniqueKeysWithValues: clothes.map { ($0.id, $0) })
+        let set = Outfit(SharedRecord(id: "o", name: "Pier", revision: "1", fields: ["pieces": .words(["dark-jeans", "white-sneakers"]), "worn": .words(["2026-01-01"])]), items: items)
+        var gear = clothes
+        gear[0] = GearItem(gear[0].record, photoURL: URL(filePath: "/shirt.jpg"))
+        gear.append(GearItem(SharedRecord(id: "wish", name: "Silk Shirt", revision: "1", fields: ["category": "clothing", "status": "wishlist"])))
+        let names = Outfit.withoutPhoto(gear, outfits: [set]).map(\.name)
+        #expect(names.prefix(3) == ["Dark Jeans", "White Sneakers", "Beanie"])
+        #expect(!names.contains("Linen Shirt") && !names.contains("Silk Shirt") && !names.contains("Running Socks"))
+    }
+
     @Test func aSuggestionFitsTheDay() throws {
         let advisor = OutfitAdvisor(clothes, outfits: [])
         let cold = try #require(advisor.suggest(.cold, rain: true)), warm = try #require(advisor.suggest(.warm))

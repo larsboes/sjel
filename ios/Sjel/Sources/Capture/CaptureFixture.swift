@@ -61,6 +61,13 @@ enum CaptureFixture {
         func cutout(of photo: UIImage) async -> UIImage? { nil }
     }
 
+    /// The middle of an invented photo, as a stand-in for a piece without its background.
+    static func cutout(_ photo: UIImage) -> UIImage? {
+        guard let image = photo.cgImage else { return nil }
+        let box = CGRect(x: 0, y: 0, width: image.width, height: image.height).insetBy(dx: CGFloat(image.width) * 0.18, dy: CGFloat(image.height) * 0.2)
+        return image.cropping(to: box).map { UIImage(cgImage: $0) }
+    }
+
     private static let shelfItems = [CGRect(x: 0.12, y: 0.16, width: 0.3, height: 0.2), CGRect(x: 0.55, y: 0.14, width: 0.32, height: 0.22),
                                      CGRect(x: 0.14, y: 0.56, width: 0.34, height: 0.22), CGRect(x: 0.6, y: 0.58, width: 0.24, height: 0.2)]
 

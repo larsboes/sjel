@@ -87,6 +87,19 @@ public struct Outfit: Identifiable, Equatable, Sendable {
     }
 }
 
+extension Outfit {
+    /// The clothes that show a symbol. The pieces that were worn most come first, then the layers from the head to the feet.
+    public static func withoutPhoto(_ items: [GearItem], outfits: [Outfit]) -> [GearItem] {
+        var days: [String: Int] = [:]
+        for outfit in outfits { for piece in outfit.pieces { days[piece.id, default: 0] += outfit.worn.count } }
+        let missing = OutfitLayer.sorted(items.filter { $0.status == "owned" && $0.photoURL == nil && OutfitLayer($0) != nil })
+        return missing.enumerated().sorted { a, b in
+            let (x, y) = (days[a.element.id] ?? 0, days[b.element.id] ?? 0)
+            return x == y ? a.offset < b.offset : x > y
+        }.map(\.element)
+    }
+}
+
 extension OutfitLayer {
     static func sorted(_ items: [GearItem]) -> [GearItem] {
         items.enumerated().sorted { a, b in

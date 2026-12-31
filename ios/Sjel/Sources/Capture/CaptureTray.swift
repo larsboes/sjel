@@ -383,8 +383,8 @@ enum CaptureSaver {
     static func save(_ draft: CaptureDraft, photos url: (String) -> URL, to files: VaultFiles, gear: GearModel, day: String) async throws -> SavedCapture {
         let pages = draft.photos.filter(\.isPage).map { url($0.file) }
         var photos = draft.photos.filter { !$0.isPage }.map { url($0.file) }
-        // The cutout comes first, so the gallery shows it. The whole photo is saved too, because the tray has the only copy.
-        if draft.usesCutout, let cutout = draft.cutout { photos.insert(url(cutout), at: 0) }
+        // The cutout comes last, because the gallery shows the newest file. The whole photo is saved too, because the tray has the only copy.
+        if draft.usesCutout, let cutout = draft.cutout { photos.append(url(cutout)) }
         if case .existing(let name) = draft.answer {
             return try await files.saveItem(draft.newItem(), photos: photos, pages: pages, existing: name, day: day, gear: gear)
         }

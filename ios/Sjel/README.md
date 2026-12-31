@@ -198,6 +198,8 @@ Tap the Gear row for capture, 3D scans and **All Gear**. Tap an item to view its
 items at once. **Undo** takes the move back. A move made offline has no undo. The Mac shows the same groups and chips ([RoomsUI](../../rooms/README.md)).
 
 - **More Screens → Outfits** suggests a set for today and keeps your own sets. **Use It** opens the picker with the idea. **Wear It** saves the day.
+  **Pieces without a photo** names one piece after the other, those worn most first. Take the photo, check the piece without its background, tap **Keep**.
+  The photo goes into the vault, as from Photo & Scan. The web app does not get it.
 - **Wishlist** starts with **Buy Next** in the order of `priority`. **Watching** has a shop or compare link. The rest follows by category.
   Chips show the wishes of one plan note. The menu of a wish opens its shop.
 - **Packing** shows the owned items that you can pack, by bag. Choose one or more kinds of trip. The ticks and the choice are the same on the Mac.

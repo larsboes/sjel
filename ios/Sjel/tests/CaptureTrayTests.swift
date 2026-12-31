@@ -32,7 +32,11 @@ final class CaptureTrayTests: XCTestCase {
         var results: [Int: PhotoEvidence] = [:]
         func evidence(in photo: UIImage) async -> PhotoEvidence { results[Int(photo.size.width * photo.scale)] ?? PhotoEvidence() }
         func suggestion(for evidence: PhotoEvidence, fallback: GearItemAnalyzer.Suggestion) async -> GearItemAnalyzer.Suggestion { fallback }
-        func cutout(of photo: UIImage) async -> UIImage? { photo }
+        /// Smaller than the photo, so a test can tell them apart.
+        static let cutoutWidth = 40
+        func cutout(of photo: UIImage) async -> UIImage? {
+            photo.cgImage?.cropping(to: CGRect(x: 0, y: 0, width: Self.cutoutWidth, height: Self.cutoutWidth)).map { UIImage(cgImage: $0) }
+        }
     }
 
     private static let one = [CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)]
@@ -230,6 +234,45 @@ final class CaptureTrayTests: XCTestCase {
         await tray.save(tray.savableIDs, to: vaultRoot, gear: gear, day: "2026-01-02")
         let assets = vaultRoot.appending(path: "Atlas/Items/Assets/Lamp").path
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: assets).sorted(), ["Lamp 2026-01-02 2.jpg", "Lamp 2026-01-02.jpg"])
+        let shown = try XCTUnwrap(gear.item(named: "Lamp")?.photoURL)
+        XCTAssertEqual(UIImage(contentsOfFile: shown.path)?.cgImage?.width, Recognizer.cutoutWidth, "the gallery shows the piece without its background")
+    }
+
+    // MARK: Photos of clothes
+
+    func testARunGoesFromPieceToPieceAndSavesTheCutout() async throws {
+        await gear.load()
+        for name in ["Coat", "Boots", "Scarf"] { try await gear.add(NewItem(name: name, status: "owned", category: "clothing"), day: "2026-01-02") }
+        let run = ClothesPhotos(gear.items.sorted { $0.name < $1.name }, cutOut: { [recognizer] in await recognizer.cutout(of: $0) }) { [vaultRoot, gear] piece, photo in
+            if piece.name == "Coat" { throw ScanError("Invented problem.") }
+            let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).jpg")
+            try photo.write(to: file)
+            _ = try await VaultFiles(root: vaultRoot).addPhoto(file, to: piece, gear: gear!)
+        }
+        XCTAssertEqual(run.piece?.name, "Boots")
+        await run.look(at: try photo(101))
+        run.retake()
+        await run.look(at: try photo(102))
+        run.keep()
+        XCTAssertEqual(run.piece?.name, "Coat", "the next piece does not wait for the save")
+        await run.look(at: try photo(101))
+        run.keep()
+        run.skip()
+        await run.settle()
+        XCTAssertEqual(run.queue.map(\.name), ["Coat"], "a piece that was not saved comes again")
+        XCTAssertTrue(run.problem?.contains("Coat was not saved") == true)
+        XCTAssertEqual(run.saved, 1)
+        let shown = try XCTUnwrap(gear.item(named: "Boots")?.photoURL)
+        XCTAssertEqual(UIImage(contentsOfFile: shown.path)?.cgImage?.width, Recognizer.cutoutWidth)
+        XCTAssertNil(gear.item(named: "Scarf")?.photoURL)
+        await run.look(at: Data("x".utf8))
+        XCTAssertNil(run.shot)
+    }
+
+    func testAPieceStandsOnTheBackdropWithAMargin() throws {
+        let piece = CIImage(color: .red).cropped(to: CGRect(x: 40, y: 10, width: 100, height: 200))
+        let image = try XCTUnwrap(GearItemAnalyzer.onBackdrop(piece))
+        XCTAssertEqual(image.size, CGSize(width: 132, height: 232))
     }
 
     func testUnreadableRowsAreNotReplacedAndANewPhotoWaits() async throws {

@@ -1,3 +1,4 @@
+import RoomsKit
 import RoomsUI
 import SjelKit
 import SwiftUI
@@ -67,12 +68,21 @@ struct PlanGoalsPage: View {
 struct PlanOutfitsPage: View {
     @Environment(PlanBooks.self) private var plan
     @Environment(Vault.self) private var vault
+    @State private var photos: ClothesPhotos?
 
     var body: some View {
-        OutfitsPage(gear: vault.gear, book: plan.outfits, hour: TodayClock.hour)
+        OutfitsPage(gear: vault.gear, book: plan.outfits, hour: TodayClock.hour, photograph: canPhotograph ? { start($0) } : nil)
+            .fullScreenCover(item: $photos) { run in NavigationStack { ClothesPhotosView(photos: run) } }
             .environment(\.gearVaultAccess, vault.root)
             .toolbarTitleDisplayMode(.inline)
     }
+}
+
+private extension PlanOutfitsPage {
+    /// The photos go into the vault.
+    var canPhotograph: Bool { vault.root != nil }
+
+    func start(_ pieces: [GearItem]) { photos = ClothesPhotos(pieces, vault: vault) }
 }
 
 struct PlanWeekPage: View {

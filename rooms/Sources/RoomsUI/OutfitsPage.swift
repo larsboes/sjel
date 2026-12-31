@@ -11,6 +11,7 @@ public struct OutfitsPage: View {
     let gear: GearModel
     let book: RecordBook
     let hour: Int
+    let photograph: (([GearItem]) -> Void)?
 
     struct Composition: Identifiable {
         let id = UUID()
@@ -18,7 +19,10 @@ public struct OutfitsPage: View {
         var pieces: [GearItem] = []
     }
 
-    public init(gear: GearModel, book: RecordBook, hour: Int) { (self.gear, self.book, self.hour) = (gear, book, hour) }
+    /// - Parameter photograph: takes photos of these pieces. Nil where the device has no camera for it.
+    public init(gear: GearModel, book: RecordBook, hour: Int, photograph: (([GearItem]) -> Void)? = nil) {
+        (self.gear, self.book, self.hour, self.photograph) = (gear, book, hour, photograph)
+    }
 
     public var body: some View {
         let items = Dictionary(gear.items.map { ($0.id, $0) }) { first, _ in first }
@@ -31,6 +35,7 @@ public struct OutfitsPage: View {
             if let now = planned.first(where: { $0.planned == today }) { hero(now) } else { suggestion(advisor) }
             grid(planned.filter { $0.planned != today }, title: "Planned")
             grid(saved, title: "Saved")
+            if let photograph { missingPhotos(Outfit.withoutPhoto(gear.items, outfits: outfits), photograph) }
         }
         .refreshable { await load() }
         .safeAreaBar(edge: .bottom) { RecordBookBar(book).frame(maxWidth: 720) }
@@ -105,6 +110,18 @@ public struct OutfitsPage: View {
             }
             Text(pieces.map(\.name).joined(separator: ", ")).font(.callout).fixedSize(horizontal: false, vertical: true)
             GlassEffectContainer { HStack(spacing: SjelSpacing.s) { actions() } }
+        }
+    }
+
+    @ViewBuilder private func missingPhotos(_ pieces: [GearItem], _ photograph: @escaping ([GearItem]) -> Void) -> some View {
+        if !pieces.isEmpty {
+            Button { photograph(pieces) } label: {
+                SjelRow(sjelCount(pieces.count, "piece") + " without a photo", detail: "Take one after the other. The background goes away by itself.", systemImage: "camera")
+                    .padding(SjelSpacing.l)
+                    .sjelTileSurface()
+            }
+            .buttonStyle(SjelPress())
+            .accessibilityIdentifier("sjel.outfits.photos")
         }
     }
 
@@ -196,7 +213,10 @@ private struct OutfitPiece: View {
 
     var body: some View {
         Color.clear.overlay {
-            if item.photoURL != nil { GearThumbnail(item: item, maxPixelSize: 500) } else {
+            if item.photoURL != nil {
+                // The whole piece on the backdrop of its photo. A wide tile would cut the legs off trousers.
+                GearThumbnail(item: item, maxPixelSize: 500, contentMode: .fit).background(Color(red: 0.96, green: 0.96, blue: 0.97))
+            } else {
                 VStack(spacing: SjelSpacing.xs) {
                     Image(systemName: OutfitLayer(item)?.symbol ?? "hanger").font(.title2)
                     if showsName { Text(item.name).font(.caption).multilineTextAlignment(.center).lineLimit(2) }
