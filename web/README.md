@@ -636,7 +636,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | People | Library | Sidebar | No native screen yet |
 | Rooms | More Screens | Rooms → 3D | Photoreal view (Spark, three.js) and layouts |
 | Wishlist | More Screens | Gear → Wishlist | Decide on one wish after the other |
-| Finance, Investments | Library | Finance → Investments | Compare goal deadlines and portfolio scenarios interactively. The Mac owns the financial records |
+| Finance, Investments | Library | Finance → Portfolio | Compare goal deadlines and portfolio scenarios interactively. The Mac owns the financial records |
 | Projects | Library → Projects | Sidebar | Next step, text and sub-projects. Native lists repositories |
 | Technology map | Project Links | Atlas → Technology Map | Groups with counts that open in place |
 | Atlas | More Screens | Atlas | Own drawing, rarely used |

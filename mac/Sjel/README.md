@@ -86,7 +86,7 @@ For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 **Today** (⌘0), **Map** and **Graph** stand on top of the sidebar. Below them are **Plan** (Travel, Tasks ⌘9, Calendar ⌘2, Goals ⌘8, Events, Mail),
 **Home** (Soundscape ⌘4, Gear, Rooms ⌘5, People, Finance, Photos ⌘1, Media ⌘6) and **Workshop** (Apps & Security ⌘7).
 Rare tools start switched off: Documents ⌘3, Projects, Homelab, Ports & Services, Atlas and AI Agents. The [settings](#settings) turn them on. An open tool shows its row anyway.
-**Map** is [a page of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records. Tasks has a tab for Week Review, Gear one for Outfits and Finance one for Investments. More tabs come with their screens, such as the Travel Planner or Rooms in 3D. Some screens are [single web screens](../../web/README.md#single-web-screens).
+**Map** is [a page of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records. Tasks has a tab for Week Review, Gear one for Outfits and Finance one for the Portfolio, the Investments page of the web app. More tabs come with their screens, such as the Travel Planner or Rooms in 3D. Some screens are [single web screens](../../web/README.md#single-web-screens).
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.

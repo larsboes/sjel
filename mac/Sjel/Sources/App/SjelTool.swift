@@ -153,7 +153,8 @@ enum SjelTool: String, Hashable, CaseIterable {
     static let rowTabs: [SjelTool: [SjelRowTab]] = [
         .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
         .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week)],
-        .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],
+        // Finance has an Investments tab of its own below this switch.
+        .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Portfolio", tool: .investments)],
         .trip: [SjelRowTab(title: "Travel", tool: .trip), SjelRowTab(title: "Planner", tool: .planner), SjelRowTab(title: "Places", tool: .places)],
         .rooms: [SjelRowTab(title: "Scans", tool: .rooms), SjelRowTab(title: "3D", tool: .roomsWeb)],
         .goals: [SjelRowTab(title: "Goals", tool: .goals), SjelRowTab(title: "Board", tool: .board)],
