@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sjel.drive-publish</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <!-- Through /bin/sh, which has Full Disk Access: python alone may not read the iCloud vault. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec uv run --no-project --python 3.13 python "$@"</string>
+    <string>local.sjel.drive-publish</string>
+    <string>{{REPO}}/drive-publish/drive-publish</string>
+    <string>nightly</string>
+    <string>--vault</string>
+    <string>{{VAULT}}</string>
+  </array>
+  <!-- Before the vault backup at 21:00, so that it holds the collected notes. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>20</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-drive-publish.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{HOME}}/Library/Logs/sjel-drive-publish.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+</dict>
+</plist>

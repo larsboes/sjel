@@ -1,3 +1,4 @@
 {
-  "folder_id": "DRIVE_FOLDER_ID"
+  "folder_id": "DRIVE_FOLDER_ID",
+  "inbox_folder_id": "DRIVE_FOLDER_ID_FOR_NOTES_FROM_AGENTS"
 }

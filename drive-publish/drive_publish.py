@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""drive-publish: publish selected vault notes to Google Drive as native Docs, one way.
+"""drive-publish: vault notes to Google Docs, and what agents saved in Drive to the vault inbox.
 
 Pure Python 3 stdlib. Google access goes through the installed `gog` CLI.
 Every run is a dry run until you add --write. The vault stays the source of truth:
-the tool never writes to the vault, never deletes a Doc, and skips a Doc edited in Drive.
+publishing never writes to the vault, never deletes a Doc, and skips a Doc edited in Drive.
+Collecting only adds notes to the inbox.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +36,9 @@ SCOPE_FILE = Path(__file__).resolve().parent / "scope.toml"
 CONFIG = Path.home() / ".config/sjel/drive-publish.json"
 # Bump when render() output changes, so every Doc is rewritten once.
 RENDER_VERSION = "1"
+AUTOPILOT = Path(__file__).resolve().parent.parent / "security/autopilot.py"
+# Without a login or a network, each call waits for its timeout. So a run gives up early.
+MAX_FAILURES_IN_A_ROW = 3
 
 IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "avif", "bmp"}
 WIKILINK = re.compile(r"(!?)\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]")
@@ -90,19 +95,19 @@ class Scope:
     exclude_git_dir: Path
 
 
-def config_folder_id() -> str:
-    """The Drive folder from CONFIG. There is no default, so a missing file stops the run."""
+def config_folder_id(key: str = "folder_id") -> str:
+    """A Drive folder from CONFIG. There is no default, so a missing file stops the run."""
     example = Path(__file__).resolve().parent / "config.example.json"
     try:
-        folder_id = json.loads(CONFIG.read_text(encoding="utf-8")).get("folder_id")
+        folder_id = json.loads(CONFIG.read_text(encoding="utf-8")).get(key)
     except FileNotFoundError:
         raise PublishError(
-            f"no Drive folder: copy {example} to {CONFIG} and set folder_id"
+            f"no Drive folder: copy {example} to {CONFIG} and set {key}"
         ) from None
     except (OSError, ValueError, AttributeError) as error:
         raise PublishError(f"cannot read {CONFIG}: {error}") from error
     if not isinstance(folder_id, str) or not folder_id:
-        raise PublishError(f"set folder_id in {CONFIG}")
+        raise PublishError(f"set {key} in {CONFIG}")
     return folder_id
 
 
@@ -309,6 +314,31 @@ def plan(vault: Path, scope: Scope, state: dict) -> list[Item]:
     return items
 
 
+def notes_with_secrets(items: Sequence[Item]) -> dict[str, str]:
+    """Path to rule name, for each rendered note in which gitleaks finds a key or token."""
+    if not items:
+        return {}
+    with tempfile.TemporaryDirectory() as tmp:
+        notes, report = Path(tmp) / "notes", Path(tmp) / "report.json"
+        notes.mkdir()
+        for number, item in enumerate(items):
+            (notes / f"{number}.md").write_text(item.markdown, encoding="utf-8")
+        try:
+            result = subprocess.run(
+                ["gitleaks", "dir", str(notes), "--no-banner", "--redact"]
+                + ["--ignore-gitleaks-allow", "--exit-code", "0"]
+                + ["--report-format", "json", "--report-path", str(report)],
+                capture_output=True,
+                text=True,
+            )
+        except FileNotFoundError:
+            raise PublishError("gitleaks is missing: brew install gitleaks") from None
+        if result.returncode != 0 or not report.is_file():
+            raise PublishError(f"gitleaks failed: {result.stderr.strip()[-300:]}")
+        found = json.loads(report.read_text(encoding="utf-8") or "[]")
+    return {items[int(Path(f["File"]).stem)].path: f["RuleID"] for f in found}
+
+
 # ---------------------------------------------------------------------------
 # Drive through gog
 # ---------------------------------------------------------------------------
@@ -395,21 +425,34 @@ def save_state(path: Path, state: dict) -> None:
     tmp.replace(path)
 
 
-def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> int:
-    vault = Path(
+def vault_path(args: argparse.Namespace) -> Path:
+    return Path(
         args.vault or os.environ.get("SJEL_VAULT") or DEFAULT_VAULT_PATH
     ).expanduser()
+
+
+def state_file(args: argparse.Namespace, name: str) -> Path:
+    folder = args.state_dir or os.environ.get("SJEL_DRIVE_PUBLISH_STATE_DIR")
+    return Path(folder or DEFAULT_STATE_DIR) / name
+
+
+def cmd_publish(
+    args: argparse.Namespace,
+    run: Runner = gog,
+    out=None,
+    problems: list[str] | None = None,
+) -> int:
+    out = out or sys.stdout
+    problems = [] if problems is None else problems
+    vault = vault_path(args)
     scope = load_scope(Path(args.scope) if args.scope else SCOPE_FILE)
-    state_path = (
-        Path(
-            args.state_dir
-            or os.environ.get("SJEL_DRIVE_PUBLISH_STATE_DIR")
-            or DEFAULT_STATE_DIR
-        )
-        / "docs.json"
-    )
+    state_path = state_file(args, "docs.json")
     state = load_state(state_path)
     items = plan(vault, scope, state)
+    held = notes_with_secrets([i for i in items if i.action in ("create", "update")])
+    for item in items:
+        if item.path in held:
+            item.action = "held"
 
     counts: dict[str, int] = {}
     for item in items:
@@ -417,7 +460,8 @@ def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> 
         if item.action != "ok":
             print(
                 f"{item.action:7} {item.path}"
-                + (f"  → “{item.title}”" if item.action == "create" else ""),
+                + (f"  → “{item.title}”" if item.action == "create" else "")
+                + (f"  ({held[item.path]})" if item.action == "held" else ""),
                 file=out,
             )
     print(
@@ -429,12 +473,15 @@ def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> 
             "stale: the note left the scope or the vault. Its Doc stays in Drive; delete it there if unwanted.",
             file=out,
         )
+    if held:
+        print("held: gitleaks found a key or token. The note is not sent.", file=out)
     if not args.write:
         print("Dry run. Add --write to publish.", file=out)
         return 0
+    if any(i.action in ("create", "update") for i in items):
+        run(["drive", "get", scope.folder_id])  # a lost login stops here, not per Doc
 
-    written = conflicts = 0
-    failed = 0
+    written = conflicts = failed = in_a_row = 0
     for item in items:
         if item.action not in ("create", "update"):
             continue
@@ -452,6 +499,7 @@ def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> 
                     file=out,
                 )
                 conflicts += 1
+                problems.append(f"{item.path}: its Doc was edited in Drive")
                 continue
         try:
             doc_id = push(item, scope.folder_id, run)
@@ -459,11 +507,17 @@ def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> 
             # A timed-out write can still land in Drive. Forget the Doc text, so the next run
             # rewrites it and does not report the partial write as an edit.
             print(f"error   {item.path}: {error}", file=out)
+            problems.append(f"{item.path}: {error}")
             failed += 1
+            in_a_row += 1
             if item.path in state:
                 state[item.path]["remote"] = ""
                 save_state(state_path, state)
+            if in_a_row == MAX_FAILURES_IN_A_ROW:
+                print(f"Stopped after {in_a_row} failures in a row.", file=out)
+                break
             continue
+        in_a_row = 0
         state[item.path] = {
             "doc_id": doc_id,
             "hash": item.hash,
@@ -482,9 +536,80 @@ def cmd_publish(args: argparse.Namespace, run: Runner = gog, out=sys.stdout) -> 
     return 1 if conflicts or failed else 0
 
 
+def cmd_collect(
+    args: argparse.Namespace,
+    run: Runner = gog,
+    out=None,
+    problems: list[str] | None = None,
+) -> int:
+    from collect_notes import collect
+
+    return collect(
+        vault_path(args),
+        config_folder_id("inbox_folder_id"),
+        state_file(args, "collected.json"),
+        args.write,
+        run,
+        out,
+        problems,
+    )
+
+
+def set_notice(found: list[dict[str, str]]) -> None:
+    """Replace this tool's notices in Needs You. An empty list clears them."""
+    uv = shutil.which("uv") or "/opt/homebrew/bin/uv"
+    subprocess.run(
+        [uv, "run", "-q", str(AUTOPILOT), "notice", "--scope", "drive-publish"],
+        cwd=AUTOPILOT.parent,
+        input=json.dumps(found),
+        text=True,
+        check=True,
+        timeout=300,
+    )
+
+
+def cmd_nightly(
+    args: argparse.Namespace,
+    run: Runner = gog,
+    out=None,
+    notify: Callable[[list[dict[str, str]]], None] = set_notice,
+) -> int:
+    """Collect, then publish. One part still runs when the other fails."""
+    out = out or sys.stdout
+    args.write = True
+    found = []
+    for key, title, command in (
+        ("collect", "Notes from Drive did not reach the vault inbox", cmd_collect),
+        ("publish", "Vault notes did not reach Google Drive", cmd_publish),
+    ):
+        problems: list[str] = []
+        try:
+            command(args, run, out, problems)
+        except (PublishError, OSError, ValueError) as error:
+            print(f"error   {key}: {error}", file=out)
+            problems.append(str(error))
+        if problems:
+            more = f"\n+{len(problems) - 5} more" if len(problems) > 5 else ""
+            detail = "\n".join(problems[:5]) + more
+            found.append({"key": key, "title": title, "detail": detail})
+    notify(found)
+    return 1 if found else 0
+
+
+COMMANDS = {"publish": cmd_publish, "collect": cmd_collect, "nightly": cmd_nightly}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drive-publish", description=__doc__.splitlines()[0]
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=COMMANDS,
+        default="publish",
+        help="publish notes as Docs (default), collect new files from Drive, "
+        "or nightly for both with --write",
     )
     parser.add_argument(
         "--vault", help="Vault path (default: $SJEL_VAULT or the iCloud vault)"
@@ -497,7 +622,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--scope", help=f"Scope file (default: {SCOPE_FILE.name} next to the tool)"
     )
     parser.add_argument(
-        "--write", action="store_true", help="Create and update Docs (default: dry run)"
+        "--write",
+        action="store_true",
+        help="Create and update Docs, or add inbox notes (default: dry run)",
     )
     return parser
 
@@ -505,7 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return cmd_publish(args)
+        return COMMANDS[args.command](args)
     except (
         PublishError,
         OSError,

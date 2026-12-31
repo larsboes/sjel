@@ -140,7 +140,7 @@ Private media, app state and machine reports stay outside Git. Secrets stay in t
 |---|---|
 | [Vault intake](vault-intake/README.md) | Reads PDFs as Markdown, reviews and splits scans, and previews imports |
 | [Vault backup](vault-backup/README.md) | Encrypts the vault on the Mac and sends nightly snapshots to the homelab |
-| [Drive publish](drive-publish/README.md) | Publishes selected notes to a private Drive folder, one way |
+| [Drive publish](drive-publish/README.md) | Publishes selected notes to a private Drive folder for agents on the go, and brings what they save into the vault inbox |
 | [Obsidian plugins](obsidian/README.md) | Local plugins and reviewed patches |
 | [Records export](records-export/README.md) | Turns vault notes into the import file of the web app |
 | [Item records](item-records/README.md) | Compares the old iCloud Gear records with the old notes |

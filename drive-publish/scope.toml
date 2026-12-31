@@ -6,4 +6,5 @@ exclude_git_dir = "~/Developer/.vault-history.git"
 
 include = [
   "Knowledge/",
+  "Resources/Library/",
 ]

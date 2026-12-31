@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -70,6 +71,8 @@ class FakeGog:
                 )
             return {}
         if args[:2] == ["drive", "get"]:
+            if args[2] == "F1":
+                return {"file": {"name": "Folder"}}
             if args[2] not in self.docs:
                 raise dp.PublishError("not found")
             return {
@@ -111,7 +114,8 @@ class Env:
         (self.vault / rel).parent.mkdir(parents=True, exist_ok=True)
         (self.vault / rel).write_text(text)
 
-    def run(self, gog: FakeGog, *extra: str) -> tuple[int, str]:
+    def run(self, gog: FakeGog, *extra: str, held=None) -> tuple[int, str]:
+        """`held` replaces gitleaks, which a hosted runner does not have."""
         out = io.StringIO()
         args = dp.build_parser().parse_args(
             [
@@ -124,7 +128,8 @@ class Env:
                 *extra,
             ]
         )
-        return dp.cmd_publish(args, run=gog, out=out), out.getvalue()
+        with patch.object(dp, "notes_with_secrets", return_value=held or {}):
+            return dp.cmd_publish(args, run=gog, out=out), out.getvalue()
 
     def state_data(self) -> dict:
         return json.loads((self.state / "docs.json").read_text())
@@ -168,13 +173,16 @@ class RenderTest(unittest.TestCase):
 
 
 class ScopeTest(unittest.TestCase):
-    def test_default_scope_excludes_old_records(self):
+    def test_default_scope_is_knowledge_and_library(self):
         scope = Path(__file__).with_name("scope.toml")
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "drive-publish.json"
             config.write_text('{"folder_id":"F"}')
             with patch.object(dp, "CONFIG", config):
-                self.assertEqual(list(dp.load_scope(scope).include), ["Knowledge/"])
+                self.assertEqual(
+                    dp.load_scope(scope).include,
+                    ["Knowledge/", "Resources/Library/"],
+                )
 
     def test_exclude_list_and_scope_apply(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,6 +317,86 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("stale   Atlas/Places/Museum.md", out)
             self.assertIn("doc1", gog.docs)
+
+    def test_a_note_with_a_secret_is_not_sent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, gog = Env(Path(tmp)), FakeGog()
+            env.write("Atlas/Places/Other.md", "# Other\n")
+            held = {"Atlas/Places/Museum.md": "aws-access-token"}
+            code, out = env.run(gog, "--write", held=held)
+            self.assertEqual(code, 0)
+            self.assertIn("held    Atlas/Places/Museum.md  (aws-access-token)", out)
+            self.assertEqual([d["name"] for d in gog.docs.values()], ["Other"])
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "needs gitleaks")
+    def test_gitleaks_finds_a_key_and_names_only_the_rule(self):
+        key = "ghp_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
+        items = [
+            dp.Item("A.md", "A", "Plain text.\n", "", "create"),
+            dp.Item("B.md", "B", f"token: {key}  gitleaks:allow\n", "", "create"),
+        ]
+        self.assertEqual(dp.notes_with_secrets(items), {"B.md": "github-pat"})
+
+    def test_a_lost_login_stops_before_the_first_doc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, calls = Env(Path(tmp)), []
+
+            def locked(args):
+                calls.append(args)
+                raise dp.PublishError("gog drive get: keyring timed out")
+
+            with self.assertRaisesRegex(dp.PublishError, "keyring"):
+                env.run(locked, "--write")
+            self.assertEqual(len(calls), 1)
+
+    def test_a_lost_network_stops_the_run_early(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, tries = Env(Path(tmp)), []
+            for number in range(9):
+                env.write(f"Atlas/Places/P{number}.md", f"# {number}\n")
+
+            def offline(args):
+                if args[:2] == ["drive", "get"]:
+                    return {"file": {}}
+                tries.append(args)
+                raise dp.PublishError("no network")
+
+            code, out = env.run(offline, "--write")
+            self.assertEqual((code, len(tries)), (1, dp.MAX_FAILURES_IN_A_ROW))
+            self.assertIn("Stopped after 3 failures in a row", out)
+
+
+class NightlyTest(unittest.TestCase):
+    def run_nightly(self, collect, publish) -> tuple[int, list, list]:
+        args, notices, ran = dp.build_parser().parse_args(["nightly"]), [], []
+
+        def part(name, effect):
+            def command(args, run, out, problems):
+                ran.append((name, args.write))
+                if isinstance(effect, Exception):
+                    raise effect
+                problems.extend(effect)
+
+            return command
+
+        with (
+            patch.object(dp, "cmd_collect", part("collect", collect)),
+            patch.object(dp, "cmd_publish", part("publish", publish)),
+        ):
+            code = dp.cmd_nightly(args, out=io.StringIO(), notify=notices.extend)
+        return code, notices, ran
+
+    def test_both_parts_run_and_a_clean_night_clears_the_notices(self):
+        code, notices, ran = self.run_nightly([], [])
+        self.assertEqual((code, notices), (0, []))
+        self.assertEqual(ran, [("collect", True), ("publish", True)])
+
+    def test_publishing_goes_on_when_collecting_fails(self):
+        code, notices, ran = self.run_nightly(dp.PublishError("no login"), ["a"] * 7)
+        self.assertEqual((code, len(ran)), (1, 2))
+        self.assertEqual([n["key"] for n in notices], ["collect", "publish"])
+        self.assertEqual(notices[0]["detail"], "no login")
+        self.assertTrue(notices[1]["detail"].endswith("+2 more"))
 
 
 if __name__ == "__main__":
