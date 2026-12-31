@@ -3,11 +3,24 @@ import Foundation
 /// Something that another app shared, on its way to the web app.
 public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case event, task, idea
+        case event, task, idea, board
         public var id: Self { self }
         public var title: String { rawValue.capitalized }
-        public var symbol: String { self == .event ? "ticket" : self == .task ? PlanCapture.Kind.task.symbol : PlanCapture.Kind.idea.symbol }
-        var records: RecordKind { self == .event ? .events : .tasks }
+        public var symbol: String {
+            switch self {
+            case .event: "ticket"
+            case .task: PlanCapture.Kind.task.symbol
+            case .idea: PlanCapture.Kind.idea.symbol
+            case .board: "photo.on.rectangle.angled"
+            }
+        }
+        var records: RecordKind {
+            switch self {
+            case .event: .events
+            case .task, .idea: .tasks
+            case .board: .pins
+            }
+        }
     }
     /// The ID of the record, so a second try adds nothing twice.
     public let id: UUID
@@ -20,19 +33,32 @@ public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
     ///   - values: what the page said about an event. A task and an idea keep only the link.
     public init(id: UUID = UUID(), kind: Kind, text: String, isTyped: Bool = true, link: URL?, values: [String: RecordValue] = [:], verdict: PlanEvent.Verdict? = nil, now: Date = .now, calendar: Calendar = .current) {
         (self.id, self.kind) = (id, kind)
-        let reads = isTyped && kind != .event
+        let reads = isTyped && [.task, .idea].contains(kind)
         let capture = PlanCapture(text, now: now, calendar: calendar, ignoring: reads ? [] : Set(PlanCapture.Part.allCases))
         name = capture.recordName
         var fields: [String: RecordValue]
-        if kind == .event {
+        switch kind {
+        case .event:
             fields = values
             if let verdict { fields["verdict"] = .text(verdict.rawValue) }
-        } else {
-            fields = capture.values(kind == .idea ? .idea : .task, calendar: calendar)
+        case .board: fields = capture.title.isEmpty ? [:] : ["line": .text(text.trimmingCharacters(in: .whitespacesAndNewlines))]
+        case .task, .idea: fields = capture.values(kind == .idea ? .idea : .task, calendar: calendar)
         }
         if let link, ["http", "https"].contains(link.scheme?.lowercased()) { fields["url"] = .text(link.absoluteString) }
         self.values = fields
     }
+
+    /// A picture for the board. The words say why it is there, and may be empty.
+    public init(id: UUID = UUID(), picture: SharedPicture, why: String) {
+        (self.id, kind) = (id, .board)
+        let why = why.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = PlanCapture(why, ignoring: Set(PlanCapture.Part.allCases)).recordName.prefix(80)
+        name = first.isEmpty ? "Picture" : String(first)
+        // The board finds the place. It takes only the shape from here.
+        values = ["why": .text(why), "width": .text(String(Self.width)), "height": .text(String(Int((Double(Self.width) * min(1.6, max(0.6, picture.ratio))).rounded())))].filter { $0.value != "" }
+    }
+    /// `WIDTH` and `sizeFor` in `web/src/lib/life/layout.ts` own the shape of a new pin.
+    private static let width = 240
 }
 
 /// The shared things that are not in the web app yet, one file each. The share sheet and the app both read them.
@@ -47,13 +73,22 @@ public struct SharedItemQueue: Sendable {
 
     public init(folder: URL = SjelWidgetStore.fileURL(fileName: "Shared items")) { self.folder = folder }
 
-    private func file(_ item: SharedItem) -> URL { folder.appending(path: "\(item.id.uuidString).json") }
+    private func file(_ item: SharedItem, _ end: String = ".json") -> URL { folder.appending(path: item.id.uuidString + end) }
+    private static let large = ".jpg", small = "-small.jpg"
 
-    public func keep(_ item: SharedItem) throws {
+    public func keep(_ item: SharedItem, picture: SharedPicture? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The app can also send while the iPhone is locked.
-        try JSONEncoder().encode(item).write(to: file(item), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        func write(_ data: Data, _ end: String) throws { try data.write(to: file(item, end), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        // The item comes last, so it never stands there without its picture.
+        if let picture {
+            try write(picture.large, Self.large)
+            try write(picture.small, Self.small)
+        }
+        try write(JSONEncoder().encode(item), ".json")
     }
+
+    private func remove(_ item: SharedItem) { for end in [".json", Self.large, Self.small] { try? FileManager.default.removeItem(at: file(item, end)) } }
 
     /// Without a file of a newer version, which stays for that version.
     public func items() -> [SharedItem] {
@@ -77,12 +112,17 @@ public struct SharedItemQueue: Sendable {
                 let outcome = try await store.change(kind, [RecordChange(same, values: ["verdict": verdict])])
                 if outcome == .waiting, !keepsOutbox { return .waiting }
             }
-            try? FileManager.default.removeItem(at: file(item))
+            remove(item)
             return .known(same.name)
         }
-        let outcome = try await store.add(kind, name: item.name, values: item.values, id: item.id)
+        var values = item.values
+        if let large = try? Data(contentsOf: file(item, Self.large)) {
+            // The outbox has no pictures, so without a connection the item waits here.
+            do { values["picture"] = .text(try await store.addPicture(large, small: Data(contentsOf: file(item, Self.small)))) } catch RecordStore.Failure.unreachable { return .waiting }
+        }
+        let outcome = try await store.add(kind, name: item.name, values: values, id: item.id)
         if outcome == .waiting, !keepsOutbox { return .waiting }
-        try? FileManager.default.removeItem(at: file(item))
+        remove(item)
         return outcome == .waiting ? .waiting : .saved
     }
 

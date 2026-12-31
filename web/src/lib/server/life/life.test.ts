@@ -182,6 +182,9 @@ test('the pages show the next step, a picture and what needs an answer', () => {
 	expect(goals.map(({ name, picture }) => [name, picture])).toEqual([['Live by the water', picture], ['Someday', '']]);
 	expect(goals[0]!.steps.map(({ name }) => name)).toEqual(['Pack', 'Look', 'Call']);
 	expect(pinsOf(db).map(({ box }) => box?.width)).toEqual([240, undefined]);
+	// The share sheet of the iPhone sends a shape without a place.
+	add('pins', 3, 'Shared', { width: '240', height: '144' });
+	expect(pinsOf(db).find(({ name }) => name === 'Shared')).toMatchObject({ size: { width: 240, height: 144 }, box: null });
 	expect(areasOf(goals, pinsOf(db))).toEqual([{ name: 'home', goals: 1, picture }, { name: 'work', goals: 0, picture: '' }]);
 	// In November the year still runs. In December and later it asks.
 	const at = (date: string) => yearsAt(Date.parse(`${date}T12:00:00Z`));

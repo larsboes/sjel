@@ -33,7 +33,8 @@
 	/** A pin from outside, such as an import, can have no place yet. It gets one here, and keeps it with the next move. */
 	const placed = $derived.by(() => {
 		const all: Placed[] = data.pins.flatMap(({ id, area, box }) => (box ? [{ id, area, box }] : []));
-		for (const { id, area, box } of data.pins) if (!box) all.push({ id, area, box: placeFor(all, area, sizeFor(0.75)) });
+		// A pin from the share sheet of the iPhone has a shape, but no place yet.
+		for (const { id, area, size, box } of data.pins) if (!box) all.push({ id, area, box: placeFor(all, area, size ?? sizeFor(0.75)) });
 		return all;
 	});
 

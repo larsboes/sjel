@@ -13,6 +13,8 @@ public final class SampleRecordServer: Sendable {
         public var schema = 1
         public var requests: [String] = []
         public var notModified = 0
+        /// The large copies of the board, by their ID.
+        public var pictures: [String: Data] = [:]
         /// The records before the last change, for undo.
         fileprivate var before: [SharedRecord] = []
     }
@@ -67,6 +69,12 @@ public final class SampleRecordServer: Sendable {
             return try state.records.first { $0.id == id }.map { (200, try JSONEncoder().encode($0)) } ?? refuse(404, "gone")
         }
         guard request.value(forHTTPHeaderField: "X-Sjel") == "1" else { return try refuse(403, "The header X-Sjel is missing.") }
+        if request.url!.path().contains("/api/life/pictures") {
+            guard request.value(forHTTPHeaderField: "Content-Type") == "image/jpeg", let body = request.httpBody, body.starts(with: [0xFF, 0xD8]) else { return try refuse(422, "The picture is not a complete JPEG file.") }
+            let stored = method == "POST" ? "picture-\(state.pictures.count + 1)" : id
+            if method == "POST" { state.pictures[stored] = body } else if state.pictures[stored] == nil { return try refuse(404, "This picture does not exist.") }
+            return (200, try JSONEncoder().encode(["id": stored]))
+        }
         if id == "undo" {
             if state.before.isEmpty, state.records.count == 1 { state.records = [] }
             state.records = state.before.map { old in

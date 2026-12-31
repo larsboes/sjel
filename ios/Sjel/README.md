@@ -381,10 +381,12 @@ and does not bundle those projects.
 
 ## Share sheet
 
-**Sjel** stands in the share sheet of each app that shares a link or text. If it is missing, turn it on under **More**.
+**Sjel** stands in the share sheet of each app that shares a link, text or pictures. If it is missing, turn it on under **More**.
 
 - It reads the page on the iPhone. A page with event data becomes an **Event**, with **Go**, **Maybe** or **Not**. Another link becomes an **Idea**, and plain text becomes a **Task**.
-  You can change the kind and the name before you save.
+  You can change the kind and the name before you save. **Board** pins a link or a line to the board of Life.
+- Up to ten pictures go to the board at once, with one line that says why. Sjel sends smaller copies without the place and the time.
+  The originals stay in Photos.
 - The same link is saved once. A new verdict goes to the event that is there.
 - Each item is first written to the App Group and then sent to the web app. Without a connection it stays there, and Sjel sends it when it opens.
   [`SharedItemQueue`](../../sjel-kit/Sources/SjelKit/Plan/SharedItem.swift) has the rules.

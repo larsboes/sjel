@@ -392,6 +392,20 @@ public actor RecordStore {
         return data
     }
 
+    /// Stores both copies and gives the ID for the field `picture` of a pin. The same picture gives the same ID, so a second try stores nothing twice.
+    public func addPicture(_ large: Data, small: Data) async throws -> String {
+        struct Stored: Decodable { let id: String }
+        func put(_ method: String, _ url: URL, _ data: Data) async throws -> String {
+            var request = URLRequest(url: url)
+            request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            let stored: Stored = try await change(&request, method, data)
+            return stored.id
+        }
+        let pictures = server.appending(path: "api/life/pictures")
+        let id = try await put("POST", pictures, large)
+        return try await put("PUT", pictures.appending(path: id), small)
+    }
+
     private func address(_ path: String) -> URL { server.appending(path: "api/records/\(path)") }
 
     private func load(_ kind: RecordKind) async throws {
@@ -411,10 +425,14 @@ public actor RecordStore {
 
     private func request<Body: Encodable, Answer: Decodable>(_ method: String, _ path: String, body: Body) async throws -> Answer {
         var request = URLRequest(url: address(path))
-        request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try await change(&request, method, JSONEncoder().encode(body))
+    }
+
+    private func change<Answer: Decodable>(_ request: inout URLRequest, _ method: String, _ body: Data) async throws -> Answer {
+        request.httpMethod = method
         request.setValue("1", forHTTPHeaderField: "X-Sjel")
-        request.httpBody = try JSONEncoder().encode(body)
+        request.httpBody = body
         let (data, status, _) = try await answer(request)
         if status == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) { return answer }
         // Any other answer comes from something in front of the web app, or from a web app in trouble.

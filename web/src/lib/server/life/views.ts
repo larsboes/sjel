@@ -17,8 +17,9 @@ const isWhole = (value: unknown): value is number => typeof value === 'number';
 
 function pinOf({ id, name, revision, fields }: SharedRecord) {
 	const { x, y, width, height } = fields;
-	const box: Box | null = isWhole(x) && isWhole(y) && isWhole(width) && isWhole(height) && width > 0 && height > 0 ? { x, y, width, height } : null;
-	return { id, name, revision, area: textOf(fields.area), why: textOf(fields.why), picture: textOf(fields.picture), line: textOf(fields.line), url: textOf(fields.url), box };
+	const size = isWhole(width) && isWhole(height) && width > 0 && height > 0 ? { width, height } : null;
+	const box: Box | null = size && isWhole(x) && isWhole(y) ? { x, y, ...size } : null;
+	return { id, name, revision, area: textOf(fields.area), why: textOf(fields.why), picture: textOf(fields.picture), line: textOf(fields.line), url: textOf(fields.url), size, box };
 }
 export type Pin = ReturnType<typeof pinOf>;
 export const pinsOf = (db: Database): Pin[] =>

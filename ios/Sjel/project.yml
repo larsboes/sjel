@@ -290,6 +290,7 @@ targets:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsImageWithMaxCount: 10
     settings:
       configs:
         # Recompile only what an edit touches. Release otherwise compiles the whole target again.

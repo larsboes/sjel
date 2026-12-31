@@ -185,7 +185,11 @@ private struct SjelWebPage: View {
         let links = Links()
         var configuration = WebPage.Configuration()
         configuration.applicationNameForUserAgent = Self.agent
+        #if os(macOS)
+        page = WebPage(configuration: configuration, navigationDecider: links, dialogPresenter: FileDialogs())
+        #else
         page = WebPage(configuration: configuration, navigationDecider: links)
+        #endif
         links.model = self
         #if DEBUG
         page.isInspectable = true
@@ -288,3 +292,15 @@ private struct SjelWebPage: View {
         }
     }
 }
+
+#if os(macOS)
+/// A web page on the Mac cannot open a file without help. On the iPhone, WebKit has its own picker.
+private struct FileDialogs: WebPage.DialogPresenting {
+    func handleFileInputPrompt(parameters: WKOpenPanelParameters, initiatedBy frame: WebPage.FrameInfo) async -> WebPage.FileInputPromptResult {
+        let panel = NSOpenPanel()
+        (panel.allowsMultipleSelection, panel.canChooseDirectories) = (parameters.allowsMultipleSelection, parameters.allowsDirectories)
+        let answer = if let window = NSApp.keyWindow { await panel.beginSheetModal(for: window) } else { await panel.begin() }
+        return answer == .OK ? .selected(panel.urls) : .cancel
+    }
+}
+#endif

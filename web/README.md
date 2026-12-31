@@ -776,6 +776,8 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
 - **An area is a word** on a goal or a pin. A pin that lands in the field of another area takes its word. [layout.ts](src/lib/life/layout.ts) finds the places.
 - **The canvas** is [Svelte Flow](https://svelteflow.dev) (MIT). Only the board loads it.
 - **Smaller copies:** the browser makes both copies of a picture before the upload ([picture.ts](src/lib/life/picture.ts)).
+  The share sheet of the iPhone does the same in [SharedPicture](../sjel-kit/Sources/SjelKit/Plan/SharedPicture.swift).
+- **From the share sheet**, a pin has a shape but no place. The board shows it at a free place until someone moves it.
 
 - **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home.
 - **Focus:** `MOST_IN_FOCUS` open goals at most. To swap two, change both in one `PATCH`.

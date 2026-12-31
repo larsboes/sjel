@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import SjelKit
 
@@ -47,5 +49,42 @@ import Testing
         server.set { $0.editable = false }
         #expect(await queue.sendAll(to: server.store()).count == 1)
         #expect(queue.items() == [other])
+    }
+
+    @Test func aPictureGoesToTheBoardOnceAndWaitsWithoutAConnection() async throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        try Self.photo(width: 2400, height: 1200).write(to: file)
+        let picture = try #require(SharedPicture(file)), server = SampleRecordServer(), queue = queue()
+        #expect(picture.ratio == 0.5)
+        #expect(Self.size(picture.large) == [1600, 800] && Self.size(picture.small) == [480, 240])
+        #expect(SharedPicture(URL.temporaryDirectory.appending(path: "none.jpg")) == nil)
+
+        let item = SharedItem(picture: picture, why: "Light over the bay\nand calm")
+        #expect(item.name == "Light over the bay and calm")
+        #expect(item.values == ["why": "Light over the bay\nand calm", "width": "240", "height": "144"])
+        #expect(SharedItem(picture: picture, why: " ").values["why"] == nil)
+        try queue.keep(item, picture: picture)
+        server.set { $0.line = .down }
+        #expect(await queue.sendAll(to: server.store()).isEmpty)
+        #expect(queue.items() == [item])
+        server.set { $0.line = .up }
+        #expect(await queue.sendAll(to: server.store()).isEmpty)
+        #expect(server.record(item.id.uuidString.lowercased())?.fields["picture"] == "picture-1")
+        #expect(server.state.withLock { $0.pictures["picture-1"] } == picture.large)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: queue.folder.path).isEmpty)
+    }
+
+    private static func photo(width: Int, height: Int) throws -> Data {
+        let paper = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        paper.setFillColor(CGColor(srgbRed: 0.1, green: 0.5, blue: 0.6, alpha: 1))
+        paper.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+        let data = NSMutableData(), file = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(file, try #require(paper.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(file))
+        return data as Data
+    }
+    private static func size(_ data: Data) -> [Int] {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return [] }
+        return [image.width, image.height]
     }
 }

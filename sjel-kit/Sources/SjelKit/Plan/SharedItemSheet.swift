@@ -1,7 +1,11 @@
 import SwiftUI
 
-/// The page of Sjel in the share sheet: what it is, its name, and for an event Go, Maybe or Not.
+/// The page of Sjel in the share sheet: what it is, its name, and for an event Go, Maybe or Not. Pictures go to the board.
 public struct SharedItemSheet: View {
+    struct Picture: Identifiable {
+        let id = UUID()
+        let picture: SharedPicture
+    }
     enum Phase: Equatable { case editing, saving, done(String, symbol: String) }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,26 +20,31 @@ public struct SharedItemSheet: View {
     @State private var problem: String?
     @State private var id = UUID()
     let link: URL?
+    /// Each picture is a pin of its own, with an ID that stays for a second try.
+    let pictures: [Picture]
     let hour: Int
     let reader: EventPageReader
-    let save: (SharedItem) async throws -> SharedItemQueue.Outcome
+    let save: @Sendable (SharedItem, SharedPicture?) async throws -> SharedItemQueue.Outcome
     let close: () -> Void
 
     /// - Parameter text: the words that were shared, or the title of the page.
-    public init(text: String, link: URL?, hour: Int, reader: EventPageReader = EventPageReader(),
-                save: @escaping (SharedItem) async throws -> SharedItemQueue.Outcome, close: @escaping () -> Void) {
+    public init(text: String, link: URL?, pictures: [SharedPicture] = [], hour: Int, reader: EventPageReader = EventPageReader(),
+                save: @escaping @Sendable (SharedItem, SharedPicture?) async throws -> SharedItemQueue.Outcome, close: @escaping () -> Void) {
         _text = State(initialValue: text)
         _pageName = State(initialValue: text)
-        if link == nil { _kind = State(initialValue: .task) }
+        if !pictures.isEmpty { _kind = State(initialValue: .board) } else if link == nil { _kind = State(initialValue: .task) }
+        self.pictures = pictures.map { Picture(picture: $0) }
         (self.link, self.hour, self.reader, self.save, self.close) = (link, hour, reader, save, close)
     }
 
     private var item: SharedItem {
         SharedItem(id: id, kind: kind, text: text, isTyped: link == nil || text != pageName, link: link, values: found?.values ?? [:], verdict: verdict)
     }
-    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasPictures: Bool { !pictures.isEmpty }
+    /// A picture needs no words.
+    private var isEmpty: Bool { !hasPictures && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// The page is read, or there is none.
-    private var isReading: Bool { link != nil && found == nil }
+    private var isReading: Bool { link != nil && !hasPictures && found == nil }
 
     public var body: some View {
         NavigationStack {
@@ -60,15 +69,21 @@ public struct SharedItemSheet: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SjelSpacing.l) {
-                GlassEffectContainer {
-                    HStack(spacing: SjelSpacing.s) {
-                        ForEach(SharedItem.Kind.allCases) { one in
-                            SjelChip(one.title, systemImage: one.symbol, isSelected: kind == one) { (kind, choseKind) = (one, true) }.accessibilityIdentifier("sjel.share.\(one.rawValue)")
+                if hasPictures { previews } else {
+                    ScrollView(.horizontal) {
+                        GlassEffectContainer {
+                            HStack(spacing: SjelSpacing.s) {
+                                ForEach(SharedItem.Kind.allCases) { one in
+                                    SjelChip(one.title, systemImage: one.symbol, isSelected: kind == one) { (kind, choseKind) = (one, true) }.accessibilityIdentifier("sjel.share.\(one.rawValue)")
+                                }
+                            }
                         }
                     }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
                 }
                 VStack(alignment: .leading, spacing: SjelSpacing.s) {
-                    TextField("Name", text: $text, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...5).accessibilityIdentifier("sjel.share.name")
+                    TextField(hasPictures ? "Why, in one line" : "Name", text: $text, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...5).accessibilityIdentifier("sjel.share.name")
                     HStack(spacing: SjelSpacing.s) {
                         if isReading { ProgressView().controlSize(.small) }
                         Text(isReading ? "Reading the page" : detail).font(.subheadline).foregroundStyle(SjelText.secondary)
@@ -101,8 +116,29 @@ public struct SharedItemSheet: View {
         .disabled(phase == .saving)
     }
 
+    @ViewBuilder private var previews: some View {
+        Group {
+            if pictures.count == 1 { preview(pictures[0]) } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: SjelSpacing.m) { ForEach(pictures) { preview($0).frame(width: 150) } }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(pictures.count == 1 ? "One picture" : "\(pictures.count) pictures")
+    }
+
+    private func preview(_ one: Picture) -> some View {
+        Color.clear.frame(maxWidth: .infinity).frame(height: 240)
+            .overlay { one.picture.preview?.resizable().scaledToFill() }
+            .clipShape(.rect(cornerRadius: SjelRadius.card))
+    }
+
     /// The day, the place and the price of an event, or the day of a task. Else the site.
     private var detail: String {
+        if hasPictures { return pictures.count == 1 ? "Goes to your board. You can place it there." : "\(pictures.count) pictures go to your board." }
         let item = item, record = SharedRecord(id: "", name: item.name, revision: "", fields: item.values)
         let site = link?.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
         let known = kind == .event ? PlanEvent(record).detail(.now) : PlanTask(record).flatMap { task in
@@ -123,7 +159,7 @@ public struct SharedItemSheet: View {
     }
 
     private func read() async {
-        guard let link, found == nil else { return }
+        guard let link, !hasPictures, found == nil else { return }
         // A page that does not answer still has its address, and the owner can name it.
         let page = (try? await reader.read(link)) ?? EventPageReader.Found()
         if text == pageName, !page.name.isEmpty { (text, pageName) = (page.name, page.name) }
@@ -134,10 +170,16 @@ public struct SharedItemSheet: View {
     private func submit() {
         guard !isEmpty, phase != .saving else { return }
         (phase, problem) = (.saving, nil)
-        let item = item
+        let items: [(SharedItem, SharedPicture?)] = hasPictures ? pictures.map { (SharedItem(id: $0.id, picture: $0.picture, why: text), $0.picture) } : [(item, nil)]
         Task {
             do {
-                let outcome = try await save(item)
+                // All at once, so without a connection ten pictures wait no longer than one.
+                let outcome = try await withThrowingTaskGroup(of: SharedItemQueue.Outcome.self) { [save] group in
+                    for (item, picture) in items { group.addTask { try await save(item, picture) } }
+                    var last = SharedItemQueue.Outcome.saved
+                    for try await one in group where last != .waiting { last = one }
+                    return last
+                }
                 let (words, symbol) = switch outcome {
                 case .saved: ("Saved", "checkmark.circle")
                 case .known(let name): ("Already in Sjel: \(name)", "checkmark.circle")
@@ -148,5 +190,15 @@ public struct SharedItemSheet: View {
                 close()
             } catch { (phase, problem) = (.editing, error.localizedDescription) }
         }
+    }
+}
+
+private extension SharedPicture {
+    var preview: Image? {
+        #if os(macOS)
+        NSImage(data: small).map(Image.init(nsImage:))
+        #else
+        UIImage(data: small).map(Image.init(uiImage:))
+        #endif
     }
 }
