@@ -1,4 +1,4 @@
-"""What `export-trips`, `export-life`, `move-trips`, `move-records` and `send-scans` share: the address of the app and its answers.
+"""What `export-trips`, `export-life`, `move-trips`, `move-records`, `record` and `send-scans` share: the address of the app and its answers.
 
 An error never holds content of a record.
 """
@@ -81,10 +81,11 @@ def ask(
     except urllib.error.HTTPError as exc:
         with exc:
             try:
-                reason = json.loads(exc.read())["error"]
+                reason, known = json.loads(exc.read())["error"], True
             except (ValueError, KeyError, TypeError):
-                reason = exc.reason
-        if exc.code in (404, 405):
+                reason, known = exc.reason, False
+        # The app names what it does not find. Without a name the address itself is missing.
+        if exc.code in (404, 405) and not known:
             reason = "This release cannot do that. Release the web app first."
         raise Failed(f"The app answered {exc.code}: {reason}") from None
     except OSError as exc:

@@ -1,4 +1,4 @@
-"""web/move-trips, web/export-trips, web/export-life, web/move-records and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
+"""web/move-trips, web/export-trips, web/export-life, web/move-records, web/record and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
 
 import argparse
 import copy
@@ -10,8 +10,9 @@ import stat
 import sys
 import tempfile
 import unittest
+import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
@@ -324,6 +325,127 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((code, "0 same, 1 different" in text), (1, True))
 
 
+TASK = {
+    "id": "t1",
+    "name": "Invented task",
+    "revision": "r1",
+    "fields": {"goal": "g1"},
+    "text": "",
+}
+
+
+class RecordCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.record, self.sent = load("record"), []
+        self.records = {
+            "tasks": [
+                TASK,
+                TASK | {"id": "t2", "name": "Twin", "fields": {"status": "done"}},
+                TASK | {"id": "t3", "name": "twin", "fields": {"labels": ["a", "b"]}},
+            ],
+            "goals": [TASK | {"id": "g1", "name": "Invented goal", "fields": {}}],
+        }
+        self.changes = [
+            {
+                "kind": "tasks",
+                "name": "Invented task",
+                "fields": [{"name": "goal", "before": "g1", "after": None}],
+            }
+        ]
+        patch = mock.patch.object(self.record, "call", self.call)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def call(self, url, path, body=None):
+        if body is not None:
+            self.sent.append((path, body))
+            undo = (
+                None if body.get("preview") else {"body": {"values": {"batch": "b1"}}}
+            )
+            return {"changes": self.changes, "undo": undo}
+        if path == "/api/model":
+            status = {"name": "status", "label": "State", "type": "choice"}
+            status |= {"choices": ["open", "done"], "unset": "open"}
+            goal = {"name": "goal", "label": "Goal", "type": "record", "of": "goals"}
+            labels = {"name": "labels", "label": "Labels", "type": "words"}
+            return {
+                "kinds": [
+                    {"records": "tasks", "fields": [status, goal, labels]},
+                    {"records": "goals", "fields": []},
+                    {"records": "people", "fields": []},
+                    {"records": None, "fields": []},
+                ]
+            }
+        return {"records": self.records[path.rsplit("/", 1)[1]]}
+
+    def run_main(self, *args):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = self.record.main([*args, "--url", URL])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_change_names_the_revision_that_was_read_and_how_to_undo_it(self):
+        code, out, _ = self.run_main(
+            "set",
+            "tasks",
+            "invented TASK",
+            "goal=Invented goal",
+            "labels=a, b",
+            "text=",
+        )
+        self.assertEqual(code, 0)
+        values = {"goal": "g1", "labels": ["a", "b"], "text": ""}
+        body = {"kind": "tasks", "id": "t1", "revision": "r1", "values": values}
+        self.assertEqual(
+            self.sent, [("/api/actions/change", body | {"preview": False})]
+        )
+        self.assertIn("goal: Invented goal → (none)", out)
+        self.assertIn("web/record undo b1", out)
+
+    def test_a_preview_says_that_nothing_was_saved(self):
+        _, out, _ = self.run_main("set", "tasks", "t1", "goal=", "--preview")
+        self.assertIs(self.sent[0][1]["preview"], True)
+        self.assertIn("Nothing was saved", out)
+        self.assertNotIn("undo", out)
+
+    def test_an_unclear_request_sends_nothing(self):
+        for args, reason in (
+            (("tasks", "Twin", "status=done"), "t3"),
+            (("tasks", "Invented", "status=done"), "Invented task"),
+            (("tasks", "t1", "colour=red"), "status, goal"),
+            (("tasks", "t1", "goal=Nobody"), "No goals record"),
+            (("tasks", "t1", "status"), "<field>=<value>"),
+            (("tasks", "t1", "status=done", "status=open"), "twice"),
+            (("people", "t1", "status=done"), "People are not here"),
+        ):
+            with self.subTest(args=args):
+                code, _, err = self.run_main("set", *args)
+                self.assertEqual((code, self.sent), (2, []))
+                self.assertIn(reason, err)
+
+    def test_the_list_hides_closed_records_and_filters(self):
+        for args, ids in (
+            ((), ["t1", "t3"]),
+            (("--all",), ["t1", "t2", "t3"]),
+            (("status=done",), ["t2"]),
+            (("goal=Invented goal",), ["t1"]),
+            (("goal=",), ["t3"]),
+            (("labels=b",), ["t3"]),
+            (("labels=",), ["t1"]),
+        ):
+            with self.subTest(args=args):
+                _, out, _ = self.run_main("list", "tasks", *args, "--json")
+                self.assertEqual([r["id"] for r in json.loads(out)], ids)
+
+    def test_an_undo_without_an_effect_is_an_error(self):
+        self.assertEqual(self.run_main("undo", "b1")[0], 0)
+        self.assertEqual(
+            self.sent,
+            [("/api/actions/undo", {"values": {"batch": "b1"}, "preview": False})],
+        )
+        self.changes = []
+        self.assertEqual(self.run_main("undo", "b1")[0], 2)
+
+
 class ScanTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -563,6 +685,18 @@ class AddressTests(unittest.TestCase):
         for wrong in ("http://a.example", "a.example", "file:///x"):
             with self.assertRaises(argparse.ArgumentTypeError):
                 api.base_url(wrong)
+
+    def test_a_missing_record_is_not_a_missing_address(self):
+        api = load("trips_api.py")
+        for body, reason in (
+            (b'{"error": "This change does not exist."}', "This change does not exist"),
+            (b'{"message": "Not Found"}', "Release the web app first"),
+        ):
+            error = urllib.error.HTTPError(URL, 404, "Not Found", {}, BytesIO(body))
+            with mock.patch.object(api.urllib.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = error
+                with self.assertRaisesRegex(api.Failed, reason):
+                    api.call(URL, "/api/x")
 
 
 if __name__ == "__main__":

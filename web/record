@@ -1,0 +1,327 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Read and change records of the Sjel web app from a shell, such as tasks and goals.
+
+Usage: web/record fields <kind>                          the fields that can change, with their choices
+       web/record list <kind> [<field>=<value> ...]      one line for each open record. --all shows the closed ones too
+       web/record show <kind> <name or ID>               one record with its text
+       web/record set <kind> <name or ID> <field>=<value> ...
+       web/record undo <batch>                           take one change back
+
+`set` saves at once and prints the old values and the command for undo. --preview saves nothing.
+`name=` and `text=` change the name and the text. An empty value removes a field. Commas separate the values of a list.
+A field that names another record takes its name or its ID.
+<name> must be the whole name. When two records share it, use the ID.
+--json prints the answer of the app. --url names another app than the one in ~/.config/sjel/web-url.
+People are not here, because their records must not reach a cloud model.
+Without the app nothing is saved or kept for later. Exit 2 means that the command failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import unicodedata
+from contextlib import redirect_stdout
+from pathlib import Path
+from urllib.parse import quote
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+PRIVATE = "people"
+CLOSED = ("done", "cancelled", "dropped")
+LISTS = ("words", "list", "records", "links", "days")
+WORDING = ("name", "text")
+# What a line of `list` shows, for each kind that has the field.
+COLUMNS = ("status", "priority", "due", "next")
+MOST_SIMILAR = 5
+
+
+def plain(text: str) -> str:
+    return unicodedata.normalize("NFC", text).strip().casefold()
+
+
+def shown(value: object) -> str:
+    if value is None or value == "":
+        return "(none)"
+    if isinstance(value, list):
+        return ", ".join(map(str, value))
+    return str(value)
+
+
+class Records:
+    """The records of one app. It loads each kind once."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.loaded: dict[str, list[dict]] = {}
+        self.kinds = {
+            kind["records"]: {field["name"]: field for field in kind["fields"]}
+            for kind in call(url, "/api/model")["kinds"]
+            if kind["records"] and kind["records"] != PRIVATE
+        }
+
+    def fields(self, kind: str) -> dict[str, dict]:
+        if kind == PRIVATE:
+            raise Failed("People are not here. Open them in the app.")
+        if kind not in self.kinds:
+            raise Failed(f"There is no kind “{kind}”. Use {', '.join(self.kinds)}.")
+        return self.kinds[kind]
+
+    def field(self, kind: str, name: str) -> dict:
+        fields = self.fields(kind)
+        if name not in fields:
+            raise Failed(
+                f"{kind} has no field “{name}”. It has {', '.join([*WORDING, *fields])}."
+            )
+        return fields[name]
+
+    def all(self, kind: str) -> list[dict]:
+        self.fields(kind)
+        if kind not in self.loaded:
+            self.loaded[kind] = call(self.url, f"/api/records/{quote(kind)}")["records"]
+        return self.loaded[kind]
+
+    def find(self, kind: str, asked: str) -> dict:
+        records = self.all(kind)
+        for record in records:
+            if record["id"] == asked:
+                return record
+        same = [r for r in records if plain(r["name"]) == plain(asked)]
+        if len(same) == 1:
+            return same[0]
+        if same:
+            ids = "\n".join(f"  {r['id']}  {self.line(kind, r)}" for r in same)
+            raise Failed(f"{len(same)} {kind} have this name. Use an ID:\n{ids}")
+        near = [r["name"] for r in records if plain(asked) in plain(r["name"])]
+        hint = "".join(f"\n  {name}" for name in near[:MOST_SIMILAR])
+        raise Failed(
+            f"No {kind} record is called “{asked}”."
+            + (f" Similar:{hint}" if asked.strip() and near else "")
+        )
+
+    def value(self, kind: str, record: dict, name: str) -> object:
+        """As the pages show it: a record without the field has the value of `unset`."""
+        return record["fields"].get(name) or self.fields(kind)[name].get("unset", "")
+
+    def line(self, kind: str, record: dict) -> str:
+        parts = [
+            f"{name}: {shown(value)}"
+            for name in COLUMNS
+            if name in self.fields(kind) and (value := self.value(kind, record, name))
+        ]
+        return " | ".join([record["name"], *parts])
+
+    def readable(self, kind: str, name: str, value: object) -> str:
+        """The names behind the IDs of other records. An ID without a record stays an ID."""
+        of = self.fields(kind).get(name, {}).get("of")
+        if not of or of not in self.kinds or not value:
+            return shown(value)
+        names = {r["id"]: r["name"] for r in self.all(of)}
+        ids = value if isinstance(value, list) else [value]
+        return ", ".join(names.get(id, str(id)) for id in ids)
+
+    def given(self, kind: str, name: str, text: str) -> str | list[str]:
+        """The value in the form that the app takes. The app checks it."""
+        if name in WORDING:
+            return text
+        field = self.field(kind, name)
+        if field["type"] not in LISTS:
+            return (
+                self.find(field["of"], text)["id"]
+                if field["type"] == "record" and text
+                else text
+            )
+        parts = [part.strip() for part in text.split(",") if part.strip()]
+        if field["type"] == "records":
+            return [self.find(field["of"], part)["id"] for part in parts]
+        return parts
+
+
+def pairs(texts: list[str]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for text in texts:
+        name, equals, value = text.partition("=")
+        if not equals or not name:
+            raise Failed(f"“{text}” is not <field>=<value>.")
+        if name in found:
+            raise Failed(f"“{name}” is there twice.")
+        found[name] = value
+    return found
+
+
+def show_changes(records: Records, answer: dict) -> None:
+    for change in answer["changes"]:
+        print(change["name"])
+        for field in change["fields"]:
+            before, after = (
+                records.readable(change["kind"], field["name"], field[side])
+                for side in ("before", "after")
+            )
+            print(f"  {field['name']}: {before} → {after}")
+
+
+def cmd_fields(records: Records, args: argparse.Namespace) -> int:
+    fields = records.fields(args.kind)
+    if args.json:
+        print(json.dumps(fields, ensure_ascii=False, indent=2))
+        return 0
+    for name, field in fields.items():
+        about = field["type"] + (f" of {field['of']}" if "of" in field else "")
+        choices = " | ".join(choice for choice in field.get("choices", []) if choice)
+        print(f"{name}: {field['label']} ({choices or about})")
+    return 0
+
+
+def cmd_list(records: Records, args: argparse.Namespace) -> int:
+    wanted = pairs(args.values)
+    fields = records.fields(args.kind)
+    asked = {
+        name: records.given(args.kind, name, text) for name, text in wanted.items()
+    }
+
+    def matches(record: dict) -> bool:
+        """An empty value asks for records without the field. Of a list, each given value must be there."""
+        for name, value in asked.items():
+            has = (
+                record[name]
+                if name in WORDING
+                else records.value(args.kind, record, name)
+            )
+            have = {plain(str(v)) for v in (has if isinstance(has, list) else [has])}
+            want = {plain(v) for v in (value if isinstance(value, list) else [value])}
+            if not (want or {""}) <= have:
+                return False
+        return True
+
+    found = [r for r in records.all(args.kind) if matches(r)]
+    # A question about the state decides by itself which states show.
+    everything = args.all or "status" not in fields or "status" in asked
+    rows = [
+        r
+        for r in found
+        if everything or records.value(args.kind, r, "status") not in CLOSED
+    ]
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    for record in rows:
+        print(records.line(args.kind, record))
+    hidden = len(found) - len(rows)
+    print(
+        f"{len(rows)} {args.kind}"
+        + (f", {hidden} closed hidden (--all)" if hidden else ""),
+        file=sys.stderr,
+    )
+    return 0
+
+
+def cmd_show(records: Records, args: argparse.Namespace) -> int:
+    record = records.find(args.kind, args.name)
+    if args.json:
+        print(json.dumps(record, ensure_ascii=False, indent=2))
+        return 0
+    print(record["name"])
+    print(f"  id: {record['id']}")
+    for name, value in record["fields"].items():
+        print(f"  {name}: {records.readable(args.kind, name, value)}")
+    if record["text"]:
+        print(f"\n{record['text']}")
+    return 0
+
+
+def cmd_set(records: Records, args: argparse.Namespace) -> int:
+    given = pairs(args.values)
+    values = {
+        name: records.given(args.kind, name, text) for name, text in given.items()
+    }
+    record = records.find(args.kind, args.name)
+    answer = call(
+        records.url,
+        "/api/actions/change",
+        {
+            "kind": args.kind,
+            "id": record["id"],
+            "revision": record["revision"],
+            "values": values,
+            "preview": args.preview,
+        },
+    )
+    if args.json:
+        print(json.dumps(answer, ensure_ascii=False, indent=2))
+        return 0
+    if not answer["changes"]:
+        print("Nothing to change. The record has these values already.")
+        return 0
+    show_changes(records, answer)
+    if args.preview:
+        print("Preview. Nothing was saved.")
+    elif undo := answer.get("undo"):
+        print(f"Saved. Undo: web/record undo {undo['body']['values']['batch']}")
+    return 0
+
+
+def cmd_undo(records: Records, args: argparse.Namespace) -> int:
+    body = {"values": {"batch": args.batch}, "preview": False}
+    answer = call(records.url, "/api/actions/undo", body)
+    if args.json:
+        print(json.dumps(answer, ensure_ascii=False, indent=2))
+    elif answer["changes"]:
+        show_changes(records, answer)
+        print("Taken back.")
+    if not answer["changes"]:
+        raise Failed(
+            "Nothing went back. The record changed again since, or this was undone."
+        )
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument("--url", type=base_url, help="the address of the app")
+    shared.add_argument("--json", action="store_true", help="print the answer as JSON")
+    top = argparse.ArgumentParser(
+        prog="record",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    commands = top.add_subparsers(dest="command", required=True)
+
+    def add(name: str, run: object, *places: str) -> argparse.ArgumentParser:
+        command = commands.add_parser(name, parents=[shared])
+        for place in places:
+            command.add_argument(place)
+        command.set_defaults(run=run)
+        return command
+
+    add("fields", cmd_fields, "kind")
+    listed = add("list", cmd_list, "kind")
+    listed.add_argument("values", nargs="*", metavar="field=value")
+    listed.add_argument("--all", action="store_true", help="also the closed ones")
+    add("show", cmd_show, "kind", "name")
+    changed = add("set", cmd_set, "kind", "name")
+    changed.add_argument("values", nargs="+", metavar="field=value")
+    changed.add_argument("--preview", action="store_true", help="save nothing")
+    add("undo", cmd_undo, "batch")
+    return top
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        # The address goes beside the answer, so that a program can read the answer.
+        with redirect_stdout(sys.stderr):
+            url = choose_url(args.url)
+        return args.run(Records(url), args)
+    except Failed as problem:
+        print(problem, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

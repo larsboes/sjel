@@ -18,7 +18,7 @@ Look here before you make something new. The global section "Use what exists" ha
 | A tool | The table in the [README](README.md) |
 | A trained room, its photos and cameras | `~/Library/Application Support/Sjel/Captures`. `uv run --locked room_capture.py list` in `room-capture/` shows them. `train` keeps the previous pair. Use `versions` and `restore` for earlier trainings. |
 | A room scan | The vault, as the [Room capture](room-capture/README.md#data) and [Rooms](web/README.md#rooms) sections say |
-| Live records, scans and trained views | The [web app](web/README.md) on the homelab |
+| Live records, scans and trained views | The [web app](web/README.md) on the homelab. [`web/record`](web/README.md#from-a-shell) reads and changes tasks, goals and other records from a shell. |
 | A screen, its logic or its look | The native app and `web/`. Compare both before you design a third version, and keep the same default view. |
 | Results, measurements and rejected ideas | `~/Developer/sjel-private/docs` |
 

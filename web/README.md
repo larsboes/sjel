@@ -733,6 +733,22 @@ Confirm an event venue or a possible trip in Explore. Neither implies a visit.
 - **People** have their own address, `/api/records/people/actions/<name>`. The other one answers 404 for them.
 - Actions use the same functions as the requests above, so ownership, revisions and history are the same.
 
+### From a shell
+
+[record](record) reads and changes these records through the actions. An agent uses it, not the requests above.
+
+```sh
+web/record list tasks priority=now
+```
+
+- **`fields <kind>`** lists the fields and their choices. `show <kind> <name>` prints one record. The kinds and fields come from the app, so a new kind needs no change here.
+- **`set <kind> <name> <field>=<value>`** saves at once. It prints the old values and the command for undo. `--preview` saves nothing.
+- **A refusal:** it needs the whole name of a record, and an ID when two have the same name. A record that changed in between stays as it is.
+- **People are not there,** because their records must not reach a cloud model.
+- **Without the app** the command fails with exit code 2 and keeps nothing for later.
+
+### Try an action
+
 With `bun run demo 5198`, this shows what finishing an invented task changes:
 
 ```sh
