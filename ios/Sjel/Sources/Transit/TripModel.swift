@@ -42,6 +42,14 @@ extension Vault {
         return webApp.map { TicketStore(server: $0, folder: tripFolder($0)) }
     }()
 
+    /// Sends the arrivals that only this iPhone has. The invented trip of a test never reaches the homelab.
+    nonisolated static func sendArrivals(tickets: [Ticket]) async {
+        #if DEBUG
+        if let sample = TripFixture.sample { return await ArrivalStore.phone.send(to: URL(string: "https://sjel.example"), tickets: tickets, transport: sample.server.send) }
+        #endif
+        await ArrivalStore.phone.send(to: webApp, tickets: tickets)
+    }
+
     private nonisolated static func tripFolder(_ app: URL) -> URL {
         .applicationSupportDirectory.appending(path: "Trips/\(app.host() ?? "app")-\(app.port ?? 443)")
     }

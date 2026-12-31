@@ -19,6 +19,13 @@ struct ParsedTicketLeg: Identifiable, Sendable, Equatable {
         return arr > dep
     }
 
+    /// "Fri, Jan 1 · 08:12 – 12:45", on the clocks of the two places.
+    var timeText: String? {
+        guard let departs = TripDate.parse(departsISO), let zone = TripDate.zone(departsISO) else { return nil }
+        let time = TripTime(starts: departs, ends: TripDate.parse(arrivesISO), startZone: zone, endZone: TripDate.zone(arrivesISO))
+        return "\(TripTime.style(.dateTime.weekday().month().day(), zone).format(departs)) · \(time.text() ?? "")"
+    }
+
     var ticketLeg: Ticket.Leg {
         Ticket.Leg(mode: mode, code: code, origin: origin, destination: destination, departs: departsISO, arrives: arrivesISO,
                    bookingRef: bookingRef, coachSeat: coachSeat, fareType: fareType)
@@ -32,6 +39,8 @@ enum TicketImport {
         init(_ text: String) { errorDescription = text }
     }
 
+    /// Travel leaves it out, because the waiting ticket has its own line there.
+    static let waits = "Saved on this iPhone. The ticket goes into the trip when the homelab answers."
     static let folder = "\(TripPlan.tripsFolder)/Tickets"
 
     /// Says what happened. Throws when the ticket is not saved, with the reason.
@@ -52,7 +61,7 @@ enum TicketImport {
             notes.insert("Saved in \(trip).", at: 0)
             let codes = ticket.legs.filter { otherTimes.contains($0.id) }.map(\.code)
             if !codes.isEmpty { notes.append("The trip has other times for \(codes.formatted(.list(type: .and))). Check them.") }
-        case .waiting: notes.insert("Saved on this iPhone. The ticket goes into the trip when the homelab answers.", at: 0)
+        case .waiting: notes.insert(waits, at: 0)
         case .refused(let reason):
             try await store.discard(ticket.id)
             throw Problem(reason)

@@ -10,7 +10,7 @@
 	<ul class="rows" role="list">
 		{#each of as one (one.repository + '\n' + one.name)}
 			<li>
-				<p><a class="name" href={one.href} data-sveltekit-reload>{one.name}</a>{#if named}<span class="muted small"> · {one.repository}</span>{/if}</p>
+				<p><a class="name" href={one.href} data-sveltekit-reload>{one.name}</a>{#if named}<span class="muted small">{' · '}{one.repository}</span>{/if}</p>
 				{#if one.summary}<p class="muted small">{one.summary}</p>{/if}
 				{#if !one.known}
 					<p class="muted small">The inventory has no tools to compare.</p>

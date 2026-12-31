@@ -114,7 +114,7 @@ struct TransitView: View {
         }
         .sheet(isPresented: $showingImporter) {
             TicketImportSheet { result in
-                loggedSummary = result
+                loggedSummary = result == TicketImport.waits ? nil : result
                 Task { await reload() }
             }
             .environment(vault)

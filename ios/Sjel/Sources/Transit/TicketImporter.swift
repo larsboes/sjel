@@ -278,9 +278,7 @@ struct TicketImportSheet: View {
                                     DatePicker("Arrives", selection: timeBinding(index, arrival: true))
                                         .font(.caption)
                                 }
-                                Text("\(leg.departsISO.prefix(16)) → \(leg.arrivesISO.prefix(16))")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                if let time = leg.timeText { Text(time).font(.caption).foregroundStyle(.secondary) }
                                 if !leg.bookingRef.isEmpty || !leg.coachSeat.isEmpty {
                                     Text([leg.bookingRef.isEmpty ? nil : "Ref \(leg.bookingRef)", leg.coachSeat.isEmpty ? nil : leg.coachSeat, leg.fareType.isEmpty ? nil : leg.fareType].compactMap { $0 }.joined(separator: " · "))
                                         .font(.caption2)

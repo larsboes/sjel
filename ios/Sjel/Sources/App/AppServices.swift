@@ -171,7 +171,7 @@ final class AppServices {
         await showTrips()
         await trips.refresh()
         await showTrips()
-        await ArrivalStore.phone.send(to: Vault.webApp, tickets: trips.tickets)
+        await Vault.sendArrivals(tickets: trips.tickets)
     }
 
     private func showTrips() async {

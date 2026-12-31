@@ -32,7 +32,7 @@ public enum TripDate {
     }
 
     /// The offset that the text ends with, such as `+01:00` or `Z`.
-    static func zone(_ raw: String) -> TimeZone? {
+    public static func zone(_ raw: String) -> TimeZone? {
         let text = raw.trimmingCharacters(in: .whitespaces)
         if text.hasSuffix("Z") { return .gmt }
         guard let match = text.firstMatch(of: /T.*([+-])(\d{2}):(\d{2})$/), let hours = Int(match.2), let minutes = Int(match.3) else { return nil }
