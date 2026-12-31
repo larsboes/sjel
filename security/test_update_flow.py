@@ -146,6 +146,21 @@ class TestScannerTimeout(TempCase):
             self.assertEqual(sorted(kept), ["ok", "slow"], part)
 
 
+class TestFreshClone(TempCase):
+    def test_a_bun_project_needs_no_installed_packages(self) -> None:
+        (self.root / "bun.lock").write_text("{}")
+        table = "| dom | 1.0.0 | 1.0.0 | 1.0.1 |"
+        with (
+            mock.patch.object(
+                projects_overview, "_run_cmd", lambda *_a, **_k: (0, table, "")
+            ),
+            mock.patch("projects_overview.shutil.which", return_value="/fake"),
+        ):
+            updates, notes = projects_overview._live_updates_in(self.root)
+        self.assertEqual([u["package"] for u in updates], ["dom"])
+        self.assertEqual(notes, [])
+
+
 class TestScanGapBlocksOneRepo(TempCase):
     def setUp(self) -> None:
         super().setUp()

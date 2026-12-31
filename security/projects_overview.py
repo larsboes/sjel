@@ -1268,8 +1268,6 @@ def _live_updates_in(directory: Path) -> tuple[list[dict[str, Any]], list[str]]:
         bun = shutil.which("bun")
         if not bun:
             notes.append("bun not installed")
-        elif not (directory / "node_modules").is_dir():
-            notes.append(f"{directory.name}: node_modules not installed")
         else:
             _, out, err = _run_cmd([bun, "outdated"], directory, timeout=25)
             updates.extend(parse_bun_outdated(out + "\n" + err))
