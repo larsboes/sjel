@@ -254,7 +254,9 @@ EXCLUDE = {
     "web": WEB_PYTHON,
     "web/quick": WEB_PYTHON,
     "web + smoke": WEB_PYTHON,
-    "web/scripts": r"web/((src|static)(/.*)?|test/[^/]+(-browser\.js|\.test\.ts))",
+    # move-projects runs notes.ts, which uses the code in web/src/lib. No script reads a page.
+    "web/scripts": r"web/(src/(routes(/.*)?|.*\.(svelte|css|test\.ts))|static(/.*)?|"
+    r"test/[^/]+(-browser\.js|\.test\.ts))",
 }
 # These start a sandbox themselves, which macOS does not allow inside another one. Only a complete run shows a gap in
 # their list.

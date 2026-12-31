@@ -262,6 +262,8 @@ class Remembered(unittest.TestCase):
             "web/trips_api.py": scripts,
             "web/send-films": scripts,
             "web/test/test_new.py": scripts,
+            "web/src/lib/server/shape.ts": shared,
+            "web/src/lib/server/shape.test.ts": app,
             "web/load-trips": shared,
             "web/smoke": shared,
             "web/samples/trips-2027.json": shared,
