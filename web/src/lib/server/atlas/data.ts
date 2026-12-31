@@ -23,6 +23,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 	Trips: {
 		trip_plans: { title: 'Trip plan', summary: 'The whole plan as one document. Each change adds a revision.', links: { trip_id: ['trips'] } },
 		trip_packing: { title: 'Packing line', summary: 'One thing to pack, with its count and tick.', links: { trip_id: ['trips'], item_id: ['items'] } },
+		trip_arrivals: { title: 'Arrival', summary: 'When a journey of the plan really arrived. The iPhone sends it.', links: { trip_id: ['trips'] } },
 		trip_days: { title: 'Imported day', summary: 'A day as the vault had it. The plan starts from it.' },
 		trip_stops: { title: 'Imported stop', summary: 'A place on an imported day.' },
 		trip_deleted: { title: 'Deleted trip', summary: 'Hides a trip. Its plan stays, so it can come back.', links: { trip_id: ['trips'] } }
