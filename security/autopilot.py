@@ -85,6 +85,7 @@ from remediate import (
     DEFAULT_LOG_PATH,
     dependency_hashes,
     _append_log,
+    changed_packages,
     install_locked,
     manage_update_pin,
     remediate_security_pin,
@@ -1094,14 +1095,24 @@ def _run_auto_job(
     if (ev := _settle(r, name, "the update")) is not None:
         events.append(ev)
         return
-    if r.get("status") == "updated":
+    # The plan names what the update should raise. The commit names only what it raised.
+    raised = changed_packages(r["backups"]) if r.get("status") == "updated" else None
+    packages = [p for p in job["packages"] if raised is None or p in raised]
+    if r.get("status") == "updated" and not packages:
+        _restore_backups(r["backups"])
+        _reinstall(directory, r.get("ecosystem", ""))
+    elif r.get("status") == "updated":
         ev, commit = _commit_event(
             repo,
             r,
             name,
-            f"deps: update {', '.join(job['packages'])}",
-            job["updates"],
-            job["fixes"],
+            f"deps: update {', '.join(packages)}",
+            [
+                line
+                for line, owner in zip(job["updates"], job["owners"], strict=True)
+                if owner in packages
+            ],
+            [fix for fix in job["fixes"] if fix["owner_package"] in packages],
             branch=branch,
         )
         events.append(ev)
@@ -1111,10 +1122,12 @@ def _run_auto_job(
 
     # Step 2: security fixes outside the ranges. Sort out what cannot be forced first.
     forced: list[dict] = []
+    rules = load_decision_memory()
     for fix in job["fixes"]:
         pkg, version = fix["package"], fix["fix"]
         if not version or version == "remove":
             continue
+        accepted = match_decision_rule({**fix, "target": fix["project"]}, rules)
         # A non-urgent fix that cannot be forced is a note, not a decision.
         level = (
             "info"
@@ -1124,6 +1137,8 @@ def _run_auto_job(
         if fix["owner_package"] in job["targets"] and fix["owner_package"] != pkg:
             continue  # step 1 raised the package that ships the binary
         if fix["owner_package"] != pkg:
+            if accepted:
+                continue
             events.append(
                 event(
                     f"auto-manual:{name}:{pkg}:{version}",
@@ -1140,6 +1155,8 @@ def _run_auto_job(
                 job["path"], package=pkg, fix=version, dev_root=dev_root
             )
         except ValueError as exc:
+            if accepted:
+                continue
             events.append(
                 event(
                     f"auto-manual:{name}:{pkg}:{version}",

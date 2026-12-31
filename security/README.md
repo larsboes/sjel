@@ -326,7 +326,7 @@ so; remove it with `git -C <repo> worktree remove --force <worktree>` and the ne
 
 | Policy | What the autopilot does |
 |---|---|
-| `auto` | Applies security fixes and minor updates (`update-all --max-risk review`), then forces security fixes that the declared ranges block (see below). Requires a completed scan and a [project check](#project-check). Keeps a change only if the check passes or shows no new named failures. Commits only the manifest and lockfiles (`deps: …`), see [Updates on a branch](#autopilot). |
+| `auto` | Applies security fixes and minor updates (`update-all --max-risk review`), then forces security fixes that the declared ranges block (see below). Requires a completed scan and a [project check](#project-check). Keeps a change only if the check passes or shows no new named failures. Commits only the manifest and lockfiles (`deps: …`), and names only the packages whose locked version changed (`changed_packages` in `remediate.py`), see [Updates on a branch](#autopilot). |
 | `watch` | Never changes the project. Reports new advisories with their fix version, open Dependabot alerts (`gh api …/dependabot/alerts`), and lockfile changes that someone else pushed. |
 | `upstream` | Never changes the project. Reports new commits on `upstream`, and flags them if they change dependency files. |
 | `ignore` | Nothing. |
@@ -468,6 +468,7 @@ with `bun.lock` and `Cargo.toml` gets a Bun job and a Cargo job (`update_manager
 `remediate.py`). A finding inside a
 compiled binary maps to the package that ships it: Go `stdlib` in
 `node_modules/@esbuild/darwin-arm64` becomes `bun update esbuild` in the project directory.
+A library inside a Python wheel in `.venv` maps to that wheel (`python_distribution` in `projects_overview.py`).
 Only a newer release of that package can bring the fix, so the overview asks the npm registry
 for its latest version:
 

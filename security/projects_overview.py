@@ -677,6 +677,22 @@ def _actionable(project: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def python_distribution(site_packages: Path, member: Path) -> str:
+    """Name of the installed Python package that contains the file `member`, or ""."""
+    for record in site_packages.glob("*.dist-info/RECORD"):
+        try:
+            with record.open(encoding="utf-8", newline="") as rows:
+                owns = any(
+                    row and row[0] == member.as_posix() for row in csv.reader(rows)
+                )
+        except (OSError, csv.Error, UnicodeDecodeError):
+            continue
+        if owns:
+            name = record.parent.name.removesuffix(".dist-info").rpartition("-")[0]
+            return re.sub(r"[-_.]+", "-", name).lower()
+    return ""
+
+
 def resolve_update_owner(
     project_dir: Path, package: str, location: str = ""
 ) -> tuple[str, str, str]:
@@ -706,6 +722,14 @@ def resolve_update_owner(
                 if nm_pkg.startswith("@") and nm_idx + 2 < len(parts):
                     nm_pkg = f"{nm_pkg}/{parts[nm_idx + 2]}"
                 owner_pkg = platform_package_parent(nm_root / "node_modules", nm_pkg)
+        elif ".venv" in parts and "site-packages" in parts:
+            # A library inside a wheel. Only a newer release of that wheel can bring its fix.
+            site = parts.index("site-packages") + 1
+            member = Path(*parts[site:])
+            cur = (project_dir / Path(*parts[: parts.index(".venv")])).resolve()
+            owner_pkg = (
+                python_distribution(project_dir / Path(*parts[:site]), member) or pkg
+            )
         resolved_root = project_dir.resolve()
         while True:
             if _has_manifest(cur):

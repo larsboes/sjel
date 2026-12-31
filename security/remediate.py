@@ -23,6 +23,7 @@ import stat
 import subprocess
 import sys
 import time
+import tomllib
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -1153,6 +1154,7 @@ _LOCKFILE_NAMES = (
     "go.mod",
     "go.sum",
 )
+_MANIFEST_NAMES = ("package.json", "pyproject.toml", "Cargo.toml", "Package.swift")
 _SAFE_PKG_NAME_RE = re.compile(r"^[A-Za-z0-9@._/+:\-]+$")
 
 
@@ -1569,6 +1571,55 @@ def dependency_hashes(backups: list[dict[str, str]]) -> dict[str, str]:
         b["original"]: hashlib.sha256(Path(b["original"]).read_bytes()).hexdigest()
         for b in backups
     }
+
+
+def locked_versions(lockfile: Path) -> dict[str, set[str]] | None:
+    """Versions of each package in a lockfile, or None if Sjel cannot read this format."""
+    found: dict[str, set[str]] = {}
+
+    def add(name: Any, version: Any) -> None:
+        if name and version:
+            found.setdefault(str(name), set()).add(str(version))
+
+    try:
+        text = lockfile.read_text(encoding="utf-8")
+        if lockfile.name in ("uv.lock", "Cargo.lock", "poetry.lock"):
+            for p in tomllib.loads(text).get("package", []):
+                add(p.get("name"), p.get("version"))
+        elif lockfile.name == "package-lock.json":
+            for path, p in json.loads(text).get("packages", {}).items():
+                add(path.rpartition("node_modules/")[2], p.get("version"))
+        elif lockfile.name == "bun.lock":
+            for name, version in re.findall(
+                r'^\s+"[^"]+": \["(@?[^@"]+)@([^"]+)"', text, re.MULTILINE
+            ):
+                add(name, version)
+        elif lockfile.name in ("go.mod", "go.sum"):
+            for name, version in re.findall(
+                r"^\s*(?:require )?(\S+) (v[^\s/]+)", text, re.MULTILINE
+            ):
+                add(name, version)
+        else:
+            return None
+    except (OSError, ValueError, AttributeError):
+        return None
+    return found
+
+
+def changed_packages(backups: list[dict[str, str]]) -> set[str] | None:
+    """Packages whose locked version differs from the backup, or None if that is unknown."""
+    names: set[str] = set()
+    known = False
+    for b in backups:
+        new, old = Path(b["original"]), Path(b["backup"])
+        if new.name in _MANIFEST_NAMES or new.read_bytes() == old.read_bytes():
+            continue
+        after, before = locked_versions(new), locked_versions(old)
+        if not after or not before:
+            return None
+        known = True
+        names |= {n for n in after | before if after.get(n) != before.get(n)}
+    return names if known else None
 
 
 def _guarded_change(
@@ -2027,6 +2078,7 @@ def plan_update_all(
                     "name": Path(owner).name,
                     "packages": [],
                     "updates": [],
+                    "owners": [],  # the package that each line of `updates` raises
                     "fixes": [],
                     "kinds": set(),
                     "targets": {},
@@ -2051,6 +2103,7 @@ def plan_update_all(
                 > (_parse_semver(job["targets"].get(pkg, "")) or (0, 0, 0))
             ):
                 job["targets"][pkg] = target
+            job["owners"].append(pkg)
             job["updates"].append(
                 f"{label} ({risk}{', ' + u['vuln'] if u.get('vuln') else ''})"
             )
@@ -2340,7 +2393,9 @@ _REINSTALL = {
     "npm": ["install"],
     "pnpm": ["install"],
     "yarn": ["install"],
-    "uv": ["sync"],
+    # Without `--frozen`, uv resolves again when a setting such as `exclude-newer` changed, and
+    # rewrites the lockfile that was just restored.
+    "uv": ["sync", "--frozen"],
 }
 
 

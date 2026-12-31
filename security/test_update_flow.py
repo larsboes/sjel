@@ -603,6 +603,117 @@ class TestDirtyRepo(UpdateRepoCase):
         self.assertIn(new, git(self.repo, "show", f"autopilot/deps:{workflow}"))
 
 
+def uv_lock(**versions: str) -> str:
+    return "".join(
+        f'[[package]]\nname = "{name}"\nversion = "{version}"\n\n'
+        for name, version in versions.items()
+    )
+
+
+class TestCommitNamesWhatChanged(UpdateRepoCase):
+    """The commit names the packages that the lockfile raised, not the ones that were planned."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        write(self.repo, {"uv.lock": uv_lock(numpy="2.5.5", cv="5.1")})
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "uv")
+        self.new_lock = uv_lock(numpy="2.6.0", cv="5.1")
+        self.rules: list[dict] = []
+        self.enterContext(
+            mock.patch.object(autopilot, "load_decision_memory", lambda: self.rules)
+        )
+
+    def update(self, path, **_kw) -> dict:
+        lock, backup = Path(path) / "uv.lock", self.root / "backup/uv.lock"
+        backup.parent.mkdir(exist_ok=True)
+        backup.write_text(lock.read_text())
+        lock.write_text(self.new_lock)
+        copies = [{"original": str(lock), "backup": str(backup)}]
+        return {
+            "status": "updated",
+            "ecosystem": "uv",
+            "backups": copies,
+            "test_passed": True,
+            "checked_files": remediate.dependency_hashes(copies),
+            "smoke_test_command": "bun run test",
+        }
+
+    def film(self) -> dict:
+        base = {"risk": "review", "owner_path": str(self.repo)}
+        return self.overview(
+            updates=[
+                base
+                | {"package": "ffmpeg", "kind": "security", "vuln": "CVE-1"}
+                | {"current": "9.0.2", "latest": "9.1", "severity": "critical"}
+                | {"owner_package": "cv"},
+                base
+                | {"package": "numpy", "kind": "routine"}
+                | {"current": "2.5.5", "latest": "2.6.0"},
+            ]
+        )
+
+    def test_a_package_that_stayed_is_not_in_the_commit(self) -> None:
+        events, (commit,) = autopilot.run_auto(self.film(), apply=True)
+        message = git(self.repo, "log", "-1", "--format=%B")
+        self.assertTrue(message.startswith("deps: update numpy\n"))
+        self.assertNotIn("ffmpeg", message)
+        self.assertEqual(commit["fixes"], [])
+        manual = [e for e in events if e["key"].startswith("auto-manual:")]
+        self.assertEqual(len(manual), 1)
+        self.assertIn("ffmpeg 9.1 ships inside cv", manual[0]["title"])
+
+    def test_an_accepted_finding_asks_nothing(self) -> None:
+        self.rules = [{"target": "proj", "package": "ffmpeg"}]
+        events, _ = autopilot.run_auto(self.film(), apply=True)
+        self.assertEqual([e for e in events if e["severity"] == "action"], [])
+
+    def test_a_rewritten_lockfile_without_an_update_is_no_commit(self) -> None:
+        self.new_lock = "# resolved again\n" + uv_lock(numpy="2.5.5", cv="5.1")
+        _, commits = autopilot.run_auto(self.film(), apply=True)
+        self.assertEqual(commits, [])
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+
+class TestLockfiles(TempCase):
+    def test_versions_of_each_format(self) -> None:
+        for name, text in {
+            "uv.lock": uv_lock(a="1.0"),
+            "Cargo.lock": uv_lock(a="1.0"),
+            "package-lock.json": '{"packages": {"": {"version": "9"}, "node_modules/x/node_modules/a": {"version": "1.0"}}}',
+            "bun.lock": '{\n  "packages": {\n    "x/a": ["a@1.0", "", {}, "sha512-z"],\n  }\n}',
+            "go.sum": "a 1\na v1.0 h1:x=\na v1.0/go.mod h1:y=\n",
+        }.items():
+            with self.subTest(name=name):
+                lock = self.root / name
+                lock.write_text(text)
+                want = {"v1.0"} if name == "go.sum" else {"1.0"}
+                self.assertEqual(remediate.locked_versions(lock), {"a": want})
+
+    def test_unknown_format_is_not_read_as_unchanged(self) -> None:
+        new, old = self.root / "yarn.lock", self.root / "old"
+        new.write_text("a")
+        old.write_text("b")
+        copies = [{"original": str(new), "backup": str(old)}]
+        self.assertIsNone(remediate.changed_packages(copies))
+
+    def test_a_library_in_a_wheel_belongs_to_the_wheel(self) -> None:
+        site = ".venv/lib/python3.13/site-packages"
+        library = "cv2/.dylibs/libavcodec.dylib"
+        write(
+            self.root,
+            {
+                "pyproject.toml": "",
+                f"{site}/{library}": "",
+                f"{site}/opencv_python-5.1.0.95.dist-info/RECORD": f"{library},sha256=x,1\n",
+            },
+        )
+        owner = projects_overview.resolve_update_owner(
+            self.root, "ffmpeg", f"{site}/{library}"
+        )
+        self.assertEqual(owner[1:], ("opencv-python", "via opencv-python"))
+
+
 class TestPushDepsBranch(UpdateRepoCase):
     """In a repository with an `origin`, updates go to `autopilot/deps`, and only that branch is pushed."""
 
