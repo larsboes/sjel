@@ -6,6 +6,7 @@
 
 Usage: web/smoke [--page /path] [--flow "name fragment"] after bun run build or bun run test.
 Without filters it checks every page and every flow. A page prefix includes child pages.
+SJEL_SMOKE_GENTLE=1 runs everything one after the other, when a busy Mac makes flows time out. verify-all passes it on.
 
 It starts web/build on 127.0.0.1 with invented records in a temporary folder, and opens each page in each of the VIEWS.
 A page fails with sideways overflow, an uncaught error, a console error, a request to another origin, more or
@@ -37,12 +38,14 @@ WEB = Path(__file__).resolve().parent
 ROUTES = WEB / "src/routes"
 BROWSER = "playwright-cli"
 # Pages that are open at the same time.
-WORKERS = 3
-FLOW_WORKERS = 2
+# With SJEL_SMOKE_GENTLE=1 one browser does one thing at a time: the same checks, slower, for a Mac that also runs a game.
+GENTLE = os.environ.get("SJEL_SMOKE_GENTLE") == "1"
+WORKERS = 1 if GENTLE else 3
+FLOW_WORKERS = 1 if GENTLE else 2
+BROWSER_SECONDS = 600 if GENTLE else 180
 START_SECONDS = 15
 # The names of playwright-cli. WebKit is the engine of Safari, also on the iPhone.
 ENGINES = ("chromium", "webkit")
-BROWSER_SECONDS = 180
 
 PHONE = {"isMobile": True, "hasTouch": True, "colorScheme": "light"}
 # The narrowest phone in dark and a desktop in light. The flows work at the width of a usual phone.
@@ -361,7 +364,7 @@ def main() -> int:
                 if not pages:
                     raise Failed("No test page matches this route.")
         # Each run has an app of its own. A focused check needs only one browser at a time.
-        with ThreadPoolExecutor(max_workers=1 if focused else 3) as pool:
+        with ThreadPoolExecutor(max_workers=1 if focused or GENTLE else 3) as pool:
             layout = pool.submit(open_pages, pages) if pages else None
             runs = (
                 []
