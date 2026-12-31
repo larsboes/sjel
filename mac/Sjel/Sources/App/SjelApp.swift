@@ -457,8 +457,10 @@ private struct PageZoomCommands: View {
     }
 
     private func step(_ title: String, _ shortcut: SjelShortcut, larger: Bool) -> some View {
-        let next = SjelPageZoom.next(after: zoom, larger: larger)
-        return Button(title) { zoom = next }.keyboardShortcut(shortcut.combination).disabled(next == zoom)
+        // The action reads the zoom again, because a second quick press comes before the menu has the new one.
+        Button(title) { zoom = SjelPageZoom.next(after: zoom, larger: larger) }
+            .keyboardShortcut(shortcut.combination)
+            .disabled(SjelPageZoom.next(after: zoom, larger: larger) == zoom)
     }
 }
 
