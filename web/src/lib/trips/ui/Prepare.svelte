@@ -1,24 +1,24 @@
 <script lang="ts">
 	import type { Preparation } from '#lib/server/trips/preparation.js';
 	import type { Packed } from '../model.js';
+	import { outfitsOf } from '../overview.js';
 	import { shortDay } from '../time.js';
 	import type { Planner } from './planner.svelte.js';
 
-	let { planner, prep, shown, openDay }: {
+	let { planner, prep, shown, openDay, inside = false, last = $bindable([]) }: {
 		planner: Planner; prep: Preparation; shown: string; openDay: (id: string) => void;
+		/** In the overview, which is a panel already. */
+		inside?: boolean;
+		/** The last addition, which a change of the tab keeps. */
+		last?: Packed[];
 	} = $props();
 	const days = $derived(planner.view.plan.days);
-	const changed = $derived(days.length !== prep.dates.length || days.some((d, i) => d.date !== prep.dates[i]));
-	const listed = $derived(new Set(planner.view.packing.map((p) => p.item_id)));
-	const sets = $derived(changed ? [] : prep.outfits.sets);
-	const pieces = $derived([...new Map(sets.flatMap((s) => s.pieces).map((p) => [p.id, p])).values()]);
-	const missing = $derived(pieces.filter((p) => p.available && !listed.has(p.id)));
+	const { changed, listed, sets, pieces, missing } = $derived(outfitsOf(prep, planner.view));
 	let excluded = $state<string[]>([]);
 	const chosen = $derived(missing.filter((p) => !excluded.includes(p.id)));
 	function toggle(id: string) {
 		excluded = excluded.includes(id) ? excluded.filter((other) => other !== id) : [...excluded, id];
 	}
-	let last = $state.raw<Packed[]>([]);
 	const busy = $derived(planner.readonly || planner.saving > 0);
 	async function add() {
 		const entries = chosen.map((p) =>
@@ -33,7 +33,7 @@
 </script>
 
 {#if (shown === 'plan' || shown === 'packing') && (prep.events.length || sets.length || changed || last.length)}
-	<details class="panel">
+	<details class={{ panel: !inside }}>
 		<summary>Prepare this trip · {prep.events.length} possible {prep.events.length === 1 ? 'event' : 'events'} · {missing.length} {missing.length === 1 ? 'piece' : 'pieces'} to add</summary>
 		{#each prep.events as event (event.id)}
 			{const matches = $derived(days.filter((d) => d.date && event.day && d.date >= event.day && d.date <= (event.end || event.day)))}
@@ -79,7 +79,8 @@
 {/if}
 
 <style>
-	details { margin-block: 0.75rem; overflow-wrap: anywhere; }
+	details { overflow-wrap: anywhere; }
+	details.panel { margin-block: 0.75rem; }
 	summary { font-weight: 600; cursor: pointer; padding-block: 0.75rem; }
 	section { display: grid; justify-items: start; gap: 0.625rem; padding-block: 0.875rem; border-block-start: 1px solid var(--line); }
 	.piece { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }

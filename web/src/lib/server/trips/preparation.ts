@@ -1,15 +1,26 @@
 import type { Database } from 'bun:sqlite';
 import { isPackable, Places } from '#lib/gear/lists.js';
-import type { Plan } from '#lib/trips/model.js';
+import type { Plan, TripView } from '#lib/trips/model.js';
 import { decisions } from '../explore/changes.js';
-import { asText, readItems } from '../gear/items.js';
+import { asText, readItems, type GearItem } from '../gear/items.js';
 import { hashOf } from '../records/import.js';
 import { readAllShared, readShared } from '../records/store.js';
+
+const isHidden = (plan: Plan) => plan.custom.hidden.includes('packing');
+const whereIs = (places: Places, item: GearItem) => [places.room(item), places.shelf(item)].filter(Boolean).join(' · ');
+
+/** Where each item of the packing list is stored, by its ID. The trip page gets it, and the offline copy does not. */
+export function storedAt(db: Database, { plan, packing }: Pick<TripView, 'plan' | 'packing'>): Record<string, string> {
+	const listed = new Set(isHidden(plan) ? [] : packing.map((line) => line.item_id));
+	if (!listed.size) return {};
+	const items = readItems(db), places = new Places(items);
+	return Object.fromEntries(items.filter((item) => listed.has(item.id)).map((item) => [item.id, whereIs(places, item)]));
+}
 
 /** Only send pieces of outfits planned on a trip day. Date overlap is a suggestion. */
 export function outfitPreview(db: Database, plan: Plan) {
 	const dates = new Set(plan.days.map((d) => d.date).filter(Boolean));
-	const outfits = plan.sample || plan.custom.hidden.includes('packing') || !dates.size ? []
+	const outfits = plan.sample || isHidden(plan) || !dates.size ? []
 		: readAllShared(db, 'outfits').filter((o) => dates.has(asText(o.fields.planned)));
 	const items = outfits.length ? readItems(db) : [];
 	const places = new Places(items);
@@ -19,7 +30,7 @@ export function outfitPreview(db: Database, plan: Plan) {
 		return { id, name, day: asText(fields.planned), pieces: pieces.map((key) => {
 			const item = gear.get(asText(key));
 			return item ? { id: item.id, name: item.name, available: isPackable(item),
-				location: [places.room(item), places.shelf(item)].filter(Boolean).join(' · ') }
+				location: whereIs(places, item) }
 				: { id: asText(key), name: 'Unknown piece', available: false, location: '' };
 		}) };
 	});

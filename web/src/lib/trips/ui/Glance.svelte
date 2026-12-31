@@ -1,20 +1,14 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { mainItems } from '../apply.js';
-	import { betweenItems, continuingStays, costsOf, nightsWithoutStay } from '../insights.js';
+	import { continuingStays } from '../insights.js';
 	import { appleMaps, BETWEEN, directions, googleMaps, targetOf, type Target } from '../maps.js';
 	import { blankItem, type Day } from '../model.js';
-	import { formatMoney } from '../money.js';
-	import { shortDay } from '../time.js';
 	import type { Planner } from './planner.svelte.js';
 
-	/** What a look at the whole trip and the open day should tell, when no item is open. */
+	/** What the open day needs beside it, when no item is open. The overview has the whole trip. */
 	let { planner, day }: { planner: Planner; day: Day } = $props();
 	const view = $derived(planner.view);
-	const costs = $derived(costsOf(view.plan));
-	const nights = $derived(nightsWithoutStay(view.plan));
-	const clashes = $derived(view.plan.days.filter((d) => [...betweenItems(view.plan, d).values()].some((b) => b.kind !== 'free')));
-	const named = (days: Day[]) => days.map((d) => (d.date ? shortDay(d.date) : `Day ${view.plan.days.indexOf(d) + 1}`)).join(', ');
 	const spots = $derived(mainItems(day).flatMap((item) => ({ id: item.id, to: targetOf(item, view.places) })).filter((s): s is { id: string; to: Target } => s.to !== null));
 
 	/** The stay of the night before is where the day starts. */
@@ -31,24 +25,6 @@
 </script>
 
 <div class="glance">
-	{#if costs.totals.length || costs.missing}
-		<section>
-			<h3>Trip total</h3>
-			{#each costs.totals as total (total.currency)}
-				<p class="total number">{formatMoney(total.minor, total.currency)}</p>
-			{:else}
-				<p class="total muted">No prices yet</p>
-			{/each}
-			{#if costs.missing}<p class="muted small">{costs.missing} without a price, not in the total</p>{/if}
-		</section>
-	{/if}
-	{#if nights.length || clashes.length}
-		<section>
-			<h3>To check</h3>
-			{#if nights.length}<p class="warn">{nights.length === 1 ? 'No stay for the night of' : 'No stay for the nights of'} {named(nights)}</p>{/if}
-			{#if clashes.length}<p class="warn">Times that do not fit on {named(clashes)}</p>{/if}
-		</section>
-	{/if}
 	{#if view.loose.length}
 		<section>
 			<h3>Saved for this trip</h3>
@@ -96,15 +72,6 @@
 		color: var(--muted);
 		font-size: 0.8125rem;
 		font-weight: 550;
-	}
-	.total {
-		font-size: 1.5rem;
-		font-weight: 640;
-		letter-spacing: -0.02em;
-		line-height: 1.25;
-	}
-	.warn {
-		color: var(--warn);
 	}
 	li {
 		display: flex;

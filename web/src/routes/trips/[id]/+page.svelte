@@ -5,5 +5,5 @@
 </script>
 
 {#key data.view.id}
-	<TripPage view={data.view} prep={data.prep} original={data.original} now={data.now} map={data.map} />
+	<TripPage view={data.view} prep={data.prep} stored={data.stored} original={data.original} now={data.now} map={data.map} />
 {/key}

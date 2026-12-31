@@ -25,7 +25,7 @@ import { rooms } from '../src/lib/server/rooms/migrations.js';
 import { storeScan } from '../src/lib/server/rooms/store.js';
 import { trips } from '../src/lib/server/trips/migrations.js';
 import { changePacking, changeTrip, createTrip, readTrip } from '../src/lib/server/trips/service.js';
-import { blankItem, type ItemChanges, type Operation } from '../src/lib/trips/model.js';
+import { blankItem, blankOption, type ItemChanges, type Operation } from '../src/lib/trips/model.js';
 import { addDays, localTime } from '../src/lib/trips/time.js';
 import { decisions, scan, stack as smallStack, stars as smallStars } from './fixtures.js';
 import { addJourneys } from './journeys.js';
@@ -188,11 +188,11 @@ sample.places.push(
 sample.items.push(
 	gear('g-shirt', 'Merino T-shirt', 'clothing', 'main', 150, { quantity: 6 }),
 	gear('g-jacket', 'Rain Jacket', 'clothing', 'wearing', 320, { trip_types: ['hiking', 'city'] }),
-	gear('g-boots', 'Hiking Boots', 'clothing', 'wearing', 980, { trip_types: ['hiking'] }),
+	gear('g-boots', 'Hiking Boots', 'clothing', 'wearing', 980, { trip_types: ['hiking'], location: 'Hall' }),
 	gear('g-swim', 'Swim Shorts', 'clothing', 'main', 180, { trip_types: ['beach'] }),
-	gear('g-charger', 'USB-C Charger', 'electronics', 'carry-on', 110),
+	gear('g-charger', 'USB-C Charger', 'electronics', 'carry-on', 110, { location: 'Study' }),
 	gear('g-headphones', 'Headphones', 'electronics', 'carry-on', 254),
-	gear('g-wash', 'Wash Bag', 'care', 'main', null),
+	gear('g-wash', 'Wash Bag', 'care', 'main', null, { location: 'Bathroom' }),
 	gear('g-bottle', 'Water Bottle', 'kitchen', 'carry-on', 210, { trip_types: ['hiking'] }),
 	gear('g-shelf', 'Oak Shelf', 'furniture', '', null, { status: 'wishlist', packable: 'no', trip_types: [], width_cm: 80, depth_cm: 30, height_cm: 180, priority: 1, price_eur: 149 }),
 	gear('g-lamp', 'Reading Lamp', 'furniture', '', null, { status: 'wishlist', packable: 'no', trip_types: [], price_eur: 39 }),
@@ -217,6 +217,7 @@ snapshots.put('films', Buffer.from(JSON.stringify({
 db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('film:salt','trip:'+id,'film',today);
 const { plan } = readTrip(db, id);
 const mail = { id: 'mail', title: 'Booking email', url: '', notes: '' };
+const ticket = { id: 'ticket-demo', title: 'Ticket ZZ101', url: '', notes: 'Demo/Tickets/ZZ101-ticket.pdf' };
 const sure: ItemChanges = { state: 'confirmed', source_ids: ['mail'] };
 const add = (day: number, key: string, changes: ItemChanges): Operation => ({ type: 'add_item', day_id: plan.days[day]!.id, item: blankItem(key, plan, changes) });
 changeTrip(db, id, {
@@ -224,11 +225,15 @@ changeTrip(db, id, {
 	summary: 'Demo',
 	operations: [
 		{ type: 'add_source', source: mail },
+		{ type: 'add_source', source: ticket },
+		{ type: 'add_question', question: { id: 'q-ferry', text: 'Take the ferry back, or the bus?', answer: '' } },
+		{ type: 'add_option', option: blankOption('lake-hut', plan, { kind: 'stay', title: 'Hut at the first lake', price_minor: 6200, price_note: 'per night', state: 'estimated' }) },
+		{ type: 'add_option', option: blankOption('lake-inn', plan, { kind: 'stay', title: 'Three Lakes Inn', price_minor: 9400, price_note: 'per night', state: 'estimated' }) },
 		{ type: 'update_trip', changes: { status: 'booked', budget_minor: 120000, types: ['hiking'], notes: 'Slow days. One plan before noon, one after.\n\n- Ask about the **ferry** in bad weather' } },
 		{ type: 'update_day', day_id: plan.days[0]!.id, changes: { title: 'Arrival' } },
 		{ type: 'update_day', day_id: plan.days[1]!.id, changes: { title: 'Old town' } },
 		{ type: 'update_day', day_id: plan.days[2]!.id, changes: { title: 'Cliffs' } },
-		add(0, 'flight', { kind: 'transport', title: 'Flight ZZ 101', location: 'Example City', destination: 'Salt Coast', time: '10:35', end_time: '12:50', timezone: 'Europe/Berlin', end_timezone: 'Europe/Lisbon', cost_minor: 18900, booking: 'DEMO42', ...sure }),
+		add(0, 'flight', { kind: 'transport', title: 'Flight ZZ 101', location: 'Example City', destination: 'Salt Coast', time: '10:35', end_time: '12:50', timezone: 'Europe/Berlin', end_timezone: 'Europe/Lisbon', cost_minor: 18900, booking: 'DEMO42', state: 'confirmed', source_ids: ['ticket-demo'] }),
 		add(0, 'hotel', { kind: 'stay', place_id: 'p-hotel', time: '15:00', end_time: '11:00', end_days: 3, cost_minor: 38700, ...sure }),
 		add(1, 'market', { place_id: 'p-market', time: '09:30', end_time: '10:45', cost_minor: 1500, state: 'estimated' }),
 		add(1, 'tower', { place_id: 'p-tower', time: '11:30', end_time: '13:00', cost_minor: 1200, state: 'estimated' }),

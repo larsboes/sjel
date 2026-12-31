@@ -15,7 +15,7 @@ import { parseChange, parseCreate, parsePackingChange, parseRestore } from './sh
 import { gearChoices } from './gear.js';
 import { searchPlaces } from './vault.js';
 import { createRecord } from '../records/edit.js';
-import { outfitPreview } from './preparation.js';
+import { outfitPreview, storedAt } from './preparation.js';
 
 const sample = await Bun.file(join(import.meta.dir, '../../../../../records-export/sample.json')).json();
 const TRIP = '0071db6a-a331-5ad9-883a-e0a37b4c34ae';
@@ -347,6 +347,18 @@ test('search finds places without accents, and the choice of gear holds owned it
 	expect(gearChoices(db)).toEqual([{ id: LAMP, name: 'Prüflampe', category: 'electronics', weight: 90, bag: 'carry-on', tripTypes: ['all'], quantity: 2 }]);
 	set({ ...lamp, status: 'retired' });
 	expect(gearChoices(db)).toEqual([]);
+});
+
+test('the trip page knows where the listed gear is stored, and a hidden list says nothing', () => {
+	takeOver();
+	db.run('update items set fields = ? where id = ?', [JSON.stringify({ location: 'Hall', container: 'Rack' }), LAMP]);
+	expect(storedAt(db, readTrip(db, TRIP))).toEqual({});
+	changePacking(db, TRIP, { type: 'add', entries: [{ id: 'a', item_id: LAMP, count: 1, packed: false, name: '' }, { id: 'b', item_id: null, count: 1, packed: false, name: 'Snacks' }] });
+	const view = readTrip(db, TRIP);
+	expect(storedAt(db, view)).toEqual({ [LAMP]: 'Hall · Rack' });
+	expect(storedAt(db, { ...view, plan: { ...view.plan, custom: { ...view.plan.custom, hidden: ['packing'] } } })).toEqual({});
+	// The copy on a device has the list without the places at home.
+	expect(JSON.stringify(offlineCopy(db, Date.parse('2030-04-01T12:00:00Z')))).not.toContain('Rack');
 });
 
 test('outfit additions require current eligible pieces and undo never removes a ticked line', () => {

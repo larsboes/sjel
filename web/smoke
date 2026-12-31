@@ -114,6 +114,7 @@ EXAMPLES = {
     "/tools/technology/[name]": ["/tools/technology/Alpha%2FUI"],
     "/trips/[id]": [
         "{trip}",
+        "{trip}?overview=1",
         "{trip}?view=packing",
         "{trip}?view=costs",
         "{trip}?view=notes",

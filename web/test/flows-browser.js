@@ -629,6 +629,29 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			is('packed', await sum.innerText(), `${done + 1} of ${all + 1} packed`);
 		},
+		async 'see a trip together'(tab) {
+			await tab.goto(`${origin}${trip}`, { waitUntil: 'networkidle' });
+			const card = tab.locator('details', { hasText: 'Overview' }).first();
+			const summary = card.locator('summary').first();
+			is('the closed line says what is open', /2 nights without a stay.*1 day.*\d more/.test(await summary.innerText()), true);
+			await summary.tap();
+			await tab.waitForURL((url) => url.searchParams.has('overview'));
+			await card.getByText(/Booking email/).waitFor();
+			await card.getByText('Study:', { exact: true }).waitFor();
+			await tab.reload({ waitUntil: 'networkidle' });
+			await card.getByRole('button', { name: 'Bus to the lakes' }).tap();
+			await tab.getByRole('dialog').waitFor();
+			await tab.keyboard.press('Escape');
+			await tab.getByRole('dialog').waitFor({ state: 'hidden' });
+			await card.locator('dd button').first().tap();
+			await tab.waitForURL((url) => url.searchParams.has('day') && url.searchParams.has('overview'));
+			await card.getByRole('link', { name: 'Stays (2)' }).tap();
+			await tab.getByText('Three Lakes Inn', { exact: true }).waitFor();
+			await tab.goBack();
+			await card.getByText('Still open', { exact: true }).waitFor();
+			await card.getByRole('link', { name: 'Packing' }).tap();
+			await tab.getByText(/^\d+ of \d+ packed$/).waitFor();
+		},
 		async 'use the map'(tab) {
 			await tab.goto(`${origin}${trip}/map`);
 			await tab.getByRole('button', { name: 'Show the map' }).click();

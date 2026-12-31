@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { findItem } from '../apply.js';
 	import { conflictsOf, nextDetails, nextItem, phaseOf, untilText } from '../insights.js';
 	import { itemKindName, partsOf } from '../custom.js';
-	import { nameOf, type Original, type TripView } from '../model.js';
+	import { nameOf, type Original, type Packed, type TripView } from '../model.js';
+	import { isEmpty, outfitsOf, overviewOf, type Lead } from '../overview.js';
 	import { lengthText, windowsText } from '../possible.js';
 	import { formatRange, localTime, shortDay } from '../time.js';
-	import { someOf } from '../../ui/text.js';
+	import { counted, someOf } from '../../ui/text.js';
 	import Compare from './Compare.svelte';
 	import Costs from './Costs.svelte';
 	import Days from './Days.svelte';
@@ -20,6 +23,7 @@
 	import Ideas from './Ideas.svelte';
 	import ItemDetails from './ItemDetails.svelte';
 	import Notes from './Notes.svelte';
+	import Overview from './Overview.svelte';
 	import Packing from './Packing.svelte';
 	import Prepare from './Prepare.svelte';
 	import type { Preparation } from '#lib/server/trips/preparation.js';
@@ -30,8 +34,8 @@
 	import Toast from './Toast.svelte';
 	import TripDetails from './TripDetails.svelte';
 
-	type Props = { view: TripView; prep?: Preparation; original?: Original | null; now: number; offline?: boolean; /** The app has a key for the Google map. */ map?: boolean };
-	let { view: loaded, prep, original = null, now: loadedAt, offline = false, map = false }: Props = $props();
+	type Props = { view: TripView; prep?: Preparation; /** Where the items of the packing list are kept. */ stored?: Record<string, string>; original?: Original | null; now: number; offline?: boolean; /** The app has a key for the Google map. */ map?: boolean };
+	let { view: loaded, prep, stored, original = null, now: loadedAt, offline = false, map = false }: Props = $props();
 
 	let online = $state(true);
 	const planner = new Planner(untrack(() => loaded), () => offline || !online);
@@ -69,9 +73,11 @@
 	const details = $derived(next && nextDetails(next, plan, view.places));
 	const conflicts = $derived(plan.days.filter((d) => d.date === today).flatMap((d) => conflictsOf(plan, d)).map((i) => nameOf(i, view.places)));
 
+	/** What the address asks for. `page.url` does not know what `replaceState` wrote, so the way back needs the one of the browser. */
+	const asked = untrack(() => (browser ? new URL(location.href) : page.url).searchParams);
 	// The map links to one entry.
-	const linked = untrack(() => findItem(plan, page.url.searchParams.get('item') ?? ''));
-	let chosenDay = $state(untrack(() => linked?.day.id ?? page.url.searchParams.get('day')));
+	const linked = untrack(() => findItem(plan, asked.get('item') ?? ''));
+	let chosenDay = $state(linked?.day.id ?? asked.get('day'));
 	const day = $derived(plan.days.find((d) => d.id === chosenDay) ?? plan.days.find((d) => d.date === today) ?? plan.days[0]);
 	const at = $derived(day ? plan.days.indexOf(day) : -1);
 	let selected = $state(linked?.item.id);
@@ -85,6 +91,37 @@
 		if (!(await planner.change('Day added', [{ type: 'add_day', day: { id, title: '' } }]))) openDay(id);
 	}
 
+	const overview = $derived(overviewOf(view, now, stored));
+	let overviewOpen = $state(asked.has('overview'));
+	let addedLast = $state.raw<Packed[]>([]);
+	/** What **Prepare this trip** has, which stands in the overview. */
+	const hints = $derived.by(() => {
+		if (!prep || offline || phase.state === 'past') return [];
+		const { missing } = outfitsOf(prep, view);
+		return [prep.events.length && counted(prep.events.length, 'possible event'), missing.length && `${counted(missing.length, 'piece')} of an outfit to add`].filter((text) => text !== 0);
+	});
+	/** The address holds it, so the way back from a place or the map opens it again. */
+	$effect(() => {
+		const url = new URL(location.href);
+		if (shown !== 'plan' || url.searchParams.has('overview') === overviewOpen) return;
+		if (overviewOpen) url.searchParams.set('overview', '1');
+		else url.searchParams.delete('overview');
+		replaceState(url, page.state);
+	});
+	function overviewTab(id: string, kind?: string): string | null {
+		if (!VIEWS.some((v) => v.id === id)) return null;
+		return tabHref(id) + (kind ? `&kind=${encodeURIComponent(kind)}` : '');
+	}
+	let planBox = $state<HTMLElement>();
+	/** The day is below the overview, so the page goes there. A sheet opens where the owner is. */
+	function follow(lead: Lead) {
+		if (lead.item !== undefined) openItem(lead.item);
+		else if (lead.day !== undefined) openDay(lead.day);
+		if (lead.item !== undefined && !roomy.current) return;
+		planBox?.focus({ preventScroll: true });
+		planBox?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'auto' : 'smooth' });
+	}
+
 	/** With room for a third column, the details stay beside the day. */
 	const roomy = new MediaQuery('width >= 76rem', false);
 	const docked = $derived(roomy.current && shown === 'plan' && item?.day.id === day?.id);
@@ -92,12 +129,13 @@
 	function tabHref(id: string) {
 		const url = new URL(page.url.pathname, page.url.origin);
 		if (id !== 'plan') url.searchParams.set('view', id);
+		else if (overviewOpen) url.searchParams.set('overview', '1');
 		if (chosenDay && day) url.searchParams.set('day', day.id);
 		return url.pathname + url.search;
 	}
 
 	function rememberDay(id: string) {
-		const url = new URL(page.url.href);
+		const url = new URL(location.href);
 		url.searchParams.delete('item');
 		url.searchParams.set('day', id);
 		replaceState(url, page.state);
@@ -221,12 +259,17 @@
 		{/if}
 	</header>
 
-	{#if prep && !offline}
-		<Prepare {planner} {prep} {shown} {openDay} />
+	{#snippet prepare(inside: boolean)}
+		{#if prep && !offline}<Prepare {planner} {prep} {shown} {inside} openDay={(id) => follow({ text: '', day: id })} bind:last={addedLast} />{/if}
+	{/snippet}
+	{#if shown === 'plan' && !isEmpty(overview)}
+		<Overview of={overview} trip={view.id} {hints} {offline} bind:open={overviewOpen} tab={overviewTab} onlead={follow}>{@render prepare(true)}</Overview>
+	{:else}
+		{@render prepare(false)}
 	{/if}
 
 	{#if shown === 'plan' && day}
-		<div class="plan" {@attach drag}>
+		<div class="plan" tabindex="-1" bind:this={planBox} {@attach drag}>
 			<div class="days"><Days {view} open={day.id} {today} onopen={openDay} onadd={planner.readonly ? undefined : addDay} /></div>
 			<!-- svelte-ignore a11y_no_static_element_interactions (the swipe is a shortcut for the list of days) -->
 			<div class="open" ontouchstart={touchstart} ontouchend={touchend}>
@@ -457,6 +500,9 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1rem;
 		isolation: isolate;
+	}
+	.plan:focus {
+		outline: none;
 	}
 	.plan:global(.dragging) {
 		cursor: grabbing;

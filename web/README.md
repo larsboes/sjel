@@ -267,7 +267,22 @@ On a narrow screen the first click opens the page.
 `/trips` holds the plan, ideas, packing list, costs and notes of each trip. The code is in [src/lib/trips](src/lib/trips),
 [src/lib/server/trips](src/lib/server/trips) and the routes below `/trips` and `/api/trips`.
 
-**Prepare this trip** shows events linked in Explore, their venues and matching trip days. Confirming a link leaves the itinerary unchanged.
+**Overview** on the Plan tab says in one line what is still open, and opens in place with the parts of the trip together. The address holds it as `overview`.
+[overview.ts](src/lib/trips/overview.ts) works it out from the plan, so it stores nothing. Each part leads to the place where it changes.
+
+| Part | Shows |
+|---|---|
+| Still open | Nights without a stay, times that do not fit, journeys and stays without a booking, kinds of the shortlist with nothing in the plan yet, and open questions. Only from today on. |
+| Bookings and tickets | Items with a code or the state Confirmed, with their sources and links. A ticket shows the name of its PDF, which stays in the vault. During the trip only what comes next. |
+| Packing | What is not ticked, by the place where Gear says it is stored |
+| Places | How many are planned, which ones wait for a day or have no position, and the trip on [the map](#the-map) |
+| Costs | One total for each currency |
+
+- A part without data and a part that the owner has hidden stay out. A trip that is over has nothing open and no packing.
+- A stay that you add by hand does not decide the stays of the shortlist. Choose one there, or mark the others as Out.
+- The offline copy has the same overview without the storage places and without links to other pages.
+
+**Prepare this trip** shows events linked in Explore, their venues and matching trip days. Confirming a link leaves the itinerary unchanged. It stands in the overview and on the Packing tab.
 The packing preview matches outfits by date. Review their pieces and storage locations before adding missing items.
 Each item enters once. **Undo last addition** removes that batch only if all its lines still match and remain unticked.
 The preview stays out of the offline copy. Sample trips and trips with packing hidden omit outfit suggestions.
