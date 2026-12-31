@@ -2112,68 +2112,107 @@ class TestDotfileSecrets(unittest.TestCase):
 
 
 class TestIncrementalGitleaks(unittest.TestCase):
+    """Real git. Only gitleaks is a fake: it finds one leak in each commit that it gets."""
+
     def setUp(self) -> None:
-        self._orig = (scan._ref_tips, scan._commits_exist, scan._run_gitleaks)
-        self.calls: list[str] = []
-        self.tips = ["a1"]
-        scan._ref_tips = lambda repo: list(self.tips)
-        scan._commits_exist = lambda repo, tips: all(t in ("a1", "b2") for t in tips)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.repo = self.root / "demo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.slices: list[list[str]] = []
+        self.budget = 99
 
-        def fake_run(path: str, log_opts: str = "") -> list[dict]:
-            self.calls.append(log_opts)
-            leak = {
-                "RuleID": "r",
-                "File": "f",
-                "StartLine": 1,
-                "Commit": log_opts or "full",
-                "Date": "",
-            }
-            return [leak]
+        def fake_run(_path: str, log_opts: str, _timeout: float) -> list[dict]:
+            if len(self.slices) >= self.budget:
+                raise subprocess.TimeoutExpired("gitleaks", 1)
+            commits = log_opts.split()[1:]
+            self.slices.append(commits)
+            blank = dict.fromkeys(scan._LEAK_FIELDS, "")
+            return [blank | {"Commit": c} for c in commits]
 
-        scan._run_gitleaks = fake_run
+        self.real_run = scan._run_gitleaks
+        for name, value in (("_run_gitleaks", fake_run), ("GITLEAKS_COMMITS", 2)):
+            self.enterContext(mock.patch.object(scan, name, value))
 
-    def tearDown(self) -> None:
-        scan._ref_tips, scan._commits_exist, scan._run_gitleaks = self._orig
+    def git(self, *args: str) -> str:
+        cmd = ["git", "-C", str(self.repo), *args]
+        done = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        return done.stdout.strip()
 
-    def _scan(self, cache: Path, **kw) -> int:
-        t = scan.Target(name="demo", kind="repo", path="/x/demo")
-        scan.gitleaks(t, cache_dir=cache, tool_version="8.30.1", **kw)
-        return t.secrets
+    def commit(self, n: int = 1) -> list[str]:
+        made = []
+        for _ in range(n):
+            self.git("commit", "-q", "--allow-empty", "-m", "x")
+            made.append(self.git("rev-parse", "HEAD"))
+        return made
 
-    def test_unchanged_refs_reuse_cache_and_new_commits_scan_incrementally(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            cache = Path(tmp)
-            self.assertEqual(self._scan(cache), 1)
-            self.assertEqual(self.calls, [""])  # first run: full history
+    def scan(self, version: str = "8.30.1", **kw) -> tuple[str, int]:
+        """(error, number of leaks)"""
+        self.slices.clear()
+        t = scan.Target(name="demo", kind="repo", path=str(self.repo))
+        leaks = scan.gitleaks(
+            t, cache_dir=self.root / "cache", tool_version=version, **kw
+        )
+        return t.error, len(leaks)
 
-            self.assertEqual(self._scan(cache), 1)
-            self.assertEqual(self.calls, [""])  # same tips: no gitleaks run
+    def test_only_new_commits_are_scanned(self) -> None:
+        first = self.commit(5)
+        self.assertEqual(self.scan(), ("", 5))
+        self.assertEqual(self.slices, [first[:2], first[2:4], first[4:]])
+        self.assertEqual(self.scan(), ("", 5))
+        self.assertEqual(self.slices, [])
+        new = self.commit()
+        self.assertEqual(self.scan(), ("", 6))
+        self.assertEqual(self.slices, [new])
 
-            self.tips = ["b2"]
-            self.assertEqual(self._scan(cache), 2)
-            self.assertEqual(self.calls[-1], "--all --not a1")  # only commits after a1
-
-            self.tips = [
-                "zz"
-            ]  # old tip b2 still exists, new tip unknown: incremental again
-            self._scan(cache)
-            self.assertEqual(self.calls[-1], "--all --not b2")
+    def test_a_scan_that_ran_out_of_time_continues(self) -> None:
+        # Two branches and a merge, so that the saved point is more than one commit.
+        self.commit(2)
+        self.git("checkout", "-q", "-b", "side")
+        self.commit(3)
+        self.git("checkout", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "other")
+        self.commit(2)
+        self.git("merge", "-q", "--no-ff", "-m", "m", "side")
+        everything = sorted(self.git("rev-list", "--all").split())
+        done: list[str] = []
+        self.budget = 1
+        for _ in range(3):
+            self.assertIn("timed out", self.scan()[0])
+            done += [c for part in self.slices for c in part]
+        self.budget = 99
+        self.assertEqual(self.scan(), ("", len(everything)))
+        done += [c for part in self.slices for c in part]
+        self.assertEqual(sorted(done), everything)
 
     def test_rewritten_history_version_change_and_force_rescan_full(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            cache = Path(tmp)
-            self.tips = ["gone"]
-            self._scan(cache)
-            self.tips = ["a1"]
-            self._scan(cache)  # old tip "gone" is missing: full rescan
-            self.assertEqual(self.calls, ["", ""])
-            t = scan.Target(name="demo", kind="repo", path="/x/demo")
-            scan.gitleaks(t, cache_dir=cache, tool_version="9.0.0")
-            self.assertEqual(self.calls[-1], "")  # new gitleaks version: full rescan
-            self._scan(cache, force_full=True)
-            self.assertEqual(self.calls[-1], "")
+        self.commit(2)
+        self.scan()
+        self.git("commit", "-q", "--amend", "--allow-empty", "-m", "y")
+        self.git("reflog", "expire", "--expire=now", "--all")
+        self.git("gc", "-q", "--prune=now")
+        for kw in ({}, {"version": "9.0.0"}, {"version": "9.0.0", "force_full": True}):
+            with self.subTest(kw=kw):
+                self.assertEqual(self.scan(**kw), ("", 2))
+                self.assertEqual(len(self.slices[0]), 2)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed")
+    def test_the_real_gitleaks_finds_a_token_and_reports_a_git_error(self) -> None:
+        # Joined here, so that no scan of this repository finds a token.
+        token = "ghp" + "_" + "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY1zA2"
+        (self.repo / "a.txt").write_text(f"token = {token}\n")
+        self.git("add", "-A")
+        self.commit()
+        with mock.patch.object(scan, "_run_gitleaks", self.real_run):
+            self.assertEqual(self.scan(), ("", 1))
+        # gitleaks exits with 0 here.
+        self.assertIsNone(
+            self.real_run(str(self.repo), "--no-walk=unsorted nothere", 60)
+        )
 
 
 class TestTargetedRepoScan(unittest.TestCase):

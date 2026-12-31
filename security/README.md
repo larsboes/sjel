@@ -75,10 +75,13 @@ An expired verdict hidden from the digest does not trigger a notification. An em
 
 gitleaks runs with `--redact` ([gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)).
 The first scan of a repository reads its full history. Later scans read only the commits added
-since then (`--log-opts "--all --not <previous ref tips>"`). The cache in
+since then (`git rev-list --all --not <previous ref tips>`). The cache in
 `~/.cache/sjel-security/gitleaks/` keeps the ref tips and the redacted rule, file, line, commit
 and date. A new gitleaks version, a missing old tip (rewritten history) or `--rescan-secrets`
 causes a full scan.
+
+The history goes to gitleaks in slices of `GITLEAKS_COMMITS`. A repository gets `GITLEAKS_SECONDS` per scan. A larger
+history reports `gitleaks timed out` and continues in the next scan.
 
 gitleaks, grype and osv-scanner run at utility QoS (`taskpolicy -c utility`) with
 `GOMAXPROCS=2`, so 4 parallel jobs use at most about 8 cores and yield to foreground apps.

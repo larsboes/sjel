@@ -85,6 +85,8 @@ class TestScannerTimeout(TempCase):
                 leak = {"RuleID": "r", "File": "f", "StartLine": 1, "Commit": "c1"}
                 report.write_text(json.dumps([leak]))
             stdout = ""
+            if tool == "git" and {"for-each-ref", "rev-list"} & set(cmd):
+                stdout = "c1\n"
             if tool == "grype" and cmd[1] != "db":
                 ref = {"bom-ref": "a", "name": "pkg", "version": "1.0.0"}
                 vuln = {

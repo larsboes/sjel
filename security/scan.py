@@ -704,6 +704,9 @@ def attribute(target: Target, component: dict) -> str:
     return target.name
 
 
+# Time for one repository per scan. A larger history continues in the next scan.
+GITLEAKS_SECONDS = 900
+GITLEAKS_COMMITS = 25
 GITLEAKS_CACHE = HOME / ".cache/sjel-security/gitleaks"
 # Fields kept from a gitleaks finding. --redact already removes the match; the cache keeps
 # no author or e-mail either.
@@ -730,7 +733,14 @@ def _commits_exist(repo: str, tips: list[str]) -> bool:
     return res.returncode == 0 and "missing" not in res.stdout
 
 
-def _run_gitleaks(path: str, log_opts: str = "") -> list[dict] | None:
+def _new_commits(repo: str, old_tips: list[str]) -> list[list[str]] | None:
+    """[commit, *parents] of each commit that `old_tips` do not contain, parents first."""
+    cmd = ["git", "-C", repo, "rev-list", "--all", "--topo-order", "--reverse"]
+    res = run([*cmd, "--parents", "--not", *old_tips], timeout=120)
+    return None if res.returncode else [ln.split() for ln in res.stdout.splitlines()]
+
+
+def _run_gitleaks(path: str, log_opts: str, timeout: float) -> list[dict] | None:
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp, "report.json")
         cmd = [
@@ -744,20 +754,22 @@ def _run_gitleaks(path: str, log_opts: str = "") -> list[dict] | None:
             "json",
             "-r",
             str(report),
+            "--log-opts",
+            log_opts,
+            path,
         ]
-        if log_opts:
-            cmd += ["--log-opts", log_opts]
-        res = run(cmd + [path])
-        if res.returncode not in (0, 1):
+        res = run(cmd, timeout=timeout)
+        # gitleaks also exits with 0 when its `git log` fails. Only its error log shows that.
+        if res.returncode not in (0, 1) or res.stderr.strip():
             return None
         data = json.loads(report.read_text() or "[]") if report.exists() else []
     return [{k: d.get(k, "") for k in _LEAK_FIELDS} for d in data]
 
 
-def _new_leaks(target: Target, log_opts: str = "") -> list[dict] | None:
+def _new_leaks(target: Target, log_opts: str, timeout: float) -> list[dict] | None:
     """Run gitleaks on a repository. A failure becomes the target's error and returns None."""
     try:
-        leaks = _run_gitleaks(target.path, log_opts)
+        leaks = _run_gitleaks(target.path, log_opts, timeout)
     except subprocess.TimeoutExpired:
         add_error(target, "gitleaks timed out")
         return None
@@ -775,6 +787,9 @@ def gitleaks(
     force_full: bool = False,
 ) -> list[Leak]:
     """Scan git history for secrets. Rescan only the commits added since the cached scan.
+
+    The commits go to gitleaks in slices, parents first, and the cache is saved after each one.
+    A scan that runs out of time continues there the next time. Until then the target has an error.
 
     The cache key is the set of ref tips. If an old tip is gone (rewritten history or gc),
     the cache is discarded and the full history is scanned again.
@@ -794,34 +809,46 @@ def gitleaks(
             cached = {}
 
     old_tips = cached.get("tips") or []
-    if cached and old_tips == tips:
-        data = cached.get("leaks", [])
-    elif cached and old_tips and _commits_exist(target.path, old_tips):
-        new = _new_leaks(target, " ".join(["--all", "--not", *old_tips]))
-        if new is None:
-            return []
-        seen = {tuple(d.get(k) for k in _LEAK_FIELDS) for d in cached.get("leaks", [])}
-        data = cached.get("leaks", []) + [
-            d for d in new if tuple(d.get(k) for k in _LEAK_FIELDS) not in seen
-        ]
-    else:
-        full = _new_leaks(target)
-        if full is None:
-            return []
-        data = full
+    if old_tips and not _commits_exist(target.path, old_tips):
+        cached, old_tips = {}, []
+    data = cached.get("leaks", [])
 
-    if tips is not None:
+    def save(scanned: list[str]) -> None:
         cache_dir.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(
             json.dumps(
                 {
                     "path": target.path,
                     "version": tool_version,
-                    "tips": tips,
+                    "tips": scanned,
                     "leaks": data,
                 }
             )
         )
+
+    if tips is None or old_tips != tips:
+        commits = None if tips is None else _new_commits(target.path, old_tips)
+        if commits is None:
+            add_error(target, "gitleaks failed")
+            return []
+        deadline = time.monotonic() + GITLEAKS_SECONDS
+        # The scanned commits that are no parent of a scanned commit. `--not` them leaves the rest.
+        heads = set(old_tips)
+        for start in range(0, len(commits), GITLEAKS_COMMITS):
+            part = commits[start : start + GITLEAKS_COMMITS]
+            new = _new_leaks(
+                target,
+                " ".join(["--no-walk=unsorted", *(commit for commit, *_ in part)]),
+                max(deadline - time.monotonic(), 1),
+            )
+            if new is None:
+                return []
+            data = data + new
+            for commit, *parents in part:
+                heads.add(commit)
+                heads.difference_update(parents)
+            save(sorted(heads))
+        save(tips)
     target.secrets = len(data)
     # Keep where and when, never the match, the author or the e-mail address.
     return [
