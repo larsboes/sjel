@@ -250,6 +250,26 @@ class TestSecondDetector(GitHubCase):
                 self.assertEqual(github_alerts.in_range(version, wanted), inside)
 
 
+class TestGoneRepository(GitHubCase):
+    def test_the_notices_of_an_archived_repository_go(self) -> None:
+        old = ["github-pull:me/gone:5:abc:x", "github-alert:me/gone:dom:CVE-1"]
+        for complete, left in ((True, []), (False, old[1:])):
+            with self.subTest(complete=complete):
+                repo = {"slug": "me/app", "name": "app", "path": "", "public": False}
+                repo |= dict.fromkeys(("alerts", "pulls", "secrets", "code", "off"), [])
+                checked: set[str] = set()
+                autopilot.run_github(
+                    [repo | {"complete": complete}], {"projects": []}, checked=checked
+                )
+                kept = [k for k in old if not k.startswith(tuple(checked))]
+                self.assertEqual(kept, left)
+
+    def test_no_answer_from_github_clears_nothing(self) -> None:
+        checked: set[str] = set()
+        autopilot.run_github([], {"projects": []}, checked=checked)
+        self.assertEqual(checked, set())
+
+
 class TestFeatures(GitHubCase):
     def public(
         self,

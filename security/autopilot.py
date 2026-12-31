@@ -1736,7 +1736,6 @@ def run_github(
             continue
         if repo["complete"]:
             checked.add(f"github-alert:{repo['slug']}:")
-        checked.add(f"github-pull:{repo['slug']}:")
         seen: set[tuple[str, str]] = set()
         # run_watch reports the alerts of a watched project.
         for a in [] if project and _reports_like_watch(project) else repo["alerts"]:
@@ -1796,7 +1795,10 @@ def run_github(
                 )
             )
     if repos:
-        checked |= {"github-off:", "github-secret:", "github-code:"}
+        checked |= {"github-off:", "github-secret:", "github-code:", "github-pull:"}
+        # Also clears the notices of a repository that left the list, such as an archived one.
+        if all(repo["complete"] for repo in repos):
+            checked.add("github-alert:")
     return events + _feature_events(repos)
 
 
