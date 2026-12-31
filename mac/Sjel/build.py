@@ -276,7 +276,7 @@ def check_classes(names: list[str]) -> None:
     unknown = [
         name
         for name in names
-        if not re.search(rf"\b(?:class|struct)\s+{re.escape(name)}\b", source)
+        if not re.search(rf"\b(?:class|struct|enum)\s+{re.escape(name)}\b", source)
     ]
     if unknown:
         raise BuildError(f"No test class in Tests/: {', '.join(unknown)}")
