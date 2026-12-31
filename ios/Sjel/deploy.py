@@ -41,6 +41,8 @@ WEB_URL = Path.home() / ".config/sjel/web-url"
 RECEIPT = HERE / ".build/last-iphone-app"
 # A test that hangs fails after this time and does not block the other builds.
 TEST_SECONDS = 300
+# The model that the flows are written for. Another width or a fold changes what they find.
+SIMULATOR_MODEL = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
 SHELL = HERE.parent.parent / "shell"
 # A group holds the build slot for about two minutes.
 FLOW_GROUP = 5
@@ -197,63 +199,57 @@ def xcodebuild(args: list[str], before: list[str] | None = None) -> int:
 
 
 def select_simulator() -> str:
-    """Choose one iPhone on the newest usable iOS runtime, even across a runtime upgrade."""
+    """Choose the iPhone of the owner on the newest iOS runtime that has it.
+
+    GitHub has two kinds of machines. On one, the newest runtime is only for the folding iPhone Duo, where the flows fail.
+    """
     inventory = json.loads(
         subprocess.check_output(["xcrun", "simctl", "list", "--json"])
     )
-    runtime = max(
+    runtimes = sorted(
         (
             item
             for item in inventory["runtimes"]
             if item["isAvailable"] and ".SimRuntime.iOS-" in item["identifier"]
         ),
         key=lambda item: tuple(map(int, item["version"].split("."))),
-        default=None,
+        reverse=True,
     )
-    if runtime is None:
+    if not runtimes:
         raise DeployError("Install an iOS simulator runtime in Xcode Settings.")
-    identifier = runtime["identifier"]
-    models = [
-        item
-        for item in runtime.get("supportedDeviceTypes", [])
-        if item.get("productFamily") == "iPhone"
-    ]
-    rank = {model["identifier"]: index for index, model in enumerate(models)}
-    phones = [
-        device
-        for device in inventory["devices"].get(identifier, [])
-        if device["isAvailable"]
-        and (
-            device["deviceTypeIdentifier"] in rank
-            or ".iPhone-" in device["deviceTypeIdentifier"]
+    for runtime in runtimes:
+        phones = [
+            device
+            for device in inventory["devices"].get(runtime["identifier"], [])
+            if device["isAvailable"]
+            and device["deviceTypeIdentifier"] == SIMULATOR_MODEL
+        ]
+        supported = any(
+            model["identifier"] == SIMULATOR_MODEL
+            for model in runtime.get("supportedDeviceTypes", [])
         )
-    ]
-    eprint(f"Using the iOS {runtime['version']} simulator.")
-    if phones:
-        # Keep the same destination across worktrees. Reuse an already running phone.
-        chosen = min(
-            phones,
-            key=lambda d: (
-                d["state"] != "Booted",
-                rank.get(d["deviceTypeIdentifier"], len(rank)),
-                d["udid"],
-            ),
-        )
-        return chosen["udid"]
-    if not models:
-        raise DeployError(f"Create an iPhone simulator for iOS {runtime['version']}.")
-    model = models[0]
-    return subprocess.check_output(
-        [
-            "xcrun",
-            "simctl",
-            "create",
-            f"Sjel {model['name']}",
-            model["identifier"],
-            identifier,
-        ],
-        text=True,
-    ).strip()
+        if not phones and not supported:
+            continue
+        eprint(f"Using the iOS {runtime['version']} simulator.")
+        if phones:
+            # Keep the same destination across worktrees. Reuse an already running phone.
+            return min(phones, key=lambda d: (d["state"] != "Booted", d["udid"]))[
+                "udid"
+            ]
+        return subprocess.check_output(
+            [
+                "xcrun",
+                "simctl",
+                "create",
+                "Sjel iPhone",
+                SIMULATOR_MODEL,
+                runtime["identifier"],
+            ],
+            text=True,
+        ).strip()
+    raise DeployError(
+        f"Install an iOS runtime with {SIMULATOR_MODEL.rpartition('.')[2]} in Xcode Settings."
+    )
 
 
 def build_state() -> Path:

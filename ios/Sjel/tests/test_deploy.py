@@ -28,7 +28,7 @@ class SimulatorSelectionTests(unittest.TestCase):
     def setUp(self):
         newest = "com.apple.CoreSimulator.SimRuntime.iOS-27-10"
         older = "com.apple.CoreSimulator.SimRuntime.iOS-27-9"
-        model = "com.apple.CoreSimulator.SimDeviceType.iPhone-Example"
+        model = deploy.SIMULATOR_MODEL
         self.runtime = newest
         self.model = model
         phone = {
@@ -87,8 +87,31 @@ class SimulatorSelectionTests(unittest.TestCase):
             self.assertEqual(deploy.select_simulator(), "CREATED")
             self.assertEqual(
                 call.call_args.args[0],
-                ["xcrun", "simctl", "create", "Sjel Demo", self.model, self.runtime],
+                ["xcrun", "simctl", "create", "Sjel iPhone", self.model, self.runtime],
             )
+
+    def test_a_newer_runtime_for_another_iphone_is_passed_over(self):
+        duo = "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
+        folding = "com.apple.CoreSimulator.SimRuntime.iOS-27-11"
+        self.phones.append(self.phone)
+        self.inventory["devices"][folding] = [
+            dict(self.phone, deviceTypeIdentifier=duo, state="Booted", udid="DUO")
+        ]
+        self.inventory["runtimes"].insert(
+            0,
+            {
+                "identifier": folding,
+                "version": "27.11",
+                "isAvailable": True,
+                "supportedDeviceTypes": [
+                    {"identifier": duo, "productFamily": "iPhone", "name": "Duo"}
+                ],
+            },
+        )
+        with patch.object(
+            deploy.subprocess, "check_output", return_value=json.dumps(self.inventory)
+        ):
+            self.assertEqual(deploy.select_simulator(), "NEW")
 
     def test_no_ios_runtime_explains_what_to_install(self):
         self.inventory["runtimes"] = self.inventory["runtimes"][2:]
