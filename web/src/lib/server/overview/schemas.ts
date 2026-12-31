@@ -4,6 +4,7 @@ import { combine, read } from '../atlas/parse.js';
 import { finance } from './finance.js';
 import { machine, storage } from './mac.js';
 import { note } from './notes.js';
+import { templates } from './templates.js';
 import { task } from './tasks.js';
 import {
 	exactly,
@@ -192,13 +193,14 @@ const films = object({
 	})), [])
 });
 
-export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage };
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, atlas, templates, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 
 export type Decisions = Snapshot<'decisions'>;
 export type Stack = Snapshot<'stack'>;
 export type Stars = Snapshot<'stars'>;
+export type Templates = Snapshot<'templates'>;
 
 export function isSnapshotName(name: string): name is SnapshotName {
 	return Object.hasOwn(SCHEMAS, name);

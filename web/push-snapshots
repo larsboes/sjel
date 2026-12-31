@@ -10,6 +10,7 @@ Without <url> it reads the address from ~/.config/sjel/web-url.
 still sends the last file. The security scan makes decisions.json on its own schedule.
 It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
+It sends the templates from ~/.config/sjel/templates.toml, when that file exists.
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
 Before that it writes the proposed text and next steps that the owner changed in the app into those notes.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
@@ -25,6 +26,7 @@ import json
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -41,6 +43,7 @@ from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
 STATE = Path.home() / ".local/state/sjel/security"
 GATES = Path.home() / ".local/state/sjel/build/gates.jsonl"
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
+TEMPLATES = Path.home() / ".config/sjel/templates.toml"
 PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
 # While this file exists, each run sends the finance figures when they changed.
 FINANCE_SETTING = Path.home() / ".config/sjel/finance-on-web"
@@ -131,6 +134,38 @@ def push_atlas(url: str, setting: Path) -> str:
     return send(url, "atlas", json.dumps(body).encode())
 
 
+def push_templates(url: str, file: Path) -> str:
+    """Sends the list of templates. The app checks its fields and names a wrong one."""
+    try:
+        rows = tomllib.loads(file.read_text())
+    except (OSError, ValueError) as exc:
+        return f"cannot read {file.name}: {exc}"
+    # Without this, a wrong heading would look like an empty list and remove every template.
+    if set(rows) - {"template"}:
+        return f"{file.name} can only have [[template]] entries"
+    body = {
+        "schema_version": 1,
+        "generated": datetime.now().isoformat(timespec="seconds"),
+        "templates": rows.get("template", []),
+    }
+    try:
+        content = json.dumps(body).encode()
+    except TypeError:
+        return f"{file.name} can only have texts and lists of texts"
+    return send_new(url, "templates", content)
+
+
+def send_new(url: str, name: str, body: bytes) -> str:
+    """Like send. The scheduled sender can reach main before the first web release with this snapshot."""
+    error = send(url, name, body)
+    if error == f'the app answered 404: There is no snapshot "{name}".':
+        print(f"{name}: waiting for the web release")
+        return ""
+    if not error:
+        print(f"{name}: sent")
+    return error
+
+
 def push_nightly(url: str, file: Path) -> str:
     """Send only the time and failing suite names of the last full run."""
     try:
@@ -143,12 +178,7 @@ def push_nightly(url: str, file: Path) -> str:
             ]
             at = datetime.fromisoformat(run["at"]).astimezone().isoformat()
             body = {"schema_version": 1, "generated": at, "failed": failed}
-            error = send(url, "nightly", json.dumps(body).encode())
-            # The scheduled sender can reach main before the first web release with this snapshot.
-            if error == 'the app answered 404: There is no snapshot "nightly".':
-                print("nightly: waiting for the web release")
-                return ""
-            return error
+            return send_new(url, "nightly", json.dumps(body).encode())
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
         return f"cannot read the nightly checks: {type(exc).__name__}"
     return ""
@@ -552,6 +582,11 @@ def main(argv: list[str] | None = None) -> int:
         error = push_atlas(args.url, ATLAS_SETTING)
         failed |= bool(error)
         print(f"atlas: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
+    if TEMPLATES.exists():
+        error = push_templates(args.url, TEMPLATES)
+        failed |= bool(error)
+        if error:
+            print(f"templates: {error}", file=sys.stderr)
     if PROJECTS_SETTING.exists():
         written, error = write_steps(args.url, PROJECTS_SETTING)
         failed |= bool(error)

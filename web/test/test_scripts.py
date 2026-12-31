@@ -567,6 +567,9 @@ class PushTests(unittest.TestCase):
                 self.push, "ATLAS_SETTING", self.file.parent / "atlas-folder"
             ),
             mock.patch.object(
+                self.push, "TEMPLATES", self.file.parent / "templates.toml"
+            ),
+            mock.patch.object(
                 self.push, "PROJECTS_SETTING", self.file.parent / "project-folders"
             ),
             mock.patch.object(
@@ -669,6 +672,41 @@ class PushTests(unittest.TestCase):
         self.assertEqual(path, "/api/snapshots/atlas")
         files = [(f["name"], f["content"]) for f in json.loads(body)["files"]]
         self.assertEqual(files, [("1.yaml", "things: []\n"), ("2.yaml", "flows: []\n")])
+
+    def test_templates_are_sent_when_the_list_exists(self):
+        self.assertEqual(self.run_main(self.url), (0, ""))
+        self.assertNotIn("/api/snapshots/templates", [p for p, _, _ in self.requests])
+        rows = self.file.with_name("templates.toml")
+        rows.write_text('[[template]]\nname = "Site starter"\nuses = ["Beta"]\n')
+        self.assertEqual(self.run_main(self.url), (0, ""))
+        path, _, body = self.requests[-1]
+        self.assertEqual(path, "/api/snapshots/templates")
+        sent = [{"name": "Site starter", "uses": ["Beta"]}]
+        self.assertEqual(json.loads(body)["templates"], sent)
+        # An empty list removes the templates from the app.
+        rows.write_text("# none\n")
+        self.assertEqual(self.run_main(self.url), (0, ""))
+        self.assertEqual(json.loads(self.requests[-1][2])["templates"], [])
+
+    def test_a_wrong_list_of_templates_is_not_sent(self):
+        rows = self.file.with_name("templates.toml")
+        for content, reason in (
+            ("[[template]", "cannot read templates.toml"),
+            ('[[templates]]\nname = "A"\n', "can only have [[template]]"),
+            ("[[template]]\nname = 2030-01-01\n", "can only have texts"),
+        ):
+            self.requests.clear()
+            rows.write_text(content)
+            code, err = self.run_main(self.url)
+            self.assertEqual((code, len(self.requests)), (1, 3))
+            self.assertIn(reason, err)
+
+    def test_a_new_snapshot_waits_for_the_web_release(self):
+        self.answer.update(
+            code=404, body=b'{"error": "There is no snapshot \\"templates\\"."}'
+        )
+        self.assertEqual(self.push.send_new(self.url, "templates", b"{}"), "")
+        self.assertIn("404", self.push.send_new(self.url, "other", b"{}"))
 
     def test_project_notes_are_sent_only_after_a_successful_read(self):
         (self.file.parent / "project-folders").write_text("Projects = ~/none\n")

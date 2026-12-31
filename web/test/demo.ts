@@ -67,6 +67,16 @@ const notes = {
 		project('Workshop/Bench', { vault: '', next: 'Sand the top.' })
 	]
 };
+/** One template is a project of its own, and one is only a list. */
+const [firstUser, ...otherUsers] = [...new Set(stack.technologies.flatMap((t) => t.projects.map((p) => p.name)))];
+const templates = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	templates: [
+		{ name: 'Site starter', summary: 'An invented small website', source: firstUser, uses: [stack.technologies[1]!.name], projects: ['clients/bakery', ...otherUsers.slice(0, 5)] },
+		{ name: 'Data starter', summary: 'An invented service with a store', uses: [stack.technologies[1]!.name, 'Btea'], projects: [firstUser!, ...otherUsers.slice(5, 8)] }
+	]
+};
 const nightly = { schema_version: 1, generated: new Date().toISOString(), failed: ['web'] };
 const atlas = {
 	schema_version: 1,
@@ -138,7 +148,7 @@ const storage = {
 		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, atlas, finance, machine, storage }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

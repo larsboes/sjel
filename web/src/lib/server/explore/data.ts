@@ -16,6 +16,7 @@ import { listTrips, readTrip } from '../trips/service.js';
 import { placeOf } from '../trips/vault.js';
 import { geography, type TripText } from './geography.js';
 import { proposals } from './proposals.js';
+import { templateRecords } from './templates.js';
 import { decisions } from './changes.js';
 import { actionState } from '../records/actions.js';
 import type { RecordKind } from '../records/fields.js';
@@ -41,13 +42,23 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '' 
 	const sources = loadAll(snapshots);
 	const inventory = graph(sources);
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
-	const nodes = new Map<string, ExploreNode>();
-	for (const n of inventory.nodes)
-		if (every || n.kind !== 'package' || n.findings || n.id === keep)
-			nodes.set(n.id, { ...n, href: '/map?at=' + url(n.id), status: n.kind === 'technology' ? verdicts.get(n.label) : undefined });
-	const links: ExploreLink[] = inventory.edges
-		.filter((e) => nodes.has(e.from) && nodes.has(e.to))
-		.map((e) => ({ ...e, source: 'Inventory', label: join(relations[e.relation].label, e.version) }));
+	// The map keeps one version for each link. A project can have a package in several.
+	const versions = new Map<string, Set<string>>();
+	for (const p of sources.stars?.packages ?? [])
+		for (const { by, version } of p.uses) {
+			const key = placeId(by) + '\n' + nodeId('package', p.id);
+			versions.set(key, (versions.get(key) ?? new Set()).add(version.trim()));
+		}
+	const all: ExploreNode[] = inventory.nodes.map((n) => ({ ...n, href: '/map?at=' + url(n.id), status: n.kind === 'technology' ? verdicts.get(n.label) : undefined }));
+	const everyLink: ExploreLink[] = inventory.edges.map((e) => {
+		const version = [...(versions.get(e.from + '\n' + e.to) ?? [e.version])].filter(Boolean).join(', ');
+		return { ...e, version, source: 'Inventory', label: join(relations[e.relation].label, version) };
+	});
+	// They read the whole inventory, so that a package without a finding is not called unknown.
+	const list = snapshots.get('templates');
+	const templates = list.state === 'ok' ? templateRecords(list.data, { nodes: all, links: everyLink }) : { nodes: [], links: [] };
+	const nodes = new Map([...all, ...templates.nodes].filter((n) => every || n.kind !== 'package' || n.findings || n.id === keep).map((n) => [n.id, n]));
+	const links = [...everyLink, ...templates.links].filter((l) => nodes.has(l.from) && nodes.has(l.to));
 	// One advisory is one record, however many places it was found in.
 	for (const t of sources.stack?.technologies ?? []) {
 		const technology = nodeId('technology', t.name);
@@ -72,9 +83,11 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '' 
 		saved_at: Date.now(),
 		nodes: [...nodes.values()],
 		links,
-		ages: [sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter(
-			(a) => a.state !== 'ok'
-		)
+		// Without a list there are no templates, and that is no problem.
+		ages: [
+			...[sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter((a) => a.state !== 'ok').map(({ label, state }) => ({ label, state })),
+			...(list.state === 'unreadable' ? [{ label: 'Templates', state: list.state }] : [])
+		]
 	};
 }
 

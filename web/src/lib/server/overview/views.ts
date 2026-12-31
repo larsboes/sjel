@@ -13,8 +13,8 @@ export { matcher } from '#lib/ui/filter.js';
 // --- Age of the data -------------------------------------------------------------------------------
 
 const HOUR = 3600_000;
-/** The atlas is written by hand, so its age says nothing. */
-export type Measured = Exclude<SnapshotName, 'atlas' | 'films'>;
+/** The atlas and the templates are written by hand, so their age says nothing. */
+export type Measured = Exclude<SnapshotName, 'atlas' | 'films' | 'templates'>;
 /** The scan runs each night, and one can fall out while the laptop sleeps (`maximumScopeAge` on the Mac). */
 const MAX_AGE: Record<Measured, number> = {
 	tasks: 24 * HOUR,
