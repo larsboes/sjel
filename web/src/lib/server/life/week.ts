@@ -9,7 +9,7 @@ import { filled, flag, object } from '../shape.js';
 
 type Mark = { at: string; record: number; trips: Record<string, number> };
 type State = { current: Mark | null; previous?: Mark | null; revision: string };
-type Entry = { kind: string; title: string; href: string; detail: string; at: string; edits: number };
+type Entry = { kind: string; title: string; href: string; detail: string; at: string; edits: number; done: boolean };
 type Edit = { id: number; kind: 'tasks' | 'goals'; record_id: string; changed_at: string; before: string | null };
 type Trip = { trip_id: string; revision: number; saved_at: string; summary: string; title: string; start: string | null; end: string | null };
 
@@ -18,6 +18,9 @@ function state(db: Database, login: string): State {
 	const row = db.query<{ value: string }, [string]>('select value from settings where name = ?').get(key(login));
 	return row ? JSON.parse(row.value) : { current: null, revision: 'new' };
 }
+
+/** When this login finished its last review, or null. */
+export const reviewedAt = (db: Database, login: string) => state(db, login).current?.at ?? null;
 
 function visibleTrips(db: Database) {
 	return db.query<Trip, []>(`select p.trip_id, p.revision, p.summary, p.saved_at,
@@ -61,12 +64,13 @@ function changes(db: Database, mark: Mark | null, since: string, visible: Trip[]
 		}
 		entries.push({ kind: kind === 'tasks' ? 'Task' : 'Goal', title: row?.name ?? prior.name,
 			href: row ? (kind === 'tasks' ? '/tasks/' : '/life/goals/') + encodeURIComponent(id) : '',
-			detail: parts.join(' · ') || 'Edited', at: edits.at(-1)!.changed_at, edits: edits.length });
+			detail: parts.join(' · ') || 'Edited', at: edits.at(-1)!.changed_at, edits: edits.length,
+			done: fields.status === 'done' && was.status !== 'done' });
 	}
 	const trips = visible.filter((t) => mark ? t.revision > (mark.trips[t.trip_id] ?? 0) : t.saved_at >= since);
 	for (const t of trips) entries.push({ kind: 'Trip', title: t.title, href: '/trips/' + encodeURIComponent(t.trip_id),
 		detail: [t.summary, [t.start, t.end].filter(Boolean).join(' – ')].filter(Boolean).join(' · '),
-		at: t.saved_at, edits: mark ? t.revision - (mark.trips[t.trip_id] ?? 0) : 1 });
+		at: t.saved_at, edits: mark ? t.revision - (mark.trips[t.trip_id] ?? 0) : 1, done: false });
 	return entries.sort((a, b) => b.at.localeCompare(a.at));
 }
 

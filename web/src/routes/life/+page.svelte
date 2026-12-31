@@ -11,9 +11,9 @@
 	import Steps from '#lib/life/Steps.svelte';
 	import type { Goal } from '#lib/server/life/views.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
+	import { formatTime } from '#lib/overview-time.js';
 	import { counted } from '#lib/ui/text.js';
 	import YearPlan from './YearPlan.svelte';
-	import Week from './Week.svelte';
 
 	let { data } = $props();
 	const saved = new Saved();
@@ -74,10 +74,15 @@
 	</div>
 {/if}
 
-<Week />
-
-{#if data.waiting}
-	<ul class="rows" role="list">
+<ul class="rows" role="list">
+	<li class="opens look-back">
+		<Icon name="check" />
+		<div>
+			<a class="name" href="/life/week">Weekly review</a>
+			<p class="facts">{data.reviewed ? `Last one ${formatTime(Date.parse(data.reviewed))}` : 'Not done yet'}</p>
+		</div>
+	</li>
+	{#if data.waiting}
 		<li class="opens look-back">
 			<Icon name="star" />
 			<div>
@@ -85,8 +90,8 @@
 				<p class="facts">{counted(data.waiting, 'goal')} {data.waiting === 1 ? 'needs' : 'need'} an answer</p>
 			</div>
 		</li>
-	</ul>
-{/if}
+	{/if}
+</ul>
 
 {#if !open.length}
 	<section class="panel start">

@@ -919,15 +919,6 @@ An outfit is a [record](#records) that names its `pieces`, which are items of [G
 
 ## Goals and the board
 
-Open **Weekly review** on Life for changes to goals, tasks and trip plans. The first review covers seven calendar days.
-**Mark reviewed** saves a checkpoint per login. Undo restores the previous one. New edits require a refresh before marking.
-`GET /api/life/week` returns the review and commitments. Send `revision` and `undo` as JSON with `X-Sjel: 1` to POST a change.
-
-The review compares cumulative task estimates with free time through each deadline, including overdue work.
-It uses the native free-time rules and waits for all calendars. Missing estimates remain visible.
-Link a dated task to a film with **Film deadline** in Explore. The shoot month never sets a deadline.
-Project findings link to their source projects. The latest active scenario supplies the first projected gap. Amounts stay in Investments.
-
 A goal, and a pin on the board, is a [record](#records) that the app owns. Life shows them:
 
 | Page | What it does |
@@ -935,6 +926,7 @@ A goal, and a pin on the board, is a [record](#records) that the app owns. Life 
 | `/life` | Goals in focus and later goals. **Plan by year** edits dates and optional euro targets together, with one undo. |
 | `/life/board` | Add a picture, line or link. **Choose** links pins to a new or existing goal. **Find a goal** frames its pins and shows the next step. |
 | `/life/goals/<id>` | Steps, why, done when, year, pins and searchable links to trips, events, places, gear, projects and rooms. |
+| `/life/week` | [Weekly review](#weekly-review): the week as cards, one question each. |
 | `/life/review` | **Look back:** each open goal whose year ends or has ended, one by one. It shows what **Done when** says. December counts as the end (`yearsAt`). |
 
 An open goal with a positive `target_eur` connects to **Goal funding** in Explore.
@@ -965,6 +957,32 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
 - **No position:** [pictures.ts](src/lib/server/life/pictures.ts) removes the notes of the camera, such as the place and the time, before it stores a file.
 - **Readable history:** [export-life](export-life) writes the export into a private folder on the Mac and commits what changed.
   `shell/schedules/install.sh local.sjel.life-export` runs it each night. Log: `~/Library/Logs/sjel-life-export.log`.
+
+### Weekly review
+
+`/life/week` goes through the week card by card. Swipe, press **Next** or use the arrow keys. `?card=late` opens one card.
+A card without content does not appear. The last card always does.
+
+| Card | It holds | Answers |
+|---|---|---|
+| Done | Goals and tasks finished since the last review | |
+| Late | Open tasks and projects past their day | Done, Tomorrow, In a week, idea, cancel |
+| Next seven days | What is due, its time against the free time, and later deadlines | The same, and a time for a task without one |
+| Goals | The one next step of each goal in focus, goals to look back at, and the first gap of the funding plan | Tick or add a step |
+| Projects | Active projects without a next step | Write one, or Later |
+| Trips | Trips on the way or within `TRIP_AHEAD` days, with what is open | |
+| System | Failed checks, missed backups, services, security decisions and sources that are old or missing | |
+| Changes | All changes since the last review. The first one covers seven calendar days. | **Mark reviewed** |
+
+- **An answer** is a change of the [record](#records), with its revision and undo. A task of the vault only has its link.
+- **Mark reviewed** saves a checkpoint per login, also without changes. Undo restores the previous one. New changes stop it until the page shows them.
+- **Sources:** each card names its sources with a link and the time of their data. One that is old, missing or not readable says so.
+- **No stored copy:** [cards.ts](src/lib/server/life/cards.ts) builds the cards for each request, in a few milliseconds. A copy would only be older.
+- **Free time** comes from the calendar when its card opens, and is never stored. It uses the native rules, waits for all calendars and includes overdue work.
+- **Films:** link a dated task to a film with **Film deadline** in Explore. The shoot month never sets a deadline.
+- **No amounts:** they stay in Investments.
+
+`GET /api/life/week` returns the `cards`, the `review` and the `plan`. Send `revision` and `undo` as JSON with `X-Sjel: 1` to POST the checkpoint.
 
 ## Gear
 

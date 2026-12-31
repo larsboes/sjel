@@ -19,7 +19,8 @@
 	.notice-bar {
 		position: fixed;
 		z-index: 5;
-		inset: auto 0 calc(var(--bar) + 0.75rem);
+		/* A page with a bar of its own sets `--above`. */
+		inset: auto 0 calc(var(--bar) + var(--above, 0rem) + 0.75rem);
 		width: max-content;
 		max-width: min(30rem, 100vw - 2rem);
 		margin: 0 auto;

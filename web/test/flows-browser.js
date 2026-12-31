@@ -815,15 +815,53 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('button', { name: /Restore With poster/ }).tap();
 			await tab.getByText('A · With poster', { exact: true }).waitFor();
 		},
-		async 'review changes and commitments'(tab) {
+		async 'review the week card by card'(tab) {
 			await tab.goto(`${origin}/life`);
-			await tab.getByText(/Weekly review/).first().tap();
-			await tab.getByRole('heading', { name: 'Next seven days' }).waitFor();
-			const edits = tab.getByText(/Last seven days · \d+ changed/);
-			if (!await tab.getByRole('button', { name: 'Mark reviewed' }).isVisible()) await edits.tap();
-			await tab.getByRole('button', { name: 'Mark reviewed' }).waitFor();
-			await tab.getByText(/Projects with security findings/).tap();
-			await tab.getByRole('link', { name: 'Review security findings' }).waitFor();
+			await tab.getByRole('link', { name: 'Weekly review' }).tap();
+			const card = tab.locator('.card:not([inert])');
+			const at = (question) => card.getByRole('heading', { name: question }).waitFor();
+			const next = () => tab.getByRole('button', { name: 'Next', exact: true }).tap();
+			await at('What did you finish?');
+			await next();
+			await at('What is late?');
+			const late = card.getByRole('link', { name: 'Send the invented tax form' });
+			await saved(tab, () => card.getByRole('group', { name: /Send the invented tax form/ }).getByRole('button', { name: 'In a week' }).tap());
+			await card.getByText('Nothing is left here.').waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo', exact: true }).tap());
+			await late.waitFor();
+			await next();
+			await at('Does the week fit?');
+			await card.getByText('Day by day').waitFor();
+			await saved(tab, () => card.getByLabel('Time for Write to the invented boat club').selectOption({ label: '30 min' }));
+			await card.getByText('1 h 15 min', { exact: true }).waitFor();
+			await next();
+			await at('What moves your goals?');
+			await card.getByLabel('Next step for Climb twice a week').fill('Find a partner');
+			await saved(tab, () => card.getByRole('button', { name: 'Add' }).tap());
+			await card.getByRole('checkbox', { name: 'Finish Find a partner' }).waitFor({ state: 'attached' });
+			await next();
+			await at('Which project is stuck?');
+			await card.getByLabel('Next step for Repair the old radio').fill('Test the tubes');
+			await saved(tab, () => card.getByRole('button', { name: 'Save' }).tap());
+			await card.getByText('Nothing is left here.').waitFor();
+			await next();
+			await at('Are you ready to go?');
+			await next();
+			await at('What needs a look?');
+			await card.getByText(/Projects with security findings/).tap();
+			await card.getByRole('link', { name: 'Review security findings' }).waitFor();
+			await next();
+			await at('Have you seen every change?');
+			await saved(tab, () => tab.getByRole('button', { name: 'Mark reviewed' }).tap());
+			await at('Reviewed');
+			// The button comes with the new data. A reload before that would stop its request.
+			await tab.getByRole('button', { name: 'Undo review' }).waitFor();
+			// The address keeps the card, so a way back from a link lands on it.
+			await tab.reload();
+			await at('Have you seen every change?');
+			await card.getByText(/^Nothing changed since/).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo review' }).tap());
+			await card.getByText(/changes since .* the last seven days/).waitFor();
 		},
 		async 'work on a goal'(tab) {
 			await tab.goto(`${origin}/life`);

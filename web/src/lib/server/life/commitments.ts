@@ -31,7 +31,7 @@ export function commitments(db: Database, snapshots: SnapshotStore, now = Date.n
 			return title ? [{ title, href: '/explore?at=' + encodeURIComponent(to) }] : [];
 		});
 		if (!t.due && !deliveries.length) return [];
-		return [{ ...t, project: p.name, projectURL: Object.hasOwn(pages, p.name) ? pages[p.name] : undefined,
+		return [{ ...t, task: record ? { id: record.id, revision: record.revision } : null, project: p.name, projectURL: Object.hasOwn(pages, p.name) ? pages[p.name] : undefined,
 			goal: goal && { name: goal.name, href: '/life/goals/' + encodeURIComponent(goal.id) },
 			minutes: typeof minutes === 'number' && minutes > 0 ? minutes : null, deliveries }];
 	})).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));

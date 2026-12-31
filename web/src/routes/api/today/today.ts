@@ -16,7 +16,7 @@ export const SCHEMA = 1;
 /** The phone shows a few and the number of all. */
 const LIMIT = 12;
 /** Home hides the service states after the same time. */
-const REPORT_AGE = 5 * 60_000;
+export const REPORT_AGE = 5 * 60_000;
 const DAY = 86_400_000;
 
 type State = 'ok' | 'old' | 'missing';

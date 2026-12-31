@@ -1,7 +1,7 @@
 import { refreshAll } from '$app/navigation';
 import { send } from '#lib/records/send.js';
 
-type Kind = 'goals' | 'pins' | 'tasks';
+type Kind = 'goals' | 'pins' | 'tasks' | 'projects';
 export type Edit = { id: string; revision: string; name?: string; values?: Record<string, unknown> };
 
 /** Sends the changes of one page and holds what `Notice` says about the last one. */

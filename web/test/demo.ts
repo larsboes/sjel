@@ -289,6 +289,10 @@ step(0, 0, 'Book the first two huts');
 step(1, 0, 'Choose the week', 'done');
 step(2, 1, 'Measure the wall for the shelf');
 createRecord(db, 'tasks', 'demo', { id: idOf(6, 3), name: 'A shelf that folds away', values: { status: 'idea', summary: 'Seen in an invented shop.' }, text: '' });
+// For the weekly review: work with and without a time, and a project without a next step.
+createRecord(db, 'tasks', 'demo', { id: idOf(6, 4), name: 'Oil the garden gate', values: { due: addDays(today, 4), minutes: '45' }, text: '' });
+createRecord(db, 'tasks', 'demo', { id: idOf(6, 5), name: 'Write to the invented boat club', values: { due: addDays(today, 5) }, text: '' });
+createRecord(db, 'projects', 'demo', { id: idOf(9, 2), name: 'Repair the old radio', values: { priority: '3' }, text: '' });
 // Invented events, one for each verdict and one that waits for it.
 const event = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'events', 'demo', { id: idOf(7, n), name, values, text: '' });
 event(0, 'Lantern concert', { verdict: 'go', day: addDays(today, 3), time: '20:00', venue: 'Tide Hall', city: 'Salt Coast', coordinates: '38.72, -9.43', price: '18 €', url: 'https://events.example/lantern', reason: 'Small room, good sound.' });
