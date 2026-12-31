@@ -100,16 +100,20 @@ The session that talks to the owner is the lead. It chooses its mode for each pi
 | Alone (default) | One piece, or pieces in the same files | Does everything | None, or read-only research |
 | Orchestrating | At least two independent pieces in different files | Writes the prompts, does one piece itself, reviews and joins the rest | Write code, one piece each |
 
-**Only the lead builds.** This keeps the Mac cool: one build and one full test for the whole batch, on GitHub where possible.
+**Workers build and test their own piece.** The lead gets code that compiles and that somebody looked at. The [build slot](#keep-the-mac-cool) runs one
+heavy command at a time for all of them, so several workers do not heat the Mac more than one does. They wait for each other instead.
 
 | | Lead | Worker |
 |---|---|---|
 | Read, search, write code, commit to its own branch | yes | yes |
-| Light checks: `ruff`, `typos`, `bun run check`, one focused `bun test` or Python test | yes | yes |
-| Swift or web builds, `swift test`, Xcode, simulator, `web/smoke`, `verify-all`, `github-check` | yes | no |
+| Checks, builds and tests of its own piece: `bun run check`, `bun test`, `swift test`, web and app builds, `web/smoke --page`, a simulator | yes | yes, the smallest that covers the change |
+| The gate for the whole batch: `verify-all --changed`, `github-check` | yes, once | no |
 | Merge, push, install, release, edit the notes | yes | no |
 
-Write this table's worker column into each worker's prompt. Swift code from a worker was never compiled, so the lead expects compile errors and fixes them.
+Write this table's worker column into each worker's prompt, with these rules:
+
+- Run each heavy command through `shell/build-slot`, unless the tool takes the slot itself. Never use `SJEL_FAST=1`.
+- Use an own port, browser session and simulator. Stop them at the end. Never stop those of another session.
 
 - Research across many files, and the review of a risky change: a read-only subagent, without a worktree. The lead saves the findings.
 - Code: at most three workers at once. Name the files that each worker owns in its prompt.
@@ -120,12 +124,12 @@ Only a change to prose or a single small file may go directly to `main`. The not
 
 | Worker | Start |
 |---|---|
-| Claude subagent | `isolation: "worktree"`, because it does not build. Remove the worktree after the merge. |
+| Claude subagent | The lead runs `shell/lane start <name>` and gives the folder in the prompt. A lane is already compiled, a new worktree is not. |
 | Pi | `handoff start` from the `pi-handoff` skill |
 | Antigravity or a second Claude Code | `shell/lane start <name>`, write the task to `.build/task.md` there, then start it in auto mode in a Rex pane in that folder |
 | The session itself | `shell/lane start <name>` |
 
-**A worker** commits to its branch. It reports the branch, what it changed, what it did not check, and the follow-ups.
+**A worker** commits to its branch. It reports the branch, what it changed, what it ran with the result, what it did not check, and the follow-ups.
 
 **The lead** merges finished branches as one batch:
 
