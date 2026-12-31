@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { refreshAll } from '$app/navigation';
+	import { LIFE_COPY } from '#lib/life/offline.js';
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import { counted } from '#lib/ui/text.js';
 	import Needs from './Needs.svelte';
@@ -17,7 +18,10 @@
 	import { formatAge, ZONE } from '#lib/overview-time.js';
 
 	let { data } = $props();
-	onMount(keepCopy);
+	onMount(() => {
+		keepCopy();
+		keepCopy(LIFE_COPY);
+	});
 	const TASKS = 5;
 	const STATES = { ok: '', old: 'Old', missing: 'No data yet', unreadable: 'Not readable' };
 

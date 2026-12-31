@@ -6,6 +6,9 @@
  * - A write drops every copy, and an answer from before a write never reaches a page.
  * - A refused login or device drops everything, also what `denied` clears.
  */
+import { LIFE_PAGE } from '../life/offline.js';
+import { OFFLINE_PAGE } from '../trips/offline.js';
+
 const DATA = '/__data.json';
 const PARAMETER = 'x-sveltekit-';
 const INVALIDATED = 'x-sveltekit-invalidated';
@@ -100,8 +103,8 @@ export class PageMemory {
 			return false;
 		}
 		const body = await response.clone().text();
-		// Without a network the service worker sends SvelteKit to the offline trip. The copy is more useful.
-		if (response.status >= 502 || (response.ok && !nodesOf(body) && body.includes('/trips/offline'))) return false;
+		// Without a network the service worker sends SvelteKit to an offline copy. The copy is more useful.
+		if (response.status >= 502 || (response.ok && !nodesOf(body) && [OFFLINE_PAGE, LIFE_PAGE].some((page) => body.includes(page)))) return false;
 		if (this.#shown !== page || (response.ok && leafOf(body) === before)) return true;
 		this.#ready = { page, epoch: this.#epoch, response };
 		await apply();

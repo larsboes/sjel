@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import LifeTabs from '#lib/life/LifeTabs.svelte';
 	import NewGoal from '#lib/life/NewGoal.svelte';
+	import { LIFE_COPY } from '#lib/life/offline.js';
+	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import Notice from '#lib/life/Notice.svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { Saved, upper } from '#lib/life/saved.svelte.js';
@@ -15,6 +17,11 @@
 
 	let { data } = $props();
 	const saved = new Saved();
+	/** Also after a change on this page. */
+	$effect(() => {
+		void data;
+		keepCopy(LIFE_COPY);
+	});
 	let adding = $state(false);
 	let planning = $state(false);
 	const open = $derived(data.goals.filter((goal) => goal.status === 'open'));

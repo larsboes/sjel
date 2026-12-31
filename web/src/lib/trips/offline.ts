@@ -1,6 +1,6 @@
 import type { TripView } from './model.js';
 
-/** The only answer with personal data that the service worker stores. */
+/** The answer with the trip that the service worker stores. The goals have their own: `life/offline.ts`. */
 export const COPY_PATH = '/api/trips/offline';
 /** The page that shows it. */
 export const OFFLINE_PAGE = '/trips/offline';

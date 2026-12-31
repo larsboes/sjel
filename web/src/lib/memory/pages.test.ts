@@ -124,7 +124,8 @@ test('without a connection the copy stays, and the caller learns it', async () =
 		() => Promise.reject(new TypeError('offline')),
 		() => new Response('', { status: 502 }),
 		// The answer of the service worker.
-		() => Response.json({ type: 'redirect', location: '/trips/offline' })
+		() => Response.json({ type: 'redirect', location: '/trips/offline' }),
+		() => Response.json({ type: 'redirect', location: '/life/offline#a' })
 	];
 	for (const server of lost) {
 		answer = server;

@@ -116,7 +116,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	for (const login of strangers) {
 		expect((await get('/api/finance/scenarios', { headers: login })).status).toBe(403);
 		expect((await get('/api/life/week', { headers: login })).status).toBe(403);
-		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/api/calendar', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/life/offline', '/api/life/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);
@@ -401,6 +401,11 @@ test('the service worker is a public file, and the answer that it stores is not'
 	expect(Object.keys(body)).toEqual(['schema', 'saved_at', 'trip']);
 	expect(body.schema).toBe(1);
 	expect(await (await get('/trips/offline', { headers: ME })).text()).not.toContain('Test week');
+	expect(script).toContain('/api/life/offline');
+	const life = await get('/api/life/offline', { headers: ME });
+	expect(life.headers.get('cache-control')).toBe('private, no-store');
+	expect(Object.keys((await life.json()) as object)).toEqual(['schema', 'saved_at', 'goals']);
+	expect((await get('/life/offline', { headers: ME })).status).toBe(200);
 });
 
 test('the search finds names in every area but never a person, and offers only what this app may change', async () => {

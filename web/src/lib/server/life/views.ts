@@ -2,6 +2,7 @@
 import type { Database } from 'bun:sqlite';
 import { ZONE } from '#lib/overview-time.js';
 import type { Box } from '#lib/life/layout.js';
+import type { LifeCopy } from '#lib/life/offline.js';
 import { localTime } from '#lib/trips/time.js';
 import { notePage, type Note } from '../overview/notes.js';
 import { taskPage } from '../overview/tasks.js';
@@ -40,6 +41,7 @@ function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks
 		cover: textOf(fields.cover),
 		area: textOf(fields.area),
 		links: listOf(fields.links),
+		why: textOf(fields.why),
 		doneWhen: textOf(fields.done_when),
 		status: textOf(fields.status) || 'open',
 		focus: fields.focus === 'yes',
@@ -73,6 +75,15 @@ export function goalMarks(db: Database) {
 	}
 	return { steps, pictures };
 }
+
+/** What a device keeps for a time without a network: the open goals and their open steps. The funding target stays out. */
+export const lifeCopy = (db: Database, now: number): LifeCopy => ({
+	schema: 1,
+	saved_at: now,
+	goals: goalsOf(db).filter(({ status }) => status === 'open').map(({ id, name, picture, area, why, doneWhen, focus, by, steps }) => ({
+		id, name, picture, area, why, done_when: doneWhen, focus, by, steps: steps.filter(({ done }) => !done).map((step) => step.name)
+	}))
+});
 
 /** In December a year is nearly over, so its goals ask for an answer and a new goal gets the next one. */
 export function yearsAt(now: number) {
@@ -116,7 +127,6 @@ export function goalPage(db: Database, notes: Note[], id: string) {
 	return {
 		record,
 		goal,
-		why: textOf(record.fields.why),
 		pins, groups, areas,
 		links: goal.links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
 		focused: goals.filter((goal) => goal.focus && goal.status === 'open' && goal.id !== id),

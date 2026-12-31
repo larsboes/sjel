@@ -921,6 +921,57 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		is('the status of the write', (await answer).status(), 200);
 	}
 
+	/** Like the packing below, this needs the service worker. */
+	const offlineGoals = async () => {
+		const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		try {
+			const tab = await context.newPage();
+			tab.setDefaultTimeout(TIMEOUT);
+			await tab.goto(`${origin}/life`);
+			await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
+			await tab.reload();
+			const step = tab.getByRole('checkbox', { name: 'Finish Book the first two huts' });
+			await step.waitFor({ state: 'attached' });
+			/** What the device holds: the steps of the first goal and the number of pictures. */
+			const held = () => tab.evaluate(async () => {
+				const copy = await caches.match('/api/life/offline');
+				const keys = (await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))).flat();
+				return { goals: copy ? (await copy.json()).goals : null, pictures: keys.filter(({ url }) => url.includes('/api/life/pictures/')).map(({ url }) => new URL(url).search) };
+			});
+			const until = async (what, test) => {
+				const end = Date.now() + TIMEOUT;
+				while (!test(await held())) {
+					if (Date.now() >= end) throw new Error(`The copy never had ${what}`);
+					await tab.waitForTimeout(100);
+				}
+			};
+			const pictures = ({ goals }) => new Set((goals ?? []).map(({ picture }) => picture).filter(Boolean)).size;
+			await until('its pictures', (copy) => pictures(copy) > 0 && copy.pictures.length === pictures(copy));
+			is('only small pictures', (await held()).pictures.every((search) => search === '?size=small'), true);
+			const goal = (await held()).goals.find(({ name }) => name === 'Cross the high route in summer');
+			await context.setOffline(true);
+			await tab.goto(`${origin}/life/goals/${goal.id}`);
+			await tab.getByRole('link', { name: /Try live/ }).waitFor();
+			await tab.getByText(/ago\)/).first().waitFor();
+			await tab.getByText(goal.why).waitFor();
+			is('the picture shows', await tab.locator(`[id="${goal.id}"] img`).evaluate(async (img) => (await img.decode(), img.naturalWidth > 0)), true);
+			await tab.getByRole('link', { name: 'Trips', exact: true }).click();
+			await tab.waitForURL(`${origin}/trips/offline`);
+			await tab.getByRole('link', { name: 'Life', exact: true }).click();
+			await tab.waitForURL(`${origin}/life/offline`);
+			await tab.getByText(goal.name).first().waitFor();
+			await context.setOffline(false);
+			await tab.getByRole('link', { name: /Try live/ }).click();
+			await tab.waitForURL(`${origin}/life`);
+			await context.addCookies([{ name: 'demo_denied', value: '1', url: origin }]);
+			is('revoked', await tab.evaluate(async () => (await fetch('/api/life/offline')).status), 403);
+			is('copy gone', JSON.stringify(await held()), '{"goals":null,"pictures":[]}');
+		} catch (error) {
+			problems.push({ path: 'offline goals', view: engine, problem: error.message.split('\n').slice(0, 3).join(' ') });
+		} finally {
+			await context.close();
+		}
+	};
 	const matches = (name) => name.toLowerCase().includes(filter.toLowerCase());
 	const pending = Object.entries(flows).filter(([name]) => matches(name));
 	const count = pending.length;
@@ -949,7 +1000,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	await Promise.all(Array.from({ length: Math.min(count, workers) }, async () => {
 		while (pending.length) await run(pending.shift());
 	}));
-	if (!matches('offline packing')) return { count, problems };
+	if (matches('offline goals')) await offlineGoals();
+	if (!matches('offline packing')) return { count: count + Number(matches('offline goals')), problems };
 	// Run after the other flows: a tick changes the same trip without changing its revision.
 	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 	try {
@@ -991,5 +1043,5 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	} finally {
 		await context.close();
 	}
-	return { count: count + 1, problems };
+	return { count: count + 1 + Number(matches('offline goals')), problems };
 }

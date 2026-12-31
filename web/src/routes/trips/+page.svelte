@@ -18,7 +18,7 @@
 	let { data } = $props();
 	let creates = $state(false);
 	let menu: HTMLElement;
-	onMount(keepCopy);
+	onMount(() => keepCopy());
 	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
 	$effect(() => {
 		if (!page.state.create) return;

@@ -48,7 +48,7 @@ one main heading. It finds the pages from the route files. A route with a parame
 - **Known message:** SvelteKit's announcer has an inline style that the policy blocks. Only that exact message is allowed, with the
   hash of that style ([smoke-browser.js](test/smoke-browser.js)). When an update of SvelteKit changes the style, the check fails. Then
   compare `#svelte-announcer` in [app.css](src/app.css) with the new style.
-- **Offline:** after the other flows, both engines allow the service worker. They check a packing edit offline,
+- **Offline:** after the other flows, both engines allow the service worker. They check a packing edit and the goals offline,
   return to the live trip and verify that a denied login clears the saved copy. This does not test iPhone storage eviction.
 
 To see the production build in a browser, build it and start the local stand-in for Tailscale Serve:
@@ -239,7 +239,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
 
 [pages.ts](src/lib/memory/pages.ts) keeps the last answers of the page loads in the memory of the open page. A visited page shows its last content at once and then reads it again.
 
-- **Never on disk:** a reload or a closed tab empties it. Only the [offline trip](#offline-copy) is stored in the browser.
+- **Never on disk:** a reload or a closed tab empties it. Only the [offline copies](#offline-copy) are stored in the browser.
 - **Changes:** a write empties it, and an answer that started before the write is not kept. So an old copy never replaces a newer edit.
 - **Denied access** empties it.
 - **Filters:** Gear, Wishlist, Packing, Places, People and Projects filter the loaded list in the browser. The address still holds the filter.
@@ -395,19 +395,26 @@ Tests use a stand-in for Google and send it nothing.
 
 ### Offline copy
 
-The [service worker](src/service-worker/index.ts) stores the app files, the page `/trips/offline` and the answer of
-`/api/trips/offline`. That answer holds only the running or next trip, with its places and packing list, and without the original vault fields.
+The [service worker](src/service-worker/index.ts) stores the app files and two pages, each with its own answer:
 
-**Read-only client contract:** [example response](test/offline-trip-v1.json), generated from the [invented import](../records-export/sample.json).
+| Page | Answer | Content |
+|---|---|---|
+| `/trips/offline` | `/api/trips/offline` | The running or next trip, with its places and packing list, and without the original vault fields |
+| `/life/offline` | `/api/life/offline` | The open goals with why, done when, the open steps and the small picture. No funding target, no board |
+
+**Read-only client contract of the trip:** [example response](test/offline-trip-v1.json), generated from the [invented import](../records-export/sample.json).
 `schema: 1` identifies the envelope. `saved_at` is server time in Unix milliseconds. `trip: null` clears the previous trip.
 Otherwise the trip has the shape of [TripView](src/lib/trips/model.ts), with `plan.format: 1`. Accept additional fields.
 Reject unknown versions before replacing a usable copy. Show the save time even when offline.
 Fetch the whole copy again on reconnect. A packing tick or place edit does not advance the plan revision.
 A trip revision is an integer. A record revision is an opaque string. Do not compare the two.
 
-- Without the server, each page opens the offline copy with its age. It is read-only. A change is refused, never queued.
-- A new version of the app replaces the copy. A 403 from the server deletes it.
-- The copy is not encrypted by the app. It can hold booking codes and stays on a device that never reaches the server again.
+- Without the server, the pages of Life open the goals and every other page opens the trip, each with its age. The address of a goal opens that goal.
+  The copies are read-only. A change is refused, never queued.
+- **Refresh:** Home and Life ask for new goals, Life also after each change there. A step that is ticked on another page waits for the next visit.
+- A picture leaves the copy when no open goal uses it. The cache of the browser can hold it longer.
+- A new version of the app replaces the copies. A 403 from the server deletes them.
+- The copies are not encrypted by the app. They can hold booking codes and what you wrote about a goal, and stay on a device that never reaches the server again.
   To delete it there, remove the website data in the browser.
 
 ## Projects

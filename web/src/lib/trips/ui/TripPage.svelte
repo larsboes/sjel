@@ -42,7 +42,7 @@
 	// The copy on the device follows each saved change.
 	$effect(() => {
 		void [planner.stored];
-		if (!offline && online) untrack(keepCopy);
+		if (!offline && online) untrack(() => keepCopy());
 	});
 	// The page can stay open for hours, so what is next follows the clock.
 	let now = $derived(loadedAt);

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { formatEur } from '#lib/finance-format.js';
+	import { LIFE_COPY } from '#lib/life/offline.js';
+	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import Notice from '#lib/life/Notice.svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { Saved, upper } from '#lib/life/saved.svelte.js';
@@ -13,6 +15,10 @@
 	let { data } = $props();
 	const saved = new Saved();
 	const goal = $derived(data.goal);
+	$effect(() => {
+		void data;
+		keepCopy(LIFE_COPY);
+	});
 	const mine = $derived(goal.pinIds.map((id) => data.pins.find((pin) => pin.id === id)).filter((pin) => !!pin));
 	let form = $state<ReturnType<typeof RecordForm>>();
 	let sheet = $state<'' | 'pins' | 'links' | 'swap'>('');
@@ -94,7 +100,7 @@
 		</section>
 		<section class="panel words">
 			<h2>Why</h2>
-			{#if data.why}<p>{data.why}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>Say it in one line</button>{/if}
+			{#if goal.why}<p>{goal.why}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>Say it in one line</button>{/if}
 			<h2>Done when</h2>
 			{#if goal.doneWhen}<p>{goal.doneWhen}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>What would you see?</button>{/if}
 		</section>

@@ -21,7 +21,8 @@ import { createTrip, deleteTrip, undeleteTrip } from '../trips/service.js';
 import { settings } from '../settings/migrations.js';
 import { markWeek, week } from './week.js';
 import { exportLife, toCanvas } from './export.js';
-import { areasOf, goalMarks, goalPage, goalsOf, pinsOf, unanswered, yearsAt } from './views.js';
+import { areasOf, goalMarks, goalPage, goalsOf, lifeCopy, pinsOf, unanswered, yearsAt } from './views.js';
+import { decodeLife, picturesOf } from '#lib/life/offline.js';
 import { readPicture, storePicture, storeSmall, withoutNotes } from './pictures.js';
 
 const ME = 'me@example.com';
@@ -168,6 +169,24 @@ test('a goal lends its picture to its steps and to the pages it links to, and th
 	add('goals', 5, 'Done', { pins: [idOf(1)], status: 'done', links: ['/trips/x'] });
 	add('tasks', 6, 'Step', { goal: idOf(3) });
 	expect(goalMarks(db)).toEqual({ steps: { [idOf(6)]: { name: 'Quiet', picture: one } }, pictures: { [links[0]!]: two } });
+});
+
+test('a device keeps the open goals with their open steps, and no amount', () => {
+	const picture = 'c'.repeat(64);
+	add('pins', 1, 'Pier', { picture });
+	add('goals', 2, 'Live by the water', { area: 'home', by: '2030', pins: [idOf(1)], why: 'Quiet mornings.', done_when: 'The keys.', focus: 'yes', target_eur: '1234.00' });
+	add('goals', 3, 'Someday');
+	add('goals', 4, 'Over', { status: 'dropped' });
+	add('tasks', 5, 'Call the harbour', { goal: idOf(2) });
+	add('tasks', 6, 'Look at maps', { goal: idOf(2), status: 'done' });
+	const copy = JSON.parse(JSON.stringify(lifeCopy(db, 1000)));
+	expect(copy).toEqual({ schema: 1, saved_at: 1000, goals: [
+		{ id: idOf(2), name: 'Live by the water', picture, area: 'home', why: 'Quiet mornings.', done_when: 'The keys.', focus: true, by: 2030, steps: ['Call the harbour'] },
+		{ id: idOf(3), name: 'Someday', picture: '', area: '', why: '', done_when: '', focus: false, by: null, steps: [] }
+	] });
+	expect(decodeLife(copy)).toEqual(copy);
+	expect(picturesOf(copy)).toEqual([`/api/life/pictures/${picture}?size=small`]);
+	for (const bad of [null, {}, { ...copy, schema: 2 }, { ...copy, saved_at: -1 }, { ...copy, goals: null }, { ...copy, goals: [{ ...copy.goals[0], steps: null }] }, { ...copy, goals: [null] }]) expect(decodeLife(bad)).toBeNull();
 });
 
 test('a step of a goal is a task, and the form of a task keeps the goal', () => {
