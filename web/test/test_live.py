@@ -67,11 +67,17 @@ class LiveTests(unittest.TestCase):
         self.script = ("text/javascript", "run()")
         self.splat = None
         self.asked = []
+        self.moved = {}
         test = self
 
         class App(BaseHTTPRequestHandler):
             def do_GET(self):
                 test.asked.append(self.path)
+                if self.path in test.moved:
+                    self.send_response(307)
+                    self.send_header("Location", test.moved[self.path])
+                    self.end_headers()
+                    return
                 kind, body = test.answer(self.path)
                 self.send_response(200 if body else 404)
                 self.send_header("Content-Type", kind)
@@ -114,6 +120,16 @@ class LiveTests(unittest.TestCase):
         self.assertEqual((code, "no problem" in text), (0, True), text)
         self.assertLessEqual(self.pages.keys(), set(self.asked))
         self.assertIn("1 trips, 1 stops, 2 packed lines, 1 rooms, 1 pieces", text)
+
+    def test_the_files_of_a_page_that_moved_belong_to_its_new_address(self):
+        self.moved = {"/plans/old/place/note": "/plans/p1"}
+        self.pages["/trips"] += '<a href="/plans/old/place/note">Moved</a>'
+        self.pages["/plans/p1"] = '<h1>Plan</h1><script src="../a.js"></script>'
+        code, text = self.check()
+        self.assertEqual((code, "no problem" in text), (0, True), text)
+        self.pages["/plans/p1"] = '<h1>Plan</h1><script src="../gone.js"></script>'
+        code, text = self.check()
+        self.assertEqual((code, "/gone.js: not a usable file" in text), (1, True), text)
 
     def test_a_lost_connection_names_the_page_and_the_error(self):
         whole = self.live.urllib.request.urlopen

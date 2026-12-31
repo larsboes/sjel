@@ -44,13 +44,19 @@ ASSET = re.compile(r'(?:href|src)="([^"]+\.(?:js|css))"')
 HEADING = re.compile(r"<h1[\s>]")
 
 
-def fetch(url: str, limit: int | None = None) -> tuple[int, dict[str, str], bytes]:
+def fetch(url: str, limit: int | None = None) -> tuple[int, dict[str, str], bytes, str]:
+    """Status, headers, body and the address that answered, which a redirect changes."""
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT) as answer:
-            return answer.status, dict(answer.headers), answer.read(limit)
+            return (
+                answer.status,
+                dict(answer.headers),
+                answer.read(limit),
+                answer.url,
+            )
     except urllib.error.HTTPError as error:
         with error:
-            return error.code, dict(error.headers), error.read(limit)
+            return error.code, dict(error.headers), error.read(limit), error.url
     except OSError as error:
         # The address can hold the ID of a record, so only the category and the kind of error go out.
         reason = getattr(error, "reason", error)
@@ -66,7 +72,7 @@ def label(path: str) -> str:
 
 def check_page(origin: str, path: str) -> tuple[list[str], set[str], set[str]]:
     """The problems of a page, its links and its assets."""
-    status, headers, body = fetch(origin + path)
+    status, headers, body, base = fetch(origin + path)
     if status != 200:
         return [f"status {status}"], set(), set()
     if "text/html" not in headers.get("Content-Type", ""):
@@ -77,7 +83,6 @@ def check_page(origin: str, path: str) -> tuple[list[str], set[str], set[str]]:
     policy = headers.get("Content-Security-Policy", "")
     if "default-src 'none'" not in policy or "'unsafe-inline'" in policy:
         problems.append("no strict content security policy")
-    base = origin + path
     links = {
         urldefrag(urljoin(base, link.replace("&amp;", "&")))[0]
         for link in LINK.findall(text)
@@ -104,7 +109,7 @@ def crawl(origin: str) -> tuple[Counter, Counter]:
             seen |= links
             if len(seen) > MOST_PAGES:
                 raise Failed(f"The app links to more than {MOST_PAGES} pages.")
-        for url, (status, headers, body) in zip(
+        for url, (status, headers, body, _) in zip(
             assets, pool.map(fetch, assets), strict=True
         ):
             wanted = TYPES[Path(urlsplit(url).path).suffix]
@@ -209,7 +214,7 @@ def check_data(origin: str) -> tuple[Counter, Counter, list[dict]]:
         if room.get("splat"):
             totals["trained views"] += 1
             # A SOG file starts with the ZIP signature. Do not download the rest on every release.
-            status, _, signature = fetch(f"{origin}{path}/splat", 4)
+            status, _, signature, _ = fetch(f"{origin}{path}/splat", 4)
             if status != 200 or signature != b"PK\x03\x04":
                 problems["room: missing or invalid splat file"] += 1
     return problems, totals, views
