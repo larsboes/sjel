@@ -6,7 +6,7 @@ export type Notice = { id: number; text: string; details: string[]; undo: boolea
 
 const NO_CONNECTION = 'No connection to the server. Nothing was saved.';
 
-export async function send<T>(path: string, body: unknown = {}, method: 'POST' | 'DELETE' = 'POST'): Promise<T> {
+export async function send<T>(path: string, body: unknown = {}, method: 'POST' | 'PATCH' | 'DELETE' = 'POST'): Promise<T> {
 	let response: Response;
 	try {
 		response = await fetch(path, {
@@ -116,6 +116,14 @@ export class Planner {
 			const id = encodeURIComponent(this.view.id);
 			const packed = await send<Pick<TripView, 'packing' | 'gear'>>(`/api/trips/${id}/packing`, change);
 			return { ...this.#stored, ...packed };
+		});
+	}
+
+	/** Takes a wrong arrival away or brings it back. It needs no revision either. */
+	async arrival(item: string, arrived_at: string, removed: boolean): Promise<string | null> {
+		return this.#save(async () => {
+			const change = { trip_id: this.view.id, item_id: item, arrived_at, removed };
+			return { ...this.#stored, ...(await send<Pick<TripView, 'arrivals'>>('/api/trips/arrivals', change, 'PATCH')) };
 		});
 	}
 

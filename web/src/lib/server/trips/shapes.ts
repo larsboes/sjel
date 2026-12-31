@@ -4,7 +4,7 @@ import { exactly, filled, flag, integer, list, nullable, number, object, optiona
 import { blankItem, blankOption, KINDS, OPTION_KINDS, OPTION_STATUS, STATES, type Change, type Item, type Option, type OptionChanges, type Operation, type Packed, type PackingChange } from '#lib/trips/model.js';
 import { FIELD_TYPES, KIND_ICONS, type Value, type Values } from '#lib/trips/custom.js';
 import { isPartial } from '#lib/trips/possible.js';
-import { isDate, isTime } from '#lib/trips/time.js';
+import { isDate, isTime, isZone } from '#lib/trips/time.js';
 
 /** `object` drops a field that it does not know. A change must not lose one without a word, so this refuses it. */
 const strict =
@@ -247,6 +247,36 @@ const create = strict({
 	id: optional<string | undefined>(uuid, undefined),
 	operations: optional(limited(typed<Operation>(operations), MAX_OPERATIONS), [])
 });
+/** A moment with its distance to UTC, such as `2030-05-02T09:05+02:00`. The time is the one on the clock at that place. */
+const moment: Shape<string> = (value, path) =>
+	/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(text(value, path)) && Number.isFinite(Date.parse(value as string)) ? (value as string) : fail(path, 'is not a moment such as 2030-05-02T09:05+02:00');
+const zone: Shape<string> = (value, path) => (isZone(value) ? value : fail(path, 'is not a time zone'));
+const ticketLeg = strict({ id: uuid, title: upTo(200, filled), from: upTo(200, filled), to: upTo(200, filled), departs: moment, arrives: moment, booking: name, notes: name });
+const ticket = strict({
+	/** Of the sender. The same ticket again changes nothing. */
+	id: uuid,
+	/** The ID of a trip, `new`, or `auto` for the trip that has these days and otherwise a new one. */
+	trip: id,
+	/** Of a new trip. */
+	title: upTo(200, filled),
+	/** The zone of the phone, for the clocks and for a new trip. */
+	timezone: zone,
+	currency: (value: unknown, path: string) => (/^[A-Z]{3}$/.test(text(value, path)) ? (value as string) : fail(path, 'is not a currency')),
+	/** Where the PDF is. */
+	file: upTo(500),
+	legs: (value: unknown, path: string) => {
+		const legs = limited(ticketLeg, 20)(value, path);
+		if (!legs.length) return fail(path, 'has no journey');
+		legs.forEach((leg, i) => Date.parse(leg.arrives) > Date.parse(leg.departs) || fail(`${path}[${i}]`, 'arrives before it departs'));
+		return legs;
+	}
+});
+const arrival = strict({
+	trip_id: id, item_id: upTo(500, filled), code: name, arrived_at: moment, planned_at: moment,
+	expected_at: nullable(moment),
+	/** What the live source said. */
+	live: nullable(strict({ delay_minutes: integer, cancelled: flag, platform: nullable(name), platform_changed: flag, note: nullable(upTo(500)) }))
+});
 const degrees = (most: number): Shape<number> => (v, path) => {
 	const n = number(v, path);
 	return Math.abs(n) <= most ? n : fail(path, 'is not on the earth');
@@ -279,3 +309,9 @@ export const parseCreate = parser(create);
 export const parsePackingChange = parser(packingChange);
 export const parsePoints = (value: unknown) => parser(points)(value).points;
 export type NewTrip = Of<typeof create>;
+export const parseTicket = parser(ticket);
+export type Ticket = Of<typeof ticket>;
+export type TicketLeg = Ticket['legs'][number];
+export const parseArrivals = (value: unknown) => parser(strict({ arrivals: limited(arrival, 500) }))(value).arrivals;
+export type NewArrival = Of<typeof arrival>;
+export const parseHidden = parser(strict({ trip_id: id, item_id: upTo(500, filled), arrived_at: moment, removed: flag }));

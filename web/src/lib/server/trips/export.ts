@@ -16,6 +16,8 @@ export type ExportedTrip = {
 	/** Every state of the plan, the oldest first. None means that the plan still is what the note says. */
 	revisions: (Row & { revision: number; plan: Row; saved_at: string })[];
 	packing: Row[];
+	/** An export from before has none. */
+	arrivals?: Row[];
 };
 export type ExportedPlace = { id: string; name: string; kind: unknown; coordinates: unknown; trips: string[] };
 export type TripsExport = {
@@ -29,7 +31,7 @@ export type TripsExport = {
 };
 
 /** These columns hold JSON as text. */
-const JSON_COLUMNS = ['fields', 'links', 'extra', 'plan'];
+const JSON_COLUMNS = ['fields', 'links', 'extra', 'plan', 'details'];
 const convert = (row: Row, change: (value: unknown) => unknown): Row =>
 	Object.fromEntries(Object.entries(row).map(([name, value]) => [name, JSON_COLUMNS.includes(name) ? change(value) : value]));
 const open = (row: Row) => convert(row, (value) => JSON.parse(value as string));
@@ -60,7 +62,8 @@ export function exportTrips(db: Database): TripsExport {
 			deleted_at: rows<{ deleted_at: string }>('select deleted_at from trip_deleted where trip_id = ?', id)[0]?.deleted_at ?? null,
 			record: record ? { ...open(record), days } : null,
 			revisions: of('trip_plans', id, 'revision') as ExportedTrip['revisions'],
-			packing: of('trip_packing', id, 'position, id')
+			packing: of('trip_packing', id, 'position, id'),
+			arrivals: of('trip_arrivals', id, 'item_id, arrived_at')
 		};
 	});
 	const places = rows<{ id: string; name: string; fields: string; trips: string }>(
@@ -115,7 +118,7 @@ export function rebuildTrips(db: Database, all: TripsExport): void {
 			insert('places', { ...stub, id, name, source: `Export/Places/${id}`, fields: { kind, coordinates }, links });
 		}
 		for (const { id, name } of all.items) insert('items', { ...stub, id, name, source: `Export/Items/${id}`, fields: {}, links: [] });
-		for (const { id: trip_id, record, revisions, packing, deleted_at } of all.trips) {
+		for (const { id: trip_id, record, revisions, packing, arrivals = [], deleted_at } of all.trips) {
 			if (record) {
 				const { days, ...row } = record;
 				insert('trips', row);
@@ -126,6 +129,7 @@ export function rebuildTrips(db: Database, all: TripsExport): void {
 			}
 			for (const row of revisions) insert('trip_plans', { trip_id, ...row });
 			for (const row of packing) insert('trip_packing', { trip_id, ...row });
+			for (const row of arrivals) insert('trip_arrivals', { trip_id, ...row });
 			if (deleted_at !== null) insert('trip_deleted', { trip_id, deleted_at });
 		}
 		db.query("update record_owners set owner = ? where kind = 'trips'").run(all.owner);

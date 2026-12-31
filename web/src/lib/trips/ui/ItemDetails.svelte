@@ -4,7 +4,7 @@
 	import { targetOf } from '../maps.js';
 	import { nameOf, STATE_LABELS } from '../model.js';
 	import { formatMoney } from '../money.js';
-	import { addDays, formatDuration, shortDay, zoneName } from '../time.js';
+	import { addDays, formatDuration, localTime, shortDay, zoneName } from '../time.js';
 	import OwnValues from './OwnValues.svelte';
 	import ItemPanel from './ItemPanel.svelte';
 	import MapLinks from './MapLinks.svelte';
@@ -28,6 +28,13 @@
 	const view = $derived(planner.view);
 	const found = $derived(findItem(view.plan, id));
 
+	/** The arrival that was taken away here, so it can come back. */
+	let hidden = $state('');
+	async function hide(arrived_at: string, removed: boolean) {
+		if ((await planner.arrival(id, arrived_at, removed)) === null) hidden = removed ? arrived_at : '';
+	}
+	const lateness = (minutes: number) => (minutes > 0 ? `${formatDuration(minutes * 60_000)} late` : minutes < 0 ? `${formatDuration(-minutes * 60_000)} early` : 'on time');
+
 	let copied = $state(false);
 	async function copy(text: string) {
 		try {
@@ -45,6 +52,7 @@
 	{const place = $derived(item.place_id === null ? undefined : view.places[item.place_id])}
 	{const target = $derived(targetOf(item, view.places))}
 	{const span = $derived(spanOf(view.plan, day, item))}
+	{const arrival = $derived(view.arrivals?.[item.id])}
 	{const others = $derived(alternativesOf(day, item.id).length)}
 	{const zone = $derived(item.timezone ?? view.plan.timezone)}
 	{const endZone = $derived(item.end_timezone ?? zone)}
@@ -79,6 +87,14 @@
 						].filter(Boolean).join(' · ')}
 					</p>
 				{:else}<p class="when muted">No time set</p>{/if}
+				{#if arrival}
+					<div class="arrived">
+						<p>Arrived {localTime(Date.parse(arrival.arrived_at), endZone).time}, {lateness(arrival.delay_minutes)}</p>
+						{#if !planner.readonly}<button type="button" class="button" aria-label="Remove the arrival" onclick={() => hide(arrival.arrived_at, true)}>Remove</button>{/if}
+					</div>
+				{:else if hidden}
+					<div class="arrived"><p class="muted">Arrival removed</p><button type="button" class="button" onclick={() => hide(hidden, false)}>Undo</button></div>
+				{/if}
 				{#if item.minutes !== null && !span?.end}<p class="muted">Takes {formatDuration(item.minutes * 60_000)}</p>{/if}
 			</div>
 
@@ -134,7 +150,8 @@
 		gap: 1.25rem;
 	}
 	.top,
-	.booking {
+	.booking,
+	.arrived {
 		display: flex;
 		align-items: start;
 		justify-content: space-between;

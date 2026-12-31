@@ -41,6 +41,20 @@ export const trips: Area = {
 			sql: `
 				alter table trip_plans add column change_id text;
 				create unique index trip_plans_change_id on trip_plans (trip_id, change_id) where change_id is not null;`
+		},
+		{
+			// A fact about a journey and not a part of its plan, so it needs no revision. A wrong one is only hidden.
+			name: 'arrivals',
+			sql: `
+				create table trip_arrivals (
+					trip_id text not null,
+					item_id text not null,
+					arrived_at text not null,
+					planned_at text not null,
+					details text not null check (json_valid(details)),
+					removed integer not null check (removed in (0, 1)),
+					primary key (trip_id, item_id, arrived_at)
+				) strict;`
 		}
 	]
 };

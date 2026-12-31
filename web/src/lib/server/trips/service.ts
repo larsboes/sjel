@@ -13,6 +13,7 @@ import { blankPlan, completePlan, nameOf, type BookingTrip, type Change, type Or
 import type { NewTrip } from './shapes.js';
 import { gearFor, itemExists } from './gear.js';
 import { outfitPreview } from './preparation.js';
+import { arrivalsOf } from './arrivals.js';
 import { originalOf, placeExists, placesOf, planOf, tripHeads, tripRecord } from './vault.js';
 
 const VAULT_OWNS = 'This trip lives in the vault, so it is read-only here. Change it in Obsidian.';
@@ -156,7 +157,8 @@ export function readTrip(db: Database, id: string): TripView {
 		gear: gearFor(
 			db,
 			packing.flatMap((p) => p.item_id ?? [])
-		)
+		),
+		arrivals: arrivalsOf(db, id)
 	};
 }
 

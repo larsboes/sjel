@@ -76,7 +76,7 @@ test('an empty database gets every trip back from the JSON', () => {
 	const copy = empty();
 	rebuildTrips(copy, JSON.parse(JSON.stringify(all)) as TripsExport);
 	const tables = tripTables(db);
-	expect(Object.keys(tables)).toEqual(['trip_days', 'trip_deleted', 'trip_packing', 'trip_plans', 'trip_stops', 'trips']);
+	expect(Object.keys(tables)).toEqual(['trip_arrivals', 'trip_days', 'trip_deleted', 'trip_packing', 'trip_plans', 'trip_stops', 'trips']);
 	expect(tripTables(copy)).toEqual(tables);
 	expect(readTrip(copy, TRIP)).toMatchObject({ plan: readTrip(db, TRIP).plan, places: readTrip(db, TRIP).places, loose: readTrip(db, TRIP).loose });
 	expect({ ...exportTrips(copy), exported: all.exported }).toEqual(all);

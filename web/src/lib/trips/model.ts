@@ -205,6 +205,9 @@ export type Original = {
 
 export type Home = 'app' | 'vault';
 
+/** When a journey ended, as the owner said on the phone. */
+export type Arrival = { arrived_at: string; /** Against the plan at that time. Negative is early. */ delay_minutes: number };
+
 export type TripView = {
 	id: string;
 	/** Who holds the trip. A trip that was made here never came from the vault. */
@@ -221,6 +224,8 @@ export type TripView = {
 	loose: string[];
 	packing: Packed[];
 	gear: Record<string, Gear>;
+	/** The last arrival of an item by its ID. A copy that a browser saved before this has none. */
+	arrivals?: Record<string, Arrival>;
 };
 
 export type TripSummary = {
