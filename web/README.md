@@ -506,6 +506,14 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 - **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
   [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
+- **Technology view:** `/explore?by=area` opens with only the projects, templates, technologies and packages. A tool stands in its area, with its packages beside it.
+  `/explore?by=folder` puts each tool into the one folder of projects that uses it, or into **Shared tools**. Kind, Area and Folder in the picture, or **Arrange by** in the list, change it in place.
+  Devices and findings wait in the filter. Add `&at=<record>` to open one.
+- **Used in:** a technology or package shows every project that uses it, by folder, with its versions. The graph lights up the same projects.
+  A solid line is a use from the inventory. A dotted one is only possible, and the row names the tool between. The search stops at two tools between.
+  [reach.ts](src/lib/explore/reach.ts) has the rules. `Works with` in a note says nothing about a dependency, so it never counts as certain.
+- **Tools:** a project shows its tools by area with verdict and findings, and the projects that share the most tools with it.
+- **[Templates](#templates)** show the projects made from them, and what each one added or lacks.
 - The device remembers the last scope and the last view (graph, 3D or list) in the cookie `sjel-explore`, so the server draws the page with them.
 - The map opens at the section and with the layers that this device showed last ([`view.ts`](src/lib/explore/map/view.ts)). An address with a record or a choice wins. **Show everything** goes back to all records.
   An address with a record, a scope or a view comes first. The cookie never holds a record.
@@ -576,6 +584,31 @@ Closer in, the names of the areas give way to groups and then to records.
 - [layout.ts](src/lib/explore/space/layout.ts) works out the places in a worker. The same records always get the same places.
 - [scene.ts](src/lib/explore/space/scene.ts) draws only while something moves. Without WebGL, the page shows a record with its neighbours and says why.
 - `SJEL_DEMO_LARGE=1300 bun run demo` adds that many invented packages and 550 records of life.
+
+### Templates
+
+A template is a starting point that projects are made from. Nothing on the Mac records this, so a list by hand says it: `~/.config/sjel/templates.toml`.
+`push-snapshots` sends it as the snapshot `templates`. Without the file there are no templates. This invented example has one that is a project itself, and one that is only a list:
+
+```toml
+[[template]]
+name = "Site starter"
+summary = "A small website with a form"
+source = "own/site-starter"
+projects = ["clients/bakery", "own/garden-site"]
+
+[[template]]
+name = "Data service"
+uses = ["Beta", "npm:alpha"]
+projects = ["own/weather"]
+```
+
+- **`name`** is the only required field.
+- **`source`** is the project that holds the template. Its tools in the inventory are the tools of the template.
+- **`uses`** names technologies as in their notes, and packages by ID. It adds to the tools of `source`.
+- **`projects`** and `source` are `<folder>/<name>` below `~/Developer`. A project that the inventory does not have shows too, without a comparison.
+- **Mistake:** the app refuses an unknown field and a name that stands twice, and keeps the last list. A tool that the inventory does not have shows as **Not in the inventory** on the template.
+- To remove all templates, empty the file and let it be sent once. Without the file, the app keeps the last list.
 
 ### Film index on the Mac
 

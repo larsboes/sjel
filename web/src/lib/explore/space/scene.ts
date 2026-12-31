@@ -88,7 +88,7 @@ export class SpaceScene {
 	private stale = true;
 	private flat = true;
 
-	private web: Web = { nodes: [], index: new Map(), areas: [], pairs: new Uint32Array(0), loose: new Uint8Array(0), links: [], sources: new Uint8Array(0), around: [] };
+	private web: Web = { nodes: [], index: new Map(), areas: [], regions: [], least: 4, pairs: new Uint32Array(0), loose: new Uint8Array(0), links: [], sources: new Uint8Array(0), around: [] };
 	private places = new Float32Array(0);
 	private sizes = new Float32Array(0);
 	private look: Look = { selected: '', path: [], sources: 15 };
@@ -210,11 +210,11 @@ export class SpaceScene {
 			groups.get(key)!.members.push(i);
 		};
 		// In the plane an area has its name too. Its groups get theirs when somebody comes closer.
-		web.nodes.forEach(({ group }, i) => {
-			if (flat) join(web.areas[i]!, null, i);
-			if (!flat || group) join(web.areas[i]!, group ?? '', i);
+		web.regions.forEach(({ title, part }, i) => {
+			if (flat) join(title, null, i);
+			if (!flat || part) join(title, part, i);
 		});
-		this.groups = [...groups.values()].filter((g) => g.members.length > 3).sort((a, b) => b.members.length - a.members.length || (a.key < b.key ? -1 : 1));
+		this.groups = [...groups.values()].filter((g) => this.named(g, g.members.length)).sort((a, b) => b.members.length - a.members.length || (a.key < b.key ? -1 : 1));
 
 		if (flat) for (const group of this.groups) group.heart = heartOf(group.members, places);
 
@@ -251,6 +251,10 @@ export class SpaceScene {
 		this.shine(true);
 		this.frameAll(!before.nodes.length);
 		if (this.light.focus.length) this.frameFocus();
+	}
+	/** A small group has no name, because its records say as much. */
+	private named({ whole }: { whole: boolean }, count: number): boolean {
+		return count >= (whole ? this.web.least : 4);
 	}
 	/** The next drag draws a shape around records instead of moving the picture. */
 	setDrawing(on: boolean): void {
@@ -295,7 +299,7 @@ export class SpaceScene {
 		if (this.pointed >= 0 && !this.light.shown[this.pointed]) this.point(-1);
 		this.shine();
 		if (!this.web.nodes.length) return;
-		const moved = before.selected !== look.selected || before.path.join() !== look.path.join();
+		const moved = before.selected !== look.selected || before.path.join() !== look.path.join() || String(before.ways) !== String(look.ways);
 		if (this.light.focus.length) {
 			// After a search the camera goes to what somebody chose from it.
 			if (moved || before.found) this.frameFocus();
@@ -588,7 +592,7 @@ export class SpaceScene {
 				}
 				const wide = Math.sqrt(there.reduce((sum, i) => sum + (screen[i * 4]! - x) ** 2 + (screen[i * 4 + 1]! - y) ** 2, 0) / there.length);
 				return { ...group, rank, count: there.length, x, far, top, wide };
-			}).filter((group) => group.count > 3);
+			}).filter((group) => this.named(group, group.count));
 			// An area gives way to its groups when most of them are wide enough for a name of their own.
 			const parts = new Map<string, number>();
 			for (const { area, whole, wide, count } of seen) if (!whole && wide >= PART) parts.set(area, (parts.get(area) ?? 0) + count);

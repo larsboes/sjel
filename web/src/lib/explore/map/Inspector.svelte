@@ -10,7 +10,7 @@
 	import { isSure } from './connect.js';
 	import { isApproximate } from './layers.js';
 
-	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, offered, onselect, onback, onclose, onconnect, onact, extra, children }: {
+	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, offered, told, onselect, onback, onclose, onconnect, onact, extra, children }: {
 		nodes: ExploreNode[];
 		links: ExploreLink[];
 		suggestions?: Suggestion[];
@@ -35,6 +35,8 @@
 		onact: Links['act'];
 		/** More about the record, before its links. */
 		extra?: Snippet;
+		/** The links that `extra` says already. */
+		told?: ReadonlySet<Relation>;
 		/** What stands here without a record. */
 		children?: Snippet;
 	} = $props();
@@ -44,7 +46,7 @@
 	const byId = $derived(new Map(nodes.map((node) => [node.id, node])));
 	const record = $derived(byId.get(selected));
 	const rank = ({ relation, order }: ExploreLink) => (relation === 'film' ? -2 : relation === 'companion' || relation === 'meeting' ? -1 : (order ?? (relation === 'packing' ? Infinity : 1e6)));
-	const adjacent = $derived(neighbours(links, selected).filter(({ id }) => byId.has(id)).sort((a, b) => rank(a.edge) - rank(b.edge) || 0));
+	const adjacent = $derived(neighbours(links, selected).filter(({ id, edge }) => byId.has(id) && !told?.has(edge.relation)).sort((a, b) => rank(a.edge) - rank(b.edge) || 0));
 	const proposed = $derived(
 		suggestions.flatMap((one) => {
 			const node = byId.get(one.from === selected ? one.to : one.to === selected ? one.from : '');
@@ -140,8 +142,8 @@
 			{const step = $derived(links.find((edge) => (edge.from === id && edge.to === previous) || (edge.to === id && edge.from === previous)))}
 			{@render row(byId.get(id)!, step ? (step.from === id ? '← ' : '→ ') + step.label : 'Start')}
 		{/each}
-	{:else}
-		<h3>Connections · {adjacent.length}</h3>
+	{:else if adjacent.length || !told}
+		<h3>{told ? 'Other connections' : 'Connections'} · {adjacent.length}</h3>
 		{#each all ? adjacent : adjacent.slice(0, FIRST) as { edge, id }}
 			<div class={['link', { open: !isSure(edge) }]}>
 				{@render row(byId.get(id)!, reason(edge), origin(edge))}

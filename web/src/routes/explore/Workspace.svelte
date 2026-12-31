@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
 	import { Links } from '#lib/explore/edits.svelte.js';
@@ -7,29 +7,45 @@
 	import Notice from '#lib/explore/Notice.svelte';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
+	import Reach from '#lib/explore/Reach.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
+	import { arrange, ARRANGEMENTS, ASIDE, sections, type Arrangement } from '#lib/explore/arrange.js';
+	import { BETWEEN, isTool, isUser, reach as reachOf, survey } from '#lib/explore/reach.js';
 	import { mapHref } from '#lib/explore/map/view.js';
 	import { located } from '#lib/explore/geo.js';
 	import { EVERY_SOURCE, filtered, search as searchIn } from '#lib/explore/filter.js';
 	import { categoryOf, pathBetween } from '#lib/explore/graph.js';
 	import { journey } from '#lib/explore/journey.js';
 	import { join, SCOPES, type Scope } from '#lib/explore/ontology.js';
-	import { reason, SOURCES } from '#lib/explore/relations.js';
+	import { SOURCES, type Relation } from '#lib/explore/relations.js';
 	import type { ExploreData, ExploreNode } from '#lib/explore/types.js';
 
 	let { data }: { data: PageData } = $props();
 	const records = new Links(() => data.dataset);
 	let scope = $state<Scope>(untrack(() => data.scope));
 	const tools = $derived(scope === 'Technology');
-	/** With every package, after somebody asked for them. */
-	let inventory = $state.raw<ExploreData>();
+	let by = $state<Arrangement>(untrack(() => data.by));
+	/** What the control shows while the packages load. */
+	let wanted = $state<Arrangement>(untrack(() => data.by));
+	/** The inventory with every package. The page has it for the technology view, and loads it when somebody needs it. */
+	let whole = $state.raw<ExploreData | undefined>(untrack(() => (data.by === 'kind' ? undefined : data.technology)));
+	/** The graph shows the packages without a finding too. */
+	let every = $state(untrack(() => data.by !== 'kind'));
+	const few = $derived(
+		data.by === 'kind' ? data.technology : { ...data.technology, nodes: data.technology.nodes.filter((n) => n.kind !== 'package' || n.findings || n.id === data.at) }
+	);
+	const inventory = $derived((every && whole) || few);
+	/** The kinds that wait in the filter at the start. */
+	const aside = (one: Arrangement): ReadonlySet<string> => (one === 'kind' ? new Set() : ASIDE);
+	const arranged = $derived(tools ? by : 'kind');
 	const dataset = $derived(records.data);
 	const people = $derived(records.people);
 	const busy = $derived(records.busy);
-	const graph = $derived(join(dataset, inventory ?? data.technology, data.bridge, scope));
+	const graph = $derived(join(dataset, inventory, data.bridge, scope));
 	const nodes = $derived(graph.nodes);
 	const links = $derived(graph.links);
 	const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
+	const regions = $derived(arrange(nodes, links, arranged));
 	const initial = untrack(() => data.at);
 	let mode = $state<string>(untrack(() => data.view));
 	let flat = $state(untrack(() => data.flat));
@@ -49,7 +65,7 @@
 	// The search and these filters apply to every view.
 	let search = $state(''),
 		searching = $state(false),
-		hidden = $state.raw<ReadonlySet<string>>(new Set()),
+		hidden = $state.raw<ReadonlySet<string>>(untrack(() => aside(data.by))),
 		sources = $state(EVERY_SOURCE),
 		linkedOnly = $state(false);
 	let filter = $state(''),
@@ -89,7 +105,8 @@
 		for (const n of nodes) counts.set(categoryOf(n.kind), (counts.get(categoryOf(n.kind)) ?? 0) + 1);
 		return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 	});
-	const filters = $derived(areas.filter((a) => hidden.has(a.name)).length + SOURCES.filter((_, i) => !(sources & (1 << i))).length + Number(linkedOnly) + Number(people) + Number(Boolean(inventory)));
+	/** What differs from the start of this view. */
+	const filters = $derived(areas.filter((a) => hidden.has(a.name) !== aside(arranged).has(a.name)).length + SOURCES.filter((_, i) => !(sources & (1 << i))).length + Number(linkedOnly) + Number(people) + Number(scope !== 'Life' && every !== (arranged !== 'kind')));
 	const mapped = $derived(regionPoints.filter((p) => visible.shown.has(p.id) && (!found || found.has(p.id))));
 	const matching = $derived(
 		(search.trim() ? hits : sorted).filter(
@@ -112,6 +129,29 @@
 	const linkedFilms = $derived(new Set(links.filter((e) => e.relation === 'film').map((e) => e.from)));
 	const route = $derived(journey(nodes, links, trip, year, layer, day));
 	const path = $derived(destination ? pathBetween(visible.links, selected, destination) : []);
+	/** How many tools can stand between the selected tool and a project. */
+	let between = $state<number>(BETWEEN[1]);
+	const record = $derived(byId.get(selected));
+	/** The records that have more to say than their links: what a tool reaches, and the tools of a project. */
+	const inWorkshop = $derived(scope !== 'Life' && record && (isTool(record.kind) || isUser(record.kind)) ? record : undefined);
+	const everything = $derived(survey((whole ?? data.technology).nodes, (whole ?? data.technology).links));
+	/** A project of the vault without a repository has nothing here. */
+	const known = $derived(inWorkshop && everything.byId.has(inWorkshop.id) ? everything : undefined);
+	const reached = $derived(known && isTool(inWorkshop!.kind) ? reachOf(known, inWorkshop!.id, between) : undefined);
+	/** The section above the links names these already. */
+	const TOLD: ReadonlySet<Relation> = new Set(['uses', 'madeFrom']);
+	let missed = $state(false);
+	async function load() {
+		const response = await fetch('/api/explore?technology=all', { cache: 'no-store' });
+		if (!response.ok) throw new Error('Cannot load the packages. Check the connection and try again.');
+		whole = (await response.json()) as ExploreData;
+		missed = false;
+	}
+	/** The graph can leave out packages, but an answer about a tool needs all of them. */
+	const lacking = $derived(Boolean(inWorkshop) && !whole);
+	$effect(() => {
+		if (lacking) load().catch(() => (missed = true));
+	});
 	/** How the filter names the sources of links. */
 	const KNOWN = { record: 'Written down', found: 'Worked out', inventory: 'Inventory', confirmed: 'Confirmed' };
 	let filtering = $state(false);
@@ -202,6 +242,7 @@
 	}
 	/** A record that the new scope does not have cannot stay selected. */
 	function narrow() {
+		if (by !== 'kind') leave();
 		if (selected && !byId.has(selected)) selected = '';
 		if (tools && mode === 'Map') mode = 'Graph';
 		history = [];
@@ -210,16 +251,44 @@
 		empty();
 	}
 	async function togglePackages() {
-		if (inventory) return void (inventory = undefined);
+		if (every) return void (every = false);
 		await records.run(async () => {
-			const response = await fetch('/api/explore?technology=all', { cache: 'no-store' });
-			if (!response.ok) throw new Error('Cannot load the packages. Check the connection and try again.');
-			inventory = (await response.json()) as ExploreData;
+			if (!whole) await load();
+			every = true;
 		});
 	}
+	/** The other scopes have the records in their usual places. */
+	function leave() {
+		by = wanted = 'kind';
+		every = false;
+		replaceState('/explore', {});
+	}
+	/** The same as the address `?by=`, so a reload shows it again. */
+	async function group(next: Arrangement) {
+		const before = by;
+		wanted = next;
+		if (next === 'kind') {
+			leave();
+			if (selected && !byId.has(selected)) selected = '';
+			remember();
+		} else {
+			await records.run(async () => {
+				if (!whole) await load();
+				every = true;
+				by = next;
+				replaceState('/explore?by=' + next, {});
+			});
+		}
+		wanted = by;
+		// Between two arrangements the filter stays as somebody set it.
+		if ((before === 'kind') !== (by === 'kind')) hidden = aside(by);
+	}
+	const ARRANGED: Record<Arrangement, string> = { kind: 'Kind', area: 'Area', folder: 'Folder' };
+	const placeOf = (id: string) => `/explore?${by === 'kind' ? 'scope=' + scope.toLowerCase() : 'by=' + by}&at=${encodeURIComponent(id)}`;
 	const recent = $derived(
 		nodes.filter((n) => n.kind === 'trip' || n.kind === 'film').sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
 	);
+	const templates = $derived(tools ? sorted.filter((n) => n.kind === 'template') : []);
 	const overview = $derived(
 		tools ? nodes.filter((n) => n.findings).sort((a, b) => (b.findings ?? 0) - (a.findings ?? 0)) : recent
 	);
@@ -237,6 +306,12 @@
 		{#if n.findings}<span class="issue">{n.findings} {n.findings === 1 ? 'finding' : 'findings'}</span>{/if}
 		<span aria-hidden="true">›</span>
 	</button>
+{/snippet}
+
+{#snippet workshop()}
+	{#if known && inWorkshop}
+		<Reach record={inWorkshop} survey={known} reach={reached} bind:between partial={missed && lacking} href={placeOf} onselect={(id) => byId.has(id) && (pick(id), true)} />
+	{/if}
 {/snippet}
 
 <svelte:window
@@ -293,7 +368,7 @@
 				</div>
 				<label class="check"><input type="checkbox" bind:checked={linkedOnly} />Only linked records</label>
 				{#if scope !== 'Life'}
-					<label class="check"><input type="checkbox" checked={Boolean(inventory)} disabled={busy} onchange={togglePackages} />Packages without findings too</label>
+					<label class="check"><input type="checkbox" checked={every} disabled={busy} onchange={togglePackages} />Packages without findings too</label>
 				{/if}
 				{#if nodes.some((n) => n.findings || n.urgent)}
 					<p class="small muted marks">
@@ -351,6 +426,11 @@
 				</select>
 			{/if}
 		{:else if mode === 'List'}
+			{#if tools}
+				<select class="input" aria-label="Arrange by" value={wanted} onchange={(e) => group(e.currentTarget.value as Arrangement)}>
+					{#each ARRANGEMENTS as one}<option value={one}>By {ARRANGED[one].toLowerCase()}</option>{/each}
+				</select>
+			{/if}
 			<select class="input" aria-label="Review" bind:value={filter}>
 				<option value="">All records</option>
 				<option value="unlinked">Without links</option>
@@ -368,7 +448,7 @@
 			<!-- It stays while another view is open, so it is where somebody left it. -->
 			<div hidden={!drawn} class="view">
 				{#if opened && nodes.length}
-					<Space {nodes} {links} shown={visible.shown} {sources} {found} {selected} {path} bind:flat={() => flat, (value) => ((flat = value), remember())} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
+					<Space {nodes} {links} {regions} ways={reached?.ways} shown={visible.shown} {sources} {found} {selected} {path} bind:flat={() => flat, (value) => ((flat = value), remember())} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
 						{#if selected}
 							<div class="trace">
 								{#if finding}
@@ -379,6 +459,10 @@
 								{/if}
 								<button class="button glass" onclick={() => ([finding, destination] = [!finding, ''])}>{finding ? 'End path' : 'Find a path'}</button>
 								{#if destination && !path.length}<p class="small glass" role="status">No path within four links.</p>{/if}
+							</div>
+						{:else if tools}
+							<div class="segments glass arranged" role="radiogroup" aria-label="Arrange by">
+								{#each ARRANGEMENTS as one}<label><input type="radio" name="arranged" value={one} checked={wanted === one} onchange={() => group(one)} />{ARRANGED[one]}</label>{/each}
 							</div>
 						{/if}
 					</Space>
@@ -411,7 +495,10 @@
 			{#if mode === 'List'}
 				<div class="list">
 					<p class="muted small" role="status">{matching.length} of {nodes.length} records</p>
-					{#each matching as n (n.id)}{@render row(n, [n.kind, n.detail].filter(Boolean).join(' · '), true)}{/each}
+					{#each regions ? sections(matching, regions) : [{ title: '', nodes: matching }] as { title, nodes: list } (title)}
+						{#if title}<h2 class="region">{title} <span class="number muted">{list.length}</span></h2>{/if}
+						{#each list as n (n.id)}{@render row(n, [n.kind, n.detail].filter(Boolean).join(' · '), true)}{/each}
+					{/each}
 					{#if !matching.length}<button
 							class="button"
 							onclick={() => {
@@ -435,7 +522,12 @@
 				onback={back}
 				onconnect={(from, to, relation, active) => (empty(), void records.connect(from, to, relation, active))}
 				offered={data.offered} onact={records.act.bind(records)}
+				extra={known ? workshop : undefined} told={known ? TOLD : undefined}
 			>
+				{#if templates.length}
+					<h2>Templates</h2>
+					{#each templates as n (n.id)}{@render row(n, n.detail)}{/each}
+				{/if}
 				<h2>{tools ? 'Findings' : 'Journeys & films'}</h2>
 				<p class="small muted">{nodes.length} records · {links.length} connections</p>
 				{#each overview as n}
@@ -504,6 +596,19 @@
 	}
 	.trace p {
 		padding: 0.5rem 0.875rem;
+	}
+	.arranged {
+		border-radius: 1.5rem;
+		background: var(--glass);
+		box-shadow: var(--raise);
+	}
+	.arranged label {
+		padding: 0 0.625rem;
+	}
+	.region {
+		padding: 1rem 0.35rem 0.25rem;
+		font-size: 1rem;
+		letter-spacing: -0.01em;
 	}
 	.find {
 		position: relative;

@@ -79,6 +79,10 @@ EXAMPLES = {
         "/explore?view=space",
         "/explore?tools=1",
         "/explore?view=list",
+        "/explore?by=area",
+        "/explore?by=folder&view=list",
+        "/explore?by=area&at=technology:Beta",
+        "/explore?by=area&at=template:Data%20starter",
     ],
     "/explore/map": [
         "/explore/map?at=trip:{trip}",

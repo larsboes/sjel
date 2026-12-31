@@ -2,15 +2,18 @@
 	import { onMount, type Snippet } from 'svelte';
 	import type { Direction } from '../../routes/map/scene.js';
 	import Graph from './Graph.svelte';
+	import type { Region } from './arrange.js';
 	import './hues.css';
 	import { reason } from './relations.js';
 	import type { Colours, Glance, SpaceScene } from './space/scene.js';
 	import { bodiesOf, weave, type Point, type Web } from './space/view.js';
 	import type { ExploreLink, ExploreNode } from './types.js';
 
-	let { nodes, links, shown, sources, found, selected, path, flat = $bindable(), onselect, onback, children }: {
+	let { nodes, links, regions, shown, sources, found, selected, path, ways, flat = $bindable(), onselect, onback, children }: {
 		nodes: ExploreNode[];
 		links: ExploreLink[];
+		/** Where the records stand, when it is not by their kind. */
+		regions?: ReadonlyMap<string, Region>;
 		/** The records and the sources of links that the filters let through. The others keep their places. */
 		shown: ReadonlySet<string>;
 		sources: number;
@@ -18,6 +21,8 @@
 		found?: ReadonlySet<string>;
 		selected: string;
 		path: string[];
+		/** From the selected tool to what it reaches. */
+		ways?: string[][];
 		flat: boolean;
 		onselect: (id: string) => void;
 		onback: () => void;
@@ -46,7 +51,7 @@
 	/** The records inside of the drawn area. */
 	let area = $state.raw<string[]>([]);
 
-	const web = $derived(weave(nodes, links));
+	const web = $derived(weave(nodes, links, regions));
 	const kinds = $derived([...new Set(web.areas)]);
 	/** The scene counts in the records that it shows, which can be older than the ones that are still being arranged. */
 	const drawn = $derived(placed?.web ?? web);
@@ -133,10 +138,10 @@
 	$effect(() => {
 		if (!scene || !controls || !depth || !corner) return;
 		const box = ({ offsetLeft, offsetTop, offsetWidth: w, offsetHeight: h }: HTMLElement, key: string) => ({ key, x: offsetLeft + w / 2, y: offsetTop, w, h });
-		void [flat, selected];
+		void [flat, selected, nodes];
 		scene.setCovered(canvas!.clientWidth >= WIDE ? 76 : 124, [box(controls, '@controls'), box(depth, '@depth'), box(list ?? corner, '@corner')]);
 	});
-	$effect(() => scene?.setLook({ selected, path, shown, sources, found: area.length ? new Set(area) : found }));
+	$effect(() => scene?.setLook({ selected, path, ways, shown, sources, found: area.length ? new Set(area) : found }));
 	$effect(() => scene?.setDrawing(drawing && flat));
 
 	/** Follows the record while the view moves. */
@@ -153,10 +158,10 @@
 		onselect(id);
 	}
 
-	const ways: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+	const arrows: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 	function key(event: KeyboardEvent) {
 		if (!scene || event.ctrlKey || event.altKey || event.metaKey) return;
-		const way = ways[event.key];
+		const way = arrows[event.key];
 		// Without a record in this direction, the page scrolls.
 		if (way) {
 			if (!scene.walk(way)) return;

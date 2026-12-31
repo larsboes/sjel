@@ -2,6 +2,7 @@
 import { next, type Direction } from '../../../routes/map/scene.js';
 import { categoryOf } from '../graph.js';
 import { SOURCES, sourceOf } from '../relations.js';
+import type { Region } from '../arrange.js';
 import type { ExploreLink, ExploreNode } from '../types.js';
 import type { Body, Pairs } from './layout.js';
 
@@ -9,7 +10,12 @@ import type { Body, Pairs } from './layout.js';
 export type Web = {
 	nodes: ExploreNode[];
 	index: Map<string, number>;
+	/** The kind of each record, which gives it its colour. */
 	areas: string[];
+	/** Where each record stands: the kind, unless the page arranges the records in another way. */
+	regions: Region[];
+	/** Fewer records than this do not get the name of their area. */
+	least: number;
 	pairs: Pairs;
 	/** A line of links that are only a guess, or that say what something replaces. */
 	loose: Uint8Array;
@@ -20,7 +26,7 @@ export type Web = {
 	/** The neighbours of each record, and the line that leads there. */
 	around: { node: number; line: number }[][];
 };
-export function weave(nodes: ExploreNode[], links: ExploreLink[]): Web {
+export function weave(nodes: ExploreNode[], links: ExploreLink[], regions?: ReadonlyMap<string, Region>): Web {
 	const index = new Map(nodes.map((n, i) => [n.id, i]));
 	const lines = new Map<number, { a: number; b: number; loose: boolean; links: ExploreLink[] }>();
 	for (const link of links) {
@@ -45,18 +51,23 @@ export function weave(nodes: ExploreNode[], links: ExploreLink[]): Web {
 	const all = [...lines.values()];
 	return {
 		nodes, index, areas: nodes.map((n) => categoryOf(n.kind)), pairs, around,
+		regions: nodes.map((n) => regions?.get(n.id) ?? { title: categoryOf(n.kind), part: n.group ?? '' }),
+		// The name of a chosen area says where a record belongs, so a small one has it too.
+		least: regions ? 1 : 4,
 		loose: Uint8Array.from(all, (l) => Number(l.loose)),
 		links: all.map((l) => l.links),
 		sources: Uint8Array.from(all, (l) => l.links.reduce((bits, link) => bits | (1 << SOURCES.indexOf(sourceOf(link))), 0))
 	};
 }
-export const bodiesOf = ({ nodes, areas }: Web): Body[] => nodes.map((n, i) => ({ id: n.id, area: areas[i]!, group: n.group ?? '' }));
+export const bodiesOf = ({ nodes, regions }: Web): Body[] => nodes.map((n, i) => ({ id: n.id, area: regions[i]!.title, group: regions[i]!.part }));
 
 /** `AWAY` recedes, `LIT` leads. The line under the mouse is `HELD`. */
 export const [AWAY, PLAIN, LIT, HELD] = [0, 1, 2, 3];
 export type Look = {
 	selected: string;
 	path: string[];
+	/** The ways from the selected tool to each project that it reaches. They lead instead of its neighbours. */
+	ways?: string[][];
 	/** The records that the filters let through. All of them without a set. */
 	shown?: ReadonlySet<string>;
 	/** The bits of the `SOURCES` whose links count. */
@@ -67,7 +78,7 @@ export type Look = {
 export type Light = { shown: Uint8Array; nodes: Uint8Array; lines: Uint8Array; focus: number[] };
 
 /** What a selection, a path, a search and the filters do to each record and each line. */
-export function light(web: Web, { selected, path, shown: allowed, sources, found }: Look): Light {
+export function light(web: Web, { selected, path, ways = [], shown: allowed, sources, found }: Look): Light {
 	const count = web.nodes.length;
 	const at = web.index.get(selected) ?? -1;
 	const way = path.length > 1 ? path.map((id) => web.index.get(id) ?? -1) : [];
@@ -77,14 +88,19 @@ export function light(web: Web, { selected, path, shown: allowed, sources, found
 	// What leads stays, whatever the filter says.
 	for (const i of traced ? way : at < 0 ? [] : [at]) shown[i] = 1;
 
-	const near = at < 0 ? [] : web.around[at]!.filter(({ node, line }) => shown[node] && counts(line));
-	const focus = found ? [] : traced ? way : at < 0 ? [] : [at, ...near.map((n) => n.node)];
+	/** A record that is not drawn, such as a package without a finding, is left out of its way. */
+	const reached = traced || at < 0 ? [] : ways.map((ids) => ids.map((id) => web.index.get(id) ?? -1)).filter((ids) => ids.every((i) => i < 0 || shown[i]));
+	const lineTo = (from: number, to: number) => web.around[from]?.find(({ node, line }) => node === to && counts(line))?.line ?? -1;
+	const near = reached.length
+		? reached.flatMap((ids) => ids.slice(1).map((node, i) => ({ node, line: lineTo(ids[i]!, node) }))).filter(({ node }) => node >= 0)
+		: at < 0 ? [] : web.around[at]!.filter(({ node, line }) => shown[node] && counts(line));
+	const focus = found ? [] : traced ? way : at < 0 ? [] : [...new Set([at, ...near.map((n) => n.node)])];
 	const nodes = new Uint8Array(count).fill(focus.length || found ? AWAY : PLAIN);
 	const lines = Uint8Array.from(web.loose, (_, line) => (focus.length || found || !counts(line) ? AWAY : PLAIN));
 	for (const i of focus) nodes[i] = LIT;
 	if (found) web.nodes.forEach((n, i) => found.has(n.id) && (nodes[i] = PLAIN));
 	else if (traced) for (const [i, from] of way.slice(0, -1).entries()) lines[web.around[from]!.find((n) => n.node === way[i + 1])?.line ?? 0] = LIT;
-	else for (const { line } of near) lines[line] = LIT;
+	else for (const { line } of near) if (line >= 0) lines[line] = LIT;
 	return { shown, nodes, lines, focus };
 }
 

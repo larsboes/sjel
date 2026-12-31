@@ -177,6 +177,29 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('link', { name: 'Connections', exact: true }).click();
 			await tab.locator('aside .row').filter({ hasText: 'Cross the high route' }).first().waitFor();
 		},
+		async 'see who uses a tool, follow it to a project and compare that with its template'(tab) {
+			await tab.goto(origin + '/explore?by=area&view=list');
+			await tab.getByRole('heading', { name: /^User interfaces/ }).waitFor();
+			is('findings wait in the filter', await tab.locator('.list .row').filter({ hasText: 'GHSA-alpha' }).count(), 0);
+			const details = tab.getByRole('complementary', { name: 'Details' });
+			await tab.locator('.list .row').filter({ hasText: 'Beta' }).first().click();
+			// The bakery has no tools of its own in the inventory, so its template speaks for it.
+			const bakery = details.getByRole('link', { name: /^bakery through Site starter/ });
+			await bakery.waitFor();
+			await details.getByText('Direct', { exact: true }).click();
+			await bakery.waitFor({ state: 'detached' });
+			await details.getByText('1 more with one more tool between').waitFor();
+			await details.getByRole('link', { name: /^Data starter/ }).click();
+			await details.getByRole('heading', { name: 'Data starter' }).waitFor();
+			await details.getByText('Not in the inventory: Btea').waitFor();
+			await details.getByText('1 added · 1 missing').click();
+			await details.getByText('Only in the template').waitFor();
+			await details.getByRole('link', { name: /^auto/ }).click();
+			await details.getByRole('heading', { name: 'auto', exact: true }).waitFor();
+			await details.getByText('User interfaces', { exact: true }).click();
+			await details.getByRole('link', { name: /^Alpha\/UI .*adopt/ }).waitFor();
+			is('it fits the phone', await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+		},
 		async 'open Calendar from Home and change weeks'(tab) {
 			await tab.goto(origin);
 			await tab.getByRole('link', { name: 'Nightly checks failed' }).click();

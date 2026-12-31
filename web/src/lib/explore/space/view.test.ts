@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { ExploreLink, ExploreNode } from '../types.js';
-import { AWAY, fit, Follow, hit, inside, light, lineAt, LIT, PLAIN, step, weave, type Look } from './view.js';
+import { AWAY, bodiesOf, fit, Follow, hit, inside, light, lineAt, LIT, PLAIN, step, weave, type Look } from './view.js';
 
 const record = (id: string, kind = 'place'): ExploreNode => ({ id, kind, label: id, detail: '' });
 const link = (from: string, to: string, more: Partial<ExploreLink> = {}): ExploreLink => ({ from, to, relation: 'stop', label: 'Stop', ...more });
@@ -33,6 +33,23 @@ test('a path lights only its own records and lines', () => {
 	expect([...way.nodes]).toEqual([LIT, LIT, AWAY, LIT, AWAY]);
 	expect([...way.lines]).toEqual([LIT, AWAY, LIT]);
 	expect(way.focus).toEqual([1, 0, 3]);
+});
+
+test('the ways from a tool lead instead of its neighbours, without what the filters hide', () => {
+	const look = { ...plain, selected: 'port', ways: [['port', 'trip', 'film'], ['port', 'not drawn', 'alone']] };
+	const far = light(web, look);
+	expect([...far.nodes]).toEqual([LIT, LIT, AWAY, LIT, LIT]);
+	expect([...far.lines]).toEqual([LIT, AWAY, LIT]);
+	expect(far.focus).toEqual([1, 0, 3, 4]);
+	expect(light(web, { ...look, shown: new Set(['trip', 'alone']) }).focus).toEqual([1, 4]);
+	expect(light(web, { ...look, ways: [] }).focus).toEqual([1, 0]);
+});
+
+test('an arrangement moves the records and keeps their colours', () => {
+	const own = weave(web.nodes, [], new Map([['port', { title: 'Shared tools', part: 'A' }]]));
+	expect(bodiesOf(own).map((b) => [b.area, b.group]).slice(0, 2)).toEqual([['Trips', ''], ['Shared tools', 'A']]);
+	expect(own.areas).toEqual(web.areas);
+	expect([web.least, own.least]).toEqual([4, 1]);
 });
 
 test('the filters hide records and lines, but never the selection', () => {
