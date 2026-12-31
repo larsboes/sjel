@@ -36,7 +36,7 @@ from packages import (
     read_brew,
     repo_name,
 )
-from projects_overview import DEFAULT_DEV_ROOT
+from projects_overview import DEFAULT_DEV_ROOT, load_custom_groups, project_group
 from report import counted
 from report_paths import DEFAULT_SECURITY_DIR, DEFAULT_VAULT
 from stack import (
@@ -283,6 +283,7 @@ def build_stars(
     vault: Path = DEFAULT_VAULT,
     applications: Path = Path("/Applications"),
     npm_global: Path = NPM_GLOBAL,
+    custom_groups: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     login = ask(["api", "user"])["login"]
     with ThreadPoolExecutor(PARALLEL) as pool:
@@ -356,7 +357,20 @@ def build_stars(
         "packages": _with_facts(
             installed, notes_dir, find, count_findings(security_dir, dev_root)
         ),
+        "groups": groups_of(
+            {p.source for p in installed if p.in_project},
+            dev_root,
+            load_custom_groups() if custom_groups is None else custom_groups,
+        ),
     }
+
+
+def groups_of(
+    names: Iterable[str], dev_root: Path, custom: dict[str, str]
+) -> dict[str, str]:
+    """The group of each project, for a reader without the folders. The settings also name projects that are not here."""
+    found = {name: project_group(name, dev_root / name, custom) for name in names}
+    return dict(sorted((custom | found).items()))
 
 
 def count_findings(security_dir: Path, dev_root: Path) -> dict[str, dict[str, int]]:

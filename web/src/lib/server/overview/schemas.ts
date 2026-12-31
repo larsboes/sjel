@@ -147,7 +147,9 @@ const stars = object({
 			verdict: text,
 			findings: record(integer)
 		})
-	)
+	),
+	/** Project to group, as the Mac sorts them. A key that ends in "/" is a whole folder. */
+	groups: optional(record(text), {})
 });
 
 const tasks = object({ schema_version: exactly(1), generated: text, tasks: list(task) });

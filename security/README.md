@@ -21,7 +21,8 @@ python3 security/services.py                                 # live ports, servi
 python3 security/hardware_guard.py status                    # what the hardware guard paused and why (Sjel for Mac runs it)
 ```
 
-Optional custom project grouping lives in `~/.config/sjel/project-groups.json` as `{"repo-rel-name": "Group Name"}`.
+Optional custom project grouping lives in `~/.config/sjel/project-groups.json` as `{"repo-rel-name": "Group Name"}`. A name that ends in `/` is a whole folder.
+`stars.json` holds the group of each project, and the web app sorts Explore and the map by it. `Client work` shows a project there without a change of its [update policy](#autopilot).
 
 ## Mac heat and load
 

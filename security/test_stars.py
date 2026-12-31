@@ -133,9 +133,25 @@ class StarsTests(unittest.TestCase):
             vault=self.root / "vault",
             applications=self.root / "Applications",
             npm_global=self.root / "npm-global",
+            custom_groups={"mill/": "Client work", "far": "Client work"},
         )
+        self.groups = data["groups"]
         self.packages = {p["id"]: p for p in data["packages"]}
         return {r["name"]: r for r in data["repositories"]}
+
+    def test_each_project_has_its_group_and_the_settings_name_absent_ones(self):
+        self.project("own/kiln", "clay/potter")
+        self.project("mill/shop", "clay/potter")
+        self.build()
+        self.assertEqual(
+            self.groups,
+            {
+                "far": "Client work",
+                "mill/": "Client work",
+                "mill/shop": "Client work",
+                "own/kiln": "Personal & Home",
+            },
+        )
 
     def test_names_from_every_form_of_address(self):
         for url in (

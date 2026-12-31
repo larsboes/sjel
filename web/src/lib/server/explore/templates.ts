@@ -9,7 +9,7 @@ type Part = { nodes: ExploreNode[]; links: ExploreLink[] };
  * The templates as records beside the inventory: what each one uses and which projects come from it.
  * The list names a project that the inventory does not have, such as one without packages. It is still a project.
  */
-export function templateRecords({ templates }: Templates, inventory: Part): Part {
+export function templateRecords({ templates }: Templates, inventory: Part, groups: Record<string, string> = {}): Part {
 	const known = new Map(inventory.nodes.map((n) => [n.id, n]));
 	const nodes: ExploreNode[] = [];
 	const links: ExploreLink[] = [];
@@ -35,7 +35,7 @@ export function templateRecords({ templates }: Templates, inventory: Part): Part
 		for (const project of projects) {
 			const from = nodeId('project', project);
 			if (!known.has(from)) {
-				const added = { id: from, kind: 'project', label: project.slice(project.indexOf('/') + 1), detail: 'Not in the inventory', group: folderOf(project) };
+				const added = { id: from, kind: 'project', label: project.slice(project.indexOf('/') + 1), detail: 'Not in the inventory', group: folderOf(project, groups) };
 				known.set(from, added);
 				nodes.push(added);
 			}

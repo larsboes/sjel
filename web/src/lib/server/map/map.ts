@@ -98,7 +98,7 @@ function build({ stack, stars }: Sources): Index {
 				kind: mac ? 'mac' : 'project',
 				label: mac ? name : name.slice(name.indexOf('/') + 1),
 				detail: mac ? 'Installed here' : name,
-				group: mac ? 'Devices' : folderOf(name),
+				group: mac ? 'Devices' : folderOf(name, stars?.groups),
 				findings,
 				urgent: false
 			});

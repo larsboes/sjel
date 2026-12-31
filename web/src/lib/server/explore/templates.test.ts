@@ -67,3 +67,10 @@ test('a link names every version of a package in one project', () => {
 	put('stars', copy);
 	expect(read().links.find((l) => l.from === 'project:own/auto' && l.to === 'package:npm:alpha')).toMatchObject({ version: '1.0.0, 2', label: 'Uses · 1.0.0, 2' });
 });
+
+test('the group that the Mac gives a project comes before its folder', () => {
+	put('stars', { ...stars, groups: { 'own/auto': 'Collaboration', 'bakery/': 'Client work', mill: 'Personal & Home' } });
+	templates({ name: 'Site starter', projects: ['bakery', 'bakery/shop', 'mill', 'pond'] });
+	const group = (id: string) => read().nodes.find((n) => n.id === 'project:' + id)?.group;
+	expect(['own/auto', 'bakery', 'bakery/shop', 'mill', 'pond'].map(group)).toEqual(['With others', 'Client work', 'Client work', 'My projects', 'Other projects']);
+});

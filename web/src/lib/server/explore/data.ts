@@ -56,7 +56,7 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '' 
 	});
 	// They read the whole inventory, so that a package without a finding is not called unknown.
 	const list = snapshots.get('templates');
-	const templates = list.state === 'ok' ? templateRecords(list.data, { nodes: all, links: everyLink }) : { nodes: [], links: [] };
+	const templates = list.state === 'ok' ? templateRecords(list.data, { nodes: all, links: everyLink }, sources.stars?.groups) : { nodes: [], links: [] };
 	const nodes = new Map([...all, ...templates.nodes].filter((n) => every || n.kind !== 'package' || n.findings || n.id === keep).map((n) => [n.id, n]));
 	const links = [...everyLink, ...templates.links].filter((l) => nodes.has(l.from) && nodes.has(l.to));
 	// One advisory is one record, however many places it was found in.

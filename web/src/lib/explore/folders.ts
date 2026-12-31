@@ -6,11 +6,23 @@ const FOLDERS: Record<string, string> = {
 	forks: 'Forks'
 };
 const OTHER = 'Other projects';
+/** The groups of the Mac (`FOLDER_GROUPS` in security/projects_overview.py). A group from its settings keeps its name. */
+const GROUPS: Record<string, string> = {
+	'Personal & Home': FOLDERS.own!,
+	'Sjel & Tools': FOLDERS.own!,
+	Clients: FOLDERS.clients!,
+	Collaboration: FOLDERS.collab!,
+	Forks: FOLDERS.forks!,
+	Other: OTHER
+};
 const ORDER = [...Object.values(FOLDERS), OTHER];
 /** What stands after the folders with a name of their own. */
 const LAST = ['Templates', 'Devices'];
 
-export function folderOf(name: string): string {
+/** `groups` is what the Mac says. Without it, the first folder decides. */
+export function folderOf(name: string, groups: Record<string, string> = {}): string {
+	const group = [name, name.split('/')[0]! + '/'].filter((key) => Object.hasOwn(groups, key)).map((key) => groups[key]!)[0];
+	if (group) return Object.hasOwn(GROUPS, group) ? GROUPS[group]! : group;
 	const folder = name.includes('/') ? name.split('/')[0]! : '';
 	if (!folder) return OTHER;
 	return Object.hasOwn(FOLDERS, folder) ? FOLDERS[folder]! : folder.charAt(0).toUpperCase() + folder.slice(1);
