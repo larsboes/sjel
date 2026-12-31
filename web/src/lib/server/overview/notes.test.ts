@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { foldersOf, projectNotes } from '../../../../notes.js';
+import { foldersOf, projectHeaders, projectNotes } from '../../../../notes.js';
 import { noteGroups, notePlan } from './notes.js';
 import { task } from './tasks.js';
 import { SnapshotStore } from './snapshots.js';
@@ -40,6 +40,12 @@ test('only open projects are read, and a copy of another version is refused', ()
 	save(data.notes);
 	for (const id of ['Alone', 'A/../B', 'A/Credentials/B']) expect(() => save([{ ...data.notes[0], id }])).toThrow();
 	expect(store.get('notes')).toMatchObject({ state: 'ok', data: { notes: data.notes } });
+});
+
+test('the headers keep each value, and name the closed projects too', () => {
+	put('work/Boat.md', 'type: project\nstatus: dropped\npriority: 4\ndue: 2030-02-01\nsources: [a]');
+	const { projects } = projectHeaders([['Workshop', join(folder, 'work')]]);
+	expect(projects).toEqual([{ id: 'Workshop/Boat', vault: '', closed: true, fields: { type: 'project', status: 'dropped', priority: 4, due: '2030-02-01', sources: ['a'] } }]);
 });
 
 test('a wrong header names its note, and a wrong setting is refused', () => {

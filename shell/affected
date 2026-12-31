@@ -246,7 +246,7 @@ CHECKS = {
 # the subset understood by both Python and sandbox-exec. Unknown inputs count for both.
 # web/smoke runs load-trips and uses the samples, so neither is Python-only.
 WEB_PYTHON = (
-    r"web/(check-live|export-life|export-trips|move-records|move-trips|pull-backup|record|"
+    r"web/(check-live|export-life|export-trips|move-(projects|records|trips)|pull-backup|record|"
     r"push-snapshots|release|send-films|send-scans|unlock-node|film_index\.py|"
     r"trips_api\.py|test/test[^/]*\.py)"
 )

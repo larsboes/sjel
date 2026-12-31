@@ -1,4 +1,4 @@
-"""web/move-trips, web/export-trips, web/export-life, web/move-records, web/record and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
+"""web/move-trips, web/export-trips, web/export-life, web/move-records, web/move-projects, web/record and web/send-scans with invented records and a stand-in for the app. Nothing here contacts a node."""
 
 import argparse
 import copy
@@ -450,6 +450,88 @@ class RecordCommandTests(unittest.TestCase):
         )
         self.changes = []
         self.assertEqual(self.run_main("undo", "b1")[0], 2)
+
+
+class ProjectTrialTests(unittest.TestCase):
+    def setUp(self):
+        self.move = load("move-projects")
+
+    def plan(self, *notes, tasks=(), goals=(), known=()):
+        headers = [
+            {"id": id, "vault": "", "closed": False, "fields": {"type": "project"} | f}
+            for id, f in notes
+        ]
+        return self.move.make_plan(headers, list(tasks), list(goals), list(known))
+
+    def test_the_values_of_a_note_become_the_values_of_a_record(self):
+        note = ("Work/My boat", {"status": "idea", "priority": 2, "next": " Paint "})
+        goal = {"id": "g1", "fields": {"links": ["/projects/plan/Work/My%20boat"]}}
+        plan, again = (self.plan(note, goals=[goal]) for _ in range(2))
+        (one,) = plan.records
+        self.assertEqual(one["name"], "My boat")
+        self.assertEqual(
+            one["values"],
+            {"status": "later", "priority": "2", "next": "Paint", "goal": "g1"},
+        )
+        self.assertEqual(plan.questions, [])
+        self.assertEqual(plan.kept, {"type": 1})
+        self.assertEqual(plan.records, again.records)
+
+    def test_each_value_that_does_not_fit_needs_an_answer(self):
+        for fields, name in (
+            ({"status": "someday maybe"}, "status"),
+            ({"priority": 4}, "priority"),
+            ({"due": "soon"}, "due"),
+            ({"due": "2030-02-30"}, "due"),
+            ({"next": ["a", "b"]}, "next"),
+            ({"next": "x" * 501}, "next"),
+        ):
+            with self.subTest(fields=fields):
+                plan = self.plan(("Work/Boat", fields))
+                self.assertEqual(len(plan.questions), 1)
+                self.assertIn(f"Work/Boat: {name}:", plan.questions[0])
+                self.assertNotIn(name, plan.records[0]["values"])
+
+    def test_a_name_belongs_to_one_project(self):
+        tasks = [
+            {"fields": {"project": name}} for name in ("Boat", "Shed", "Gone", None)
+        ]
+        two = (("A/Boat", {}), ("B/Boat", {}), ("A/Shed", {}))
+        plan = self.plan(*two, tasks=tasks)
+        self.assertEqual(len(plan.questions), 1)
+        self.assertIn("A/Boat, B/Boat", plan.questions[0])
+        self.assertEqual(plan.linked, 1)
+        self.assertIn("Gone: no open project", plan.remarks[0])
+        plan = self.plan(("A/Boat", {}), known=[{"name": "Boat"}])
+        self.assertIn("a record in the app", plan.questions[0])
+
+    def test_closed_and_moved_projects_stay(self):
+        closed = {"id": "A/Old", "vault": "", "closed": True, "fields": {}}
+        moved = {"id": "A/New", "vault": "", "closed": False, "fields": {"record": "x"}}
+        plan = self.move.make_plan([closed, moved], [], [], [])
+        self.assertEqual((plan.records, plan.closed, plan.moved), ([], 1, 1))
+
+    def test_the_report_only_reads(self):
+        asked = []
+
+        def call(url, path, *body):
+            asked.append((path, body))
+            return {"kinds": [{"records": "tasks"}], "records": []}
+
+        headers = [
+            {"id": "A/Boat", "vault": "", "closed": False, "fields": {"priority": 4}}
+        ]
+        with (
+            mock.patch.object(self.move, "call", call),
+            mock.patch.object(self.move, "read_headers", lambda _: headers),
+            redirect_stdout(StringIO()) as out,
+            redirect_stderr(StringIO()),
+        ):
+            self.assertEqual(self.move.main([URL]), 1)
+            headers[0]["fields"] = {}
+            self.assertEqual(self.move.main([URL]), 0)
+        self.assertTrue(all(body == () for _, body in asked))
+        self.assertIn("Release it before a move", out.getvalue())
 
 
 class ScanTests(unittest.TestCase):

@@ -2,6 +2,7 @@
  * The notes of the open projects, for the Projects page. Run on the Mac through push-snapshots, never on the node.
  *
  *   bun notes.ts <settings file>             print the notes
+ *   bun notes.ts <settings file> --headers   print the header of each project, also of the closed ones
  *   bun notes.ts <settings file> --write     write steps and project text from the standard input into their notes
  *
  * Each line of the settings file is `<name> = <folder>`. The name starts the ID of every note in that folder.
@@ -23,8 +24,8 @@ function vaultOf(folder: string): string {
 	return '';
 }
 
-export function projectNotes(folders: [name: string, folder: string][]) {
-	const notes = [];
+/** Every note of a project, also of a closed one. */
+function* projectFiles(folders: [name: string, folder: string][]) {
 	for (const [name, folder] of folders) {
 		const vault = vaultOf(folder);
 		const pending = [''];
@@ -43,21 +44,25 @@ export function projectNotes(folders: [name: string, folder: string][]) {
 				} catch {
 					throw new Error(`${name}/${path}: the header is not valid YAML.`);
 				}
+				if (!TYPES.includes(words(fields.type))) continue;
 				const status = words(fields.status) || 'active';
-				if (!TYPES.includes(words(fields.type)) || CLOSED.includes(status)) continue;
-				const priority = Number(fields.priority);
-				notes.push({
-					id: `${name}/${path.slice(0, -3)}`.normalize('NFC'),
-					vault,
-					status,
-					priority: [1, 2, 3].includes(priority) ? priority : null,
-					next: words(fields.next),
-					summary: words(fields.summary),
-					body: parts[2]!
-				});
+				yield { id: `${name}/${path.slice(0, -3)}`.normalize('NFC'), vault, status, closed: CLOSED.includes(status), fields, body: parts[2]! };
 			}
 		}
 	}
+}
+
+/** For web/move-projects. The values are as the note has them. */
+export const projectHeaders = (folders: [string, string][]) => ({
+	schema_version: 1,
+	projects: [...projectFiles(folders)].map(({ id, vault, closed, fields }) => ({ id, vault, closed, fields }))
+});
+
+export function projectNotes(folders: [string, string][]) {
+	const notes = [...projectFiles(folders)].filter(({ closed }) => !closed).map(({ id, vault, status, fields, body }) => {
+		const priority = Number(fields.priority);
+		return { id, vault, status, priority: [1, 2, 3].includes(priority) ? priority : null, next: words(fields.next), summary: words(fields.summary), body };
+	});
 	return { schema_version: 1, generated: new Date().toISOString(), notes };
 }
 
@@ -170,7 +175,7 @@ if (import.meta.main) {
 		if (process.argv[3] === '--write') {
 			const { steps, texts } = (await Bun.stdin.json()) as { steps: Step[]; texts?: Edit[] };
 			process.stdout.write(JSON.stringify({ ...writeSteps(folders, steps), ...(texts && { texts: writeTexts(folders, texts) }) }));
-		} else process.stdout.write(JSON.stringify(projectNotes(folders)));
+		} else process.stdout.write(JSON.stringify(process.argv[3] === '--headers' ? projectHeaders(folders) : projectNotes(folders)));
 	} catch (error) {
 		console.error((error as Error).message);
 		process.exitCode = 1;

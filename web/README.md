@@ -433,6 +433,12 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
   If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
 
+### Trial of the move to records
+
+[move-projects](move-projects) reports what the headers of these notes would become as [records](#records). It writes nothing, in the notes or in the app.
+Each value that a record cannot hold needs an answer first. The exit code is then 1. `--list` shows each project, and `--json` prints the planned records.
+Two runs plan the same IDs. The text of a note and its other fields stay where they are.
+
 ### Next steps
 
 The app keeps a new step and shows it at once. The hourly `web/push-snapshots` writes it into the note on the Mac, so it takes up to an hour while the Mac is awake.

@@ -1,0 +1,264 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Report what a move of the project notes into records of the Sjel web app would do. It writes nothing.
+
+Usage: web/move-projects [<url>]           totals, and each value that needs an answer
+       web/move-projects [<url>] --list    also one line for each project
+       web/move-projects [<url>] --json    the planned records, for a program
+
+It reads the headers of the notes in the folders of ~/.config/sjel/project-folders, and the tasks and goals of the app.
+The text of a note stays where it is. A closed project does not move.
+Without <url> it reads the address from ~/.config/sjel/web-url.
+Exit 1 means that a value needs an answer before a move. Exit 2 means that the command failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import uuid
+from collections import Counter, defaultdict
+from contextlib import redirect_stdout
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from urllib.parse import quote
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+SETTING = Path.home() / ".config/sjel/project-folders"
+NOTES = Path(__file__).resolve().with_name("notes.ts")
+KIND = "projects"
+# The words in the notes, and the state that each one becomes.
+STATES = {
+    "active": "open",
+    "open": "open",
+    "waiting": "waiting",
+    "blocked": "waiting",
+    "paused": "waiting",
+    "idea": "later",
+    "later": "later",
+    "planned": "later",
+}
+PRIORITIES = ("1", "2", "3")
+# The same limits as in src/lib/server/records/edit.ts.
+LONGEST = {"next": 500, "summary": 4000}
+MOVED = ("status", "priority", "next", "due", "summary")
+CLOSED_TASKS = ("done", "cancelled")
+# Two runs give a project the same ID, so a move that stopped can go on.
+SPACE = uuid.UUID("6f0f4c6e-6a5f-4c0e-9d0b-5b6f7f1f2a10")
+
+
+@dataclass
+class Plan:
+    records: list[dict] = field(default_factory=list)
+    # Without an answer these stop a move.
+    questions: list[str] = field(default_factory=list)
+    # These are worth a look and stop nothing.
+    remarks: list[str] = field(default_factory=list)
+    closed: int = 0
+    moved: int = 0
+    # The fields that stay in the notes.
+    kept: Counter = field(default_factory=Counter)
+    # The tasks that name one project.
+    linked: int = 0
+
+
+def read_headers(setting: Path) -> list[dict]:
+    if not setting.exists():
+        raise Failed(f"There is no {setting}, so no folder is known.")
+    run = subprocess.run(
+        ["bun", str(NOTES), str(setting), "--headers"], capture_output=True, text=True
+    )
+    if run.returncode:
+        raise Failed(run.stderr.strip() or "Cannot read the project notes.")
+    return json.loads(run.stdout)["projects"]
+
+
+def is_date(text: str) -> bool:
+    try:
+        return date.fromisoformat(text).isoformat() == text
+    except ValueError:
+        return False
+
+
+def page_of(note: str) -> str:
+    """The address of a project note in the app. Goals link to it."""
+    return "/projects/plan/" + "/".join(
+        quote(part, safe="!'()*") for part in note.split("/")
+    )
+
+
+def values_of(note: str, fields: dict, plan: Plan) -> dict[str, str]:
+    values: dict[str, str] = {}
+
+    def ask(name: str, why: str) -> None:
+        plan.questions.append(f"{note}: {name}: {why}")
+
+    for name in MOVED:
+        raw = fields.get(name)
+        if raw is None or raw == "":
+            continue
+        if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+            ask(name, "it is not one plain value")
+            continue
+        text = str(raw).strip()
+        if name == "status":
+            if text not in STATES:
+                ask(name, f"“{text}” is no known state")
+            elif STATES[text] != "open":
+                values[name] = STATES[text]
+        elif name == "priority" and text not in PRIORITIES:
+            ask(name, f"“{text}” is not {', '.join(PRIORITIES)}")
+        elif name == "due" and not is_date(text):
+            ask(name, f"“{text}” is no date")
+        elif len(text) > LONGEST.get(name, len(text)):
+            ask(name, f"{len(text)} characters, and {LONGEST[name]} fit")
+        else:
+            values[name] = text
+            if name in LONGEST and ("](" in text or "[[" in text):
+                plan.remarks.append(
+                    f"{note}: {name}: it has a link, which a record shows as plain text"
+                )
+    return values
+
+
+def make_plan(
+    headers: list[dict], tasks: list[dict], goals: list[dict], known: list[dict]
+) -> Plan:
+    plan = Plan()
+    names: dict[str, list[str]] = defaultdict(list)
+    for record in known:
+        names[record["name"]].append("a record in the app")
+    goal_of: dict[str, list[dict]] = defaultdict(list)
+    for goal in goals:
+        for link in goal["fields"].get("links") or []:
+            goal_of[link].append(goal)
+
+    for header in sorted(headers, key=lambda one: one["id"]):
+        note, fields = header["id"], header["fields"]
+        if header["closed"]:
+            plan.closed += 1
+            continue
+        if fields.get("record"):
+            plan.moved += 1
+            continue
+        name = note.rsplit("/", 1)[-1]
+        names[name].append(note)
+        values = values_of(note, fields, plan)
+        linked = goal_of[page_of(note)]
+        if len(linked) == 1:
+            values["goal"] = linked[0]["id"]
+        elif linked:
+            plan.questions.append(f"{note}: goal: {len(linked)} goals link to it")
+        plan.kept.update(key for key in fields if key not in MOVED)
+        if header["vault"]:
+            plan.remarks.append(
+                f"{note}: it is in the vault, where this app writes nothing"
+            )
+        plan.records.append(
+            {
+                "id": str(uuid.uuid5(SPACE, note)),
+                "name": name,
+                "note": note,
+                "values": values,
+            }
+        )
+
+    for name, places in names.items():
+        if len(places) > 1:
+            plan.questions.append(f"{name}: name: used by {', '.join(places)}")
+
+    unknown: Counter = Counter()
+    for task in tasks:
+        project = task["fields"].get("project")
+        if not project:
+            continue
+        if len(names.get(project, [])) == 1:
+            plan.linked += 1
+        elif project not in names:
+            is_open = task["fields"].get("status") not in CLOSED_TASKS
+            unknown[project, is_open] += 1
+    for project in sorted({name for name, _ in unknown}):
+        plan.remarks.append(
+            f"{project}: no open project has this name. Tasks: {unknown[project, True]} open, {unknown[project, False]} closed"
+        )
+    return plan
+
+
+def show(plan: Plan, ready: bool, everything: bool) -> None:
+    states = Counter(one["values"].get("status", "open") for one in plan.records)
+    given = Counter(name for one in plan.records for name in one["values"])
+    print(f"Projects to move: {len(plan.records)}")
+    print("  " + ", ".join(f"{count} {state}" for state, count in states.items()))
+    print(
+        "  with " + ", ".join(f"{name} {given[name]}" for name in (*MOVED[1:], "goal"))
+    )
+    print(f"They stay as notes: {plan.closed} closed. Moved before: {plan.moved}")
+    print(f"Tasks that name one project: {plan.linked}")
+    print(
+        "Fields that stay in the notes: "
+        + ", ".join(f"{name} {count}" for name, count in plan.kept.most_common())
+    )
+    if everything:
+        print("\nProjects")
+        for one in plan.records:
+            values = " | ".join(
+                f"{name}: {value}"
+                for name, value in one["values"].items()
+                if name != "summary"
+            )
+            print(f"  {one['note']} | {values}")
+    for title, lines in (
+        ("Needs an answer", plan.questions),
+        ("Worth a look", plan.remarks),
+    ):
+        if lines:
+            print(f"\n{title}: {len(lines)}")
+            print("\n".join(f"  {line}" for line in lines))
+    if not ready:
+        print("\nThe app has no projects yet. Release it before a move.")
+    print("\nNothing was written.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=base_url, nargs="?")
+    parser.add_argument("--list", action="store_true", help="show each project")
+    parser.add_argument("--json", action="store_true", help="print the planned records")
+    parser.add_argument("--folders", type=Path, default=SETTING, metavar="FILE")
+    args = parser.parse_args(argv)
+    try:
+        with redirect_stdout(sys.stderr):
+            url = choose_url(args.url)
+        headers = read_headers(args.folders)
+        kinds = {kind["records"] for kind in call(url, "/api/model")["kinds"]}
+
+        def records(kind: str) -> list[dict]:
+            return call(url, f"/api/records/{kind}")["records"]
+
+        ready = KIND in kinds
+        plan = make_plan(
+            headers, records("tasks"), records("goals"), records(KIND) if ready else []
+        )
+    except Failed as problem:
+        print(problem, file=sys.stderr)
+        return 2
+    if args.json:
+        planned = {"records": plan.records, "questions": plan.questions}
+        print(json.dumps(planned, ensure_ascii=False, indent=2))
+    else:
+        show(plan, ready, args.list)
+    return 1 if plan.questions else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
