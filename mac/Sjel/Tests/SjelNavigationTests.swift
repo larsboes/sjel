@@ -35,6 +35,7 @@ enum SjelNavigationTests {
         #expect(!SjelTool.wishlist.isShownByDefault && SjelTool.outfits.isShownByDefault && SjelTool.worldMap.isShownByDefault)
         #expect(SjelTool.gear.shownTabs(open: .gear).map(\.tool) == [.gear, .outfits])
         #expect(SjelTool.gear.shownTabs(open: .wishlist).map(\.tool) == [.gear, .outfits, .wishlist])
+        #expect(SjelTool.finance.shownTabs(open: .finance).map(\.tool) == [.finance, .investments], "Investments has what the native page lacks")
         #expect(SjelTool.rooms.shownTabs(open: .rooms).isEmpty, "one tab needs no bar")
         #expect(SjelTool.allCases.filter { $0.isShownByDefault && $0.sidebarRow == $0 }.count == 18, "a new row must earn its place in the sidebar")
     }
@@ -43,15 +44,35 @@ enum SjelNavigationTests {
     @Test static func webPagesAreToolsOfTheirOwn() {
         for area in SjelWebArea.allCases {
             let place = SjelRoute.web(area).macPlace
-            if [.finance, .security, .packages, .mac, .world].contains(area) {
+            if [.life, .finance, .security, .packages, .mac, .world].contains(area) {
                 #expect(place.tool.webArea == nil, "the Mac has its own \(area)")
             } else {
                 #expect(place.tool.webArea == area, "\(area)")
             }
         }
-        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.life.sidebarRow == .goals)
+        #expect(SjelTool.week.sidebarRow == .calendarReview && SjelTool.roomsWeb.sidebarRow == .rooms && SjelTool.board.sidebarRow == .goals)
         #expect(SjelRoute.web(.world).macPlace == MacPlace(tool: .worldMap))
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
+    }
+
+    /// The tab had the page of the goals before. What the owner saved about it still counts.
+    @Test static func theBoardTabOpensTheBoard() {
+        let tab = SjelTool.rowTabs[.goals]?.first { $0.title == "Board" }
+        #expect(tab?.tool.webArea == .board)
+        #expect(SjelTool(rawValue: "life") == .board && SjelTool.board.info.name == "web-life")
+        #expect(SjelRoute.web(.life).macPlace == MacPlace(tool: .goals))
+    }
+
+    /// The map opens a place in its own tab, and Back returns to the map.
+    @Test static func aRecordOfTheWebAppOpensInItsTool() {
+        let navigator = SjelNavigator()
+        navigator.record(page: .map(record: nil))
+        navigator.open(.webRecord(.places, "a"))
+        #expect(navigator.current.macPlace == MacPlace(tool: .places))
+        navigator.record(page: .web(.places))
+        #expect(navigator.current == .webRecord(.places, "a"), "the page of the record is already shown")
+        navigator.goBack()
+        #expect(navigator.current == .map(record: nil))
     }
 
     @Test static func mailOpensInThePlanGroup() throws {

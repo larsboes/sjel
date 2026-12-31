@@ -625,7 +625,8 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 
 | Page | iPhone | Mac | Why web |
 |---|---|---|---|
-| Life | More Screens | Goals → Board | The board is a free canvas (Svelte Flow). Native has the goals and the look back |
+| Life | More Screens | Native | Goals with the board and the year in one place. Native has the goals and the look back |
+| Board | More Screens | Goals → Board | A free canvas of pictures (Svelte Flow) |
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
@@ -649,7 +650,8 @@ Not shown in the apps, because native is as good or better: Home, Tools, Reposit
 - **Without the menu:** the apps add `SjelScreen/` to their user agent. The [layout](src/routes/+layout.svelte) then leaves out the menu, the search
   and the choice of light or dark ([embedded.ts](src/lib/screens/embedded.ts)). A browser and an app from before 2026-12-30 get the menu.
   So release the web app before an app that shows a new page.
-- **Start:** each page opens where the owner left it, until the app quits. A link to a record, such as a trip, always opens that record.
+- **Start:** each page opens where the owner left it, until the app quits. A page of another area, which a link opened, is not remembered.
+  A link to a record, such as a trip, always opens that record.
 - **After a release** the layout loads the new version when the owner comes back to the window, or with the next page.
   It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.

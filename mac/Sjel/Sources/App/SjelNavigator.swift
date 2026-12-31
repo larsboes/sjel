@@ -73,11 +73,13 @@ extension SjelRoute {
         case .mac(.services): MacPlace(tool: .services)
         case .homelab: MacPlace(tool: .homelab)
         case .web(.world): MacPlace(tool: .worldMap)
+        // Native has the goals and the look back. The board is a tab beside them.
+        case .web(.life): MacPlace(tool: .goals)
         case .web(.finance): MacPlace(tool: .finance)
         case .web(.mac): MacPlace(tool: .services)
         case .web(.security): MacPlace(tool: .appsInventory, tab: .security)
         case .web(.packages): MacPlace(tool: .appsInventory, tab: .projects)
-        case .web(let area): MacPlace(tool: SjelTool.allCases.first { $0.webArea == area } ?? .today)
+        case .web(let area), .webRecord(let area, _): MacPlace(tool: SjelTool.allCases.first { $0.webArea == area } ?? .today)
         case .mac(.agents): MacPlace(tool: .agents)
         case .mac(.finance): MacPlace(tool: .finance)
         }

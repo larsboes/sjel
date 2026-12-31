@@ -13,7 +13,7 @@ public struct SjelWebScreen: View {
     private let start: SjelWebModel.Start
     private let onAway: (() -> Void)?
 
-    /// An area. It opens again where the owner left it, until the app quits. `record` opens it with that record chosen.
+    /// An area. It opens again on the last page that belongs to it, until the app quits. `record` opens it with that record chosen.
     /// `onAway` runs instead of the message when the homelab does not answer, for a page with a native stand-in.
     public init(server: URL?, area: SjelWebArea, record: String? = nil, onAway: (() -> Void)? = nil) {
         self.server = server
@@ -164,7 +164,9 @@ private struct SjelWebPage: View {
     /// The page of each area that was open last, until the app quits. The view goes when the owner opens another part of the app.
     private static var last: [URL: URL] = [:]
 
-    /// The first page of an area. Nil for a record, which is not remembered.
+    /// Nil for a record, which is not remembered.
+    @ObservationIgnored private let area: SjelWebArea?
+    /// The first page of the area.
     @ObservationIgnored private let areaStart: URL?
     /// The path that draws to every edge. A page that a link opens from there gets the bar of the app with its way back.
     @ObservationIgnored private let fillingPath: String?
@@ -175,12 +177,14 @@ private struct SjelWebPage: View {
         switch start {
         case .area(let area, let record):
             let first = address(area.path)
+            self.area = area
             areaStart = first
             fillingPath = area.fillsScreen ? first.path() : nil
             // A person never stands in an address.
             let named = record.flatMap { ["person", "circle"].contains($0.prefix { $0 != ":" }) ? nil : $0 }
             wanted = named.map { first.appending(queryItems: [URLQueryItem(name: "at", value: $0)]) } ?? Self.last[first] ?? first
         case .record(let path):
+            area = nil
             areaStart = nil
             fillingPath = nil
             wanted = address(path)
@@ -239,8 +243,11 @@ private struct SjelWebPage: View {
         page.url.flatMap { Self.way(to: $0, from: server, tapped: false) == .page ? $0 : nil }
     }
 
+    /// A link can lead to another area. Its page belongs to that one, so this area keeps the page that it had.
     func remember() {
-        if let areaStart { Self.last[areaStart] = shownPage ?? wanted }
+        let page = shownPage ?? wanted
+        guard let areaStart, SjelWebArea.of(page.pathComponents.filter { $0 != "/" }) == area else { return }
+        Self.last[areaStart] = page
     }
 
     /// The list of WebKit reports no change when the page changes its address by itself. The address does.

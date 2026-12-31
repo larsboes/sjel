@@ -232,13 +232,13 @@ struct MacMapPage: View {
         .sjelGlass(.regular, in: .rect(cornerRadius: SjelRadius.tile, style: .continuous))
     }
 
-    /// Native where the Mac has the page, else the page of the web app.
+    /// The screen of this app. Only a trip opens in the browser.
     private func page(of node: ExploreSnapshot.Node) -> URL? {
         switch node.kind {
         case "event": SjelRoute.event(node.recordID).url
         case "trip": SjelPaths.tripPage(node.recordID)
-        case "place": SjelPaths.webApp?.appending(path: "places/\(node.recordID)")
-        case "person": SjelPaths.webApp?.appending(path: "people/\(node.recordID)")
+        case "place": SjelRoute.webRecord(.places, node.recordID).url
+        case "person": SjelRoute.webRecord(.people, node.recordID).url
         default: nil
         }
     }

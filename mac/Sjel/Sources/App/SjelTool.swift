@@ -14,7 +14,7 @@ extension Notification.Name {
 enum SjelTool: String, Hashable, CaseIterable {
     case today
     case worldMap, graph
-    case trip, planner, plan, weekReview, tasks, calendarReview, week, goals, life, events, mail
+    case trip, planner, plan, weekReview, tasks, calendarReview, week, goals, board = "life", events, mail
     case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
     case projects, appsInventory, homelab, services, atlas, techMap, agents
     /// Opens the Settings window.
@@ -103,7 +103,8 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .week: page(.calendar, .plan)
         case .tasks: page(.tasks, .plan)
         case .investments: page(.investments, .home)
-        case .life: page(.life, .plan)
+        // The saved choice of screens has the older name.
+        case .board: page(.board, .plan, name: "web-life")
         case .people: page(.people, .home)
         case .planner: page(.trips, .plan)
         case .graph: page(.explore, nil)
@@ -121,8 +122,8 @@ enum SjelTool: String, Hashable, CaseIterable {
     }
 
     /// A tool that is one page of the web app. The popover holds only native tools.
-    private func page(_ area: SjelWebArea, _ group: Group?, shortcut: SjelShortcut? = nil) -> SjelToolInfo {
-        SjelToolInfo(name: "web-\(area.rawValue)", title: area.title, symbol: area.symbol, group: group, shortcut: shortcut, route: .web(area),
+    private func page(_ area: SjelWebArea, _ group: Group?, name: String? = nil) -> SjelToolInfo {
+        SjelToolInfo(name: name ?? "web-\(area.rawValue)", title: area.title, symbol: area.symbol, group: group, route: .web(area),
                      palette: .init(subtitle: area.words), leftOut: [.popover])
     }
 
@@ -130,7 +131,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
     /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
-    private static let quiet: Set<SjelTool> = [.planner, .tasks, .week, .life, .sonyHeadphones, .wishlist, .roomsWeb, .places, .investments, .documents,
+    private static let quiet: Set<SjelTool> = [.planner, .tasks, .week, .board, .sonyHeadphones, .wishlist, .roomsWeb, .places, .documents,
                                                .projects, .homelab, .services, .atlas, .techMap, .agents]
 
     var isShownByDefault: Bool { !Self.quiet.contains(self) }
@@ -155,7 +156,7 @@ enum SjelTool: String, Hashable, CaseIterable {
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Investments", tool: .investments)],
         .trip: [SjelRowTab(title: "Travel", tool: .trip), SjelRowTab(title: "Planner", tool: .planner), SjelRowTab(title: "Places", tool: .places)],
         .rooms: [SjelRowTab(title: "Scans", tool: .rooms), SjelRowTab(title: "3D", tool: .roomsWeb)],
-        .goals: [SjelRowTab(title: "Goals", tool: .goals), SjelRowTab(title: "Board", tool: .life)],
+        .goals: [SjelRowTab(title: "Goals", tool: .goals), SjelRowTab(title: "Board", tool: .board)],
         .gear: [SjelRowTab(title: "Gear", tool: .gear), SjelRowTab(title: "Outfits", tool: .outfits), SjelRowTab(title: "Wishlist", tool: .wishlist)],
         .atlas: [SjelRowTab(title: "Atlas", tool: .atlas), SjelRowTab(title: "Technology Map", tool: .techMap)],
         .soundscape: [SjelRowTab(title: "Soundscape", tool: .soundscape), SjelRowTab(title: "Headphones", tool: .sonyHeadphones)],

@@ -32,6 +32,14 @@ enum MacCardInbox {
 }
 
 extension SjelWindow {
+    /// The page of an area, or the record of it that a link names.
+    private func webScreen(_ area: SjelWebArea) -> SjelWebScreen {
+        if case .webRecord(let named, let id) = navigator.current, named == area {
+            return SjelWebScreen(server: SjelPaths.webApp, record: area.path + [id])
+        }
+        return SjelWebScreen(server: SjelPaths.webApp, area: area)
+    }
+
     /// The page of the selected tool.
     @ViewBuilder var detail: some View {
         switch tool {
@@ -80,9 +88,9 @@ extension SjelWindow {
             CalendarReviewView().navigationTitle("Calendar Review")
         case .documents:
             DocumentReviewView().navigationTitle("Document Review")
-        case .week, .tasks, .projects, .investments, .life, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
+        case .week, .tasks, .projects, .investments, .board, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
             if let area = tool?.webArea {
-                SjelWebScreen(server: SjelPaths.webApp, area: area).navigationTitle(area.title)
+                webScreen(area).navigationTitle(area.title)
             }
         case .finance:
             FinanceView().navigationTitle("Finance")

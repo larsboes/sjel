@@ -38,6 +38,26 @@ import WebKit
         #expect(SjelWebModel(server: server, start: .area(.wishlist)).wanted.path() == "/gear/wishlist", "each area remembers only its own page")
     }
 
+    /// A link can lead out of the area. Finance must not open on a goal the next time.
+    @Test func remembersNoPageOfAnotherArea() async throws {
+        let server = try #require(URL(string: "https://away.example"))
+        let finance = SjelWebModel(server: server, start: .area(.finance))
+        let html = "<!doctype html><script>history.pushState({}, '', '/life/goals/1')</script>"
+        for try await event in finance.page.load(simulatedRequest: URLRequest(url: finance.wanted), responseHTML: html) where event == .finished { break }
+        let shown = try await finance.page.callJavaScript("return location.pathname") as? String
+        #expect(shown == "/life/goals/1")
+        finance.remember()
+        #expect(SjelWebModel(server: server, start: .area(.finance)).wanted.path() == "/finance")
+    }
+
+    @Test(arguments: [
+        ("finance", .finance), ("finance/taxes", .finance), ("finance/investments", .investments), ("gear/wishlist/decide", .wishlist), ("gear/a", nil),
+        ("explore", .explore), ("explore/map", .world), ("life/goals/a", .life), ("life/board", .board), ("tools/packages/npm/a", .packages), ("mapper", nil), ("", nil)
+    ] as [(String, SjelWebArea?)])
+    func aPageBelongsToItsClosestArea(path: String, area: SjelWebArea?) {
+        #expect(SjelWebArea.of(path.split(separator: "/").map(String.init)) == area)
+    }
+
     /// The web app looks for this name to leave out its menu.
     @Test func saysThatItIsAScreen() async throws {
         let model = SjelWebModel(server: Self.server, start: .area(.life))

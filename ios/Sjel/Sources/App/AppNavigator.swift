@@ -88,8 +88,9 @@ extension SjelRoute {
         case .goals, .goal: SjelPlace(tab: .library, page: .library(.goals))
         case .outfits: SjelPlace(tab: .library, page: .library(.outfits))
         case .map: SjelPlace(tab: .map)
-        case .web(.world): SjelPlace(tab: .map)
-        case .web(let area): SjelPlace(tab: .library, page: .library(.web(area)))
+        case .web(.world), .webRecord(.world, _): SjelPlace(tab: .map)
+        // The Mac opens the record itself.
+        case .web(let area), .webRecord(let area, _): SjelPlace(tab: .library, page: .library(.web(area)))
         case .mac(.projects): SjelPlace(tab: .library, page: .library(.projects))
         case .project(let name): SjelPlace(tab: .library, page: .library(.project(name)))
         case .mac(.security), .securityTarget: SjelPlace(tab: .library, page: .library(.security))

@@ -105,10 +105,10 @@ struct TodayListView: View {
     }
 
     private func destination(_ kind: TodayBoard.Need.Kind) -> URL? {
-        guard let server = Vault.webApp else { return nil }
         switch kind {
-        case .decision: return server.appending(path: "security")
-        case .nightly: return URL(string: "/#nightly", relativeTo: server)?.absoluteURL
+        case .decision: SjelRoute.mac(.security).url
+        // Only the start page of the web app has this report, and no app shows that page.
+        case .nightly: Vault.webApp.flatMap { URL(string: "/#nightly", relativeTo: $0)?.absoluteURL }
         }
     }
 

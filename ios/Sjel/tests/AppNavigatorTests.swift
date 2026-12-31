@@ -23,6 +23,8 @@ final class AppNavigatorTests: XCTestCase {
             (.transit, SjelPlace(tab: .library, page: .library(.travel))),
             (.homelab, SjelPlace(sheet: .homelab)),
             (.web(.life), SjelPlace(tab: .library, page: .library(.web(.life)))),
+            (.web(.board), SjelPlace(tab: .library, page: .library(.web(.board)))),
+            (.webRecord(.places, "a"), SjelPlace(tab: .library, page: .library(.web(.places)))),
             (.task("a"), SjelPlace(tab: .today, page: .todayList(.tasks))),
             (.capture, SjelPlace(sheet: .quick)),
             (.event("a"), SjelPlace(tab: .library, page: .library(.events))),

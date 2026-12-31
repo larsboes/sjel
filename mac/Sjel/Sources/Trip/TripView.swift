@@ -44,6 +44,7 @@ extension SjelTripSnapshot {
 /// The homelab owns the plan. A past trip is only a link to its note.
 struct TripView: View {
     private static var saved: (trip: LoadedTrip, selection: Date?, routes: DayRoutes, cover: CGImage?)?
+    @Environment(SjelNavigator.self) private var navigator: SjelNavigator?
     var trips = TripModel.shared
     @State private var isLoaded = false
     @State private var selection: Date?
@@ -81,7 +82,7 @@ struct TripView: View {
                 ScrollView {
                     VStack(spacing: SjelSpacing.m) {
                         TodayPanel("No trip planned", systemImage: "suitcase") {
-                            if trips.usesHomelab, let page = SjelPaths.tripsPage { Link("Plan a Trip", destination: page).buttonStyle(.sjelLink) }
+                            if trips.usesHomelab, let navigator { Button("Plan a Trip") { navigator.open(.web(.trips)) }.buttonStyle(.sjelLink) }
                         } content: {
                             Text(trips.notice() ?? (trips.usesHomelab ? "No trip runs or comes next."
                                 : "Add a trip note with date_start and date_end to the vault. Sjel then finds the way from stop to stop."))

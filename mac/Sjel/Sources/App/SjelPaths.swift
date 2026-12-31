@@ -78,7 +78,6 @@ enum SjelPaths {
         }
     }
     /// The page of a trip, where it can be changed. The app has no editor for trips yet.
-    static var tripsPage: URL? { webApp?.appending(path: "trips") }
     static func tripPage(_ id: String) -> URL? { webApp?.appending(path: "trips/\(id)") }
 
     /// The items with their photos and 3D scans from the vault.

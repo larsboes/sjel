@@ -3,11 +3,12 @@ import Foundation
 /// A page of the web app that the apps show as a screen of their own, beside its native neighbours and without the menu of the web app.
 /// A row goes when its native screen is better. `web/README.md#single-web-screens` says why each one is still a web page.
 public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
-    case life, calendar, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
+    case life, board, calendar, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
 
     /// The parts of its address below the web app.
     public var path: [String] {
         switch self {
+        case .board: ["life", "board"]
         case .world: ["explore", "map"]
         case .wishlist: ["gear", "wishlist"]
         case .investments: ["finance", "investments"]
@@ -16,12 +17,18 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// The area of a page, by the parts of its address. The longest path wins, so `/finance/investments` is not a page of Finance.
+    static func of(_ page: [String]) -> SjelWebArea? {
+        allCases.filter { page.starts(with: $0.path) }.max { $0.path.count < $1.path.count }
+    }
+
     /// The page draws to every edge and has its own bar, so the bar of the app leaves while it shows.
     var fillsScreen: Bool { self == .world }
 
     public var title: String {
         switch self {
         case .life: "Life"
+        case .board: "Board"
         case .calendar: "Week"
         case .tasks: "All Tasks"
         case .trips: "Trip Planner"
@@ -45,6 +52,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
     public var symbol: String {
         switch self {
         case .life: "heart"
+        case .board: "rectangle.3.group"
         case .calendar: "calendar"
         case .tasks: "checklist"
         case .trips: "suitcase"
@@ -68,7 +76,8 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
     /// Other words that find it in the search of the iPhone and in ⌘K.
     public var words: String {
         switch self {
-        case .life: "goals moodboard board pictures year"
+        case .life: "goals areas review year"
+        case .board: "life goals moodboard pins pictures"
         case .calendar: "calendar week events free time"
         case .tasks: "todo steps projects due"
         case .trips: "plan days ideas packing costs"

@@ -25,7 +25,7 @@ struct LibraryScreen: Identifiable {
         screen(.week, "Week Review", "calendar.badge.checkmark", "done late ideas free time", .plan),
         screen(.inbox, "Inbox", "tray.fill", "notes triage", .plan),
         screen(.reflect, "Journal and Study", "book.closed.fill", "reflect mood cards vocabulary insights", .plan),
-        web(.life, .plan), web(.calendar, .plan), web(.tasks, .plan), web(.trips, .plan),
+        web(.life, .plan), web(.board, .plan), web(.calendar, .plan), web(.tasks, .plan), web(.trips, .plan),
 
         screen(.gear, "Gear", "backpack.fill", "items", .home, shown: true),
         screen(.rooms, "Rooms", "square.split.bottomrightquarter.fill", "flat floor plan scan", .home, shown: true),

@@ -42,6 +42,8 @@ public enum SjelRoute: Hashable, Sendable {
     case mail
     /// `sjel://web/<area>`: one page of the web app as a screen, such as `sjel://web/life`.
     case web(SjelWebArea)
+    /// `sjel://web/<area>/<id>`: one record of that area, such as a place.
+    case webRecord(SjelWebArea, String)
     /// `sjel://media?url=<link>`: a link for the Video tab, from a Share-menu Shortcut.
     case media(link: String?)
     case mac(MacSection)
@@ -115,7 +117,7 @@ public enum SjelRoute: Hashable, Sendable {
             self = host == "task" ? .task(id) : host == "event" ? .event(id) : .goal(id)
         case "web":
             guard let area = path.first.flatMap(SjelWebArea.init) else { return nil }
-            self = .web(area)
+            self = path.count > 1 ? .webRecord(area, path[1]) : .web(area)
         case "media":
             let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "url" }?.value
@@ -180,6 +182,7 @@ public enum SjelRoute: Hashable, Sendable {
             if let record { components.queryItems = [URLQueryItem(name: "record", value: record)] }
         case .mail: components.host = "mail"
         case .web(let area): components.host = "web"; components.path = "/" + area.rawValue
+        case .webRecord(let area, let id): components.host = "web"; components.path = "/" + area.rawValue + "/" + id
         case .media(let link):
             components.host = "media"
             if let link { components.queryItems = [URLQueryItem(name: "url", value: link)] }
@@ -208,6 +211,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .event: .events
         case .goal: .goals
         case .outfits: .gear
+        case .webRecord(let area, _): .web(area)
         case .mac(let section) where section != .needsYou: .mac(.needsYou)
         default: .today
         }
@@ -227,6 +231,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .event: .events
         case .goal: .goals
         case .map: .map(record: nil)
+        case .webRecord(let area, _): .web(area)
         // The Mac shows the sleep plan inside Soundscape.
         case .sleep: .soundscape
         default: self
@@ -276,7 +281,7 @@ public enum SjelRoute: Hashable, Sendable {
         case .outfits: "Outfits"
         case .map: "Map"
         case .mail: "Mail"
-        case .web(let area): area.title
+        case .web(let area), .webRecord(let area, _): area.title
         case .media: "Media"
         case .mac(.needsYou): "Mac"
         case .mac(let section): section.title

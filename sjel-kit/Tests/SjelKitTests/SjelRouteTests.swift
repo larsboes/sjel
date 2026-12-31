@@ -5,7 +5,7 @@ import Testing
 @Suite struct SjelRouteTests {
     static let all: [SjelRoute] = [
         .today, .soundscape, .sleep, .headphones, .reflect, .reflectCheckIn, .vault, .bike, .transit,
-        .photos, .calendar, .documents, .rooms, .gear, .homelab, .web(.life), .web(.rooms), .media(link: nil), .media(link: "https://example.com/v?a=1&b=2"),
+        .photos, .calendar, .documents, .rooms, .gear, .homelab, .web(.life), .web(.rooms), .webRecord(.places, "00000000-0000-4000-8000-000000000051"), .media(link: nil), .media(link: "https://example.com/v?a=1&b=2"),
         .goals, .goal("00000000-0000-4000-8000-000000000041"), .outfits, .mail, .map(record: nil), .map(record: "event:00000000-0000-4000-8000-000000000021"),
         .package("zod"), .package("@types/node"), .decision("sec-0042"),
         .project("own/alpha"), .project("own/alpha/web app"), .project("security"),
@@ -46,6 +46,7 @@ import Testing
         #expect(SjelRoute.project("own/alpha").isDetail && SjelRoute.securityTarget("own/alpha").isDetail)
         #expect(SjelRoute.decision("x").page == .mac(.needsYou))
         #expect(SjelRoute.media(link: "a").page == .media(link: nil))
+        #expect(SjelRoute.webRecord(.places, "a").page == .web(.places) && SjelRoute.webRecord(.places, "a").parent == .web(.places))
         #expect(SjelRoute.sleep.page == .soundscape)
         #expect(SjelRoute.sleep.trail == [.today, .soundscape, .sleep])
         #expect(SjelRoute.package("zod").isDetail)
