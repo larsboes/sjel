@@ -42,7 +42,9 @@
 		const position = days.findIndex((p) => p.day === day);
 		if (position < 0) return;
 		index = position;
-		slider?.focus();
+		// Safari does not scroll to a slider that gets the focus.
+		slider?.focus({ preventScroll: true });
+		slider?.closest('figure')?.scrollIntoView({ block: 'center' });
 	}
 	const next = $derived(picked && compare ? all.find((p) => p.day > picked.day && p.actual !== undefined) : undefined);
 	const description = $derived(picked ? [formatDay(picked.day), picked.source, euro(picked.value)].join(' · ') : '');
@@ -222,8 +224,8 @@
 		{#if review || statements}
 			<details>
 				<summary>
-					Statements and funding{#if review} · {matched.length} matched · {estimated.length} estimated · {open.length} open{/if}
-					{#if statements && ['check', 'safari', 'login'].includes(statements.state)} · Mailbox paused{/if}
+					Statements and funding{#if review}{' · '}{matched.length} matched · {estimated.length} estimated · {open.length} open{/if}
+					{#if statements && ['check', 'safari', 'login'].includes(statements.state)}{' · '}Mailbox paused{/if}
 				</summary>
 				{#if review}
 					<p class="small muted">All years through {formatDay(review.through)}</p>
@@ -264,14 +266,14 @@
 					<p class="small muted">{review.reviewed ? 'Funding review dated ' + formatDay(review.reviewed) + '.' : 'No matching funding review.'} Downloading a PDF does not verify its amounts.</p>
 				{/if}
 				{#if statements}
-					<p class="small">{statements.count} PDFs in the private archive{#if statements.latest} · Latest issue {formatDay(statements.latest)}{/if}
-						{#if statements.checked} · Last completed mailbox check {formatDay(statements.checked)}{/if}</p>
+					<p class="small">{statements.count} PDFs in the private archive{#if statements.latest}{' · '}Latest issue {formatDay(statements.latest)}{/if}
+						{#if statements.checked}{' · '}Last completed mailbox check {formatDay(statements.checked)}{/if}</p>
 					{#if statements.state === 'off'}
 						<p class="small muted">Automatic collection is off.</p>
 					{:else if statements.state === 'waiting'}
 						<p class="small">Waiting for the first mailbox check.</p>
 					{:else if statements.state !== 'saved'}
-						<p class="small">Mailbox paused{#if statements.attempt} · {formatDay(statements.attempt)}{/if}.
+						<p class="small">Mailbox paused{#if statements.attempt}{' · '}{formatDay(statements.attempt)}{/if}.
 							{#if statements.state === 'safari'}Open Safari with Interceptor enabled on the Mac.
 							{:else if statements.state === 'login'}Sign in to Scalable in Safari on the Mac.
 							{:else if statements.state === 'more'}More documents remain. Collection continues on the next run.
