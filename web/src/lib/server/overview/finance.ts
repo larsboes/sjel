@@ -353,6 +353,16 @@ const flows = {
 };
 const unitAdjustment = object({ factor: integer, extra: integer });
 const brokerReturns = object({
+	statements: optional(nullable(object({
+		count: integer, latest: nullable(text), state: text, checked: nullable(text), attempt: nullable(text)
+	})), null),
+	reconciliation: optional(nullable(object({
+		through: text, reviewed: nullable(text), posted: integer, implied: integer,
+		changes: list(object({
+			day: text, change: integer, gap: integer, taxes: integer, refunds: integer,
+			interest: integer, remaining: integer, reviewed: flag, transfer: flag
+		}))
+	})), null),
 	portfolio: optional(list(object({ day: text, broker: integer })), []),
 	daily: optional(nullable(object({ day: text, state: text, stage: text })), null),
 	estimates: optional(nullable(object({

@@ -30,6 +30,20 @@
 	const latest = $derived(days.findLastIndex((p) => p.source !== 'Estimate'));
 	let index = $derived(Math.max(0, latest < 0 ? days.length - 1 : latest));
 	const picked = $derived(days[index]);
+	const review = $derived(report.reconciliation);
+	const statements = $derived(report.statements);
+	const changes = $derived(review?.changes.filter((p) => p.day.startsWith(year)).toReversed() ?? []);
+	const open = $derived(changes.filter((p) => p.remaining !== 0));
+	const estimated = $derived(changes.filter((p) => p.interest !== 0));
+	const matched = $derived(changes.filter((p) => !p.remaining && !p.interest));
+	let showMatched = $state(false);
+	let slider = $state<HTMLInputElement>();
+	function inspect(day: string) {
+		const position = days.findIndex((p) => p.day === day);
+		if (position < 0) return;
+		index = position;
+		slider?.focus();
+	}
 	const next = $derived(picked && compare ? all.find((p) => p.day > picked.day && p.actual !== undefined) : undefined);
 	const description = $derived(picked ? [formatDay(picked.day), picked.source, euro(picked.value)].join(' · ') : '');
 
@@ -72,7 +86,7 @@
 	});
 </script>
 
-{#if all.length || daily}
+{#if all.length || daily || statements}
 	<section class="panel block" aria-labelledby="broker-heading">
 		<div class="controls">
 			<h2 id="broker-heading">Scalable portfolio</h2>
@@ -124,7 +138,7 @@
 						<label for="broker-date" class="small">{formatDay(picked.day)}</label>
 						<button type="button" class="button quiet" disabled={index === days.length - 1} onclick={() => index++}>Later</button>
 					</div>
-					<input id="broker-date" type="range" min="0" max={days.length - 1} step="1" bind:value={index} aria-valuetext={description} />
+					<input id="broker-date" bind:this={slider} type="range" min="0" max={days.length - 1} step="1" bind:value={index} aria-valuetext={description} />
 				</figure>
 			{/if}
 			{#if !broker.length}
@@ -205,6 +219,67 @@
 				</table>
 			</details>
 		{/if}
+		{#if review || statements}
+			<details>
+				<summary>
+					Statements and funding{#if review} · {matched.length} matched · {estimated.length} estimated · {open.length} open{/if}
+					{#if statements && ['check', 'safari', 'login'].includes(statements.state)} · Mailbox paused{/if}
+				</summary>
+				{#if review}
+					<p class="small muted">All years through {formatDay(review.through)}</p>
+					<dl class="funding">
+						<div><dt>Posted funding</dt><dd>{euro(review.posted)}</dd></div>
+						<div><dt>Implied funding</dt><dd>{euro(review.implied)}</dd></div>
+						<div><dt>Difference</dt><dd>{euro(review.posted - review.implied, true)}</dd></div>
+					</dl>
+					<p class="small muted">Scalable’s valuation minus its absolute return gives implied funding. Each row shows a change in the difference. These explanations leave cash flows and plan results unchanged.</p>
+					<div class="controls">
+						<strong>{year || 'All years'} · {changes.length} changes</strong>
+						{#if matched.length}
+							<label><input type="checkbox" bind:checked={showMatched} /> Include matches</label>
+						{/if}
+					</div>
+					{#each changes.filter((p) => showMatched || p.interest || p.remaining) as row (row.day)}
+						<div class="change">
+							<div class="controls">
+								<button type="button" class="button quiet" aria-pressed={picked?.day === row.day}
+									onclick={() => inspect(row.day)}>View {formatDay(row.day)} on chart</button>
+								<strong>{euro(row.change, true)}</strong>
+							</div>
+							{#if row.taxes || row.refunds}
+								<p class="small">Reported taxes {euro(row.taxes)} · Refunds {euro(row.refunds)}</p>
+							{/if}
+							{#if row.interest}
+								<p class="small">Estimated interest deduction {euro(row.interest)} from value dates and nearby statements. The original amount is unverified.</p>
+							{/if}
+							{#if row.remaining}
+								<p class="small">{row.reviewed ? 'Unexplained' : 'Needs review'} · {euro(row.remaining, true)}.
+									{#if row.transfer}Securities moved between accounts. Check how Scalable calculated the return across the transfer.{/if}</p>
+							{/if}
+							<p class="small muted">Difference to date {euro(row.gap, true)}</p>
+						</div>
+					{:else}
+						<p class="small">{changes.length ? 'All changes match reported taxes and refunds.' : 'No changes in this period.'}</p>
+					{/each}
+					<p class="small muted">{review.reviewed ? 'Funding review dated ' + formatDay(review.reviewed) + '.' : 'No matching funding review.'} Downloading a PDF does not verify its amounts.</p>
+				{/if}
+				{#if statements}
+					<p class="small">{statements.count} PDFs in the private archive{#if statements.latest} · Latest issue {formatDay(statements.latest)}{/if}
+						{#if statements.checked} · Last completed mailbox check {formatDay(statements.checked)}{/if}</p>
+					{#if statements.state === 'off'}
+						<p class="small muted">Automatic collection is off.</p>
+					{:else if statements.state === 'waiting'}
+						<p class="small">Waiting for the first mailbox check.</p>
+					{:else if statements.state !== 'saved'}
+						<p class="small">Mailbox paused{#if statements.attempt} · {formatDay(statements.attempt)}{/if}.
+							{#if statements.state === 'safari'}Open Safari with Interceptor enabled on the Mac.
+							{:else if statements.state === 'login'}Sign in to Scalable in Safari on the Mac.
+							{:else if statements.state === 'more'}More documents remain. Collection continues on the next run.
+							{:else}Check Scalable’s mailbox and the Downloads folder on the Mac.{/if}</p>
+					{/if}
+				{/if}
+			</details>
+		{/if}
 		{#if report.estimates && (compare || !broker.length)}
 			<p class="small muted">Across all years, {report.estimates.values.length} reconstructed dates use prices for {report.estimates.priced} of {report.estimates.instruments} securities.</p>
 		{/if}
@@ -244,6 +319,11 @@
 	label { display: inline-flex; gap: .5rem; align-items: center; }
 	.comparison { border-inline-start: .2rem solid var(--accent); padding-inline-start: 1rem; }
 	.gaps { margin-block: .5rem; }
+	.change { padding-block: .625rem; border-block-start: 1px solid var(--line); }
+	.change p { margin-block: .35rem; }
+	.funding { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: .75rem; }
+	.funding dt { color: var(--muted); font-size: .85rem; }
+	.funding dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
 	button[aria-pressed="true"] { outline: 2px solid var(--accent); }
 	summary { cursor: pointer; padding-block: .85rem; }
 	table { inline-size: 100%; font-size: .875rem; }

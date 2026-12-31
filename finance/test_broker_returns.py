@@ -202,6 +202,48 @@ class BrokerReturns(unittest.TestCase):
             ],
         )
 
+    def test_funding_review_follows_the_latest_matching_chart_without_posting_cash(
+        self,
+    ):
+        self.snapshot(6)
+        folder = archive(self.ledger) / "Portfolio" / "2030-01-05T140000"
+        folder.mkdir(parents=True)
+        chart = json.loads(portfolio(3, 4, 5))
+        for point, gain in zip(
+            chart["data"]["result"]["data_points"], ("10.49", "10.59", "10.29")
+        ):
+            point["absolute_return"] = gain
+        (folder / "max.json").write_text(json.dumps(chart))
+        review = folder / "Funding with statements.csv"
+        review.write_text(
+            "day,change_in_funding_gap_eur,distribution_tax_eur,sale_tax_eur,refunds_eur,"
+            "reconstructed_interest_deduction_eur,unexplained_after_estimates_eur,finding\n"
+            "2030-01-03,0.50,0.40,0.30,0.20,0,0,private reference\n"
+            "2030-01-04,0.10,0,0,0,0.10,0,private reference\n"
+            "2030-01-05,-0.30,0,0,0,0,-0.30,private reference\n"
+        )
+        report = self.report()
+        self.assertNotIn("private reference", json.dumps(report))
+        self.assertNotIn("implied", report["portfolio"][0])
+        self.assertEqual(report["points"][-1]["gain"], 1100)
+        result = report["reconciliation"]
+        self.assertEqual((result["posted"], result["implied"]), (9000, 8970))
+        matched, estimate, unknown = result["changes"]
+        self.assertEqual((matched["taxes"], matched["refunds"]), (70, 20))
+        self.assertEqual(estimate["interest"], 10)
+        self.assertEqual(unknown["remaining"], -30)
+        later = folder.with_name("2030-01-06T140000")
+        later.mkdir()
+        chart["data"]["result"]["data_points"][-1]["absolute_return"] = "10.39"
+        (later / "max.json").write_text(json.dumps(chart))
+        changed = self.report()["reconciliation"]["changes"]
+        self.assertFalse(changed[-1]["reviewed"])
+        self.assertEqual(changed[-1]["remaining"], -20)
+        self.assertTrue(changed[0]["reviewed"])
+        chart["data"]["account_id"] = "another"
+        (folder / "max.json").write_text(json.dumps(chart))
+        self.assertIsNone(self.report()["reconciliation"]["reviewed"])
+
     def test_select_latest_valid_history_for_snapshot_account(self):
         self.snapshot(3)
         self.snapshot(5)

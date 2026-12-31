@@ -1,5 +1,6 @@
 """Reconcile broker cash and positions locally. The web receives only aggregates in EUR cents."""
 
+import csv
 import hashlib
 import json
 from collections import Counter, defaultdict
@@ -10,6 +11,7 @@ from statistics import median
 
 import accounts_file
 import scalable
+from broker_statements import statement_summary
 from finance_io import quantize_money
 from holdings import read_holdings
 from importers import SOURCE_DEFAULT_ACCOUNTS
@@ -155,6 +157,15 @@ def movements(pages, held, day, owner):
     return history, paired, unmatched + sum(abs(n) for n in swaps.values())
 
 
+def net_funding(flows):
+    return (
+        flows["deposits"]
+        - flows["withdrawals"]
+        + flows["moved_in"]
+        - flows["moved_out"]
+    )
+
+
 def reading(day, folder):
     broker = folder / "broker"
     cash = scalable.payload(
@@ -187,12 +198,7 @@ def reading(day, folder):
         raise ValueError("Broker cash does not reconcile.")
     securities = cents(sum((h.market_value for h in held), Decimal(0)))
     flows = totals(rows)
-    net = (
-        flows["deposits"]
-        - flows["withdrawals"]
-        + flows["moved_in"]
-        - flows["moved_out"]
-    )
+    net = net_funding(flows)
     point = {
         "day": day.isoformat(),
         "series": series_id(owner),
@@ -281,8 +287,14 @@ def broker_returns(accounts, ledger, today):
     )
     estimates = None
     portfolio = []
+    reconciliation = None
     if previous and latest_rows is not None and last:
-        _, portfolio = latest_portfolio(archive(ledger), last["series"], today)
+        folder = archive(ledger)
+        _, chart = latest_portfolio(folder, last["series"], today)
+        portfolio = [{"day": p["day"], "broker": p["broker"]} for p in chart]
+        reconciliation = reconcile_funding(
+            folder, chart, latest_rows, last, previous[1], today
+        )
         # Reconstruct independently, including days with an earlier intraday snapshot.
         chart_days = {p["day"] for p in portfolio}
         excluded = {
@@ -293,6 +305,8 @@ def broker_returns(accounts, ledger, today):
         estimates = reconstruct(ledger, previous[1], latest_rows, previous[2], excluded)
     return {
         "portfolio": portfolio,
+        "reconciliation": reconciliation,
+        "statements": statement_summary(ledger) if aliases else None,
         "estimates": estimates,
         "daily": daily_status(ledger) if aliases else None,
         "account": aliases[0] if aliases else None,
@@ -328,7 +342,14 @@ def portfolio_values(text, series):
             if isinstance(point["valuation"], bool):
                 raise ValueError("Invalid portfolio valuation.")
             value = cents(point["valuation"])
-            rows.append({"day": day, "broker": value})
+            row = {"day": day, "broker": value}
+            absolute = point.get("absolute_return")
+            if absolute is not None and not isinstance(absolute, bool):
+                try:
+                    row["implied"] = value - cents(absolute)
+                except BAD_DATA:
+                    pass
+            rows.append(row)
     except BAD_DATA as exc:
         raise ValueError(
             "Use the matching Scalable portfolio chart with timeframe max."
@@ -353,6 +374,93 @@ def latest_portfolio(folder, series, today):
     return None, []
 
 
+def reviewed_changes(folder, series, today):
+    """Only accept a review beside a matching full portfolio export."""
+    for path in sorted(
+        (folder / "Portfolio").glob("????-??-??T??????/Funding with statements.csv"),
+        reverse=True,
+    ):
+        try:
+            captured = datetime.strptime(path.parent.name, "%Y-%m-%dT%H%M%S").date()
+            if captured > today:
+                continue
+            chart = portfolio_values(path.with_name("max.json").read_text(), series)
+            days = {p["day"] for p in chart if "implied" in p}
+            evidence = {}
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                for row in csv.DictReader(stream):
+                    day = row["day"]
+                    change = cents(row["change_in_funding_gap_eur"])
+                    taxes = cents(row["distribution_tax_eur"]) + cents(
+                        row["sale_tax_eur"]
+                    )
+                    refunds = cents(row["refunds_eur"])
+                    interest = cents(row["reconstructed_interest_deduction_eur"])
+                    remaining = cents(row["unexplained_after_estimates_eur"])
+                    if (
+                        day not in days
+                        or day in evidence
+                        or change != taxes - refunds + interest + remaining
+                    ):
+                        raise ValueError("Check the funding review.")
+                    evidence[day] = (change, taxes, refunds, interest)
+            return captured.isoformat(), evidence
+        except (*BAD_DATA, csv.Error):
+            continue
+    return None, {}
+
+
+def reconcile_funding(folder, chart, rows, last, history, today):
+    """Compare cumulative posted flows with the broker's implied funding. Never post an adjustment."""
+    readings = [p for p in chart if p["day"] <= last["day"]]
+    if not readings or any("implied" not in p for p in readings):
+        return None
+    reviewed, evidence = reviewed_changes(folder, last["series"], today)
+    transfers = {
+        m.day.isoformat()
+        for m in history.values()
+        if m.side == "TRANSFER_OUT" and not m.cancelled
+    }
+    flows = Counter()
+    for row in rows:
+        flows[row[0].isoformat()] += net_funding(totals([row]))
+    pending = sorted(flows.items(), reverse=True)
+    posted = gap = 0
+    changes = []
+    for point in readings:
+        day = point["day"]
+        while pending and pending[-1][0] <= day:
+            posted += pending.pop()[1]
+        previous = gap
+        gap = posted - point["implied"]
+        change = gap - previous
+        if not change:
+            continue
+        known, taxes, refunds, interest = evidence.get(day, (None, 0, 0, 0))
+        if known != change:
+            taxes = refunds = interest = 0
+        changes.append(
+            {
+                "day": day,
+                "change": change,
+                "gap": gap,
+                "taxes": taxes,
+                "refunds": refunds,
+                "interest": interest,
+                "reviewed": known == change,
+                "transfer": day in transfers,
+                "remaining": change - taxes + refunds - interest,
+            }
+        )
+    return {
+        "through": readings[-1]["day"],
+        "reviewed": reviewed,
+        "posted": posted,
+        "implied": readings[-1]["implied"],
+        "changes": changes,
+    }
+
+
 def compare_history(report, path):
     """Compare only independently reconstructed dates with the broker's longest series."""
     if not report["points"]:
@@ -363,6 +471,7 @@ def compare_history(report, path):
     )
     estimates = {p["day"]: p for p in report["estimates"]["values"]}
     for row in rows:
+        row.pop("implied", None)
         point = estimates.get(row["day"])
         estimate = point["securities"] + point["cash"] if point else None
         row["estimate"] = estimate

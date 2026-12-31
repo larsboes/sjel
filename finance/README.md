@@ -1,6 +1,6 @@
 # Finance
 
-Use the local CLI to check statements before updating the yearly cash ledger. It runs on Python’s standard library. It places no orders. Two commands read from an institution: the [FinTS fetch](#fetch-from-the-bank-fints) and the [Scalable fetch](#fetch-from-scalable).
+Use the local CLI to check statements before updating the yearly cash ledger. It runs on Python’s standard library. It places no orders. The [FinTS fetch](#fetch-from-the-bank-fints), [Scalable fetch](#fetch-from-scalable) and [daily job](#daily-snapshots-and-historical-prices) read from institutions.
 
 Run the examples from the Sjel root. Keep original statements, private rules and investment policies outside the repo. JSON previews contain transaction details. Do not send them to hosted services. A hosted agent reads everything a command prints, so let it print totals and percentages only. The investing skill has the filters.
 
@@ -271,6 +271,37 @@ Long histories can contain weekly or monthly intervals. Their dates mark the end
 A missing close, negative units or a matched transfer in progress leaves a gap.
 Corporate actions, price adjustments and booking times can affect estimates. Compare them with statements.
 Only measured snapshots supply the [gain comparison](#broker-funding-and-investment-gain).
+
+### Scalable statements
+
+The [daily job](#daily-snapshots-and-historical-prices) can also collect new broker statements.
+This needs Interceptor in Safari, a signed-in Scalable mailbox in German and Safari downloads in `~/Downloads`.
+Downloading a statement can mark it as read. The job never signs in or approves prompts.
+
+1. Enable the daily job above. Run `./finance/finance broker-daily --enable-statements` in your own terminal.
+2. Enter the recipient line from a statement. The private setting stores its hash and the start date.
+3. Check **Investments → Scalable portfolio → Statements and funding** after the next hourly run.
+   Move `~/.config/sjel/finance-statements` away to pause collection.
+
+The [collector](broker_statements.py) reads new deliveries from the start date with a week of overlap.
+It uses the download controls for recognized account, tax, interest and securities transfer documents.
+It skips overnight savings and individual trade confirmations. It stops after one successful check per Berlin day.
+A missing Safari connection can retry next hour. A stale broker quote does not block the mailbox.
+
+The job keeps the download and files a copy by issue date in the Finance year’s `Statements/Scalable` folder.
+It checks the issuer, recipient, type and date. Identical PDFs share one archive copy. Corrections get separate files.
+If a download is uncertain, check the mailbox and Downloads before running `./finance/finance broker-daily --retry-statements`.
+That command can repeat a download. It leaves valuations and the ledger alone.
+
+### Funding review
+
+`broker-returns --json` compares posted net funding with the portfolio valuation less absolute return through the last common coverage date.
+It uses the latest matching `Funding with statements.csv` beside a full `max.json` in the private portfolio archive.
+The [reader](broker_returns.py) requires a matching account, portfolio, date and change in cents.
+It checks that taxes less refunds, estimated interest deductions and unexplained amounts add up.
+New or revised differences stay open until reviewed. A downloaded PDF supplies no automatic tax classification.
+The web report includes numeric changes, review flags, PDF counts, dates and collection status.
+PDFs, mailbox rows, recipient hashes, paths and free-text findings stay on the Mac or in the private document archive.
 
 ### Compare reconstructed balances with Scalable
 

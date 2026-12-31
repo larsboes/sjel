@@ -19,7 +19,9 @@ test('funding and investment gain explain the full change including uninvested c
 	const report = { account: 'fund', ready: true, rejected_days: [], points, books: [], estimates: null, daily: null };
 	const input = { schema_version: 1, generated: '2030-02-02' };
 	expect(finance(input, '').broker_returns).toBeNull();
-	expect(finance({ ...input, broker_returns: report }, '').broker_returns).toEqual({ ...report, portfolio: [] });
+	expect(finance({ ...input, broker_returns: report }, '').broker_returns).toEqual({
+		...report, portfolio: [], statements: null, reconciliation: null
+	});
 	expect(period(points, 0, 1)).toMatchObject({
 		deposits: 4000, withdrawals: 1000, overnight: -500, net: 2500, change: 2900, gain: 400, cashChange: -400
 	});
@@ -28,9 +30,26 @@ test('funding and investment gain explain the full change including uninvested c
 	expect(period([{ ...start, gain: null }], -1, 0)?.gain).toBeNull();
 });
 
+test('statement metadata stays separate from funding and excludes mailbox details', () => {
+	const statements = { count: 2, state: 'login', latest: null, checked: null, attempt: '2030-02-02' };
+	const row = { day: start.day, change: -9, gap: -9, interest: 0, taxes: 0, refunds: 0,
+		remaining: -9, reviewed: true, transfer: true };
+	const input = { schema_version: 1, generated: '2030-02-02', broker_returns: {
+		account: 'fund', ready: true, rejected_days: [], points, books: [],
+		statements: { ...statements, recipient: 'private' },
+		reconciliation: { posted: 10000, implied: 10009, through: end.day, reviewed: end.day,
+			changes: [{ ...row, finding: 'private' }] }
+	} };
+	const report = finance(input, '').broker_returns!;
+	expect(report.statements).toEqual(statements);
+	expect(report.reconciliation?.changes).toEqual([row]);
+	expect(period(report.points, 0, 1)?.gain).toBe(400);
+});
+
 test('an estimate never replaces a measured point or mixes different portfolios', () => {
 	const report = {
 		account: 'fund', ready: true, rejected_days: [], books: [], daily: null, portfolio: [],
+		reconciliation: null, statements: null,
 		points: [{ ...start, day: '2029-01-01', series: 'other' }, ...points],
 		estimates: { priced: 1, instruments: 1, missing_months: [], values: [
 			{ day: start.day, cash: 0, securities: 1, possible_basis: null, verified_adjustments: [] },

@@ -15,6 +15,7 @@ from broker_returns import (
     reading,
     series_id,
 )
+from broker_statements import configure, sync_statements
 from ledger_store import records_dir
 from networth import latest_snapshot, snapshots
 from price_history import (
@@ -208,11 +209,28 @@ def cmd_broker_daily(args):
     _, sources = accounts_file.load(accounts)
     if "scalable" not in sources:
         raise ValueError("Configure a Scalable account before scheduling snapshots.")
-    status = daily(ledger, datetime.now(BERLIN))
+    now = datetime.now(BERLIN)
+    statements = "off"
+    if args.enable_statements or args.retry_statements:
+        if args.accounts or args.ledger_dir or args.json:
+            raise ValueError("Use the default ledger in an interactive terminal.")
+        if args.enable_statements:
+            configure(now.date())
+            print("The daily job will collect new Scalable statements.")
+            return 0
+        state = sync_statements(ledger, now, write, retry=True)
+        print(f"Scalable statements: {state}")
+        return 0 if state == "saved" else 1
+    if not args.accounts and not args.ledger_dir:
+        statements = sync_statements(ledger, now, write)
+    status = daily(ledger, now)
+    status["statements"] = statements
     if args.json:
         print(json.dumps(status))
     elif status["state"] == "login":
         print("Run sc login --local-read-only in your terminal.")
     else:
         print(f"Daily broker capture: {status['state']}")
+    if not args.json and statements != "off":
+        print(f"Scalable statements: {statements}")
     return 0 if status["state"] in ("saved", "busy") else 1

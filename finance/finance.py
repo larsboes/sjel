@@ -748,7 +748,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_daily = sub.add_parser(
         "broker-daily",
         parents=[sub_common],
-        help="Save one Scalable snapshot per Berlin day and fill missing EUR price histories",
+        help="Save a daily Scalable snapshot, fill prices and collect opted-in Safari statements",
+    )
+    statement_options = p_daily.add_mutually_exclusive_group()
+    statement_options.add_argument(
+        "--enable-statements",
+        action="store_true",
+        help="Set up automatic Scalable downloads in Safari. Downloads may mark documents as read.",
+    )
+    statement_options.add_argument(
+        "--retry-statements",
+        action="store_true",
+        help="Retry an interrupted mailbox check after inspecting Downloads. A PDF may download again.",
     )
     p_broker_returns = sub.add_parser(
         "broker-returns",

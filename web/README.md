@@ -93,6 +93,10 @@ Expand a source, year and month to see the recorded activity. Ledger activity al
 On dates without a broker value, the chart uses a saved snapshot, then a [reconstructed value](../finance/README.md#daily-snapshots-and-historical-prices).
 Choose a year and move the slider to inspect a date. **Compare estimates** shows same-day differences and possible explanations.
 Expand **Verified share adjustments** to inspect the original and corrected estimates. Differences use the corrected value.
+Open **Statements and funding** for the [funding review](../finance/README.md#funding-review) and the last completed mailbox check.
+Choose a year to filter changes. Select a change to see that day on the chart.
+Amounts matched to taxes and refunds stay collapsed. Estimates and unexplained changes appear separately.
+The [Mac collector](../finance/README.md#scalable-statements) keeps the PDFs private.
 The next broker reading provides timing context only. Estimates never enter plan comparisons.
 Expand **All securities accounts** for the separate history excluding cash.
 The scheduled `--refresh` run without an explicit URL collects a daily balance when `~/.config/sjel/finance-daily` exists.

@@ -21,6 +21,15 @@ export const sample = {
 			{ day: '2026-11-28', broker: 3495000 }
 		],
 		daily: { day: '2026-12-28', stage: 'prices', state: 'saved' },
+		statements: { count: 6, latest: '2026-12-02', state: 'saved', checked: '2026-12-28', attempt: '2026-12-28' },
+		reconciliation: {
+			through: '2026-11-28', reviewed: '2026-12-12', posted: 3000000, implied: 2999750,
+			changes: [
+				{ day: '2026-11-06', change: 300, gap: 300, taxes: 350, refunds: 50, interest: 0, remaining: 0, reviewed: true, transfer: false },
+				{ day: '2026-11-13', change: 75, gap: 375, taxes: 0, refunds: 0, interest: 75, remaining: 0, reviewed: true, transfer: false },
+				{ day: '2026-11-28', change: -125, gap: 250, taxes: 0, refunds: 0, interest: 0, remaining: -125, reviewed: true, transfer: true }
+			]
+		},
 		estimates: {
 			instruments: 2, priced: 2, missing_months: [],
 			values: [
