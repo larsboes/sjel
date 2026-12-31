@@ -210,6 +210,12 @@ def _detail(positions, owners, securities):
     }
 
 
+def securities_gaps(report):
+    """Why the securities of a report are old or incomplete. Empty when they are neither."""
+    own = {row["id"] for row in report["accounts"] if row["kind"] == "securities"}
+    return [gap["text"] for gap in report["gaps"] if gap["account"] in own]
+
+
 def _securities(accounts, positions, value):
     """One line for the history: what the securities are worth and what the held units cost."""
     own = [row for row in accounts if row["kind"] == "securities"]

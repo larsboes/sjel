@@ -29,6 +29,7 @@ STALE_DAYS = 4  # a weekend and one holiday
 AVERAGE_WEEKS = 20
 AVERAGES = (10, 20, 40)
 STEP_STATES = ("proposed", "decided", "done")
+PERCENTS = ("limit_pct", "band_pp")
 SETTLED = {"SETTLED", "FILLED"}
 BREW = "/opt/homebrew/bin"
 
@@ -43,6 +44,13 @@ class Market:
     def __init__(self, folder, now, runner=subprocess.run):
         self.folder, self.now, self.runner = folder, now, runner
         self.gaps = set()
+
+    def candles_read_on(self, isin):
+        """The day on which the weekly prices were read. Later weeks are not in them."""
+        path = self.folder / f"candles-{isin}-one_year.json"
+        if not path.is_file():
+            return self.now.date()
+        return datetime.fromtimestamp(path.stat().st_mtime, UTC).date()
 
     def _read(self, name, command, *args):
         path = self.folder / f"{name}.json"
@@ -93,6 +101,16 @@ class Market:
                     return None
                 return Decimal(str(quote["mid_price"])), quote["timestamp_utc"]
         return None
+
+
+def percent_rule(config, name):
+    """The largest share of a company, or the largest distance of a class from its target."""
+    if name not in config:
+        return None
+    value = _number(config[name], name)
+    if value > 100:
+        raise ValueError(f"{name} must not exceed 100.")
+    return value
 
 
 def _load_steps(entries, label):
@@ -161,6 +179,7 @@ def _money_rules(config, worth):
         have = known[account]["value_eur"]
         return target, {
             "account": known[account]["name"],
+            "stale": known[account]["stale"],
             "target_eur": _money(target),
             "have_eur": have,
             "missing_eur": None
@@ -281,12 +300,31 @@ def _chart(position, market, first_trade, terms):
     }  # fmt: skip
 
 
-def _step(step, price, unit, cost, terms, week_close):
+def _passed(step, price):
+    return price >= step["price"] if step["when"] == "above" else price <= step["price"]
+
+
+def _since(step, weeks):
+    """The first of the newest weeks in a row past the step, and whether older weeks are unknown."""
+    first = None
+    for week in reversed(weeks):
+        if not _passed(step, week["close"]):
+            return first, False
+        first = week["start"]
+    return first, first is not None
+
+
+def _step(step, price, price_on, unit, cost, terms, done, running):
+    """`done` are the finished weeks, and `running` is the start of the current one."""
     # A close decides a fall, so one bad hour does not trigger it.
-    seen = price if step["when"] == "above" else week_close
-    reached = None
-    if seen is not None:
-        reached = seen >= step["price"] if step["when"] == "above" else seen <= step["price"]  # fmt: skip
+    above = step["when"] == "above"
+    seen = price if above else done[-1]["close"] if done else None
+    seen_on = price_on if above else done[-1]["end"] if done else None
+    reached = None if seen is None else _passed(step, seen)
+    since, open_start = None, False
+    if reached:
+        live = [{"start": running, "close": price}] if above and running else []
+        since, open_start = _since(step, [*done, *live])
     sale = step["price"]
     if terms:
         sale = None
@@ -306,6 +344,11 @@ def _step(step, price, unit, cost, terms, week_close):
         else _money(proceeds - cost * step["quantity"]),
         "state": step["state"],
         "reached": reached if step["state"] != "done" else None,
+        # The price that decides, its day, and the first week in a row past the step.
+        "seen_eur": _money(seen),
+        "seen_on": seen_on,
+        "since": since,
+        "since_or_earlier": open_start,
         "note": step["note"],
     }  # fmt: skip
 
@@ -325,10 +368,14 @@ def _position(
         unit = quote[0] if quote else None
     else:
         unit = price
-    # The running week has no close yet.
-    done = [row for row in market.candles(position["chart_isin"], "one_year") if row["end"] < today.isoformat()]  # fmt: skip
+    # The running week has no close yet. In old prices, neither has the week in which they were read.
+    weeks = market.candles(position["chart_isin"], "one_year")
+    read_on = min(today, market.candles_read_on(position["chart_isin"])).isoformat()
+    done = [row for row in weeks if row["end"] < read_on]
+    running = weeks[len(done)]["start"] if len(done) < len(weeks) else None
+    price_at = chart["price_at"]
     steps = [
-        _step(step, price, unit, cost, terms, done[-1]["close"] if done else None)
+        _step(step, price, price_at and price_at[:10], unit, cost, terms, done, running)
         for step in position["steps"]
     ]
     exposure = Decimal(company["exposure_eur"]) if company else None
@@ -370,20 +417,15 @@ def guide(guide_path, accounts_path, ledger_dir, today, market):
     report = {
         "as_of": today.isoformat(),
         "limit_pct": None,
+        "band_pp": None,
         "money": None,
         "positions": [],
     }
     if not guide_path.exists():
         return report | {"gaps": [{"text": f"No rules file. Create {guide_path}."}]}
     config = tomllib.loads(guide_path.read_text(encoding="utf-8"), parse_float=Decimal)
-    _fields(
-        config, {"limit_pct", "reserve", "keep", "pending", "positions"}, set(), "Guide"
-    )
-    limit = None
-    if "limit_pct" in config:
-        limit = _number(config["limit_pct"], "limit_pct")
-        if limit > 100:
-            raise ValueError("limit_pct must not exceed 100.")
+    _fields(config, {*PERCENTS, "reserve", "keep", "pending", "positions"}, set(), "Guide")  # fmt: skip
+    limit, band = (percent_rule(config, name) for name in PERCENTS)
     positions = _load_positions(config.get("positions", []))
     accounts, _ = accounts_file.load(accounts_path)
     derivatives = _load_derivatives(accounts.get("derivatives", []), today)
@@ -435,6 +477,7 @@ def guide(guide_path, accounts_path, ledger_dir, today, market):
             gaps.append(f"{row['name']}: not in the newest Scalable snapshot.")
     return report | {
         "limit_pct": None if limit is None else str(limit),
+        "band_pp": None if band is None else str(band),
         "money": _money_rules(config, net_worth(accounts_path, ledger_dir, today)),
         "over_limit": [
             {"company": row["name"], "exposure_pct": row["exposure_pct"]}
@@ -494,16 +537,22 @@ def render(report, paint):
     return "\n".join(out)
 
 
-def cmd_guide(args):
-    ledger_dir, accounts = accounts_file.paths(args)
-    path = (
-        Path(args.guide).expanduser() if args.guide else accounts.parent / "guide.toml"
-    )
+def guide_file(args, accounts):
+    path = Path(args.guide).expanduser() if args.guide else accounts.parent / "guide.toml"  # fmt: skip
+    return path.resolve()
+
+
+def live_market():
     # An app that the Finder starts has no Homebrew folder in PATH.
     if not shutil.which("sc"):
         os.environ["PATH"] = f"{os.environ.get('PATH', '')}:{BREW}"
-    market = Market(cache_dir(), datetime.now(UTC))
-    report = guide(path.resolve(), accounts, ledger_dir, date.today(), market)
+    return Market(cache_dir(), datetime.now(UTC))
+
+
+def cmd_guide(args):
+    ledger_dir, accounts = accounts_file.paths(args)
+    path = guide_file(args, accounts)
+    report = guide(path, accounts, ledger_dir, date.today(), live_market())
     if getattr(args, "json", False):
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

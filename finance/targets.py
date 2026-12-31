@@ -107,6 +107,24 @@ def _classes(held, targets, total):
     return rows
 
 
+def all_classed(report):
+    """Whether each euro of the securities has a class. Only then are the shares complete."""
+    classed = sum((Decimal(row["value_eur"]) for row in report["classes"]), ZERO)
+    return classed > 0 and classed == Decimal(report["securities_eur"])
+
+
+def shares_after(classes, changes):
+    """The share of each class after these euros come in or go out. Nothing without a value left."""
+    values = {
+        row["name"]: Decimal(row["value_eur"]) + changes.get(row["name"], ZERO)
+        for row in classes
+    }
+    total = sum(values.values(), ZERO)
+    if total <= 0:
+        return {}
+    return {name: _points(value * 100 / total) for name, value in values.items()}
+
+
 def _currencies(held, total):
     values = {}
     for row in held:
@@ -132,10 +150,11 @@ def _cost(held, total):
     }  # fmt: skip
 
 
-def targets(accounts_path, ledger_dir, today):
+def targets(accounts_path, ledger_dir, today, worth=None):
+    """`worth` is the detailed report of `net_worth`, when the caller already has it."""
     config, _ = accounts_file.load(accounts_path)
     known = load_instruments(config.get("instruments", []))
-    worth = net_worth(accounts_path, ledger_dir, today, detail=True)
+    worth = worth or net_worth(accounts_path, ledger_dir, today, detail=True)
     report = risk(accounts_path, ledger_dir, today, worth)
     total = Decimal(report["securities_eur"])
     held = [

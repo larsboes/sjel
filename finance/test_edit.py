@@ -234,7 +234,7 @@ class EditTest(unittest.TestCase):
 
     def test_values(self):
         report = self.values()
-        self.assertEqual(report["rules"], {"limit_pct": "15", "reserve_eur": "10000.00", "keep_eur": "1000.00"})  # fmt: skip
+        self.assertEqual(report["rules"], {"limit_pct": "15", "band_pp": None, "reserve_eur": "10000.00", "keep_eur": "1000.00"})  # fmt: skip
         self.assertEqual(report["pending"][1], {"index": 1, "name": "Train", "amount_eur": "45.50"})  # fmt: skip
         self.assertEqual(
             report["steps"][1],
@@ -329,6 +329,12 @@ class EditTest(unittest.TestCase):
         ):
             with self.subTest(op):
                 self.refused(message, op)
+
+    def test_the_band_around_the_targets(self):
+        self.refused("exceed 100", {"op": "rules", "band_pp": "101"})
+        self.apply({"op": "rules", "band_pp": "7.5"})
+        self.assertEqual(self.values()["rules"]["band_pp"], "7.5")
+        self.assertIn("band_pp = 7.5", self.read("guide.toml"))
 
     def test_an_unsafe_layout_is_refused(self):
         self.write("guide.toml", 'reserve = { eur = 1, account = "a" }\npending = [{ name = "x", eur = 1 }]\n')  # fmt: skip

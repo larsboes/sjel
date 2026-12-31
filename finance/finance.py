@@ -36,13 +36,16 @@ from overview import cmd_overview
 from performance import cmd_performance
 from flows import cmd_flows
 from guide import cmd_guide
+from month_plan import cmd_month_plan
 from plan import cmd_plan
 from planning import compute_contribution_plan
 from policy import allocation_blockers, cmd_policy_check, load_policy
 from projection import cmd_project
 from risk import cmd_risk
 from rules import RulesConfig, classify_row, load_rules_config
+from rules_check import cmd_rules_check
 from sale_plan import cmd_sale_plan
+from sale_steps import cmd_sale_steps
 from scalable import cmd_scalable
 from scalable_fetch import cmd_scalable_fetch
 from sources import cmd_sources
@@ -742,8 +745,24 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Show the investment rules with live prices and planned price steps",
     )
-    p_guide.add_argument(
-        "--guide", help="Rules file (default: guide.toml beside the accounts file)"
+    p_check = sub.add_parser(
+        "rules-check",
+        parents=[sub_common],
+        help="Compare the present figures with each rule of the owner. Prints company names",
+    )
+    for command in (p_guide, p_check):
+        command.add_argument(
+            "--guide", help="Rules file (default: guide.toml beside the accounts file)"
+        )
+    p_month = sub.add_parser(
+        "month-plan",
+        parents=[sub_common],
+        help="Spread the monthly amount of a complete policy by its target weights",
+    )
+    p_steps = sub.add_parser(
+        "sale-steps",
+        parents=[sub_common],
+        help="Estimate tax and mix after selling a part of each position of the sale plan",
     )
     p_daily = sub.add_parser(
         "broker-daily",
@@ -809,6 +828,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     own_files = (p_net, p_year, p_returns, p_risk, p_plan, p_guide, p_flows, p_policy)
     own_files += (p_targets, p_sources, p_history, p_broker_returns, p_daily)
+    own_files += (p_check, p_month, p_steps)
     for command in own_files:
         command.add_argument(
             "--ledger-dir",
@@ -994,6 +1014,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "risk": cmd_risk,
         "plan": cmd_plan,
         "guide": cmd_guide,
+        "rules-check": cmd_rules_check,
+        "month-plan": cmd_month_plan,
+        "sale-steps": cmd_sale_steps,
         "flows": cmd_flows,
         "broker-returns": cmd_broker_returns,
         "broker-daily": cmd_broker_daily,

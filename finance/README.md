@@ -579,6 +579,7 @@ order_eur = 600
 
 [[positions]]
 id = "ACME"
+isin = "XX0000000001"       # optional, for sale-steps
 institution = "A"
 pot = "stock"               # direct shares. Everything else is "other"
 price_eur = 150
@@ -872,6 +873,7 @@ cons = ["Monthly fee"]
 
 ```toml
 limit_pct = 15                  # largest share of securities per company, with leverage
+band_pp = 5                     # optional: how far a class may be from its target, in percentage points
 
 [reserve]                       # emergency money
 eur = 10000
@@ -902,9 +904,66 @@ state = "proposed"              # proposed, decided or done
 
 - Free to invest is cash and savings, minus the reserve, minus the larger of `keep` and the open card bills.
 - An "above" step is reached at the current price. A "below" step needs the last finished week to close at or under it.
+- A reached step carries `since`, the first of the newest weeks in a row that closed past it. The saved weekly prices go back one year.
 - A certificate's future price follows the distance between share price and strike from [`risk`](#risk). It ignores spread and financing cost.
 - Quantity, cost and trades come from the newest [`scalable-fetch`](#fetch-from-scalable) snapshot. Prices come from `sc`. The share of securities uses the snapshot's values.
 - Prices stay in `~/Library/Caches/Sjel/finance` for `CACHE_MINUTES`. If `sc` fails, the last prices show with a gap line.
+
+## Rules check
+
+```sh
+./finance/finance rules-check
+./finance/finance rules-check --json
+```
+
+[`rules-check`](rules_check.py) compares the present figures with each rule that you wrote. It recommends nothing and never writes. What needs a look comes first.
+
+| Rule | Set in | Needs a look |
+|---|---|---|
+| A class near its target | `[targets]` in `policy.toml` and `band_pp` in `guide.toml` | The difference is larger than `band_pp` |
+| Price step | `[[positions.steps]]` in `guide.toml` | The [guide](#guide) reports it as reached |
+| Share of one company | `limit_pct` in `guide.toml` | The [exposure](#risk) is above the limit |
+| Reserve and money for card bills | `[reserve]` and `[keep]` in `guide.toml` | The account holds less |
+| Review date | `review_by` in `policy.toml` | The date has passed. **Soon** starts `NEAR_REVIEW_DAYS` days before |
+| Exemption order of one bank | `[[tax]]` in `accounts.toml` | It is used up. **Soon** starts at `NEAR_ORDER_PCT` percent |
+| All exemption orders | `allowance_eur` in `accounts.toml` | They exceed the allowance |
+
+- A value exactly at the limit still holds. A price step is reached at its exact price. Percentages compare as shown, with one decimal.
+- **Cannot say:** old, missing or incomplete data never counts as within a rule. The row keeps its value and names the reason.
+  Accounts and exemption orders are old after `STALE_DAYS` days in [overview.py](overview.py), and prices after `STALE_DAYS` in [guide.py](guide.py).
+- **Not set:** a rule that you did not write gets no verdict. It is listed once with the place to set it.
+- **Since when** is known for a price step, from the weekly prices, and for the review date. No report records it for the other rules.
+- [`edit`](#edit) changes the limit, the band, the reserve, the money for bills, the target weights and the values of a price step.
+
+## This month's money
+
+```sh
+./finance/finance month-plan
+./finance/finance month-plan --json
+```
+
+[`month-plan`](month_plan.py) spreads `monthly_contribution` by your target weights, so that the mix comes closer without a sale. The planner of [`allocate`](#investment-scenarios) calculates. It never writes and places no order.
+
+- Without a complete [policy](#investment-scenarios), it lists the missing decisions and names no amount.
+- It also names no amount while a depot is missing or old, a security has no class, a class is not in the targets, or `custodians` does not match the depots. The name of a depot is its `institution`, or else its `name`.
+- The reserve comes first. It is the `cash_reserve` that you typed in the policy, not the balance of an account.
+- `allocate` also asks for a position statement and a budget check. This report has neither and says so. Use `allocate` for a checked result.
+
+## Sale steps
+
+```sh
+./finance/finance sale-steps
+./finance/finance sale-steps --json
+```
+
+[`sale-steps`](sale_steps.py) estimates what a sale of 25, 50 or 100 percent would mean today for each position of your [sale plan](#sale-plan): proceeds, gain, tax and the mix afterwards. It never writes and suggests no sale. `sale-plan` calculates.
+
+- Add `isin` to a position of the sale plan. The value and gain then come from the newest [`networth`](#net-worth) data. A typed price does not count.
+- The lots must match the cost of the holding within `COST_TOLERANCE`. Without lots, only a whole sale has an estimate.
+- The order, its use and the loss balances come from the `[[tax]]` entry of this year in the accounts file. An unknown loss balance counts as 0.
+- `pot`, `exempt_pct` and `church_tax_pct` come from the sale plan.
+- Each position counts alone. Other sales this year, fees, spreads and the advance lump sum are not in it.
+- When something is missing or old, the position says why and has no figures.
 
 ## Flows
 
@@ -929,7 +988,7 @@ state = "proposed"              # proposed, decided or done
 ```json
 {"changes": [
   {"op": "category", "id": "example-id", "category": "expenses:food:groceries", "scope": "merchant"},
-  {"op": "rules", "reserve_eur": "9000"},
+  {"op": "rules", "reserve_eur": "9000", "band_pp": "5"},
   {"op": "pending_add", "name": "Train tickets", "amount_eur": "120.00"},
   {"op": "pending_remove", "index": 0, "name": "Shoes"},
   {"op": "step", "position": 0, "step": 0, "state": "decided"},
@@ -1116,4 +1175,4 @@ uv run --offline --no-project python -B -m unittest discover -s finance
 | [trade_republic_pdf.py](trade_republic_pdf.py) | Trade Republic statement PDF reader |
 | [scalable_fetch.py](scalable_fetch.py) | `scalable-fetch`: snapshots through the `sc` CLI |
 
-Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `broker_returns.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.
+Other modules own one report each: `policy.py`, `holdings.py`, `planning.py`, `broker_returns.py`, `performance.py`, `projection.py`, `tax_review.py`, `sale_plan.py`, `networth.py`, `worth_history.py`, `targets.py`, `sources.py`, `tax_year.py`, `tax_returns.py`, `risk.py`, `plan.py`, `guide.py`, `rules_check.py`, `month_plan.py`, `sale_steps.py`, `flows.py`, `scalable.py`, `cash_checks.py`, `coverage_report.py`.

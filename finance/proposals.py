@@ -16,7 +16,8 @@ from pathlib import Path
 import accounts_file
 import changes
 from accounts_file import text
-from edit import guide_file, prepare
+from edit import prepare
+from guide import guide_file
 from networth import net_worth
 from policy import FILE as POLICY_FILE
 from sale_plan import _fields

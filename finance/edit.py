@@ -18,7 +18,13 @@ import accounts_file
 import changes
 from accounts_file import tables, text
 from categorize import _direction, _matches, _uncategorized, fold, key_regex, tokens
-from guide import STEP_STATES, _load_positions
+from guide import (
+    PERCENTS,
+    STEP_STATES,
+    _load_positions,
+    guide_file,
+    percent_rule,
+)
 from importers import BankRow
 from ledger_store import load_vault_ledger, replace_files, save_years
 from networth import _read_account
@@ -462,8 +468,8 @@ def _check_guide(data):
         if key in data:
             _fields(data[key], {"eur", "account"}, {"eur", "account"}, key.capitalize())
             _number(data[key]["eur"], f"{key.capitalize()}: eur")
-    if "limit_pct" in data and _number(data["limit_pct"], "limit_pct") > 100:
-        raise ValueError("limit_pct must not exceed 100.")
+    for name in PERCENTS:
+        percent_rule(data, name)
     for number, entry in enumerate(tables(data.get("pending", []), "pending"), 1):
         label = f"Pending {number}"
         _fields(entry, {"name", "eur"}, {"name", "eur"}, label)
@@ -477,9 +483,11 @@ def values(guide_path, accounts_path):
     if guide_path.exists():
         data = TomlFile(guide_path).data
         positions = _check_guide(data)
-        limit = data.get("limit_pct")
         report["rules"] = {
-            "limit_pct": None if limit is None else _plain(Decimal(limit)),
+            **{
+                name: _plain(Decimal(data[name])) if name in data else None
+                for name in PERCENTS
+            },
             "reserve_eur": _eur(data["reserve"]["eur"]) if "reserve" in data else None,
             "keep_eur": _eur(data["keep"]["eur"]) if "keep" in data else None,
         }
@@ -570,19 +578,20 @@ class Batch:
         )
 
     def rules(self, op):
-        keys = {"limit_pct", "reserve_eur", "keep_eur"}
+        keys = {*PERCENTS, "reserve_eur", "keep_eur"}
         _fields(op, {"op"} | keys, set(), "rules")
         if not keys & set(op):
             raise ValueError("rules: supply at least one value.")
-        if "limit_pct" in op:
-            limit = _amount(op["limit_pct"], "limit_pct")
-            if limit > 100:
-                raise ValueError("limit_pct must not exceed 100.")
+        for name in PERCENTS:
+            if name not in op:
+                continue
+            value = percent_rule({name: _amount(op[name], name)}, name)
             expected = deepcopy(self.guide.data)
-            old = expected.get("limit_pct")
-            self.show("Limit per company", None if old is None else _plain(Decimal(old)), _plain(limit), "pct")  # fmt: skip
-            expected["limit_pct"] = limit
-            self.guide.set({"limit_pct": limit}, expected)
+            old = expected.get(name)
+            label = {"limit_pct": "Limit per company", "band_pp": "Distance from a target"}[name]  # fmt: skip
+            self.show(label, None if old is None else _plain(Decimal(old)), _plain(value), "pct")  # fmt: skip
+            expected[name] = value
+            self.guide.set({name: value}, expected)
         for name in ("reserve", "keep"):
             if f"{name}_eur" not in op:
                 continue
@@ -833,11 +842,6 @@ def apply(request, ledger_dir, accounts_path, guide_path, today):
     return prepare(
         request["changes"], ledger_dir, accounts_path, guide_path, today
     ).write()
-
-
-def guide_file(args, accounts):
-    guide = Path(args.guide).expanduser() if args.guide else accounts.parent / "guide.toml"  # fmt: skip
-    return guide.resolve()
 
 
 # --- Command -------------------------------------------------------------------------------

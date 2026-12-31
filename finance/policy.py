@@ -133,6 +133,21 @@ def _custodians(policy):
     return {n.strip().casefold() for n in names if n.strip()}
 
 
+def custodian_blockers(policy, brokers):
+    """Where the institutions of the holdings and of the policy differ."""
+    expected = _custodians(policy)
+    if not expected:
+        return []
+    held = {name.strip().casefold() for name in brokers}
+    return [
+        *(f"No holdings from custodian {name}." for name in sorted(expected - held)),
+        *(
+            f"Holdings from {name or 'an unnamed broker'}, which custodians omits."
+            for name in sorted(held - expected)
+        ),
+    ]
+
+
 def allocation_blockers(policy, holdings, position_check, budget_check):
     """Every reason to withhold order amounts."""
     day = today()
@@ -151,15 +166,7 @@ def allocation_blockers(policy, holdings, position_check, budget_check):
         blockers.append(
             "The budget is not checked. Supply --statements, --from and --to."
         )
-    if expected := _custodians(policy):
-        held = {h.broker.strip().casefold() for h in holdings}
-        for name in sorted(expected - held):
-            blockers.append(f"No holdings from custodian {name}.")
-        for name in sorted(held - expected):
-            blockers.append(
-                f"Holdings from {name or 'an unnamed broker'}, which custodians omits."
-            )
-    return blockers
+    return blockers + custodian_blockers(policy, {h.broker for h in holdings})
 
 
 def _decided(policy):

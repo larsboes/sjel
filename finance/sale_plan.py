@@ -26,6 +26,7 @@ POSITION = {
     "lots",
     "value_eur",
     "gain_eur",
+    "isin",  # only sale-steps uses it, to find the holding
 }
 
 
@@ -162,7 +163,7 @@ def _sale(position, units, name):
 
 
 def run_scenario(years, positions, sales, allowance, rate):
-    gains, sold, proceeds, moved = {}, set(), ZERO, []
+    gains, sold, proceeds, gained, moved = {}, set(), ZERO, ZERO, []
     for sale in sales:
         if not isinstance(sale, list) or len(sale) != 4:
             raise ValueError("Each sale needs an id, units, a year and an institution.")
@@ -179,6 +180,7 @@ def run_scenario(years, positions, sales, allowance, rate):
             moved.append(name)
         value, gain = _sale(position, units, name)
         proceeds += value
+        gained += gain
         key = institution, year, position["pot"]
         gains[key] = gains.get(key, ZERO) + gain * position["taxable"]
 
@@ -207,6 +209,7 @@ def run_scenario(years, positions, sales, allowance, rate):
         final += max(base - allowance, ZERO) * rate
     return {
         "proceeds": proceeds,
+        "gain": gained,  # before partial exemption, losses and the order
         "withheld": sum((row["tax"] for row in results), ZERO),
         "after_return": final,
         "transfer_first": moved,
