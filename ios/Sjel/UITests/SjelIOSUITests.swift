@@ -394,9 +394,9 @@ final class SjelIOSUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Split into Items"].disappears(within: 5))
         capture("review-after-split")
 
-        let save = app.buttons["capture.saveAll"]
-        XCTAssertTrue(save.appears(within: 10))
-        XCTAssertEqual(save.label, "Save All 10")
+        // The button counts only the photos that Sjel has looked at, so the parts of the shelf join one by one.
+        let save = app.buttons["Save All 10"]
+        XCTAssertTrue(save.appears(within: 10), "Expected 6 photos and 4 parts, not \(app.buttons["capture.saveAll"].label)")
         save.tap()
         let notice = app.descendants(matching: .any)["capture.notice"].firstMatch
         XCTAssertTrue(notice.appears(within: 20))
