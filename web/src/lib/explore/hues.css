@@ -36,6 +36,9 @@
 .hues [data-area='Projects'] {
 	--hue: light-dark(#0c819f, #70d3f5);
 }
+.hues [data-area='Templates'] {
+	--hue: light-dark(#8f5f9f, #deb2ef);
+}
 .hues [data-area='Devices'] {
 	--hue: light-dark(#687686, #bbc9d8);
 }

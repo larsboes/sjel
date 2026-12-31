@@ -15,6 +15,8 @@ export type ExploreNode = {
 	findings?: number;
 	urgent?: boolean;
 	group?: string;
+	/** Names in the list of templates that the inventory does not have. */
+	unknown?: string[];
 	/** What a place is for: somewhere to sleep, or the own home. The map gives these their own layer. */
 	use?: 'stay' | 'home';
 	/** The choices and days that the actions of the record read. Without it the record offers none. */
@@ -25,6 +27,8 @@ export type ExploreLink = {
 	to: string;
 	relation: Relation;
 	label: string;
+	/** What is installed there. More than one version of a package is a list with commas. */
+	version?: string;
 	day?: string;
 	order?: number;
 	inferred?: boolean;

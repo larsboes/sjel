@@ -21,6 +21,7 @@
 		scan: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M4 12h16',
 		film: 'M3 5h18v14H3zM7 5v14m10-14v14M3 10h4m10 0h4M3 14h4m10 0h4',
 		package: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 5l9 5',
+		template: 'M8 8h12v12H8zM4 15V4h11',
 		pin: 'M8 4h8l-1 7 3 3H6l3-3zM12 14v7',
 		goal: 'M12 21a9 9 0 1 1 9-9M12 17a5 5 0 1 1 5-5M12 12l8-8'
 	};

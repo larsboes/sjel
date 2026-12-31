@@ -1,4 +1,5 @@
 import type { Decisions, Stack, Stars } from '../overview/schemas.js';
+import { folderOf, folderRank } from '#lib/explore/folders.js';
 import { packagePage, versionGroups } from '#lib/package-versions.js';
 import { findingCount, kindLabel, matcher, severityRank, THIS_MAC } from '../overview/views.js';
 
@@ -63,18 +64,6 @@ type Sources = { stack: Stack | null; stars: Stars | null; decisions?: Decisions
 
 export const nodeId = (kind: Kind, name: string) => `${kind}:${name}`;
 export const placeId = (name: string) => nodeId(name === THIS_MAC ? 'mac' : 'project', name);
-/** The folders below ~/Developer, as the owner says them. Another folder keeps its name. */
-const FOLDERS: Record<string, string> = {
-	own: 'My projects',
-	clients: 'Client work',
-	collab: 'With others',
-	forks: 'Forks'
-};
-const folderOf = (name: string) => {
-	const folder = name.includes('/') ? name.split('/')[0]! : '';
-	if (!folder) return 'Other projects';
-	return Object.hasOwn(FOLDERS, folder) ? FOLDERS[folder]! : folder.charAt(0).toUpperCase() + folder.slice(1);
-};
 const placeOf = (f: { project: string; target: string }) => f.project || f.target;
 /** Include packages even when the overview folds them into a technology. */
 export function reviewPackages(stars: Stars | null) {
@@ -255,9 +244,7 @@ export function overview(sources: Sources) {
 	/** The area that the projects use most comes first. */
 	const weight = (r: Region) => r.nodes.reduce((sum, n) => sum + n.uses, 0);
 	const tools = regions('tools', (n) => n.kind === 'technology').sort((a, b) => weight(b) - weight(a));
-	const places = [...Object.values(FOLDERS), 'Other projects'];
-	const rank = (r: Region) => (places.includes(r.title) ? places.indexOf(r.title) : r.title === 'Devices' ? 99 : 50);
-	const projects = regions('projects', (n) => n.kind === 'project' || n.kind === 'mac').sort((a, b) => rank(a) - rank(b));
+	const projects = regions('projects', (n) => n.kind === 'project' || n.kind === 'mac').sort((a, b) => folderRank(a.title) - folderRank(b.title));
 	const count = (kind: Kind) => all.filter((n) => n.kind === kind).length;
 	const allRegions = [...projects, ...tools];
 	const mapNodes = allRegions.flatMap((r) => r.nodes);
