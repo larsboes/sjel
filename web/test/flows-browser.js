@@ -336,7 +336,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.goto(`${origin}/trips`);
 			const large = tab.locator('main a img');
 			await large.waitFor();
-			await tab.goto(origin + trip);
+			// A tap before the page is alive does nothing.
+			await tab.goto(origin + trip, { waitUntil: 'networkidle' });
 			const old = (await (await tab.request.get(`${origin}/api${trip}`)).json()).plan.picture;
 			await tab.getByRole('button', { name: 'Edit the trip' }).click();
 			// First the two copies go up, then the trip changes.
@@ -354,7 +355,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('a new picture', picture.length === 64 && picture !== old, true);
 			await tab.goto(`${origin}/trips`);
 			is('the picture leads', await large.getAttribute('src'), `/api/life/pictures/${picture}`);
-			await tab.goto(origin + trip);
+			await tab.goto(origin + trip, { waitUntil: 'networkidle' });
 			await tab.getByRole('button', { name: 'Edit the trip' }).click();
 			await saved(tab, () => tab.getByRole('button', { name: 'Remove', exact: true }).click());
 			await tab.goto(`${origin}/trips`);
