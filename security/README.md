@@ -331,6 +331,21 @@ so; remove it with `git -C <repo> worktree remove --force <worktree>` and the ne
 | `upstream` | Never changes the project. Reports new commits on `upstream`, and flags them if they change dependency files. |
 | `ignore` | Nothing. |
 
+**GitHub.** Dependabot finds, and Sjel fixes and asks (`github_alerts.py`). Each run reads all repositories of
+your own GitHub account with one `gh` query, also those without a checkout on this Mac:
+
+- **Alerts without a checkout** show in Needs You. `security/decide accept` works for them too.
+- **Alerts that the scan missed** in a checkout go to `github-alerts.json` beside `findings.csv`. The overview reads
+  them like findings of the scan, so the policy, the project check and the risk tiers apply. An alert is left out if the lockfile here is
+  already fixed. Needs You shows a critical or high one that the autopilot cannot fix.
+- **Open Dependabot pull requests** show in Needs You with the result of their checks. The autopilot does not merge them.
+- **Verdicts go to GitHub** (`sync_verdicts`). A verdict that names a package or an advisory dismisses its alert as `tolerable_risk`.
+  When the verdict ends, the alert opens again. Sjel opens only what it dismissed itself. GitHub never gets your
+  reason. Malware and known exploited advisories stay open.
+
+A repository needs Dependabot alerts turned on: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`.
+Without an answer from GitHub, the last file and the reported alerts stay. An offline run skips this step.
+
 While a run applies changes, it writes the current step to
 `~/.local/state/sjel/security/autopilot-progress.json` (`Progress` in `autopilot.py`) and removes
 the file when the run ends. The file names the step, its position, the process ID and the last

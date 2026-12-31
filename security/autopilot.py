@@ -69,6 +69,7 @@ from projects_overview import (
     MINOR_SEVERITIES,
     worktree_check_setup,
 )
+import github_alerts
 import prepare
 from triage import load_decision_memory, match_decision_rule
 from report import (
@@ -1574,7 +1575,7 @@ def run_watch(
                 checked.add(f"watch-dependabot:{name}:")
             for a in alerts or []:
                 # The scan already reports this advisory by its CVE number.
-                if a["cve"] in scanned or is_settled(
+                if {a["cve"], a["ghsa"]} & (scanned - {""}) or is_settled(
                     name, a["package"], a["cve"], a["ghsa"]
                 ):
                     continue
@@ -1589,6 +1590,115 @@ def run_watch(
                     )
                     | {"package": a["package"], "advisory": a["cve"] or a["ghsa"]}
                 )
+    return events
+
+
+# --- github: alerts and pull requests of my repositories ----------------------------------
+
+_CHECKS = {
+    "SUCCESS": ("action", "its checks passed"),
+    "FAILURE": ("action", "its checks failed"),
+    "ERROR": ("action", "its checks failed"),
+    "": ("action", "it has no checks"),
+}
+
+
+def run_verdicts(repos: list[dict], *, apply: bool) -> list[dict]:
+    """Carry my verdicts to the alerts on GitHub, and say which ones changed."""
+    events = []
+    for repo, state, alerts in github_alerts.sync_verdicts(
+        repos, load_decision_memory(), apply=apply
+    ):
+        numbers = "-".join(str(a["number"]) for a in alerts)
+        done = "dismissed" if state == "dismissed" else "opened again"
+        packages = ", ".join(sorted({a["package"] for a in alerts}))
+        events.append(
+            event(
+                f"github-verdict:{repo['slug']}:{state}:{numbers}",
+                "watch",
+                "info",
+                f"{repo['name']}: {counted(len(alerts), 'alert')} for {packages} {done if apply else 'would be ' + done} on GitHub",
+                "Your verdict accepts them."
+                if state == "dismissed"
+                else "Your verdict ended.",
+                repo["name"],
+            )
+        )
+    return events
+
+
+def _is_handled(repo: dict, alert: dict, updates: list[dict]) -> bool:
+    """The scan or the autopilot deals with this alert, or the scan's rules do not ask about it."""
+    if alert["handled"] in ("scan", "checkout"):
+        return True
+    # A minor finding in a checkout is not worth a decision, as in `build_projects_overview`.
+    if repo["path"] and alert["severity"] in MINOR_SEVERITIES and not alert["urgent"]:
+        return True
+    return alert["handled"] == "autopilot" and any(
+        u["package"] == alert["locked_name"]
+        and u.get("kind") == "security"
+        # `plan_update_all` leaves a new release line to me.
+        and (u.get("snoozed") or u["route"] == "automatic" and u["risk"] != "breaking")
+        for u in updates
+    )
+
+
+def run_github(
+    repos: list[dict], overview: dict[str, Any], *, checked: set[str] | None = None
+) -> list[dict]:
+    """Report open alerts that neither the scan nor the autopilot handles, and Dependabot pull requests."""
+    events: list[dict] = []
+    checked = set() if checked is None else checked
+    rules = load_decision_memory()
+    projects = {p["name"]: p for p in overview.get("projects", [])}
+    for repo in repos:
+        name, project = repo["name"], projects.get(repo["name"], {})
+        if project.get("policy") == "ignore":
+            continue
+        if repo["complete"]:
+            checked.add(f"github-alert:{repo['slug']}:")
+        checked.add(f"github-pull:{repo['slug']}:")
+        seen: set[tuple[str, str]] = set()
+        # run_watch reports the alerts of a watched project.
+        for a in [] if project and _reports_like_watch(project) else repo["alerts"]:
+            key = (a["package"], a["vuln"])
+            if (
+                a["state"] != "OPEN"
+                or key in seen
+                or _is_handled(repo, a, project.get("updates", []))
+                or github_alerts.accepted(repo, a, rules)
+            ):
+                continue
+            seen.add(key)
+            events.append(
+                event(
+                    f"github-alert:{repo['slug']}:{a['package']}:{a['vuln']}",
+                    "watch",
+                    "urgent" if a["urgent"] else "action",
+                    f"{name}: Dependabot {a['severity']} alert for {a['package']}",
+                    f"{a['vuln']} in {a['manifest']}, "
+                    + (f"fixed in {a['fix']}. " if a["fix"] else "no fix yet. ")
+                    + f"https://github.com/{repo['slug']}/security/dependabot/{a['number']}",
+                    name,
+                )
+                | {"package": a["package"], "advisory": a["vuln"]}
+            )
+        for pull in repo["pulls"]:
+            severity, checks = _CHECKS.get(
+                pull["checks"], ("info", "its checks are running")
+            )
+            if pull["conflict"]:
+                severity, checks = "action", "it conflicts with the default branch"
+            events.append(
+                event(
+                    f"github-pull:{repo['slug']}:{pull['number']}:{checks}",
+                    "watch",
+                    severity,
+                    f"{name}: Dependabot pull request {pull['number']}, {checks}",
+                    pull["url"],
+                    name,
+                )
+            )
     return events
 
 
@@ -2808,6 +2918,8 @@ def notify(fresh: list[dict]) -> None:
 # The steps of a run, in order, with the text Sjel shows while each one runs.
 STAGE_LABELS = {
     "scan": "Scanning this Mac and your projects",
+    "github": "Reading alerts from GitHub",
+    "verdicts": "Carrying your verdicts to GitHub",
     "overview": "Checking projects for updates",
     "publish-overview": "Publishing the project overview",
     "cooldown": "Applying the release cooldown",
@@ -2819,6 +2931,7 @@ STAGE_LABELS = {
     "tools": "Updating global tools",
     "eol": "Checking toolchain end of life",
     "actions": "Checking GitHub Actions",
+    "push": "Pushing update branches",
     "scheduled": "Checking scheduled runs on GitHub",
     "client-reports": "Writing client reports",
     "prune-worktrees": "Pruning stale guest worktrees",
@@ -2943,6 +3056,13 @@ def _run_stages(
         )
     # A failed scan leaves the previous CSVs in place. Do not act on them.
     can_change = apply and not events
+    # Without an answer, the last ALERTS_FILE and the reported alerts stay.
+    repos = (
+        [] if offline else stage("github", lambda: github_alerts.refresh(out_dir), [])
+    )
+    verdict_events = (
+        stage("verdicts", lambda: run_verdicts(repos, apply=apply), []) if repos else []
+    )
     overview = stage(
         "overview",
         lambda: build_projects_overview(check_updates=True, security_dir=out_dir),
@@ -2977,6 +3097,7 @@ def _run_stages(
     events += stage(
         "watch", lambda: run_watch(overview, offline=offline, checked=checked), []
     )
+    events += verdict_events + run_github(repos, overview, checked=checked)
     events += stage("upstream", lambda: run_upstream(overview, offline=offline), [])
     events += stage("tools", lambda: run_global_tools(apply=can_change), [])
     events += stage("eol", lambda: run_toolchain_eol(overview, offline=offline), [])
@@ -3040,6 +3161,7 @@ def _run_stages(
         )
         known_projects = (
             {p["name"] for p in overview.get("projects", [])}
+            | github_alerts.known_names(out_dir)
             if overview.get("projects")
             else None
         )
@@ -3062,10 +3184,16 @@ def _run_stages(
 
 
 def recheck_watch(out_dir: Path) -> dict[str, Any]:
-    """Read the watched projects again after a new rule, without a scan and without a change to a project."""
+    """Read GitHub and the watched projects again after a new rule, without a scan and without a change to a project."""
+    try:
+        repos = github_alerts.refresh(out_dir)
+        events = run_verdicts(repos, apply=True)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        repos, events = [], []  # The next run carries the verdict to GitHub.
     overview = build_projects_overview(check_updates=True, security_dir=out_dir)
     checked: set[str] = set()
-    events = run_watch(overview, offline=False, checked=checked)
+    events += run_watch(overview, offline=False, checked=checked)
+    events += run_github(repos, overview, checked=checked)
     with edit_state() as state:
         merge_events(state, events, _now(), expire_auto=False, checked=checked)
         return write_output(state, out_dir)

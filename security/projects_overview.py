@@ -1432,6 +1432,10 @@ def discover_projects(
     return found
 
 
+# Written by `github_alerts.py`: Dependabot alerts that the scan missed, as rows like those of findings.csv.
+ALERTS_FILE = "github-alerts.json"
+
+
 def _load_security_context(
     security_dir: Path,
 ) -> tuple[
@@ -1469,6 +1473,9 @@ def _load_security_context(
                             findings.append(row | {"location": location})
         except Exception:
             pass
+
+    for row in read_json(security_dir / ALERTS_FILE).get("findings", []):
+        findings_by_target.setdefault(row["target"], []).append(row)
 
     verdicts = parse_verdicts_map(security_dir / "Security.md")
     return targets, findings_by_target, verdicts

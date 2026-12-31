@@ -204,6 +204,7 @@ class TestScanGapBlocksOneRepo(TempCase):
                 _now=lambda: now,
             ),
             mock.patch.object(prepare, "run_prepare", nothing),
+            mock.patch.object(autopilot.github_alerts, "refresh", nothing),
         ):
             return autopilot.run(
                 apply=True, skip_scan=False, offline=False, out_dir=self.out
