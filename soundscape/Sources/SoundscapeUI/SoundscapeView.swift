@@ -110,7 +110,7 @@ public struct SoundscapeView: View {
             HStack(spacing: 0) {
                 playerSurface
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+                    .clipShape(StageClip(sides: wide))
                 if wide, panel != nil {
                     settings(inset: trailingHeaderInset)
                         .frame(width: SoundscapePanel.width)
@@ -672,6 +672,15 @@ private struct SoundscapeTimerDockButton: View {
         .background(active ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityIdentifier("soundscape.settings.timer")
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Keeps the artwork out of the docked panel, and lets it run behind the title and the tab bar.
+private struct StageClip: Shape {
+    let sides: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: sides ? 0 : -200, dy: -200))
     }
 }
 
