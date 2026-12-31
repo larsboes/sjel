@@ -690,6 +690,20 @@ class TestLockfiles(TempCase):
                 want = {"v1.0"} if name == "go.sum" else {"1.0"}
                 self.assertEqual(remediate.locked_versions(lock), {"a": want})
 
+    def test_uv_keeps_the_cooldown_of_the_lockfile(self) -> None:
+        write(self.root, {"pyproject.toml": "", "uv.lock": uv_lock(a="1.0")})
+
+        def command(*packages: str) -> list[str]:
+            return remediate._plan_project_update_command(
+                self.root, ["Python"], list(packages)
+            )[0]
+
+        self.assertNotIn("--exclude-newer", command("a"))
+        write(self.root, {"uv.lock": '[options]\nexclude-newer-span = "P7D"\n'})
+        for args in (command(), command("a")):
+            at = args.index("--exclude-newer")
+            self.assertEqual(args[at + 1], "P7D")
+
     def test_unknown_format_is_not_read_as_unchanged(self) -> None:
         new, old = self.root / "yarn.lock", self.root / "old"
         new.write_text("a")

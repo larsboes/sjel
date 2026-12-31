@@ -46,6 +46,7 @@ from projects_overview import (
     load_update_pins,
     read_git_summary,
     scan_reclaimable_caches,
+    uv_cooldown,
 )
 from report import counted, publish_decisions, publish_json, read_json, report_lock
 from report_paths import DEFAULT_SECURITY_DIR
@@ -1296,12 +1297,12 @@ def _plan_project_update_command(
     if wants("uv") and (project_dir / "pyproject.toml").is_file():
         uv = shutil.which("uv") or "/opt/homebrew/bin/uv"
         if clean_pkgs:
-            args = [uv, "lock"]
+            args = [uv, "lock", *uv_cooldown(project_dir)]
             for pkg in clean_pkgs:
                 target = (targets or {}).get(pkg, "")
                 args += ["--upgrade-package", _uv_in_line(pkg, target)]
             return (args, "uv")
-        return ([uv, "lock", "--upgrade"], "uv")
+        return ([uv, "lock", "--upgrade", *uv_cooldown(project_dir)], "uv")
     if wants("cargo") and (project_dir / "Cargo.toml").is_file():
         cargo = shutil.which("cargo") or "cargo"
         if clean_pkgs:

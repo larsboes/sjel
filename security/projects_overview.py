@@ -1181,6 +1181,19 @@ _LOCK_UPDATE_RE = re.compile(
 )
 
 
+def uv_cooldown(project_dir: Path) -> list[str]:
+    """uv arguments that keep the release cooldown that `uv.lock` records.
+
+    Otherwise uv writes the setting of this Mac into the lockfile, and the project's CI rejects it.
+    """
+    try:
+        lock = tomllib.loads((project_dir / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    span = lock.get("options", {}).get("exclude-newer-span")
+    return ["--exclude-newer", str(span)] if span else []
+
+
 def parse_lock_dry_run(raw_output: str, ecosystem: str) -> list[dict[str, Any]]:
     """Parse `uv lock --upgrade --dry-run` or `cargo update --dry-run` output.
 
@@ -1276,7 +1289,9 @@ def _live_updates_in(directory: Path) -> tuple[list[dict[str, Any]], list[str]]:
 
     if (directory / "uv.lock").is_file() and (uv := shutil.which("uv")):
         _, out, err = _run_cmd(
-            [uv, "lock", "--upgrade", "--dry-run"], directory, timeout=60
+            [uv, "lock", "--upgrade", "--dry-run", *uv_cooldown(directory)],
+            directory,
+            timeout=60,
         )
         updates.extend(parse_lock_dry_run(out + "\n" + err, "uv"))
     if (directory / "Cargo.lock").is_file() and (cargo := shutil.which("cargo")):
