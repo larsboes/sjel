@@ -2,7 +2,8 @@
 	import { formatEur, formatPct, toNumber } from '#lib/finance-format.js';
 	import type { FinanceMonth } from '#lib/server/overview/finance.js';
 
-	let { report }: { report: FinanceMonth } = $props();
+	/** `plan` says whether the page has the part where the owner decides. */
+	let { report, plan }: { report: FinanceMonth; plan: boolean } = $props();
 	const amounts = $derived(report.amounts);
 	const some = (value: string) => (toNumber(value) ?? 0) > 0;
 	const open = $derived([...report.missing.map((m) => m.text), ...report.problems, ...report.gaps]);
@@ -43,6 +44,7 @@
 		<ul class="open">
 			{#each open as text, i (i)}<li>{text}</li>{/each}
 		</ul>
+		{#if plan && report.missing.length}<div><a class="button" href="#plan-title">Go to your plan</a></div>{/if}
 	{/if}
 </section>
 

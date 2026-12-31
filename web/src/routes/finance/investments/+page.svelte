@@ -57,6 +57,9 @@
 	{#if data.own.rules}
 		<Rules report={data.own.rules} {holdingLink} mix={Boolean(data.finance?.allocation)} plan={Boolean(data.finance?.policy)} />
 	{/if}
+	{#if data.own.month}
+		<Month report={data.own.month} plan={Boolean(data.finance?.policy)} />
+	{/if}
 	{#if data.finance?.broker_returns}
 		<BrokerTimeline report={data.finance.broker_returns} />
 	{/if}
@@ -101,9 +104,6 @@
 		{/if}
 		{#if data.finance.allocation}
 			<Allocation report={data.finance.allocation} problem={data.planning.problem} value={data.planning.value} />
-		{/if}
-		{#if data.own.month}
-			<Month report={data.own.month} />
 		{/if}
 
 		<section class="panel block">
