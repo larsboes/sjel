@@ -869,6 +869,27 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await review.uncheck();
 			await tab.getByText('Harbor ETF', { exact: true }).waitFor();
 		},
+		async 'check my own investment rules'(tab) {
+			await tab.goto(`${origin}/finance/investments`);
+			const rules = tab.getByRole('region', { name: 'Your rules' });
+			const step = rules.getByRole('listitem').filter({ hasText: /Northwind Corp at or above 145,00/ });
+			await step.getByText('Needs a look').waitFor();
+			await step.getByText('Since the week of 14 Dec 2026').waitFor();
+			await rules.getByText('Cannot say', { exact: false }).first().tap();
+			await rules.getByText('No tax entry for 2026').waitFor();
+			await rules.getByText('Not set').tap();
+			await rules.getByText('guide.toml, band_pp').waitFor();
+			await step.getByRole('link').tap();
+			await tab.getByRole('heading', { name: 'Price steps' }).waitFor();
+			const month = tab.getByRole('region', { name: "This month's money" });
+			await month.getByText('How much loss you accept, in euros').waitFor();
+			is('no amount without a policy', /€/.test(await month.innerText()), false);
+			await tab.getByText('What a sale would mean').tap();
+			await tab.getByRole('row', { name: /^Tax 132/ }).waitFor();
+			await tab.getByLabel('Position', { exact: true }).selectOption({ label: 'Harbor World ETF' });
+			await tab.getByText('Cannot say. The cost of the holding is unknown.').waitFor();
+			is('no order from the page', await tab.getByRole('button', { name: /buy|sell|order|transfer|pay/i }).count(), 0);
+		},
 		async 'make an investment plan'(tab) {
 			await tab.goto(`${origin}/finance/investments`);
 			await tab.getByText('All securities accounts').tap();

@@ -527,6 +527,8 @@ class PushTests(unittest.TestCase):
             body = self.requests[-1][2]
             self.assertEqual(json.loads(body)["allocation"]["drift_pp"], "2")
             self.assertEqual(json.loads(body)["broker_returns"], {"points": []})
+            for part in ("rules", "month", "sales"):
+                self.assertEqual(json.loads(body)[part], figures)
             self.assertNotIn(b"omit", body)
             self.assertEqual(check(), ("unchanged", ""))
             figures["total_eur"] = "2.00"

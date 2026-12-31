@@ -132,13 +132,18 @@ Review skipped goals and any change of accounts before saving. Archiving hides a
 - `PATCH` takes the version ID, its current revision and `archived`. Both writes require JSON and `X-Sjel: 1`.
   A stale revision returns 409. Reload and review the changes.
 
+**Your rules**, **This month's money** and **What a sale would mean** show the Mac's [rules check](../finance/README.md#rules-check),
+[month plan](../finance/README.md#this-months-money) and [sale steps](../finance/README.md#sale-steps). The Mac calculates and writes the sentences.
+The page recommends nothing and has no button for an order. A copy older than a day calls no rule fine and shows no amount ([own-plan.ts](src/lib/server/finance/own-plan.ts)).
+Change a rule on the Mac. The page shows it after the next upload. `SJEL_DEMO_PLAN=1 bun run demo` shows the page with a complete policy.
+
 **Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
 This part of the snapshot carries only class weights, differences, coverage and cost totals.
 Missing classifications hide the overall difference. Partial cost coverage hides the full cost rate.
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, broker funding and gains, taxes, tax returns and spending |
+| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, own rules, monthly amounts, sale estimates, broker funding and gains, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when

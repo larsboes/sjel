@@ -284,6 +284,10 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "policy": ["policy-check", "--json"],
         "allocation": ["targets", "--json"],
         "overview": ["overview", "--json"],
+        # After the guide, which fills the cache of prices.
+        "rules": ["rules-check", "--json"],
+        "month": ["month-plan", "--json"],
+        "sales": ["sale-steps", "--json"],
     }
     parts: dict[str, object] = {}
     for key, args in commands.items():

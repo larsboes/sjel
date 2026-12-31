@@ -9,6 +9,9 @@
 	import Funding from './Funding.svelte';
 	import PriceChart from './PriceChart.svelte';
 	import ValueChart from './ValueChart.svelte';
+	import Month from './Month.svelte';
+	import Rules from './Rules.svelte';
+	import Sale from './Sale.svelte';
 
 	let { data } = $props();
 
@@ -35,6 +38,12 @@
 		Boolean(risk && (risk.crashes.length || risk.single_falls.length || risk.derivatives.length))
 	);
 
+	/** The holding of a company on this page. */
+	function holdingLink(company: string): string | null {
+		const i = holdings.findIndex((h) => h.name.toLowerCase() === company.toLowerCase());
+		return i < 0 ? null : `#holding-${i}`;
+	}
+
 	function stepState(state: string, reached: boolean | null): string {
 		if (reached === true) return `Reached · ${state === 'decided' ? 'decided' : 'proposal'}`;
 		if (state === 'proposed') return 'Proposal';
@@ -45,6 +54,9 @@
 
 <div class="inv-page" data-wide>
 	<FinanceHead age={data.age} heading="Investments" />
+	{#if data.own.rules}
+		<Rules report={data.own.rules} {holdingLink} mix={Boolean(data.finance?.allocation)} plan={Boolean(data.finance?.policy)} />
+	{/if}
 	{#if data.finance?.broker_returns}
 		<BrokerTimeline report={data.finance.broker_returns} />
 	{/if}
@@ -90,6 +102,9 @@
 		{#if data.finance.allocation}
 			<Allocation report={data.finance.allocation} problem={data.planning.problem} value={data.planning.value} />
 		{/if}
+		{#if data.own.month}
+			<Month report={data.own.month} />
+		{/if}
 
 		<section class="panel block">
 			<div class="row">
@@ -124,7 +139,7 @@
 						{const baseVal = $derived(Math.max(0, (toNumber(h.exposureEur) ?? toNumber(h.valueEur) ?? 0) - h.leveragedExtra))}
 						{const basePct = $derived((baseVal / maxExposure) * 100)}
 						{const levPct = $derived((h.leveragedExtra / maxExposure) * 100)}
-						<details class="holding" name="holding" open={reviewing && visible.length === 1}>
+						<details class="holding" id="holding-{holdings.indexOf(h)}" name="holding" open={reviewing && visible.length === 1}>
 							<summary class="holding-summary">
 								<div class="holding-main">
 									<div class="holding-title">
@@ -203,6 +218,10 @@
 				</div>
 			{/if}
 		</section>
+
+		{#if data.own.sales}
+			<Sale report={data.own.sales} />
+		{/if}
 
 		{#if data.finance.policy}
 			<Plan policy={data.finance.policy} {risk} {custodians} reserve={toNumber(guide?.money?.reserve?.have_eur)} />

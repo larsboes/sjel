@@ -347,6 +347,72 @@ const allocation = object({
 	cost: object({ known_pct: nullable(text), known_annual_eur: nullable(text), weighted_pct: nullable(text) })
 });
 
+/** `rules-check`, `month-plan` and `sale-steps` of finance/. The Mac calculates and words them. */
+const rules = object({
+	as_of: text,
+	rules: list(
+		object({
+			kind: text,
+			state: text,
+			/** Holds the text {limit} at the place of the limit. */
+			rule: text,
+			unit: text,
+			value: nullable(text),
+			limit: nullable(text),
+			company: nullable(text),
+			since: nullable(text),
+			since_or_earlier: flag,
+			note: nullable(text)
+		})
+	),
+	not_set: list(object({ key: text, text, where: text }))
+});
+
+const month = object({
+	as_of: text,
+	missing: list(object({ key: text, text })),
+	problems: list(text),
+	gaps: list(text),
+	amounts: nullable(
+		object({
+			monthly_eur: text,
+			to_reserve_eur: text,
+			to_invest_eur: text,
+			fees_eur: text,
+			unspent_eur: text,
+			drift_before_pp: nullable(text),
+			drift_after_pp: nullable(text),
+			classes: list(object({ name: text, amount_eur: text, actual_pct: nullable(text), after_pct: text, target_pct: text }))
+		})
+	),
+	unchecked: list(text),
+	model: text
+});
+
+const sales = object({
+	as_of: text,
+	problem: nullable(text),
+	model: text,
+	positions: list(
+		object({
+			name: text,
+			problem: nullable(text),
+			notes: list(text),
+			steps: list(
+				object({
+					share_pct: integer,
+					proceeds_eur: text,
+					gain_eur: text,
+					tax_eur: text,
+					after_tax_eur: text,
+					order_left_eur: text,
+					mix: list(object({ name: text, actual_pct: nullable(text), after_pct: text, target_pct: nullable(text) }))
+				})
+			)
+		})
+	)
+});
+
 const flows = {
 	deposits: integer, withdrawals: integer, moved_in: integer, moved_out: integer,
 	dividends: integer, interest: integer, fees: integer, taxes: integer, trades: integer, other: integer
@@ -398,7 +464,10 @@ export const finance = object({
 	plan: optional(nullable(plan), null),
 	policy: optional(nullable(policy), null),
 	allocation: optional(nullable(allocation), null),
-	overview: optional(nullable(overview), null)
+	overview: optional(nullable(overview), null),
+	rules: optional(nullable(rules), null),
+	month: optional(nullable(month), null),
+	sales: optional(nullable(sales), null)
 });
 
 export type FinanceSnapshot = Of<typeof finance>;
@@ -406,6 +475,9 @@ export type FinanceNetWorth = Of<typeof netWorth>;
 export type FinanceRisk = Of<typeof risk>;
 export type FinanceGuide = Of<typeof guide>;
 export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
+export type FinanceRules = Of<typeof rules>;
+export type FinanceMonth = Of<typeof month>;
+export type FinanceSales = Of<typeof sales>;
 export type FinancePolicy = Of<typeof policy>;
 export type GuidePosition = FinanceGuide['positions'][number];
 export type NetWorthPosition = FinanceNetWorth['positions'][number];

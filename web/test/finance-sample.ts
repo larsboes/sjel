@@ -169,3 +169,80 @@ export const sample = {
 	plan: null,
 	overview: null
 };
+
+const rule = { value: null, limit: null, company: null, since: null, since_or_earlier: false, note: null };
+const step = (share_pct: number, proceeds: number, gain: number, tax: string, left: string, after: [string, string]) => ({
+	share_pct, proceeds_eur: `${proceeds}.00`, gain_eur: `${gain}.00`, tax_eur: tax, after_tax_eur: (proceeds - Number(tax)).toFixed(2), order_left_eur: left,
+	mix: [
+		{ name: 'shares', actual_pct: '42.9', after_pct: after[0], target_pct: '20.0' },
+		{ name: 'funds', actual_pct: '57.1', after_pct: after[1], target_pct: '80.0' }
+	]
+});
+/** The parts that a snapshot from before 2027 does not have. Also invented. */
+export const own = {
+	rules: {
+		as_of: '2026-12-28',
+		rules: [
+			{ ...rule, kind: 'step', state: 'reached', rule: 'Northwind Corp at or above {limit}', unit: 'eur', value: '150.00', limit: '145.00', company: 'Northwind Corp', since: '2026-12-14' },
+			{ ...rule, kind: 'reserve', state: 'reached', rule: 'At least {limit} in reserve, in Savings', unit: 'eur', value: '8000.00', limit: '10000.00' },
+			{ ...rule, kind: 'company', state: 'reached', rule: 'Northwind Corp at most {limit} of your securities', unit: 'pct', value: '60.0', limit: '25', company: 'Northwind Corp' },
+			{ ...rule, kind: 'order', state: 'unknown', rule: 'Example Broker: income in 2026 within the exemption order', unit: 'eur', note: 'No tax entry for 2026.' },
+			{ ...rule, kind: 'order', state: 'ok', rule: 'Example Bank: income in 2026 within the exemption order of {limit}', unit: 'eur', value: '300.00', limit: '800.00' }
+		],
+		not_set: [
+			{ key: 'targets', text: 'How to split your securities between classes', where: 'policy.toml, [targets]' },
+			{ key: 'band_pp', text: 'How far a class may move away from its target', where: 'guide.toml, band_pp' },
+			{ key: 'review_by', text: 'When to look at the plan again', where: 'policy.toml, review_by' }
+		]
+	},
+	month: {
+		as_of: '2026-12-28',
+		missing: [
+			{ key: 'tolerable_loss_eur', text: 'How much loss you accept, in euros' },
+			{ key: 'targets', text: 'How to split your securities between classes' },
+			{ key: 'review_by', text: 'When to look at the plan again' }
+		],
+		problems: [], gaps: [], amounts: null, unchecked: ['The holdings are not compared with a statement.'], model: 'Arithmetic of your own plan, not advice.'
+	},
+	sales: {
+		as_of: '2026-12-28', problem: null, model: 'An estimate at the last known price. It ignores fees.',
+		positions: [
+			{ name: 'Northwind Share', problem: null, notes: [], steps: [
+				step(25, 3750, 1000, '131.88', '0.00', ['36.0', '64.0']), step(50, 7500, 1700, '316.50', '0.00', ['27.3', '72.7']), step(100, 15000, 2500, '527.50', '0.00', ['0.0', '100.0'])
+			] },
+			{ name: 'Harbor World ETF', problem: 'The cost of the holding is unknown.', notes: [], steps: [] }
+		]
+	}
+};
+
+/** The same after the owner decided on a plan. */
+export const planned = {
+	policy: {
+		ready: true, blockers: [],
+		decided: {
+			tolerable_loss_eur: '9000.00', review_by: '2027-12-31', reserve_eur: '9000.00', monthly_eur: '500.00',
+			targets: [{ name: 'shares', weight_pct: '20.0' }, { name: 'funds', weight_pct: '80.0' }],
+			goals: [{ name: 'An invented house', needed_by: '2045-01-01', amount_eur: null }]
+		}
+	},
+	rules: {
+		...own.rules,
+		rules: [
+			...own.rules.rules.slice(0, 3),
+			{ ...rule, kind: 'band', state: 'reached', rule: 'Shares at most {limit} away from your target of 20%', unit: 'pp', value: '+22.9', limit: '5' },
+			...own.rules.rules.slice(3),
+			{ ...rule, kind: 'review', state: 'ok', rule: 'Look at the plan again by {limit}', unit: 'date', limit: '2027-12-31' }
+		],
+		not_set: []
+	},
+	month: {
+		...own.month, missing: [],
+		amounts: {
+			monthly_eur: '500.00', to_reserve_eur: '100.00', to_invest_eur: '400.00', fees_eur: '0.00', unspent_eur: '0.00', drift_before_pp: '22.90', drift_after_pp: '22.39',
+			classes: [
+				{ name: 'shares', amount_eur: '0.00', actual_pct: '42.9', after_pct: '42.4', target_pct: '20.0' },
+				{ name: 'funds', amount_eur: '400.00', actual_pct: '57.1', after_pct: '57.6', target_pct: '80.0' }
+			]
+		}
+	}
+};

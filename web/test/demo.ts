@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate, openDatabase } from '../src/lib/server/database.js';
 import { SnapshotStore } from '../src/lib/server/overview/snapshots.js';
-import { sample as financeSample } from './finance-sample.js';
+import { own, planned, sample as financeSample } from './finance-sample.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
 import { createRecord } from '../src/lib/server/records/edit.js';
@@ -31,6 +31,7 @@ import { decisions, scan, stack as smallStack, stars as smallStars } from './fix
 import { addJourneys } from './journeys.js';
 import { large, largeLife } from './large.js';
 
+/** `SJEL_DEMO_PLAN=1` shows Investments after the owner decided on a plan. */
 /** `SJEL_DEMO_LARGE=1300` fills the technology graph with that many invented packages, and adds 550 records of a life. */
 const size = Number(process.env.SJEL_DEMO_LARGE);
 const { stack, stars } = size ? large(size) : { stack: smallStack, stars: smallStars };
@@ -85,6 +86,8 @@ const atlas = {
 };
 const finance = {
 	...financeSample,
+	...own,
+	...(process.env.SJEL_DEMO_PLAN ? planned : {}),
 	generated: new Date().toISOString(),
 	tax_year: {
 		year: 2026,

@@ -4,6 +4,7 @@
  *   bun run demo [port]
  *
  * `SJEL_DEMO_LARGE=1300` adds that many invented packages and 550 records of life to the graph.
+ * `SJEL_DEMO_PLAN=1` shows Investments with a complete investment policy.
  * `SJEL_MAPS_DIR=<folder>` gives the map page its base maps. Without them it draws outlines.
  * The records are in a temporary folder that goes away at the end, so nothing real is read or changed.
  */

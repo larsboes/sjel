@@ -1,5 +1,6 @@
 import { getApp } from '#lib/server/app.js';
 import { valueHistory } from '#lib/server/finance/history.js';
+import { ownPlan } from '#lib/server/finance/own-plan.js';
 import { planning } from '#lib/server/finance/planning.js';
 import { scenarios } from '#lib/server/finance/scenarios.js';
 import { mergeHoldings } from '#lib/server/overview/finance.js';
@@ -13,6 +14,7 @@ export function load() {
 	return {
 		planning: planning(db, finance, age),
 		saved: scenarios(db),
+		own: ownPlan(finance, age),
 		finance,
 		holdings: finance ? mergeHoldings(finance) : [],
 		history: valueHistory(db),
