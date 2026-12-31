@@ -170,6 +170,21 @@ final class TripLegTests: XCTestCase {
         XCTAssertEqual(TransitConfig.current, empty)
     }
 
+    func testALineThatAPDFJoinedGivesOnlyTheStations() {
+        // PDFKit returns this for a ticket with four lines.
+        let joined = "Auftragsnummer: XY98Z1 Reisedatum: 01.01.2027\nSparpreis, Wagen 7, Platz 42 ICE 514 Alpha Hbf -> Beta Hbf 08:12 12:45 Ein Erwachsener"
+        let legs = TicketParser.parseText(joined)
+        XCTAssertEqual(legs.map { [$0.code, $0.origin, $0.destination, $0.coachSeat] }, [["ICE 514", "Alpha Hbf", "Beta Hbf", "Coach 7 Seat 42"]])
+
+        let two = TicketParser.parseText("01.01.2027 ICE 514 Alpha Hbf → Beta Hbf 08:12 12:45 RE 7 Beta Hbf → Gamma 13:02 13:40")
+        XCTAssertEqual(two.map { "\($0.code) \($0.origin)-\($0.destination)" }, ["ICE 514 Alpha Hbf-Beta Hbf", "RE 7 Beta Hbf-Gamma"])
+        XCTAssertEqual(two.last?.departsISO, "2027-01-01T13:02:00+01:00")
+
+        // The train can also stand behind its route, and a time beside each station.
+        let behind = TicketParser.parseText("01.01.2027\nAlpha Hbf → Beta Hbf 08:12 12:45 ICE 514\nICE 516 Beta Hbf 14:00 → 15:30 Alpha Hbf")
+        XCTAssertEqual(behind.map { "\($0.origin)-\($0.destination)" }, ["Alpha Hbf-Beta Hbf", "Beta Hbf-Alpha Hbf"])
+    }
+
     func testTicketParserExtractsDBTextAndICS() {
         let dbText = """
         Auftragsnummer: XY98Z1

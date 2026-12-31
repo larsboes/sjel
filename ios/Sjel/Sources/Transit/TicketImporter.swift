@@ -32,15 +32,10 @@ enum TicketParser {
         for line in raw.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
-            guard let train = extractTrain(trimmed) else { continue }
-            let times = allMatches(#"\b(\d{1,2}):(\d{2})\b"#, in: trimmed)
-            guard times.count >= 2 else { continue }
-            let withoutTimes = trimmed.replacingOccurrences(of: #"\b\d{1,2}:\d{2}\b"#, with: "", options: .regularExpression)
-            if let (origin, dest) = extractRoutePair(withoutTimes) {
-                if let (depISO, arrISO) = buildISOPair(year: year, month: month, day: day, dep: times[0], arr: times[1]) {
-                    legs.append(ParsedTicketLeg(code: train, origin: origin, destination: dest, departsISO: depISO, arrivesISO: arrISO, bookingRef: ref, coachSeat: seat, fareType: fare))
-                }
-            }
+            // A PDF can join several lines of the ticket into one. Each train then reaches to the next one.
+            let parts = trains(in: trimmed)
+            let found = parts.compactMap { leg(in: $0, on: (year, month, day), ref: ref, seat: seat, fare: fare) }
+            legs += found.isEmpty ? [leg(in: trimmed, on: (year, month, day), ref: ref, seat: seat, fare: fare)].compactMap { $0 } : found
         }
         if !legs.isEmpty { return legs }
 
@@ -54,6 +49,24 @@ enum TicketParser {
             }
         }
         return legs
+    }
+
+    /// The text from each train number to the next one.
+    private static func trains(in line: String) -> [String] {
+        let starts = line.matches(of: /\b(?:ICE|IC|EC|ECE|RJX|RJ|TGV|NJ|EN|RE|RB|MEX|S)\s*[0-9]{1,5}\b/).map(\.range.lowerBound)
+        return zip(starts, starts.dropFirst() + [line.endIndex]).map { String(line[$0..<$1]) }
+    }
+
+    /// The leg of a text with one train, two times and a route. What follows the second time does not belong to the route,
+    /// unless the route is not complete before it.
+    private static func leg(in text: String, on day: (Int, Int, Int), ref: String, seat: String, fare: String) -> ParsedTicketLeg? {
+        let clocks = text.matches(of: /\b\d{1,2}:\d{2}\b/)
+        guard let train = extractTrain(text), clocks.count >= 2 else { return nil }
+        let times = clocks.prefix(2).map { $0.output.split(separator: ":").map(String.init) }
+        func withoutTimes(_ text: String) -> String { text.replacing(/\b\d{1,2}:\d{2}\b/, with: "") }
+        guard let (origin, destination) = extractRoutePair(withoutTimes(String(text[..<clocks[1].range.upperBound]))) ?? extractRoutePair(withoutTimes(text)),
+              let (departs, arrives) = buildISOPair(year: day.0, month: day.1, day: day.2, dep: times[0], arr: times[1]) else { return nil }
+        return ParsedTicketLeg(code: train, origin: origin, destination: destination, departsISO: departs, arrivesISO: arrives, bookingRef: ref, coachSeat: seat, fareType: fare)
     }
 
     static func parseICS(_ raw: String) -> [ParsedTicketLeg] {

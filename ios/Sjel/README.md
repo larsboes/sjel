@@ -165,7 +165,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   - The Lock Screen shows only the kind and the time, such as "Next event 10:00". A journey shows its route. On the Home Screen, titles are marked as private for iOS.
 - **Next Leg widget:** the next leg on the Home Screen and the Lock Screen, from the saved legs. It works offline. It changes to another plan only
   after the app opened.
-- **Tickets:** open a PDF in Sjel, paste the text of a mail or use the **Import Ticket** action. Sjel reads the legs on the iPhone and
+- **Tickets:** open **Travel → Import Ticket** and choose a PDF or paste the text of a mail, or use the **Import Ticket** action. Sjel reads the legs on the iPhone and
   [puts them into the trip of the web app](../../web/README.md#tickets-and-arrivals-from-the-iphone).
   **Trip** offers the trips near these days, a new one, and **Automatic**: the shortest trip that has all days, otherwise a new one.
   - Without the homelab, the ticket waits in the app and shows in Travel. It goes out when Travel loads again. A refused ticket shows its reason with **Try Again** and **Discard**.
