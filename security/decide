@@ -4,6 +4,7 @@
   security/decide                                  what is open, the most urgent first
   security/decide accept <id> … --reason "<why>"   advisories that do not reach us. They return after --days
   security/decide answer <id> confirm|renew        an answer that the list offers
+  security/decide merge <id> …                     a Dependabot pull request that passed its checks
   security/decide seen <id> …                      read, nothing to do
   security/decide --json                           the same list for a program
 
@@ -20,6 +21,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import autopilot  # noqa: E402
+import github_alerts  # noqa: E402
 from remediate import answer_decision  # noqa: E402
 from report import read_json  # noqa: E402
 from report_paths import DEFAULT_SECURITY_DIR  # noqa: E402
@@ -92,6 +94,8 @@ def ways(i):
     own = [f"answer {i['id']} {a}" for a in i.get("answers", [])]
     if event.get("advisory"):
         own.append(f'accept {i["id"]} --reason "…"')
+    if event.get("pull"):
+        own.append(f"merge {i['id']}")
     if event and event["kind"] != "prepared":
         own.append(f"seen {i['id']}")
     return [f"security/decide {w}" for w in own] + [c for c in [i.get("command")] if c]
@@ -138,20 +142,28 @@ def settle(args, i, answer, folder):
             )
         return done["summary"]
     event = i.get("event")
-    if not event or event["kind"] == "prepared":
+    if args.action == "merge":
+        if not event or not event.get("pull"):
+            raise ValueError(f"{i['id']} is no pull request that is ready to merge.")
+        if args.apply:
+            try:
+                github_alerts.merge_pull(event["pull"])
+            except RuntimeError as refused:
+                raise ValueError(f"GitHub did not merge it: {refused}") from None
+    elif not event or event["kind"] == "prepared":
         raise ValueError(f"{i['id']} needs a decision, not a look.")
     if args.apply:
         with autopilot.edit_state() as state:
             state.setdefault("acked_keys", {})[event["key"]] = event["time"]
             autopilot.write_output(state, folder)
-    return f"Seen: {event['title']}"
+    return f"{'Merged' if args.action == 'merge' else 'Seen'}: {event['title']}"
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("action", nargs="?", choices=["accept", "answer", "seen"])
+    parser.add_argument("action", nargs="?", choices=["accept", "answer", "merge", "seen"])
     parser.add_argument("ids", nargs="*", metavar="id")
     parser.add_argument("--reason")
     parser.add_argument("--days", type=int, default=60)

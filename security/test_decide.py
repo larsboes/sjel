@@ -163,6 +163,29 @@ class DecideTest(unittest.TestCase):
             self.assertEqual(rule.call_args.kwargs["vuln"], "CVE-1")
             recheck.assert_called_once_with(self.folder)
 
+    def test_merge_takes_only_a_ready_pull_request_and_needs_apply(self):
+        pull = {"slug": "me/app", "number": 5, "head": "abc"}
+        events = [notice("ready", pull=pull), notice("not ready")]
+        (self.folder / "autopilot.json").write_text(json.dumps({"events": events}))
+        rows = self.rows()
+        self.assertEqual(
+            self.run_decide("merge", rows["not ready"]["id"], "--apply")[0], 1
+        )
+        short = rows["ready"]["id"]
+        self.assertIn(f"security/decide merge {short}", rows["ready"]["ways"])
+        with (
+            mock.patch.object(decide.github_alerts, "_gh") as gh,
+            mock.patch.object(decide.autopilot, "edit_state"),
+            mock.patch.object(decide.autopilot, "write_output"),
+        ):
+            self.assertIn("Preview", self.run_decide("merge", short)[1])
+            gh.assert_not_called()
+            self.assertEqual(self.run_decide("merge", short, "--apply")[0], 0)
+            self.assertIn("repos/me/app/pulls/5/merge", gh.call_args.args)
+            self.assertIn("sha=abc", gh.call_args.args)
+            gh.side_effect = RuntimeError("HTTP 409")
+            self.assertEqual(self.run_decide("merge", short, "--apply")[0], 1)
+
     def test_an_answer_carries_the_evidence_of_the_list(self):
         done = {"outcome": "ready", "summary": "confirm a.plist"}
         with mock.patch.object(decide, "answer_decision", return_value=done) as answer:

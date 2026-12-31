@@ -226,6 +226,7 @@ uv run security/remediate.py rollback --id <id>                       # undo one
 ```bash
 security/decide                                          # the list. --json for a program
 security/decide accept <id> <id> --reason "<why>" --apply  # an advisory that does not reach us. It returns after --days
+security/decide merge <id> --apply  # a Dependabot pull request that passed its checks
 security/decide answer <id> confirm --apply              # an answer that the list offers
 security/decide seen <id> --apply                        # read, nothing to do
 ```
@@ -338,12 +339,28 @@ your own GitHub account with one `gh` query, also those without a checkout on th
 - **Alerts that the scan missed** in a checkout go to `github-alerts.json` beside `findings.csv`. The overview reads
   them like findings of the scan, so the policy, the project check and the risk tiers apply. An alert is left out if the lockfile here is
   already fixed. Needs You shows a critical or high one that the autopilot cannot fix.
-- **Open Dependabot pull requests** show in Needs You with the result of their checks. The autopilot does not merge them.
+- **Dependabot pull requests** come before the autopilot's own update (`run_pulls`). Sjel merges the pull request with the
+  default branch in its worktree and runs the project check there. The answer decides:
+
+  | Answer | What happens |
+  |---|---|
+  | Passes here, and on GitHub if it has checks | Needs You offers `security/decide merge <id>`. The autopilot leaves these packages to the pull request. |
+  | Fails here | Needs You names the reason. The autopilot tries its own update. |
+  | A release is younger than `COOLDOWN_DAYS` | Its code does not run yet. The pull request waits. |
+  | `autopilot/deps` already has it | A note only. GitHub closes it after you merge the branch. |
+
+  Sjel runs only a pull request that the Dependabot app opened in the repository itself, and that changes only manifests and
+  lockfiles. `merge` takes only the commit that was checked. Without a checkout, the checks on GitHub decide.
+- **Secret scanning and code scanning** of public repositories: each open secret is urgent, and critical or high code
+  findings show once per rule. Sjel never reads the value of a secret. An analysis older than `ANALYSIS_DAYS` counts as off.
+- **Features that are off** show in one notice, for public repositories and those with a checkout.
 - **Verdicts go to GitHub** (`sync_verdicts`). A verdict that names a package or an advisory dismisses its alert as `tolerable_risk`.
   When the verdict ends, the alert opens again. Sjel opens only what it dismissed itself. GitHub never gets your
   reason. Malware and known exploited advisories stay open.
 
-A repository needs Dependabot alerts turned on: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`.
+Turn on Dependabot alerts with `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`, and its pull requests for security fixes
+with `…/automated-security-fixes`. Leave the pull requests off where a workflow for pull requests runs on your own runner: it would
+run the code of a new release there.
 Without an answer from GitHub, the last file and the reported alerts stay. An offline run skips this step.
 
 While a run applies changes, it writes the current step to

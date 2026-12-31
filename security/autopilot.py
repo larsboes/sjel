@@ -49,11 +49,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 from projects_overview import (
     _parse_semver,
@@ -88,6 +89,7 @@ from remediate import (
     _append_log,
     changed_packages,
     install_locked,
+    locked_versions,
     manage_update_pin,
     remediate_security_pin,
     remediate_security_pins,
@@ -1244,7 +1246,7 @@ def _go_escape(module: str) -> str:
 def release_time(
     ecosystem: str, package: str, version: str, *, offline: bool
 ) -> str | None:
-    """Publish time of a Cargo or Go release, cached forever (it never changes)."""
+    """Publish time of a release on crates.io, the Go proxy, npm or PyPI, cached forever (it never changes)."""
     try:
         cache = json.loads(_RELEASE_TIMES.read_text())
     except (OSError, ValueError):
@@ -1262,6 +1264,16 @@ def release_time(
             f"https://proxy.golang.org/{_go_escape(package)}/@v/v{version}.info",
             ("Time",),
         )
+    elif ecosystem == "npm":
+        url, field = (
+            f"https://registry.npmjs.org/{urllib.parse.quote(package, safe='@')}",
+            ("time", version),
+        )
+    elif ecosystem == "pypi":
+        url, field = (
+            f"https://pypi.org/pypi/{package}/{version}/json",
+            ("urls", 0, "upload_time_iso_8601"),
+        )
     else:
         return None
     try:
@@ -1270,7 +1282,7 @@ def release_time(
             data = json.loads(resp.read())
         for f in field:
             data = data[f]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None
     cache[key] = str(data)
     _RELEASE_TIMES.parent.mkdir(parents=True, exist_ok=True)
@@ -1595,12 +1607,79 @@ def run_watch(
 
 # --- github: alerts and pull requests of my repositories ----------------------------------
 
-_CHECKS = {
-    "SUCCESS": ("action", "its checks passed"),
-    "FAILURE": ("action", "its checks failed"),
-    "ERROR": ("action", "its checks failed"),
-    "": ("action", "it has no checks"),
-}
+
+def _pull_state(pull: dict) -> tuple[str, str]:
+    """(severity, state) of a Dependabot pull request. The first reason that stops a merge wins."""
+    here, checks = pull.get("here", {}).get("result", ""), pull["checks"]
+    if pull["conflict"]:
+        return "action", "conflicts with the default branch"
+    if here == "failed":
+        return "action", "fails the project check here"
+    if checks in ("FAILURE", "ERROR"):
+        return "action", "fails its checks on GitHub"
+    if here == "covered":
+        return "info", f"is already on {DEPS_BRANCH}"
+    if here == "young":
+        return "info", "waits for the release cooldown"
+    if checks not in ("SUCCESS", ""):
+        return "info", "still runs its checks on GitHub"
+    if here == "passed" or checks:
+        return "action", PULL_READY
+    return "action", "has no check"
+
+
+PULL_READY = "is ready to merge"
+
+
+def _feature_events(repos: list[dict]) -> list[dict]:
+    """Secrets and serious code findings that GitHub reports, and repositories with a feature turned off."""
+    events = []
+    for repo in repos:
+        for s in repo["secrets"]:
+            events.append(
+                event(
+                    f"github-secret:{repo['slug']}:{s['number']}",
+                    "watch",
+                    "urgent",
+                    f"{repo['name']}: GitHub found a secret ({s['kind']})",
+                    f"Revoke it where it was issued, then close the alert: {s['url']}",
+                    repo["name"],
+                )
+            )
+        rules: dict[str, list[dict]] = {}
+        for c in repo["code"]:
+            if c["severity"] in ("critical", "high"):
+                rules.setdefault(c["rule"], []).append(c)
+        for rule, found in rules.items():
+            files = sorted({c["file"] for c in found})
+            events.append(
+                event(
+                    f"github-code:{repo['slug']}:{rule}",
+                    "watch",
+                    "action",
+                    f"{repo['name']}: {found[0]['text']} ({counted(len(found), 'place')})",
+                    f"{', '.join(files[:3])}{' …' if files[3:] else ''}. {found[0]['url']}",
+                    repo["name"],
+                )
+            )
+    # A private repository counts only with a checkout here. An old one without it stays quiet.
+    off = [
+        f"{r['name']}: {', '.join(r['off'])}"
+        for r in repos
+        if r["off"] and (r["public"] or r["path"])
+    ]
+    if off:
+        events.append(
+            event(
+                f"github-off:{hashlib.sha256(chr(10).join(off).encode()).hexdigest()[:12]}",
+                "watch",
+                "action",
+                f"GitHub security features are off in {counted(len(off), 'repository', 'repositories')}",
+                "\n".join(off)
+                + "\nTurn them on in the settings of the repository, under Advanced Security.",
+            )
+        )
+    return events
 
 
 def run_verdicts(repos: list[dict], *, apply: bool) -> list[dict]:
@@ -1684,22 +1763,239 @@ def run_github(
                 | {"package": a["package"], "advisory": a["vuln"]}
             )
         for pull in repo["pulls"]:
-            severity, checks = _CHECKS.get(
-                pull["checks"], ("info", "its checks are running")
-            )
-            if pull["conflict"]:
-                severity, checks = "action", "it conflicts with the default branch"
+            severity, state = _pull_state(pull)
+            here = pull.get("here", {})
+            raised = [
+                f"{package} {version}"
+                for found in here.get("raised", {}).values()
+                for package, version in found.items()
+            ]
+            passed = ["the project check here"] * (here.get("result") == "passed")
+            passed += ["its checks on GitHub"] * (pull["checks"] == "SUCCESS")
+            detail = [
+                ", ".join(sorted(set(raised))),
+                f"It passed {' and '.join(passed)}" if passed else "",
+                here.get("why", "").rstrip("."),
+            ]
             events.append(
                 event(
-                    f"github-pull:{repo['slug']}:{pull['number']}:{checks}",
+                    f"github-pull:{repo['slug']}:{pull['number']}:{pull['head'][:12]}:{state}",
                     "watch",
                     severity,
-                    f"{name}: Dependabot pull request {pull['number']}, {checks}",
-                    pull["url"],
+                    f"{name}: Dependabot pull request {pull['number']} {state}",
+                    ". ".join([*filter(None, detail), pull["url"]]),
                     name,
                 )
+                | (
+                    {
+                        "pull": {k: pull[k] for k in ("number", "head")}
+                        | {"slug": repo["slug"]}
+                    }
+                    if state == PULL_READY
+                    else {}
+                )
             )
-    return events
+    if repos:
+        checked |= {"github-off:", "github-secret:", "github-code:"}
+    return events + _feature_events(repos)
+
+
+# --- pulls: Dependabot pull requests, checked here ----------------------------------------
+
+PULL_CHECKS = STATE_DIR / "pull-checks.json"
+_LOCK_REGISTRY = {
+    "uv.lock": "pypi",
+    "poetry.lock": "pypi",
+    "bun.lock": "npm",
+    "package-lock.json": "npm",
+    "Cargo.lock": "cargo",
+    "go.mod": "go",
+    "go.sum": "go",
+}
+
+
+def _locked_at(repo: Path, commit: str, name: str) -> dict[str, set[str]]:
+    """Locked versions in the lockfile `name` of a commit. Empty if it is missing or not readable."""
+    blob = _git(repo, "show", f"{commit}:{name}")
+    if blob.returncode != 0:
+        return {}
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / Path(name).name
+        file.write_text(blob.stdout, encoding="utf-8")
+        return locked_versions(file) or {}
+
+
+def _newest(versions: Iterable[str]) -> str:
+    return max(versions, key=lambda v: _parse_semver(v) or (0, 0, 0), default="")
+
+
+def _raised(repo: Path, base: str, head: str) -> dict[str, dict[str, str]] | None:
+    """{lockfile: {package: new version}} of a pull request, or None if it changes any other kind of file."""
+    diff = _git(repo, "diff", "--name-only", "-z", f"{base}...{head}")
+    names = [n for n in diff.stdout.split("\0") if n]
+    if (
+        diff.returncode
+        or not names
+        or any(Path(n).name not in _LOCKFILE_NAMES for n in names)
+    ):
+        return None
+    start = _git(repo, "merge-base", base, head).stdout.strip()
+    raised = {}
+    for name in names:
+        before, after = _locked_at(repo, start, name), _locked_at(repo, head, name)
+        new = {
+            p: _newest(added)
+            for p, versions in after.items()
+            if (added := versions - before.get(p, set()))
+        }
+        if new:
+            raised[name] = new
+    return raised
+
+
+def _is_covered(repo: Path, base: str, raised: dict[str, dict[str, str]]) -> bool:
+    """DEPS_BRANCH already has each of these updates, or a newer one."""
+    if not raised or not _deps_ahead(repo, base)[1]:
+        return False
+    for name, packages in raised.items():
+        ours = _locked_at(repo, f"refs/heads/{DEPS_BRANCH}", name)
+        for package, version in packages.items():
+            have = _parse_semver(_newest(ours.get(package, ())))
+            if not have or have < (_parse_semver(version) or (0, 0, 0)):
+                return False
+    return True
+
+
+def _too_young(pull: dict, raised: dict[str, dict[str, str]]) -> str:
+    """The first release that is younger than COOLDOWN_DAYS, or "". Sjel must not run its code yet."""
+    limit = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=COOLDOWN_DAYS)
+
+    def is_old(stamp: str | None) -> bool:
+        try:
+            return (
+                dt.datetime.fromisoformat((stamp or "").replace("Z", "+00:00")) <= limit
+            )
+        except ValueError:
+            return False
+
+    if is_old(pull["committed"]):
+        return ""  # Each release is older than the commit that names it.
+    for name, packages in raised.items():
+        registry = _LOCK_REGISTRY.get(Path(name).name, "")
+        for package, version in packages.items():
+            plain = version.removeprefix("v")
+            if not is_old(release_time(registry, package, plain, offline=False)):
+                return f"{package} {version}"
+    return "" if raised else "an unknown release"
+
+
+def check_pull(repo: Path, pull: dict, last: dict) -> dict[str, Any]:
+    """Run the project check on a Dependabot pull request, merged with the default branch.
+
+    `result`: passed, failed, covered (DEPS_BRANCH has the update), young (release cooldown), or "" when Sjel
+    cannot tell. All work happens in Sjel's worktree. `last` is the earlier answer for this pull request.
+    """
+    head, base = pull["head"], _deps_start(repo)
+    if _git(repo, "cat-file", "-e", f"{head}^{{commit}}").returncode:
+        _git(
+            repo,
+            "fetch",
+            "--quiet",
+            "origin",
+            f"refs/pull/{pull['number']}/head",
+            timeout=120,
+        )
+    if _git(repo, "cat-file", "-e", f"{head}^{{commit}}").returncode:
+        return {"result": "", "why": "Git cannot fetch it."}
+    raised = _raised(repo, base, head)
+    if raised is None:
+        return {"result": "", "why": "It changes more than dependency files."}
+    answer = {"head": head, "base": base, "raised": raised, "why": ""}
+    if _is_covered(repo, base, raised):
+        why = f"GitHub closes it after you merge {DEPS_BRANCH}."
+        return answer | {"result": "covered", "why": why}
+    if young := _too_young(pull, raised):
+        why = f"{young} is less than {COOLDOWN_DAYS * 24} hours old, or its age is unknown."
+        return answer | {"result": "young", "why": why}
+    if last.get("result") == "passed" and (last["head"], last["base"]) == (head, base):
+        return last
+    work, ev = guest_checkout(repo, DEPS_BRANCH, _project_name(repo), "auto")
+    if work is None:
+        return answer | {"result": "", "why": ev["detail"]}
+    if work == repo:
+        return answer | {"result": "", "why": f"{DEPS_BRANCH} is checked out."}
+    try:
+        if _git(work, "checkout", "-q", "--detach", head, timeout=300).returncode:
+            return answer | {"result": "", "why": "Git cannot check it out."}
+        merge = _git(
+            work,
+            "merge",
+            "-q",
+            "-m",
+            "Check with the default branch",
+            base,
+            timeout=300,
+        )
+        if merge.returncode != 0:
+            _git(work, "merge", "--abort")
+            return answer | {"result": "failed", "why": "It has a conflict."}
+        why = _check_changed(repo, work, base)
+        return answer | {"result": "failed" if why else "passed", "why": why}
+    finally:
+        # Only Sjel uses this worktree. What a check wrote into tracked files must not block the next job.
+        _git(work, "checkout", "-q", "--", ".")
+        release_guest_checkout(repo, work)
+
+
+def run_pulls(repos: list[dict], overview: dict[str, Any], *, apply: bool) -> None:
+    """Check each Dependabot pull request of my `auto` repositories, and leave its updates to it.
+
+    A pull request that passed, or that waits for the cooldown, replaces the autopilot's own update. After a
+    failure the autopilot tries its own. The answer goes to `pull["here"]`.
+    """
+    own = set(_own_auto_repos(overview))
+    last, answers = read_json(PULL_CHECKS), {}
+    for repo in repos:
+        root = _repo_root(repo["path"]) if repo["path"] and repo["pulls"] else None
+        if root not in own:
+            continue
+        if apply:
+            _fetch_origin(root)
+        for pull in repo["pulls"]:
+            key = f"{repo['slug']}#{pull['number']}"
+            if apply:
+                try:
+                    pull["here"] = check_pull(root, pull, last.get(key, {}))
+                except subprocess.TimeoutExpired:
+                    pull["here"] = {"result": "", "why": "The check timed out."}
+                answers[key] = pull["here"]
+            elif last.get(key, {}).get("head") == pull["head"]:
+                pull["here"] = last[key]
+            here = pull.get("here", {})
+            if here.get("result") in ("passed", "young"):
+                _leave_to_pull(overview, root, here["raised"])
+    if apply:
+        PULL_CHECKS.parent.mkdir(parents=True, exist_ok=True)
+        publish_json(PULL_CHECKS, answers)
+
+
+def _leave_to_pull(
+    overview: dict, root: Path, raised: dict[str, dict[str, str]]
+) -> None:
+    folders: dict[Path, dict[str, str]] = {}
+    for name, packages in raised.items():
+        folders.setdefault((root / name).parent.resolve(), {}).update(packages)
+    for project in overview.get("projects", []):
+        for u in project.get("updates", []):
+            packages = folders.get(
+                Path(u.get("owner_path") or project["path"]).resolve(), {}
+            )
+            offered = _parse_semver(
+                packages.get(u.get("owner_package") or u["package"], "")
+            )
+            wanted = _parse_semver(str(u.get("owner_target") or u.get("latest", "")))
+            if offered and wanted and offered >= wanted:
+                u["snoozed"] = True
 
 
 # --- upstream: forks ----------------------------------------------------------------------
@@ -2924,6 +3220,7 @@ STAGE_LABELS = {
     "publish-overview": "Publishing the project overview",
     "cooldown": "Applying the release cooldown",
     "merge": "Merging checked update branches",
+    "pulls": "Checking Dependabot pull requests",
     "auto": "Updating eligible projects",
     "prepare": "Preparing branches for review",
     "watch": "Checking watched projects",
@@ -3084,6 +3381,8 @@ def _run_stages(
         "merge", lambda: run_merge(overview, apply=can_change), ([], {})
     )
     events += merged
+    if repos:
+        stage("pulls", lambda: run_pulls(repos, overview, apply=can_change), None)
     auto_events, commits = stage(
         "auto",
         lambda: run_auto(overview, apply=can_change, offline=offline),

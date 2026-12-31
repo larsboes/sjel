@@ -1,4 +1,4 @@
-"""Dependabot alerts and pull requests of my own GitHub repositories, also of those without a checkout.
+"""Alerts, Dependabot pull requests and security features of my own GitHub repositories, also without a checkout.
 
 GitHub is a second detector beside the local scan. `refresh` writes ALERTS_FILE: every repository with its
 alerts, and as `findings` the alerts that hold for the checkout but that the scan missed. The overview reads
@@ -8,11 +8,13 @@ these like findings of the scan, so the autopilot fixes and checks them the same
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import json
 import operator
 import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,8 @@ from triage import load_kev, match_decision_rule
 
 # GitHub shows this comment on the alert. The reason of the verdict stays local.
 DISMISSED_BY = "Accepted in Sjel"
+# CodeQL analyses a repository at least once a week while it is on.
+ANALYSIS_DAYS = 30
 _SEVERITY = {"MODERATE": "medium"}
 _COMPARE = {
     "<": operator.lt,
@@ -42,7 +46,7 @@ query($cursor: String) {
   viewer { repositories(ownerAffiliations: OWNER, isArchived: false, first: 50, after: $cursor) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      nameWithOwner
+      nameWithOwner visibility hasVulnerabilityAlertsEnabled
       vulnerabilityAlerts(states: [OPEN, DISMISSED], first: 100) {
         pageInfo { hasNextPage }
         nodes {
@@ -55,8 +59,8 @@ query($cursor: String) {
       }
       pullRequests(states: OPEN, first: 100) {
         nodes {
-          number url mergeable author { login }
-          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+          number url mergeable headRefOid isCrossRepository author { __typename login }
+          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
         }
       }
     }
@@ -103,13 +107,75 @@ def _alert(node: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pull(node: dict[str, Any]) -> dict[str, Any]:
-    commits = node["commits"]["nodes"]
-    checks = commits[0]["commit"]["statusCheckRollup"] if commits else None
+    commit = node["commits"]["nodes"][0]["commit"]
+    checks = commit["statusCheckRollup"]
     return {
         "number": node["number"],
         "url": node["url"],
+        "head": node["headRefOid"],
+        "committed": commit["committedDate"],
         "conflict": node["mergeable"] == "CONFLICTING",
         "checks": checks["state"] if checks else "",
+    }
+
+
+def _is_dependabot(node: dict[str, Any]) -> bool:
+    """Sjel runs the code of these pull requests. So the app itself must have opened it, inside the repository."""
+    author = node["author"] or {}
+    return (author.get("__typename"), author.get("login")) == (
+        "Bot",
+        "dependabot",
+    ) and (not node["isCrossRepository"])
+
+
+def _list(path: str, fields: str, *, every: bool = True) -> list[dict[str, Any]] | None:
+    """The rows of a REST list, or None if this feature is off in the repository."""
+    try:
+        pages = ["--paginate"] if every else []
+        out = _gh(*pages, path, "--jq", f".[] | {fields}")
+    except RuntimeError as exc:
+        if re.search(r"HTTP 40[34]", str(exc)):
+            return None
+        raise
+    return [json.loads(line) for line in out.splitlines()]
+
+
+def public_features(slug: str) -> dict[str, Any]:
+    """Secret and code scanning of a public repository. A private one needs a paid plan for them.
+
+    The value of a secret is never read: GitHub hides it, and `--jq` keeps only the named fields.
+    """
+    settings = json.loads(_gh(f"repos/{slug}", "--jq", ".security_and_analysis")) or {}
+    secrets = _list(
+        f"repos/{slug}/secret-scanning/alerts?state=open&hide_secret=true&per_page=100",
+        "{number, kind: .secret_type_display_name, url: .html_url}",
+    )
+    # Findings of an old analysis can be about code that is gone. Without a recent one, the feature counts as off.
+    analyses = _list(
+        f"repos/{slug}/code-scanning/analyses?per_page=1", "{created_at}", every=False
+    )
+    limit = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=ANALYSIS_DAYS)
+    is_recent = bool(analyses) and (
+        dt.datetime.fromisoformat(analyses[0]["created_at"].replace("Z", "+00:00"))
+        > limit
+    )
+    code = is_recent and _list(
+        f"repos/{slug}/code-scanning/alerts?state=open&per_page=100",
+        "{number, rule: .rule.id, text: .rule.description, severity: .rule.security_severity_level,"
+        " file: .most_recent_instance.location.path, url: .html_url}",
+    )
+    off = [
+        name
+        for name, key in (
+            ("secret scanning", "secret_scanning"),
+            ("push protection", "secret_scanning_push_protection"),
+        )
+        if settings.get(key, {}).get("status") != "enabled"
+    ]
+    return {
+        "secrets": secrets or [],
+        "code": code or [],
+        "off": off + ([] if is_recent else ["code scanning"]),
     }
 
 
@@ -126,18 +192,32 @@ def fetch() -> list[dict[str, Any]]:
             repos.append(
                 {
                     "slug": node["nameWithOwner"],
+                    "public": node["visibility"] == "PUBLIC",
+                    "off": []
+                    if node["hasVulnerabilityAlertsEnabled"]
+                    else ["Dependabot alerts"],
+                    "secrets": [],
+                    "code": [],
                     "alerts": [_alert(a) for a in alerts["nodes"]],
                     "complete": not alerts["pageInfo"]["hasNextPage"],
                     "pulls": [
                         _pull(p)
                         for p in node["pullRequests"]["nodes"]
-                        if (p["author"] or {}).get("login") == "dependabot"
+                        if _is_dependabot(p)
                     ],
                 }
             )
         if not page["pageInfo"]["hasNextPage"]:
-            return repos
+            break
         cursor = ["-f", f"cursor={page['pageInfo']['endCursor']}"]
+
+    public = [r for r in repos if r["public"]]
+    with ThreadPoolExecutor(6) as pool:
+        for repo, more in zip(
+            public, pool.map(lambda r: public_features(r["slug"]), public), strict=True
+        ):
+            repo |= more | {"off": repo["off"] + more["off"]}
+    return repos
 
 
 def in_range(version: str, wanted: str) -> bool:
@@ -268,6 +348,15 @@ def refresh(security_dir: Path, dev_root: Path = DEFAULT_DEV_ROOT) -> list[dict]
 def known_names(security_dir: Path) -> set[str]:
     """Names of my GitHub repositories from the last answer of GitHub."""
     return set(read_json(security_dir / ALERTS_FILE).get("names", []))
+
+
+def merge_pull(pull: dict[str, Any]) -> None:
+    """Merge a pull request on GitHub, only at the commit that was checked. Raises if GitHub refuses."""
+    _gh(
+        *("-X", "PUT", "--silent"),
+        f"repos/{pull['slug']}/pulls/{pull['number']}/merge",
+        *("-f", f"sha={pull['head']}", "-f", "merge_method=merge"),
+    )
 
 
 def accepted(repo: dict, alert: dict, rules: list[dict]) -> bool:
