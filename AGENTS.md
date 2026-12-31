@@ -71,7 +71,7 @@ The global prompt's Code changes and Verify sections apply. Sjel adds these, bef
 3. **Keep the diff about the job.** Do not rename for style or split a file only to reach a line count.
 4. **Verify what you changed.** Run the smallest type check or test covering the edited area. Add a focused regression check for bugs where practical, distinguish a passing build from a live check, and use temp roots (never real user state). Always state what you did not run or verify.
 5. **Repo gate before a merge of a batch.** `bash shell/verify-all` runs every tool's tests plus `ruff` (lint and format check), `typos`, `shellcheck`, the offline doc link check, and `shell/check-readme-index` (configs: `ruff.toml`, `_typos.toml`) and exits 0 when all pass. Use `--changed` when checking a batch of edits; use `--all` after an Xcode or macOS update. A new test suite goes into `shell/verify-all` in the same change. The gate also runs `uvx ruff format --check`, so format each Python file you change with `uvx ruff format <file>`.
-6. **Close the loop in the notes** (`~/Developer/sjel-private/docs`). Tick the task items and workstream `next:` lines that your change completes, with the commit. Add the follow-ups you flagged. Do not tick an item that you did not verify.
+6. **Close the loop in the notes** (`~/Developer/sjel-private/docs`). Tick the task items that your change completes, with the commit. When it completes the next step of a project, set the new one with [`web/record`](web/README.md#from-a-shell), not in the note. Add the follow-ups you flagged. Do not tick an item that you did not verify.
 
 ## Improvement sweep
 
