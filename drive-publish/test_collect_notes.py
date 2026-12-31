@@ -17,6 +17,7 @@ class FakeDrive:
         self.files: list[dict] = []
         self.texts: dict[str, str | bytes] = {}
         self.calls: list[list[str]] = []
+        self.trashed = False
 
     def add(self, file_id: str, name: str, text, **changes) -> dict:
         file = {
@@ -34,6 +35,8 @@ class FakeDrive:
 
     def __call__(self, args: list[str]) -> dict:
         self.calls.append(args)
+        if args[:2] == ["drive", "get"]:
+            return {"file": {"trashed": self.trashed}}
         if args[:2] == ["drive", "ls"]:
             return {"files": self.files}
         if args[:2] in (["docs", "export"], ["drive", "download"]):
@@ -124,6 +127,11 @@ class CollectTest(unittest.TestCase):
         self.drive.texts["a"], file["modifiedTime"] = "text", "t2"
         self.collect()
         self.assertEqual(len(self.notes()), 1)
+
+    def test_a_folder_in_the_trash_stops(self):
+        self.drive.trashed = True
+        with self.assertRaisesRegex(PublishError, "in the trash"):
+            self.collect()
 
     def test_a_vault_without_an_inbox_stops(self):
         self.inbox.rmdir()

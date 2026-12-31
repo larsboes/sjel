@@ -436,6 +436,18 @@ def state_file(args: argparse.Namespace, name: str) -> Path:
     return Path(folder or DEFAULT_STATE_DIR) / name
 
 
+def check_folder(run: Runner, folder_id: str) -> None:
+    """Stop before the first file when the login is lost or the folder is in the trash.
+
+    Drive still takes and lists files for a folder in the trash, and deletes them with it.
+    """
+    if run(["drive", "get", folder_id]).get("file", {}).get("trashed"):
+        raise PublishError(
+            f"the Drive folder {folder_id} is in the trash. Restore it, "
+            "or see “A new folder” in drive-publish/README.md."
+        )
+
+
 def cmd_publish(
     args: argparse.Namespace,
     run: Runner = gog,
@@ -478,8 +490,7 @@ def cmd_publish(
     if not args.write:
         print("Dry run. Add --write to publish.", file=out)
         return 0
-    if any(i.action in ("create", "update") for i in items):
-        run(["drive", "get", scope.folder_id])  # a lost login stops here, not per Doc
+    check_folder(run, scope.folder_id)
 
     written = conflicts = failed = in_a_row = 0
     for item in items:

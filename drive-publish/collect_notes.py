@@ -13,7 +13,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from drive_publish import PublishError, Runner, gog, load_state, save_state
+from drive_publish import (
+    PublishError,
+    Runner,
+    check_folder,
+    gog,
+    load_state,
+    save_state,
+)
 
 INBOX = "Resources/Inbox"
 # The newest files first, so a full folder never hides a new one.
@@ -135,6 +142,7 @@ def collect(
     if not inbox.is_dir():
         raise PublishError(f"no inbox in the vault: {inbox}")
     state = load_state(state_path)
+    check_folder(run, folder_id)
     listing = run(
         ["drive", "ls", "--parent", folder_id, "--max", str(MAX_FILES)]
         + ["--sort", "modifiedTime", "--order", "desc", "--fields", FIELDS]

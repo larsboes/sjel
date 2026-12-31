@@ -82,7 +82,10 @@ The tool saves `docs.json` after each Doc, so a run that stops halfway continues
 When you change the render rules, raise `RENDER_VERSION` in `drive_publish.py`. The next run then
 rewrites every Doc once.
 
-A run stops when the login fails, and after `MAX_FAILURES_IN_A_ROW` failed Docs.
+A run stops when the login fails, when the folder is in the trash, and after `MAX_FAILURES_IN_A_ROW` failed Docs.
+
+**A new folder.** `docs.json` belongs to one folder, and an `ok` note is not looked up in Drive. When you change `folder_id`, rename
+`docs.json` first. The next run then creates every Doc in the new folder.
 
 ## From Drive to the vault inbox
 

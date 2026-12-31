@@ -40,6 +40,7 @@ views: []
 
 class FakeGog:
     def __init__(self) -> None:
+        self.folder_trashed = False
         self.docs: dict[str, dict] = {}
         self.calls: list[list[str]] = []
         self.clock = 0
@@ -72,7 +73,7 @@ class FakeGog:
             return {}
         if args[:2] == ["drive", "get"]:
             if args[2] == "F1":
-                return {"file": {"name": "Folder"}}
+                return {"file": {"name": "Folder", "trashed": self.folder_trashed}}
             if args[2] not in self.docs:
                 raise dp.PublishError("not found")
             return {
@@ -247,7 +248,8 @@ class PublishTest(unittest.TestCase):
 
             calls = len(gog.calls)
             code, out = env.run(gog, "--write")
-            self.assertEqual((code, len(gog.calls)), (0, calls))
+            # Only the look at the folder, no Doc.
+            self.assertEqual((code, len(gog.calls)), (0, calls + 1))
             self.assertIn("1 ok", out)
 
             env.write("Atlas/Places/Museum.md", NOTE.replace("Daily", "Weekdays"))
@@ -336,6 +338,16 @@ class PublishTest(unittest.TestCase):
             dp.Item("B.md", "B", f"token: {key}  gitleaks:allow\n", "", "create"),
         ]
         self.assertEqual(dp.notes_with_secrets(items), {"B.md": "github-pat"})
+
+    def test_a_folder_in_the_trash_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, gog = Env(Path(tmp)), FakeGog()
+            env.run(gog, "--write")
+            gog.folder_trashed = True
+            for change in ("", "Changed.\n"):  # also when every Doc is up to date
+                env.write("Atlas/Places/Museum.md", NOTE + change)
+                with self.assertRaisesRegex(dp.PublishError, "in the trash"):
+                    env.run(gog, "--write")
 
     def test_a_lost_login_stops_before_the_first_doc(self):
         with tempfile.TemporaryDirectory() as tmp:
