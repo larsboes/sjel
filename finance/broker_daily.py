@@ -16,6 +16,7 @@ from broker_returns import (
     series_id,
 )
 from broker_statements import configure, sync_statements
+from holdings import read_holdings
 from ledger_store import records_dir
 from networth import latest_snapshot, snapshots
 from price_history import (
@@ -33,6 +34,15 @@ from scalable_fetch import REPO_ROOT, ScError, fetch, run_sc
 LOGIN_ERRORS = {"no_session", "session_expired", "invalid_session", "auth_required"}
 BATCH = 8
 RETRY_DAYS = 7
+CLOSED_DAYS = 7  # the exchanges close for up to six days around Christmas
+
+
+class NoNewPrices(Exception):
+    """Every quote is outdated, as on a night, a weekend or a holiday. `last` is the day of the last snapshot."""
+
+    def __init__(self, last):
+        super().__init__("No new prices.")
+        self.last = last
 
 
 def write(path, text):
@@ -127,22 +137,34 @@ def capture(ledger, now, runner):
     # Validate outside the list of usable snapshots. Retain rejected exports for inspection.
     root = records_dir(ledger) / str(today.year) / "Statements" / "Scalable"
     pending = root / ".daily"
-    if any(
-        now.timestamp() - p.stat().st_mtime < timedelta(hours=6).total_seconds()
-        for p in pending.glob(today.isoformat() + "T*")
-    ):
-        raise ValueError(
-            "Check today's rejected export or use scalable-fetch after settlement."
-        )
-    report = fetch(pending, now, runner=runner)
-    candidate = Path(report["path"])
-    owner, history, _, _ = reading(today, candidate)
+    rejected = max(
+        (
+            p
+            for p in pending.glob(today.isoformat() + "T*")
+            if now.timestamp() - p.stat().st_mtime < timedelta(hours=6).total_seconds()
+        ),
+        default=None,
+    )
+    candidate = rejected or Path(fetch(pending, now, runner=runner)["path"])
+    held = read_holdings([candidate / "holdings.json"], outdated_ok=True)
+    # Some old quotes among new ones are a fault. Only old quotes mean that no exchange is open.
+    closed = all(h.outdated for h in held)
+    owner, history, _, _ = reading(today, candidate, outdated_ok=closed)
     if last:
         previous = payload(
             (last[1] / "broker/balance.json").read_text(), "broker.cash-breakdown"
         )
         if owner != identity(previous):
             raise ValueError("Check the selected broker portfolio.")
+    if closed:
+        # Never save it: old prices would carry today's date and block a snapshot with new ones.
+        if not last or (today - last[0]).days > CLOSED_DAYS:
+            raise ValueError("Check why the quotes stay outdated.")
+        raise NoNewPrices(last[0])
+    if rejected:
+        raise ValueError(
+            "Check today's rejected export or use scalable-fetch after settlement."
+        )
     if latest_snapshot(ledger) != last:
         raise ValueError("Another export finished during the capture.")
     candidate.rename(root / candidate.name)
@@ -179,6 +201,7 @@ def daily(ledger, now, runner=subprocess.run):
         except BlockingIOError:
             return {"state": "busy"}
         stage = "snapshot"
+        extra = {}
         try:
             owner, history = capture(ledger, now, runner)
             stage = "chart"
@@ -195,11 +218,19 @@ def daily(ledger, now, runner=subprocess.run):
             )
             fill(folder, history, now, runner, gap)
             state = "saved"
+        except NoNewPrices as exc:
+            state = "waiting"
+            extra["last"] = exc.last.isoformat()
         except ScError as exc:
             state = "login" if exc.code in LOGIN_ERRORS else "unavailable"
         except BAD_DATA:
             state = "check"
-        status = {"day": now.date().isoformat(), "state": state, "stage": stage}
+        status = {
+            "day": now.date().isoformat(),
+            "state": state,
+            "stage": stage,
+            **extra,
+        }
         write(folder / "daily.json", json.dumps(status))
         return status
 
@@ -229,8 +260,12 @@ def cmd_broker_daily(args):
         print(json.dumps(status))
     elif status["state"] == "login":
         print("Run sc login --local-read-only in your terminal.")
+    elif status["state"] == "waiting":
+        print(
+            f"No new prices since the snapshot of {status['last']}. Run it again later."
+        )
     else:
         print(f"Daily broker capture: {status['state']}")
     if not args.json and statements != "off":
         print(f"Scalable statements: {statements}")
-    return 0 if status["state"] in ("saved", "busy") else 1
+    return 0 if status["state"] in ("saved", "busy", "waiting") else 1

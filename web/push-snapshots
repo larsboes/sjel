@@ -327,7 +327,11 @@ def capture_finance() -> str:
         status = json.loads(result.stdout)
         if status["state"] == "login":
             return "Run sc login --local-read-only in your terminal."
-        if result.returncode == 0 and status["state"] in ("saved", "busy"):
+        if result.returncode == 0 and status["state"] in (
+            "saved",
+            "busy",
+            "waiting",
+        ):
             return ""
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass

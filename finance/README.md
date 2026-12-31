@@ -254,6 +254,8 @@ It accepts a manual export for that day. This is a point in time, not necessaril
 The job checks the account, cash and units before it moves a new export into the usual list.
 Rejected exports stay under `.daily` beside the snapshots. Check pending orders and the selected portfolio.
 The job can retry later. It never writes ledger rows or places orders.
+When every quote is outdated, as on a night, a weekend or a holiday, the job reports `waiting` and saves no snapshot.
+It still checks the account, cash and units. Old quotes among new ones, or none new within `CLOSED_DAYS`, report `check`.
 
 Each run can fetch a small batch of [Scalable price histories](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/commands.md#portfolio-and-market-data).
 The job starts with long histories, including sold securities, and keeps earlier price files when filling recent gaps.

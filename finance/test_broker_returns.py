@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -79,19 +80,23 @@ class BrokerReturns(unittest.TestCase):
             cash("FEE", -1),
         ]
 
-    def snapshot(self, day=2, balance=31, quantity=2, **changes):
+    def snapshot(self, day=2, balance=31, quantity=2, outdated=(False,), **changes):
         name = f"2030-01-{day:02d}T130000"
         folder = self.root / "2030" / "Statements" / "Scalable" / name
         broker = folder / "broker"
         broker.mkdir(parents=True)
-        holding = {
-            "name": "Example",
-            "isin": ISIN,
-            "quantity": quantity,
-            "valuation": 70,
-            "valuation_currency": "EUR",
-        }
-        (folder / "holdings.json").write_text(json.dumps({**OWNER, "items": [holding]}))
+        held = [
+            {
+                "name": "Example",
+                "isin": ISIN if n == 0 else f"XX000000000{n + 1}",
+                "quantity": quantity,
+                "valuation": 70,
+                "valuation_currency": "EUR",
+                "quote_is_outdated": old,
+            }
+            for n, old in enumerate(outdated)
+        ]
+        (folder / "holdings.json").write_text(json.dumps({**OWNER, "items": held}))
         (broker / "balance.json").write_text(
             json.dumps({**OWNER, "cash_balance": balance})
         )
@@ -442,6 +447,59 @@ class BrokerReturns(unittest.TestCase):
         self.assertEqual(
             [p["day"] for p in self.report()["points"]], ["2030-01-02", "2030-01-03"]
         )
+
+    def capture_with(self, now, **snapshot):
+        """Run the daily job on one export. Returns its state and how often it asked the broker."""
+
+        def pending(folder, now, runner):
+            self.snapshot(now.day, **snapshot)
+            source = folder.parent / f"2030-01-{now.day:02d}T130000"
+            folder.mkdir(exist_ok=True)
+            target = source.rename(folder / source.name)
+            os.utime(target, (now.timestamp(), now.timestamp()))
+            return {"path": str(target)}
+
+        with (
+            patch("broker_daily.fetch", side_effect=pending) as fetch,
+            patch("broker_daily.refresh_portfolio"),
+            patch("broker_daily.fill"),
+        ):
+            return daily(self.ledger, now)["state"], fetch.call_count
+
+    def test_closed_exchanges_wait_without_saving_old_prices_as_today(self):
+        self.snapshot(2)
+        night = datetime(2030, 1, 3, 1, tzinfo=BERLIN)
+        self.assertEqual(self.capture_with(night, outdated=(True,)), ("waiting", 1))
+        # The next hourly run reads the same export again.
+        later = night.replace(hour=2)
+        self.assertEqual(self.capture_with(later), ("waiting", 0))
+        report = self.report()
+        self.assertEqual([p["day"] for p in report["points"]], ["2030-01-02"])
+        self.assertEqual(
+            report["daily"],
+            {"day": "2030-01-02", "state": "saved", "stage": "snapshot"},
+        )
+        shutil.rmtree(self.root / "2030/Statements/Scalable/.daily")
+        noon = night.replace(hour=12)
+        self.assertEqual(self.capture_with(noon), ("saved", 1))
+
+    def test_old_quotes_still_need_a_check_when_the_market_is_open_or_data_is_wrong(
+        self,
+    ):
+        self.snapshot(2)
+        # The second security was bought as well, so only its quote is at fault.
+        self.items += [self.items[1] | {"isin": "XX0000000002"}, cash("DEPOSIT", 60)]
+        for day, wrong in (
+            (3, {"outdated": (True, False)}),
+            (4, {"outdated": (True, True), "balance": 30}),
+            (5, {"outdated": (True, True), "quantity": 3}),
+            (10, {"outdated": (True, True)}),
+        ):
+            now = datetime(2030, 1, day, 14, tzinfo=BERLIN)
+            self.assertEqual(self.capture_with(now, **wrong), ("check", 1), wrong)
+        now = datetime(2030, 1, 9, 14, tzinfo=BERLIN)
+        self.assertEqual(self.capture_with(now, outdated=(True, True))[0], "waiting")
+        self.assertEqual([p["day"] for p in self.report()["points"]], ["2030-01-02"])
 
     def test_expired_session_keeps_previous_valuation_and_reports_login(self):
         self.snapshot(3)

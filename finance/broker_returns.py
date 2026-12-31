@@ -166,7 +166,7 @@ def net_funding(flows):
     )
 
 
-def reading(day, folder):
+def reading(day, folder, *, outdated_ok=False):
     broker = folder / "broker"
     cash = scalable.payload(
         (broker / "balance.json").read_text(encoding="utf-8"), "broker.cash-breakdown"
@@ -176,7 +176,7 @@ def reading(day, folder):
     data = scalable.payload(file.read_text(encoding="utf-8"), "broker.holdings")
     if identity(data) != owner:
         raise ValueError("Holdings and cash belong to different portfolios.")
-    held = read_holdings([file])
+    held = read_holdings([file], outdated_ok=outdated_ok)
     pages = []
     raw, skipped, _ = scalable.snapshot_rows(broker, inspect_page=pages.append)
     if scalable.review_transactions(pages)["crypto"]:

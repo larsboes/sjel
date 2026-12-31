@@ -608,6 +608,17 @@ class PushTests(unittest.TestCase):
             capture.assert_called_once_with()
         self.assertNotIn("/api/snapshots/finance", [r[0] for r in self.requests])
 
+    def test_daily_capture_fails_only_when_the_mac_needs_a_look(self):
+        for state, code, error in (
+            ("saved", 0, ""),
+            ("waiting", 0, ""),
+            ("check", 1, "Check finance/finance broker-daily on the Mac."),
+            ("login", 1, "Run sc login --local-read-only in your terminal."),
+        ):
+            run = mock.Mock(returncode=code, stdout=json.dumps({"state": state}))
+            with mock.patch.object(self.push.subprocess, "run", return_value=run):
+                self.assertEqual(self.push.capture_finance(), error)
+
     def test_films_only_on_opted_in_refresh_to_the_configured_server(self):
         self.file.with_name("web-url").write_text(self.url)
         with mock.patch.object(self.push, "push_films", return_value="") as send:

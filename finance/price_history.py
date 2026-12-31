@@ -75,6 +75,9 @@ def archive(ledger):
 def daily_status(ledger):
     try:
         data = json.loads((archive(ledger) / "daily.json").read_text())
+        if data["state"] == "waiting":
+            # Nothing to check on the Mac: the last snapshot holds the newest prices so far.
+            data |= {"day": data["last"], "state": "saved"}
         if data["state"] in ("login", "saved", "check", "unavailable") and data[
             "stage"
         ] in ("snapshot", "chart", "prices"):
