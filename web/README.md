@@ -636,6 +636,7 @@ Not shown in the apps, because native is as good or better: Home, Tools, Reposit
 - **After a release** the layout loads the new version when the owner comes back to the window, or with the next page.
   It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
+- **File fields** need a picker from the app. The iPhone shows the photo picker, so a page there can ask only for pictures and videos. The Mac shows the file dialog.
 - **Access:** the device signs in through Tailscale, as in a browser. The view says when the homelab is away or refuses the device.
 - **Without a connection** the view shows only that message. A page that must open offline is a [screen](#screens-in-the-apps).
 

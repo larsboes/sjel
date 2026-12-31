@@ -1,3 +1,6 @@
+#if os(iOS)
+import PhotosUI
+#endif
 import SwiftUI
 import WebKit
 
@@ -185,11 +188,7 @@ private struct SjelWebPage: View {
         let links = Links()
         var configuration = WebPage.Configuration()
         configuration.applicationNameForUserAgent = Self.agent
-        #if os(macOS)
         page = WebPage(configuration: configuration, navigationDecider: links, dialogPresenter: FileDialogs())
-        #else
-        page = WebPage(configuration: configuration, navigationDecider: links)
-        #endif
         links.model = self
         #if DEBUG
         page.isInspectable = true
@@ -293,14 +292,73 @@ private struct SjelWebPage: View {
     }
 }
 
-#if os(macOS)
-/// A web page on the Mac cannot open a file without help. On the iPhone, WebKit has its own picker.
+/// `WebPage` answers a file field with nothing until the app shows a picker.
 private struct FileDialogs: WebPage.DialogPresenting {
     func handleFileInputPrompt(parameters: WKOpenPanelParameters, initiatedBy frame: WebPage.FrameInfo) async -> WebPage.FileInputPromptResult {
+        #if os(macOS)
         let panel = NSOpenPanel()
         (panel.allowsMultipleSelection, panel.canChooseDirectories) = (parameters.allowsMultipleSelection, parameters.allowsDirectories)
         let answer = if let window = NSApp.keyWindow { await panel.beginSheetModal(for: window) } else { await panel.begin() }
         return answer == .OK ? .selected(panel.urls) : .cancel
+        #else
+        let files = await PhotoChooser().choose(several: parameters.allowsMultipleSelection)
+        return files.isEmpty ? .cancel : .selected(files)
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The photo picker of the system. The pages of the web app ask only for pictures and videos.
+@MainActor private final class PhotoChooser: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    private var closed: CheckedContinuation<Void, Never>?
+    private var chosen: [NSItemProvider] = []
+    /// The page reads the copies after the picker closed, so they stay until the next choice.
+    private static let folder = URL.temporaryDirectory.appending(path: "Chosen photos")
+
+    func choose(several: Bool) async -> [URL] {
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return [] }
+        while let next = top.presentedViewController { top = next }
+        var settings = PHPickerConfiguration()
+        settings.selectionLimit = several ? 20 : 1
+        settings.filter = .any(of: [.images, .videos])
+        let picker = PHPickerViewController(configuration: settings)
+        picker.delegate = self
+        picker.presentationController?.delegate = self
+        await withCheckedContinuation { closed = $0; top.present(picker, animated: true) }
+        try? FileManager.default.removeItem(at: Self.folder)
+        var files: [URL] = []
+        for one in chosen { if let file = await Self.copy(one) { files.append(file) } }
+        return files
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        chosen = results.map(\.itemProvider)
+        finish()
+    }
+    /// Swiped away.
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish() }
+    private func finish() {
+        closed?.resume()
+        closed = nil
+    }
+
+    private static func copy(_ photo: NSItemProvider) async -> URL? {
+        guard let type = [UTType.image, .movie].first(where: { photo.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
+        let target = folder.appending(path: UUID().uuidString)
+        return await withCheckedContinuation { done in
+            // The file goes when this closure ends.
+            _ = photo.loadFileRepresentation(forTypeIdentifier: type.identifier) { file, _ in
+                guard let file else { return done.resume(returning: nil) }
+                let kept = target.appending(path: file.lastPathComponent)
+                do {
+                    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+                    try FileManager.default.copyItem(at: file, to: kept)
+                    done.resume(returning: kept)
+                } catch { done.resume(returning: nil) }
+            }
+        }
     }
 }
 #endif
