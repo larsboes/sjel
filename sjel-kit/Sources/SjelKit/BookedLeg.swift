@@ -53,9 +53,9 @@ public struct BookedLeg: Identifiable, Codable, Sendable, Equatable {
     public internal(set) var id: String
     public let mode: LegMode
     public let tripName: String
-    /// The note that gets the live log. Nil for a leg from the homelab: no note belongs to it.
+    /// The old note that it comes from. Nil for a leg from the homelab or from a ticket.
     public internal(set) var noteRelativePath: String?
-    /// The trip of the homelab that it belongs to. Nil for a leg from a note.
+    /// The trip of the homelab that it belongs to. Nil for a leg from a note or a ticket that waits.
     public internal(set) var tripID: String?
     public let code: String
     public let origin: String

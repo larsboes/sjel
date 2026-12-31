@@ -359,6 +359,19 @@ The [Mail page of the Mac](../mac/Sjel/README.md#mail) sends one operation in `P
 - `GET /api/trips/bookings` lists the trips that can take one, with their dates, `timezone`, `currency`, `revision` and `booked`: the link and item of each source in use.
   It leaves out read-only and cancelled trips, examples and trips without dates.
 
+### Tickets and arrivals from the iPhone
+
+[Travel](../ios/Sjel/README.md) sends a ticket that it read, and each arrival. Both have the shape of [ticket-v1.json](test/ticket-v1.json), which the tests of the server and of the app read.
+
+- **`POST /api/trips/tickets`** adds each leg as a confirmed item. The PDF stays in the vault. The trip gets only its path.
+  - `trip` is the ID of a trip, `new` or `auto`. A named trip grows by the days of the ticket. `auto` takes the trip that already has the journey, then the shortest one with all days, then a new one.
+  - **Same journey:** the same train or flight number on that day, or the same minute without a number. It gets only the fields that it does not have.
+    `other_times` in the answer marks a leg whose times differ. The times of the trip stay.
+  - **Once:** the ID of the ticket is the ID of the change. The same ticket again changes nothing, also after an undo.
+  - **Clock:** the zone of the trip or of the phone, when it fits the time of the ticket. Otherwise a zone with only the distance to UTC, such as `GMT+9`.
+- **`POST /api/trips/arrivals`** keeps when a leg arrived, beside the plan, so the revision stays. The item shows "Arrived 12:22, 12 min late".
+  **Remove** there hides an arrival (`PATCH`, with an undo). The last arrival of an item shows.
+
 ### Own fields, kinds and sections
 
 They are in `custom` of the plan, so they have revisions and undo like the rest. The code is in [custom.ts](src/lib/trips/custom.ts).

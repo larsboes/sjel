@@ -49,6 +49,7 @@ struct TransitView: View {
                 if let text = trips.notice() {
                     notice(text, systemImage: "clock.arrow.circlepath", tint: .orange).accessibilityIdentifier("sjel.travel.age")
                 }
+                ForEach(trips.tickets) { ticketNotice($0) }
                 if isTravelling, let trip { tripView(trip) }
                 if !otherLegs.isEmpty {
                     myTripsSection
@@ -112,12 +113,9 @@ struct TransitView: View {
             }
         }
         .sheet(isPresented: $showingImporter) {
-            TicketImportSheet { savedName in
-                loggedSummary = "Saved ticket to \(savedName)"
-                Task {
-                    await trips.load(vault: vault)
-                    RelevanceDonations.refreshTrips(trips.booked)
-                }
+            TicketImportSheet { result in
+                loggedSummary = result
+                Task { await reload() }
             }
             .environment(vault)
         }
@@ -134,6 +132,24 @@ struct TransitView: View {
     private func notice(_ text: String, systemImage: String, tint: Color) -> some View {
         SjelCard(padding: SjelSpacing.m) {
             Label { Text(text) } icon: { Image(systemName: systemImage).foregroundStyle(tint) }.font(.subheadline)
+        }
+    }
+
+    /// A ticket that is in no trip yet. A saved one shows as a leg of its trip.
+    @ViewBuilder private func ticketNotice(_ ticket: Ticket) -> some View {
+        switch ticket.state {
+        case .saved: EmptyView()
+        case .waiting: notice("\(ticket.summary) waits on this iPhone until the homelab answers.", systemImage: "ticket", tint: .orange)
+        case .refused(let reason):
+            SjelCard(padding: SjelSpacing.m) {
+                Label { Text(ticket.summary).font(.subheadline.weight(.semibold)) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Text(reason).font(.subheadline).foregroundStyle(SjelText.secondary)
+                HStack(spacing: SjelSpacing.s) {
+                    Button("Try Again") { Task { await trips.retry(ticket) } }
+                    Button("Discard", role: .destructive) { Task { await trips.discard(ticket) } }
+                }
+                .buttonStyle(.glass)
+            }
         }
     }
 
@@ -377,8 +393,9 @@ struct TransitView: View {
         let arrived = Button("Arrived", systemImage: "checkmark") {
             Task {
                 do {
-                    loggedSummary = try await tracker.arrive(vault: vault)
+                    loggedSummary = try await tracker.arrive()
                     errorMessage = nil
+                    await reload()
                 } catch { errorMessage = error.localizedDescription }
             }
         }

@@ -97,5 +97,6 @@ export function formatRange(start: string | null, end: string | null): string {
 	return `${dayMonth(start)} – ${dayMonth(end)} ${year(end)}`;
 }
 
-/** `Europe/Lisbon` becomes `Lisbon`. */
-export const zoneName = (zone: string) => zone.split('/').at(-1)!.replaceAll('_', ' ');
+/** `Europe/Lisbon` becomes `Lisbon`, and `Etc/GMT-9` becomes `GMT+9`, because the name of that zone has the opposite sign. */
+export const zoneName = (zone: string) =>
+	zone.startsWith('Etc/GMT') ? zone.slice(4).replace(/[+-]/, (sign) => (sign === '+' ? '-' : '+')) : zone.split('/').at(-1)!.replaceAll('_', ' ');

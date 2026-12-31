@@ -126,7 +126,7 @@ final class TripTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.tracked?.leg, new, "A trip that the homelab no longer sends goes on")
     }
 
-    // MARK: - Arrivals of homelab legs
+    // MARK: - Arrivals
 
     /// The train of the invented homelab trip, as the app gets it.
     private func homelabLeg(_ store: SavedAnswer<TripCopy>) async throws -> BookedLeg {
@@ -140,8 +140,8 @@ final class TripTrackerTests: XCTestCase {
         let arrived = Date(timeIntervalSince1970: leg.arrives.timeIntervalSince1970 + 12 * 60)
         for _ in 0..<2 {
             await tracker.track(leg)
-            let text = try await tracker.arrive(vault: Vault(), now: arrived)
-            XCTAssertTrue(text.hasPrefix("Saved on this iPhone: IC 520"), text)
+            let text = try await tracker.arrive(now: arrived)
+            XCTAssertTrue(text.hasPrefix("Saved: IC 520"), text)
             XCTAssertTrue(text.hasSuffix("+12 min"), text)
             XCTAssertNil(tracker.tracked)
             XCTAssertFalse(activity.isRunning)
@@ -165,6 +165,40 @@ final class TripTrackerTests: XCTestCase {
         XCTAssertEqual(try arrivals.all(), saved)
     }
 
+    func testArrivalsReachTheHomelabOnceAndWaitForTheirTicket() async throws {
+        let server = SampleTripServer(.down), tickets = server.tickets(folder: folder), app = URL(string: "https://sjel.example")!
+        let legs = [Ticket.Leg(mode: .train, code: "ICE 100", origin: "Alpha", destination: "Beta", departs: "2031-03-02T09:40+01:00", arrives: "2031-03-02T12:10+01:00")]
+        _ = try await tickets.add(Ticket(title: "Beta", legs: legs))
+        let ticketLeg = BookedLeg(id: "ticket/\(legs[0].id)", mode: .train, tripName: "Beta", noteRelativePath: nil, code: "ICE 100", origin: "Alpha", destination: "Beta",
+                                  departs: try XCTUnwrap(TripDate.parse(legs[0].departs)), arrives: try XCTUnwrap(TripDate.parse(legs[0].arrives)))
+        let live = BookedLegLiveStatus(code: "ICE 100", delayMin: 5, cancelled: false, platform: "4", platformChanged: false, zugbindungLifted: false)
+        try arrivals.append(ArrivalStore.Arrival(ticketLeg, status: live, arrivedAt: ticketLeg.arrives.addingTimeInterval(720)))
+        let bodies = Bodies()
+        let send: RecordStore.Send = { request in
+            await bodies.add(request.httpBody ?? Data())
+            return try await server.send(request)
+        }
+        await arrivals.send(to: app, tickets: try await tickets.all(), transport: send)
+        var sent = await bodies.all
+        XCTAssertTrue(sent.isEmpty, "Its trip is not known yet")
+
+        server.set(.answers(status: 200, SampleTripServer.trip()))
+        await tickets.send(now: ticketLeg.arrives)
+        for _ in 0..<2 { await arrivals.send(to: app, tickets: try await tickets.all(), transport: send) }
+        sent = await bodies.all
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(try arrivals.all().map(\.isSent), [true])
+
+        // The web app reads the same file in `tickets.test.ts`.
+        let file = URL(filePath: #filePath).appending(path: "../../../../web/test/ticket-v1.json").standardizedFileURL
+        func first(_ data: Data) throws -> [String: Any] { try XCTUnwrap(((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["arrivals"] as? [[String: Any]])?.first) }
+        let fixture = try XCTUnwrap((try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])?["arrivals"])
+        var wanted = try first(JSONSerialization.data(withJSONObject: fixture)), got = try first(sent[0])
+        XCTAssertEqual(got["item_id"] as? String, legs[0].id)
+        for key in ["trip_id", "item_id"] { (wanted[key], got[key]) = (nil, nil) }
+        XCTAssertEqual(got as NSDictionary, wanted as NSDictionary)
+    }
+
     func testAScheduleIsNotSavedAsLiveData() {
         XCTAssertNil(ArrivalStore.Arrival(leg(), status: .scheduled(leg()), arrivedAt: .now).live)
         XCTAssertNil(ArrivalStore.Arrival(leg(), status: .scheduled(leg()), arrivedAt: .now).expectedArrival)
@@ -178,7 +212,7 @@ final class TripTrackerTests: XCTestCase {
         for text in ["", "{", #"{"format": 2, "arrivals": []}"#] {
             try Data(text.utf8).write(to: arrivals.file)
             do {
-                _ = try await tracker.arrive(vault: Vault())
+                _ = try await tracker.arrive()
                 XCTFail("The arrival is not saved")
             } catch {
                 XCTAssertTrue(error.localizedDescription.contains("not saved"), error.localizedDescription)
@@ -188,4 +222,9 @@ final class TripTrackerTests: XCTestCase {
             XCTAssertTrue(activity.isRunning)
         }
     }
+}
+
+private actor Bodies {
+    var all: [Data] = []
+    func add(_ data: Data) { all.append(data) }
 }

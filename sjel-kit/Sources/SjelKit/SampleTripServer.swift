@@ -15,11 +15,31 @@ public final class SampleTripServer: Sendable {
         try state.withLock { state in
             state.requests += 1
             guard case .answers(let status, let data) = state.line else { throw URLError(.notConnectedToInternet) }
+            if status == 200, let path = request.url?.pathComponents.last, ["tickets", "bookings", "arrivals"].contains(path) {
+                return try ticket(data, request, path)
+            }
             if status == 200, let path = request.url?.pathComponents.last, ["changes", "restore", "revisions"].contains(path) {
                 return try change(&state, data, request, path)
             }
             return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
+    }
+
+    /// Takes every ticket into the sample trip, without changing it.
+    private func ticket(_ data: Data, _ request: URLRequest, _ path: String) throws -> (Data, URLResponse) {
+        let trip = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["trip"] as? [String: Any], plan = trip?["plan"] as? [String: Any] ?? [:]
+        let body = try request.httpBody.map { try JSONSerialization.jsonObject(with: $0) as! [String: Any] } ?? [:]
+        let title = plan["title"] ?? body["title"] ?? "", id = trip?["id"] ?? "new"
+        let answer: [String: Any] = switch path {
+        case "bookings": ["trips": trip == nil ? [] : [["id": id, "title": title, "start": plan["start"]!, "end": plan["end"]!, "timezone": plan["timezone"]!, "currency": "EUR", "revision": 1, "booked": []] as [String: Any]]]
+        case "arrivals": ["saved": (body["arrivals"] as? [Any])?.count ?? 0]
+        default: ["trip_id": id, "title": title, "changed": true, "legs": (body["legs"] as? [[String: Any]] ?? []).map { ["id": $0["id"]!, "item_id": $0["id"]!, "other_times": false] as [String: Any] }]
+        }
+        return (try JSONSerialization.data(withJSONObject: answer), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    public func tickets(folder: URL = .temporaryDirectory.appending(path: "tickets-\(UUID().uuidString)")) -> TicketStore {
+        TicketStore(server: URL(string: "https://sjel.example")!, folder: folder, send: send)
     }
 
     /// Moves a stop, brings a revision back, or lists the changes. The rules are those of `web/src/lib/server/trips/service.ts`.

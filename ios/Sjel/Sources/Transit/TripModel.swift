@@ -3,7 +3,7 @@ import SjelKit
 
 /// How the iPhone fills the shared `TripModel`.
 extension TripModel {
-    convenience init() { self.init(store: Vault.trips, editor: Vault.tripEditor) }
+    convenience init() { self.init(store: Vault.trips, editor: Vault.tripEditor, tickets: Vault.tickets) }
 
     /// Reads this iPhone and the vault. The saved trip shows before the vault answers.
     func load(vault: Vault) async {
@@ -32,6 +32,14 @@ extension Vault {
         if let sample = TripFixture.sample { return sample.server.editor(folder: sample.folder) }
         #endif
         return webApp.map { TripEditor(server: $0, folder: tripFolder($0)) }
+    }()
+
+    /// Holds imported tickets until the web app has them.
+    nonisolated static let tickets: TicketStore? = {
+        #if DEBUG
+        if let sample = TripFixture.sample { return sample.server.tickets(folder: sample.folder) }
+        #endif
+        return webApp.map { TicketStore(server: $0, folder: tripFolder($0)) }
     }()
 
     private nonisolated static func tripFolder(_ app: URL) -> URL {

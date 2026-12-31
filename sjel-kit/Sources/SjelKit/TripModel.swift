@@ -29,7 +29,7 @@ public struct LoadedTrip: Equatable, Sendable {
 /// The trips for every screen, widget and answer of an app, so that none shows another plan.
 ///
 /// The homelab owns the running or next trip. The device shows its copy at once and loads it again when the app opens.
-/// The trip notes in the vault add only what the homelab does not have: imported tickets with their PDF, past trips and the cover photo.
+/// The trip notes in the vault add only what the homelab does not have: tickets of old notes, past trips and the cover photo.
 /// The old note of the homelab trip is found by its ID and shows no second time. Only an app without the homelab's address reads the plan from the vault.
 @MainActor @Observable
 public final class TripModel {
@@ -64,6 +64,9 @@ public final class TripModel {
 
     private let store: SavedAnswer<TripCopy>?
     let editor: TripEditor?
+    private let ticketStore: TicketStore?
+    /// The tickets of this device whose journey is not over, also those that still wait for the homelab.
+    public private(set) var tickets: [Ticket] = []
     public internal(set) var editing = TripEditing()
     private var notes = Notes()
     public private(set) var copy: TripCopy?
@@ -75,7 +78,8 @@ public final class TripModel {
     /// - Parameters:
     ///   - store: nil without the homelab's address.
     ///   - editor: nil when this app only shows the trip.
-    public init(store: SavedAnswer<TripCopy>?, editor: TripEditor? = nil) { (self.store, self.editor) = (store, editor) }
+    ///   - tickets: nil when this app reads no tickets.
+    public init(store: SavedAnswer<TripCopy>?, editor: TripEditor? = nil, tickets: TicketStore? = nil) { (self.store, self.editor, ticketStore) = (store, editor, tickets) }
 
     /// How a message names this device.
     private static var device: String {
@@ -94,6 +98,10 @@ public final class TripModel {
     /// The note that the homelab trip was imported from.
     private var oldNote: TripPlan.Summary? { copy?.trip.flatMap { trip in notes.trips.first { $0.tripID == trip.id } } }
 
+    /// The tickets that only this device has, and those that a trip of the homelab has too.
+    private var waitingLegs: [BookedLeg] { tickets.filter { !$0.isSaved }.flatMap(\.booked) }
+    private var savedLegs: [BookedLeg] { tickets.filter(\.isSaved).flatMap(\.booked) }
+
     /// The running or next trip. A copy whose trip is over shows nothing.
     public var trip: LoadedTrip? {
         let trip: LoadedTrip? = if store == nil {
@@ -101,7 +109,7 @@ public final class TripModel {
         } else {
             copy?.trip.map { trip in
                 let note = oldNote
-                return LoadedTrip(plan: trip.plan, legs: TripLeg.withTickets(trip.legs, notes.tickets, oldNote: note?.relativePath), cover: note?.cover,
+                return LoadedTrip(plan: trip.plan, legs: TripLeg.withTickets(trip.legs, savedLegs + waitingLegs + notes.tickets, oldNote: note?.relativePath), cover: note?.cover,
                                   homelabID: trip.id, packing: trip.packing, revision: trip.revision, locked: trip.locked)
             }
         }
@@ -113,7 +121,7 @@ public final class TripModel {
 
     public func legs(now: Date) -> [TripLeg] {
         let all = store == nil ? notes.tickets.map { TripLeg($0) }
-            : TripLeg.merged(copy?.trip?.legs ?? [], tickets: notes.tickets, oldNote: oldNote?.relativePath)
+            : TripLeg.merged(copy?.trip?.legs ?? [], tickets: waitingLegs + notes.tickets, saved: savedLegs, oldNote: oldNote?.relativePath)
         return all.filter { $0.until > now.addingTimeInterval(-Self.graceAfterArrival) }
     }
 
@@ -148,6 +156,7 @@ public final class TripModel {
     public func load(_ read: @Sendable (_ readsPlan: Bool) async -> Notes) async {
         if let store { copy = await store.saved() }
         isLoaded = true
+        await readTickets()
         await readEdits()
         notes = await read(store == nil)
     }
@@ -155,6 +164,9 @@ public final class TripModel {
     /// Loads the trip from the homelab. Without an answer the copy stays.
     public func refresh() async {
         guard let store else { return }
+        // Before the trip loads, so that it has them already.
+        await ticketStore?.send()
+        await readTickets()
         do throws(HomelabFailure) {
             copy = try await store.refresh()
             problem = nil
@@ -166,6 +178,19 @@ public final class TripModel {
             copy = await store.saved()
         }
         await readEdits()
+    }
+
+    /// Reads the file again, for example after an import.
+    public func readTickets() async { tickets = (try? await ticketStore?.all()) ?? tickets }
+
+    /// Sends a refused ticket again, into the trip that the homelab chooses.
+    public func retry(_ ticket: Ticket) async {
+        try? await ticketStore?.retry(ticket.id)
+        await refresh()
+    }
+    public func discard(_ ticket: Ticket) async {
+        try? await ticketStore?.discard(ticket.id)
+        await readTickets()
     }
 
     /// The legs for the widget of the iPhone, which reads them without the app.

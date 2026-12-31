@@ -37,31 +37,6 @@ final class TripLegTests: XCTestCase {
         XCTAssertEqual(legs.first { $0.mode == .train }?.bookingRef, "ABC123")
     }
 
-    func testMergeAddsAFlightTableBeforeTickets() {
-        let existing = """
-        # Trip
-
-        ## Tickets
-        """
-        let leg = ParsedTicketLeg(mode: .flight, code: "ZZ 202", origin: "DUB", destination: "HAM",
-                                  departsISO: "2027-01-19T17:25+00:00", arrivesISO: "2027-01-19T19:45+01:00")
-        let merged = VaultTripStore.mergeMarkdown(existing: existing, legs: [leg], pdfLink: "")
-        let lines = merged.components(separatedBy: "\n")
-        let header = lines.firstIndex(of: LegMode.flight.header)
-        XCTAssertNotNil(header)
-        XCTAssertLessThan(header ?? .max, lines.firstIndex(of: "## Tickets") ?? 0)
-        XCTAssertTrue(merged.contains(leg.markdownRow))
-        // Merging the same leg again does not duplicate the row.
-        XCTAssertEqual(VaultTripStore.mergeMarkdown(existing: merged, legs: [leg], pdfLink: ""), merged)
-    }
-
-    func testLiveLogAppendsUnderItsSection() {
-        let once = VaultTripStore.appendingLiveLog("# Trip\n\n## Notes\nx\n", line: "- a")
-        XCTAssertTrue(once.hasSuffix("## Live log\n\n- a\n"))
-        let twice = VaultTripStore.appendingLiveLog(once + "\n## Later\n", line: "- b")
-        XCTAssertTrue(twice.contains("- a\n- b\n\n## Later"))
-    }
-
     func testIncompleteLegCannotBeSaved() {
         let leg = ParsedTicketLeg(mode: .flight, code: "ZZ 101", origin: "HAM", destination: "DUB",
                                   departsISO: "2027-01-16T09:15+01:00", arrivesISO: "")

@@ -208,7 +208,9 @@ struct TicketImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// A file opened from outside the app, for example a boarding pass shared from Mail or Wallet.
     var initialFile: URL? = nil
+    /// Gets a sentence that says what happened.
     let onSaved: (String) -> Void
+    private let store = Vault.tickets
 
     @State private var pastedText = ""
     @State private var tripTitle = ""
@@ -222,6 +224,10 @@ struct TicketImportSheet: View {
     @State private var passInfo: BoardingPass.Info?
     /// Legs whose times the source did not give. They get date pickers.
     @State private var legsNeedingTimes: Set<Int> = []
+    @State private var choice = Ticket.Choice.automatic
+    /// Nil until the homelab answers.
+    @State private var bookingTrips: [BookingTrip]?
+    @State private var askedForTrips = false
 
     var body: some View {
         NavigationStack {
@@ -253,9 +259,14 @@ struct TicketImportSheet: View {
                 }
 
                 if !parsedLegs.isEmpty {
-                    Section("Trip Note") {
-                        TextField("Trip title (e.g. Munich Weekend)", text: $tripTitle)
-                    }
+                    Section {
+                        Picker("Trip", selection: $choice) {
+                            Text("Automatic").tag(Ticket.Choice.automatic)
+                            ForEach(nearbyTrips) { Text($0.title).tag(Ticket.Choice.trip($0.id)) }
+                            Text("New Trip").tag(Ticket.Choice.new)
+                        }
+                        if makesTrip { TextField("Name of the new trip", text: $tripTitle) }
+                    } header: { Text("Trip") } footer: { Text(tripHint) }
                     Section("Detected Legs (\(parsedLegs.count))") {
                         ForEach(Array(parsedLegs.enumerated()), id: \.offset) { index, leg in
                             VStack(alignment: .leading, spacing: 3) {
@@ -286,8 +297,8 @@ struct TicketImportSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save to Vault") { Task { await save() } }
-                        .disabled(isSaving || parsedLegs.isEmpty || !parsedLegs.allSatisfy(\.hasSchedule) || vault.root == nil)
+                    Button("Save") { Task { await save() } }
+                        .disabled(isSaving || parsedLegs.isEmpty || !parsedLegs.allSatisfy(\.hasSchedule))
                 }
             }
             .fileImporter(isPresented: $showingFilePicker, allowedContentTypes: [.pdf, .calendarEvent, .plainText, BoardingPass.contentType]) { result in
@@ -296,6 +307,36 @@ struct TicketImportSheet: View {
             .onAppear {
                 if let initialFile { handleFilePick(.success(initialFile)) }
             }
+            .task {
+                bookingTrips = await store?.trips()
+                askedForTrips = true
+            }
+        }
+    }
+
+    /// The first and the last day of the ticket, such as `2027-02-12`.
+    private var days: (first: String, last: String)? {
+        let all = parsedLegs.map { String($0.departsISO.prefix(10)) }.filter { !$0.isEmpty }
+        return all.min().flatMap { first in all.max().map { (first, $0) } }
+    }
+
+    /// The trip that the homelab chooses, by the rule of `web/src/lib/server/trips/tickets.ts`: the shortest one that has all days.
+    private var fittingTrip: BookingTrip? { days.flatMap { TicketDays.fitting($0.first, $0.last, in: bookingTrips ?? []) } }
+    /// Those that the ticket could belong to, also when they have to grow by some days.
+    private var nearbyTrips: [BookingTrip] { days.map { TicketDays.nearby($0.first, $0.last, in: bookingTrips ?? []) } ?? [] }
+
+    private var makesTrip: Bool { choice == .new || (choice == .automatic && fittingTrip == nil) }
+
+    private var tripHint: String {
+        switch choice {
+        case .new: return "The ticket makes a new trip."
+        case .trip(let id):
+            guard let days, let trip = bookingTrips?.first(where: { $0.id == id }) else { return "" }
+            return trip.contains(days.first) && trip.contains(days.last) ? trip.dates : "\(trip.dates). The trip grows by the days of the ticket."
+        case .automatic:
+            if let fittingTrip { return "Goes into \(fittingTrip.title), \(fittingTrip.dates)." }
+            if bookingTrips != nil { return "No trip has these days, so the ticket makes a new one." }
+            return askedForTrips ? "The homelab does not answer. The ticket waits on this iPhone and then goes into the trip with these days, or makes a new one." : "Looking for the trip with these days…"
         }
     }
 
@@ -376,14 +417,7 @@ struct TicketImportSheet: View {
                 passInfo.scheduledDeparture = leg.departsISO
                 try BoardingPassStore.save(passData, info: passInfo)
             }
-            let saved = try await VaultTripStore.saveImportedLegs(
-                vault: vault,
-                tripTitle: tripTitle,
-                legs: parsedLegs,
-                pdfData: pdfData,
-                pdfFilename: pdfFilename
-            )
-            onSaved(saved)
+            onSaved(try await TicketImport.save(title: tripTitle, choice: choice, legs: parsedLegs, pdf: pdfData.map { ($0, pdfFilename) }, vault: vault, store: store))
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

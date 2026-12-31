@@ -212,12 +212,15 @@ private extension Answer.View {
         if let departs = time.starts, let arrives = time.ends, arrives > departs, let from, let to {
             booked = BookedLeg(id: "\(id)/\(item.id)", mode: mode ?? .train, tripName: plan.title, noteRelativePath: nil, tripID: id,
                                code: LegMode.code(in: title) ?? title, origin: from, destination: to, departs: departs, arrives: arrives,
-                               bookingRef: item.booking?.filled, departsZone: time.startZone, arrivesZone: time.endZone)
+                               bookingRef: item.booking?.filled, coachSeat: item.notes.flatMap(seat), departsZone: time.startZone, arrivesZone: time.endZone)
         }
         return TripLeg(id: "\(id)/\(item.id)", title: title, mode: mode, from: from, to: to, fromPoint: point, time: time, minutes: item.minutes,
                        day: day, dayZone: zone, position: position, until: [time.starts, time.ends].compactMap { $0 }.max() ?? dayEnds,
                        stay: stay, tripTitle: plan.title, isFromHomelab: true, booked: booked)
     }
+
+    /// The seat that the note of an imported ticket starts with.
+    func seat(_ notes: String) -> String? { notes.prefixMatch(of: /(?:Coach \w+ )?Seat \w+/).map { String($0.0) } }
 
     /// The stay of the night before this day and of the coming night, by the rules of `stayOf` in `web/src/lib/trips/insights.ts`.
     func stays(on index: Int, in days: [Answer.Day]) -> (wakes: TripPlan.Stop?, sleeps: TripPlan.Stop?) {

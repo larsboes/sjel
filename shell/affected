@@ -147,6 +147,7 @@ READS = {
     # The example answers that the web app and SjelKit both test.
     "sjel-kit": [
         "web/test/offline-trip-v1.json",
+        "web/test/ticket-v1.json",
         "web/test/trip-change-v1.json",
         "web/test/phone",
         "web/src/routes/api/today/today-v1.json",

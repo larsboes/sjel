@@ -57,7 +57,7 @@ public struct TripTime: Equatable, Sendable, Codable {
 
     /// `Europe/Lisbon` becomes "Lisbon". A zone that is only an offset becomes "GMT+1".
     static func name(_ zone: TimeZone, at date: Date) -> String {
-        guard zone.identifier.contains("/"), let city = zone.identifier.split(separator: "/").last else {
+        guard zone.identifier.contains("/"), !zone.identifier.hasPrefix("Etc/"), let city = zone.identifier.split(separator: "/").last else {
             return zone.abbreviation(for: date) ?? zone.identifier
         }
         return city.replacingOccurrences(of: "_", with: " ")
@@ -104,7 +104,7 @@ public struct TripLeg: Identifiable, Equatable, Sendable {
     /// Where the traveller sleeps after it.
     public let stay: String?
     public let tripTitle: String
-    /// From the homelab, not from a ticket in the vault.
+    /// From the homelab, not from a ticket.
     public let isFromHomelab: Bool
     public internal(set) var booked: BookedLeg?
 
@@ -194,11 +194,12 @@ public struct TripLeg: Identifiable, Equatable, Sendable {
     }
 
     /// Those legs together with every other ticket. No journey is there twice, and `oldNote` adds none.
-    public static func merged(_ homelab: [TripLeg], tickets: [BookedLeg], oldNote: String?) -> [TripLeg] {
+    /// - Parameter saved: tickets that are in a trip of the homelab. They only add the PDF and the seat to its legs.
+    public static func merged(_ homelab: [TripLeg], tickets: [BookedLeg], saved: [BookedLeg] = [], oldNote: String?) -> [TripLeg] {
         let others = tickets.filter { ticket in
             (oldNote == nil || ticket.noteRelativePath != oldNote) && !homelab.contains { $0.isSame(ticket) }
         }
-        return (withTickets(homelab, tickets, oldNote: oldNote) + others.map { TripLeg($0) }).inOrder()
+        return (withTickets(homelab, saved + tickets, oldNote: oldNote) + others.map { TripLeg($0) }).inOrder()
     }
 }
 

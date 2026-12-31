@@ -83,30 +83,49 @@ final class KeepFilesTests: XCTestCase {
     }
 
     private func save(_ ticket: String, seat: String, in vault: Vault) async throws -> String {
-        let note = try await VaultTripStore.saveImportedLegs(vault: vault, tripTitle: "Coast", legs: [leg(seat)], pdfData: Data(ticket.utf8))
-        return try String(contentsOf: root.appending(path: "\(VaultTripStore.tripsFolder)/\(note)"), encoding: .utf8)
+        try await TicketImport.keep(Data(ticket.utf8), named: nil, for: leg(seat), vault: vault)
     }
 
-    func testTwoTicketsForOneTrainAreTwoFilesWithTwoLinks() async throws {
-        let vault = vault(), folder = "\(VaultTripStore.tripsFolder)/Tickets"
-        _ = try await save("first", seat: "Seat 1", in: vault)
-        var note = try await save("second", seat: "Seat 2", in: vault)
-        XCTAssertEqual(try names(folder), ["2027-01-10-ICE100-ticket 2.pdf", "2027-01-10-ICE100-ticket.pdf"])
-        for (seat, name, text) in [("Seat 1", "2027-01-10-ICE100-ticket.pdf", "first"), ("Seat 2", "2027-01-10-ICE100-ticket 2.pdf", "second")] {
-            XCTAssertTrue(note.contains("\(seat) · [[\(folder)/\(name)]]"), note)
-            XCTAssertEqual(try? String(contentsOf: root.appending(path: "\(folder)/\(name)"), encoding: .utf8), text)
-        }
+    func testTwoTicketsForOneTrainAreTwoFiles() async throws {
+        let vault = vault(), folder = TicketImport.folder
+        let first = try await save("first", seat: "Seat 1", in: vault), second = try await save("second", seat: "Seat 2", in: vault)
+        XCTAssertEqual([first, second], ["\(folder)/2027-01-10-ICE100-ticket.pdf", "\(folder)/2027-01-10-ICE100-ticket 2.pdf"])
+        for (path, text) in [(first, "first"), (second, "second")] { XCTAssertEqual(try? String(contentsOf: root.appending(path: path), encoding: .utf8), text) }
 
-        // The same ticket again is no new ticket.
-        let before = note
-        note = try await save("second", seat: "Seat 2", in: vault)
-        XCTAssertEqual(note, before)
+        // The same ticket again is no new file.
+        let again = try await save("second", seat: "Seat 2", in: vault)
+        XCTAssertEqual(again, second)
         XCTAssertEqual(try names(folder).count, 2)
+    }
+
+    func testATicketGoesToTheHomelabAndWritesNoNote() async throws {
+        let server = SampleTripServer(.answers(status: 200, SampleTripServer.trip())), store = server.tickets(folder: temp.appending(path: "tickets")), vault = vault()
+        let saved = try await TicketImport.save(title: "Coast", legs: [leg("Seat 1")], pdf: (Data("first".utf8), nil), vault: vault, store: store)
+        XCTAssertEqual(saved, "Saved in Salt Coast.")
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".md") }, [])
+
+        server.set(.down)
+        let waiting = try await TicketImport.save(title: "Coast", legs: [leg("Seat 2")], vault: vault, store: store)
+        XCTAssertTrue(waiting.hasPrefix("Saved on this iPhone."), waiting)
+        let tickets = try await store.all()
+        XCTAssertEqual(tickets.map(\.pdf), ["\(TicketImport.folder)/2027-01-10-ICE100-ticket.pdf", nil])
+
+        // Without a vault the ticket is saved and the message names the PDF.
+        server.set(.answers(status: 200, SampleTripServer.trip()))
+        let empty = Vault()
+        if empty.root == nil {
+            let text = try await TicketImport.save(title: "", legs: [leg("Seat 3")], pdf: (Data("x".utf8), nil), vault: empty, store: store)
+            XCTAssertTrue(text.contains("The PDF was not kept"), text)
+        }
+        do {
+            _ = try await TicketImport.save(title: "", legs: [leg("Seat 3")], vault: vault, store: nil)
+            XCTFail("Without the homelab nothing is saved")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("no address of the homelab"), error.localizedDescription) }
     }
 
     /// Holds the ticket as a slow iCloud would, and counts how often the main actor gets a turn meanwhile.
     func testTheInterfaceAnswersWhileATicketIsCopied() async throws {
-        let vault = vault(), folder = "\(VaultTripStore.tripsFolder)/Tickets"
+        let vault = vault(), folder = TicketImport.folder
         let ticket = try write(Data(), to: "\(folder)/other.pdf").deletingLastPathComponent().appending(path: "2027-01-10-ICE100-ticket.pdf")
         let held = expectation(description: "held"), released = expectation(description: "released")
         DispatchQueue.global().async {

@@ -51,7 +51,11 @@ final class TripTracker {
         return now > arrival.addingTimeInterval(graceAfterArrival)
     }
 
-    func isTracking(_ leg: BookedLeg) -> Bool { tracked?.leg?.id == leg.id }
+    /// A ticket gets another ID when it goes into a trip. It is still the same journey.
+    func isTracking(_ leg: BookedLeg) -> Bool {
+        guard let tracked = tracked?.leg else { return false }
+        return tracked.id == leg.id || (tracked.code == leg.code && tracked.departs == leg.departs)
+    }
 
     /// Takes the new times when the plan of the tracked leg changed.
     func follow(_ legs: [BookedLeg]) async {
@@ -94,19 +98,15 @@ final class TripTracker {
         await activity.end()
     }
 
-    /// Ends the trip and records the arrival: a booked leg in its trip note, a leg from the homelab on this iPhone,
+    /// Ends the trip and records the arrival: a booked leg in `ArrivalStore`, which sends it to the homelab,
     /// a route as its delay against the plan. The trip goes on when the arrival cannot be saved.
-    func arrive(vault: Vault, now: Date = Date()) async throws -> String {
+    func arrive(now: Date = Date()) async throws -> String {
         guard let tracked else { return "" }
         let summary: String
-        if let leg = tracked.leg, leg.noteRelativePath == nil {
+        if let leg = tracked.leg {
             try arrivals.append(ArrivalStore.Arrival(leg, status: status, arrivedAt: now))
             let delay = Int((now.timeIntervalSince(leg.arrives) / 60).rounded())
-            summary = "Saved on this iPhone: \(leg.code) arrived \(TripTime(ends: now, endZone: leg.arrivesZone).endText() ?? ""), \(delay >= 0 ? "+" : "")\(delay) min"
-        } else if let leg = tracked.leg {
-            let line = VaultTripStore.liveLogLine(leg: leg, arrivedAt: now, status: status)
-            try VaultTripStore.appendLiveLog(vault: vault, leg: leg, line: line)
-            summary = "Logged to \(leg.tripName): \(line.dropFirst(2))"
+            summary = "Saved: \(leg.code) arrived \(TripTime(ends: now, endZone: leg.arrivesZone).endText() ?? ""), \(delay >= 0 ? "+" : "")\(delay) min"
         } else {
             let actual = max(1, Int((now.timeIntervalSince(tracked.startedAt) / 60).rounded()))
             let overruns = "sjel.transit.overruns"

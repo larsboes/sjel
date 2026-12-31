@@ -99,9 +99,11 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
   behind the entry before it in the plan. The check-out is first and the coming night's stay is last. No way on foot crosses a leg.
   Legs from tables head the day when no entry of the plan has a time.
 - **Imported trips** keep their Train and Flight tables in the text of the plan. Those rows count as legs, unless an item is the same journey.
-- **Tickets:** [`TripLeg.merged`](Sources/SjelKit/TripLeg.swift) adds the tickets of the vault and shows no journey twice.
+- **Tickets:** [`TripLeg.merged`](Sources/SjelKit/TripLeg.swift) adds the tickets that no trip has yet and shows no journey twice.
+  [`TicketStore`](Sources/SjelKit/TicketStore.swift) keeps each ticket on the device before it [goes to the homelab](../web/README.md#tickets-and-arrivals-from-the-iphone).
+  A refused ticket waits for the owner. Every other failure is tried again. A saved ticket gives its leg the PDF and the seat until the day after the journey.
 - **One model:** each app has one [`TripModel`](Sources/SjelKit/TripModel.swift) for all its screens, so none shows another plan. It joins the
-  homelab trip with the tickets, past trips and cover photo of the vault. Without an address of the homelab, the plan comes from the vault.
+  homelab trip with the tickets of the device, and the past trips and cover photo of the vault. Without an address of the homelab, the plan comes from the vault.
 - **Changes:** [`TripEditor`](Sources/SjelKit/TripEditor.swift) sends one typed change at a time ([rules](../web/README.md#trips)).
   [`TripModel`](Sources/SjelKit/TripEditing.swift) offers **Move to** another day in the context menu of a stop, and then loads the trip again.
   - It notes each edit in `trip-edits.json` before it sends it. After a lost answer, `settle` asks the homelab whether it has the edit. Nothing is sent again by itself.

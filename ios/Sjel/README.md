@@ -156,7 +156,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   **Past trips** opens the note in Obsidian.
 - **When to leave:** in the last hours before a booked train, Today counts to the time to leave. Apple Maps gets the current position and the station, and gives the time on the way.
   Add the time at the station in **Settings → Today → Station buffer**. Sjel does not ask for the location here. Allow it once with the location button in Travel.
-- **The vault beside it:** the shared [`TripModel`](../../sjel-kit/README.md#trip) adds imported tickets, past trips and the cover photo. The old note of the homelab trip, known by its ID,
+- **The vault beside it:** the shared [`TripModel`](../../sjel-kit/README.md#trip) adds past trips and the cover photo. The old note of the homelab trip, known by its ID,
   adds no plan and no legs. It is no stand-in when the homelab is not reachable. Only a build without `~/.config/sjel/web-url` reads the plan
   from the notes: `date_start`, `date_end`, the day notes with their links and the places that name the trip.
 - **Now and Needs You widgets:** Now shows what leads Today and what follows. Needs You shows the open decisions and failed nightly checks. Both load `GET /api/today` themselves,
@@ -165,18 +165,20 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   - The Lock Screen shows only the kind and the time, such as "Next event 10:00". A journey shows its route. On the Home Screen, titles are marked as private for iOS.
 - **Next Leg widget:** the next leg on the Home Screen and the Lock Screen, from the saved legs. It works offline. It changes to another plan only
   after the app opened.
-- **Tickets:** Sjel reads the Train and Flight tables of the trip notes under
-  `Atlas/Events/Trips/` (the table format is in [Sjel for Mac](../../mac/Sjel/README.md)).
-  **Track Trip** keeps a Live Activity current while Sjel runs, also after a relaunch: it refreshes a train every
+- **Tickets:** open a PDF in Sjel, paste the text of a mail or use the **Import Ticket** action. Sjel reads the legs on the iPhone and
+  [puts them into the trip of the web app](../../web/README.md#tickets-and-arrivals-from-the-iphone).
+  **Trip** offers the trips near these days, a new one, and **Automatic**: the shortest trip that has all days, otherwise a new one.
+  - Without the homelab, the ticket waits in the app and shows in Travel. It goes out when Travel loads again. A refused ticket shows its reason with **Try Again** and **Discard**.
+  - The PDF goes to `Atlas/Events/Trips/Tickets` in the vault. Sjel writes no trip note. It still reads the Train and Flight tables of old notes there
+    (the table format is in [Sjel for Mac](../../mac/Sjel/README.md)).
+- **Track Trip** keeps a Live Activity current while Sjel runs, also after a relaunch: it refreshes a train every
   minute from [Transitous](https://transitous.org/api/), and a flight every 5 minutes from its boarding pass. The
-  Live Activity counts down to the expected arrival. **Arrived** writes one line under
-  `## Live log` in the note of the ticket. Trip statistics read that line. A leg from the homelab has no note.
-  Its arrival goes to `Arrivals/homelab-legs.json` in the app's Application Support folder, on this iPhone only.
-  Losing access to the homelab does not delete that file. When Sjel cannot read it, Sjel leaves it as it is and the trip goes on.
+  Live Activity counts down to the expected arrival. **Arrived** saves the time in `Arrivals/homelab-legs.json` in the app's Application Support folder
+  and sends it to the trip, at once or when Travel loads again. When Sjel cannot read that file, Sjel leaves it as it is and the trip goes on.
   - **Boarding passes:** Sjel can't read Wallet, because iOS gives an app only the passes signed
     with its own pass type ID. Open a `.pkpass` in Sjel from Mail or Files, or pass it to the
     **Import Ticket** action. Sjel reads the pass's semantic tags. If a pass has none, it reads the
-    IATA barcode and asks for the times. It writes a Flight row and keeps the pass in the app
+    IATA barcode and asks for the times. It adds a flight and keeps the pass in the app
     container, never in the vault, because the pass holds an authentication token. For live gate
     and delay, Sjel asks the airline's pass web service for the current pass, as Wallet does. A
     pass without a web service gives the schedule only. Code: `Sources/Transit/BoardingPass.swift`.

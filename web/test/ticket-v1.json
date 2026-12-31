@@ -1,0 +1,35 @@
+{
+  "ticket": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "trip": "auto",
+    "title": "Beta",
+    "timezone": "Europe/Berlin",
+    "currency": "EUR",
+    "file": "Atlas/Events/Trips/Tickets/2031-03-02-ICE100-ticket.pdf",
+    "legs": [
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "title": "Train ICE 100",
+        "from": "Alpha",
+        "to": "Beta",
+        "departs": "2031-03-02T09:40+01:00",
+        "arrives": "2031-03-02T12:10+01:00",
+        "booking": "ABC123",
+        "notes": "Coach 5 Seat 61 · Sparpreis"
+      }
+    ]
+  },
+  "arrivals": {
+    "arrivals": [
+      {
+        "trip_id": "t1",
+        "item_id": "00000000-0000-4000-8000-000000000002",
+        "code": "ICE 100",
+        "arrived_at": "2031-03-02T11:22:00Z",
+        "planned_at": "2031-03-02T11:10:00Z",
+        "expected_at": null,
+        "live": { "delay_minutes": 5, "cancelled": false, "platform": "4", "platform_changed": false, "note": null }
+      }
+    ]
+  }
+}

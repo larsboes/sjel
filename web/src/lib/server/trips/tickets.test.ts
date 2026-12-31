@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { zoneName } from '#lib/trips/time.js';
 import { openDatabase, migrate } from '../database.js';
 import { records } from '../records/migrations.js';
 import { blankItem, type Operation } from '#lib/trips/model.js';
@@ -120,4 +122,16 @@ test('an arrival shows once, can be taken away and is in the export', () => {
 	migrate(copy, [records, trips]);
 	rebuildTrips(copy, JSON.parse(JSON.stringify(exportTrips(db))));
 	expect(readTrip(copy, id).arrivals).toEqual(readTrip(db, id).arrivals!);
+});
+
+test('the ticket and the arrival that the iPhone sends are accepted', async () => {
+	const fixture = await Bun.file(join(import.meta.dir, '../../../../test/ticket-v1.json')).json();
+	const { trip_id, legs } = takeTicket(db, parseTicket(fixture.ticket));
+	const [arrival] = parseArrivals(fixture.arrivals);
+	expect(takeArrivals(db, [{ ...arrival!, trip_id }])).toEqual({ saved: 1 });
+	expect(readTrip(db, trip_id).arrivals).toEqual({ [legs[0]!.item_id!]: { arrived_at: '2031-03-02T11:22:00.000Z', delay_minutes: 12 } });
+});
+
+test('a zone without a city shows its distance to UTC', () => {
+	expect(['Etc/GMT-9', 'Etc/GMT+3', 'America/New_York'].map(zoneName)).toEqual(['GMT+9', 'GMT-3', 'New York']);
 });

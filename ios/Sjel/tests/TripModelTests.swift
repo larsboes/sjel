@@ -42,10 +42,6 @@ final class TripModelTests: XCTestCase {
         XCTAssertTrue(trips.legs.contains { $0.code == "RE 5" })
         XCTAssertEqual(trips.past.map(\.title), ["Past"], "The old note of the trip on screen is not a past trip")
         XCTAssertNil(trips.notice())
-
-        // Arriving with a homelab leg writes no note.
-        let leg = try XCTUnwrap(trips.trip?.legs.first?.booked)
-        try VaultTripStore.appendLiveLog(vault: before, leg: leg, line: "- x")
         XCTAssertEqual(try Data(contentsOf: note), text)
     }
 

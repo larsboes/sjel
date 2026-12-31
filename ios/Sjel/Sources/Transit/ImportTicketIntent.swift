@@ -4,10 +4,10 @@ import SjelKit
 import UniformTypeIdentifiers
 
 /// Share Sheet / Shortcuts action: pass a DB ticket PDF, .ics file, boarding pass or confirmation
-/// text to parse legs on-device and file them straight into `Atlas/Events/Trips/` in Obsidian.
+/// text to parse legs on-device and put them into the trip in Sjel.
 struct ImportTicketIntent: AppIntent {
     static let title: LocalizedStringResource = "Import Ticket"
-    static let description = IntentDescription("Parse a DB ticket PDF, .ics, boarding pass or booking text and save it to your Obsidian trip notes.")
+    static let description = IntentDescription("Parse a DB ticket PDF, .ics, boarding pass or booking text and save it in the trip in Sjel.")
     static let openAppWhenRun = false
 
     @Parameter(title: "Ticket File (PDF, ICS or boarding pass)", supportedContentTypes: [.pdf, .calendarEvent, .plainText, UTType(importedAs: "com.apple.pkpass")])
@@ -48,15 +48,7 @@ struct ImportTicketIntent: AppIntent {
         guard !legs.isEmpty else {
             return .result(dialog: "Could not find a leg in that ticket. Open Sjel → Transit to paste or check.")
         }
-        let vault = Vault()
-        let title = tripTitle?.isEmpty == false ? tripTitle! : legs[0].destination
-        let saved = try await VaultTripStore.saveImportedLegs(
-            vault: vault,
-            tripTitle: title,
-            legs: legs,
-            pdfData: pdfData,
-            pdfFilename: pdfName
-        )
-        return .result(dialog: "Saved \(legs[0].code) (\(legs[0].origin) → \(legs[0].destination)) to \(saved)")
+        let result = try await TicketImport.save(title: tripTitle ?? "", legs: legs, pdf: pdfData.map { ($0, pdfName) }, vault: Vault(), store: Vault.tickets)
+        return .result(dialog: "\(legs[0].code), \(legs[0].origin) → \(legs[0].destination). \(result)")
     }
 }
