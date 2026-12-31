@@ -9,7 +9,7 @@ import { projects } from './migrations.js';
 import { giveStep, giveText, textFor, waitingTexts, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
 
 const id = 'Projects/Shed/Shed';
-const note = { id, vault: '', status: 'active', priority: null, next: 'Paint', summary: '', body: '' };
+const note = { id, record: '', vault: '', status: 'active', priority: null, next: 'Paint', summary: '', body: '' };
 let db: Database;
 let folder: string;
 beforeEach(() => {

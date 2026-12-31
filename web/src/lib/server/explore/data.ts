@@ -8,6 +8,7 @@ import { graph, nodeId, placeId } from '../map/map.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { finding } from '../overview/copies.js';
 import { notePage } from '../overview/notes.js';
+import { openProjects } from '../projects/all.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
 import { splatOf } from '../rooms/splats.js';
@@ -233,12 +234,20 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	}
 	// Resolve links against real routes, including the exact scan and project selected on the goal.
 	const notes = snapshots.get('notes');
-	if (notes.state === 'ok') for (const note of notes.data.notes) {
-		const href = notePage(note.id);
-		if (references.some(([, path]) => path === href) || nodes.has('project:' + note.id))
-			add('project', note.id, note.id.split('/').at(-1)!, note.status, { href });
+	/** The address of a note leads to its record too. */
+	const moved = new Map<string, string>();
+	for (const project of openProjects(db, notes.state === 'ok' ? notes.data.notes : [])) {
+		const { name, href, goal, status } = project;
+		// A task names its project, so a project without a note has the ID that its tasks give it.
+		const key = project.hasNote ? project.id : name;
+		const old = notePage(project.id);
+		const towards = goal && nodes.has('goal:' + goal);
+		if (!towards && !nodes.has('project:' + key) && !references.some(([, path]) => path === href || path === old)) continue;
+		const id = add('project', key, name, status, { href });
+		moved.set(old, id);
+		if (towards) link(id, 'goal:' + goal, 'goal', relations.goal.label);
 	}
-	const pages = new Map([...nodes.values()].filter(n => n.href).map(n => [n.href, n.id]));
+	const pages = new Map([...moved, ...[...nodes.values()].filter(n => n.href).map((n): [string, string] => [n.href!, n.id])]);
 	for (const [from, path] of references) {
 		const to = pages.get(path);
 		if (to) link(from, to, 'reference', 'Linked record');

@@ -61,7 +61,8 @@ const notes = {
 			next: 'Check the [[Check the station map|station map]], then buy the tickets.',
 			body: '# Demo\n\n**One plan for the summer.** See [[Garden]] and `bun test`.\n\n## Order\n\n1. [x] Choose a date\n2. [ ] Book the hut\n   before the end of the month\n\n## Costs\n\n| Part | Price |\n|---|---|\n| Hut | 120 |\n'
 		}),
-		project('Projects/Demo/Garden/Garden', { next: 'Order the seeds.' }),
+		// Its state is a record, which the end of this file makes.
+		project('Projects/Demo/Garden/Garden', { record: '99999999-0000-4000-8000-000000000000', body: '# Garden\n\nTomatoes along the south wall.\n' }),
 		project('Projects/Demo/Someday', { status: 'idea', summary: 'Only an idea.' }),
 		project('Workshop/Bench', { vault: '', next: 'Sand the top.' })
 	]
@@ -246,6 +247,8 @@ goal(3, 'Speak a third language', { area: 'people' });
 goal(4, 'Run ten kilometres', { area: 'body', by: String(year - 1) });
 goal(5, 'Ship the first version', { area: 'work', by: String(year - 1) });
 const step = (n: number, of: number, name: string, status = 'open') => createRecord(db, 'tasks', 'demo', { id: idOf(6, n), name, values: { goal: idOf(5, of), status }, text: '' });
+createRecord(db, 'projects', 'demo', { id: idOf(9, 0), name: 'Garden', values: { priority: '2', next: 'Order the seeds.', goal: idOf(5, 1) }, text: '' });
+createRecord(db, 'projects', 'demo', { id: idOf(9, 1), name: 'Learn to sail', values: { status: 'later', next: 'Ask for a trial day.' }, text: '' });
 step(0, 0, 'Book the first two huts');
 step(1, 0, 'Choose the week', 'done');
 step(2, 1, 'Measure the wall for the shelf');

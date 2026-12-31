@@ -8,6 +8,7 @@ import { stack, stars } from '../../../../test/fixtures.js';
 import { migrate, openDatabase } from '../database.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { createRecord } from '../records/edit.js';
+import { projects } from '../projects/migrations.js';
 import { records } from '../records/migrations.js';
 import { rooms } from '../rooms/migrations.js';
 import { trips } from '../trips/migrations.js';
@@ -20,7 +21,7 @@ beforeEach(() => {
 	folder = mkdtempSync(path(tmpdir(), 'bridge-'));
 	store = new SnapshotStore(folder);
 	db = openDatabase(':memory:');
-	migrate(db, [records, trips, rooms]);
+	migrate(db, [records, trips, rooms, projects]);
 	const put = (name: 'stack' | 'stars' | 'tasks' | 'notes', data: object) => store.put(name, Buffer.from(JSON.stringify(data)));
 	put('stack', stack);
 	put('stars', stars);

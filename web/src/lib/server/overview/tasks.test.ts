@@ -10,7 +10,7 @@ import { records } from '../records/migrations.js';
 import { moveRecords, parseRecordMove } from '../records/owner.js';
 import { readShared } from '../records/store.js';
 import { today } from '../../../routes/api/today/today.js';
-import { notePlan } from './notes.js';
+import { notePlan, projectOf } from './notes.js';
 import { SnapshotStore } from './snapshots.js';
 import { closedTasks, priorities, recordTasks, task, ideas } from './tasks.js';
 import { loadAll } from './views.js';
@@ -33,7 +33,7 @@ test('tasks of the app and of the vault stand in one order', () => {
 	const rows = priorities([note, ...recordTasks(db)], NOW);
 	expect(rows.map((r) => r.title)).toEqual(['Missed', 'First', 'Water', 'Later']);
 	expect(rows.map((r) => !!r.record)).toEqual([true, true, false, true]);
-	const plan = (name: string) => notePlan([{ id: name, vault: '', status: 'active', priority: null, next: '', summary: '', body: '' }], [note, ...recordTasks(db)], name, NOW)!.tasks.map((t) => t.title);
+	const plan = (name: string) => notePlan([], [note, ...recordTasks(db)], projectOf({ id: name, record: '', vault: '', status: 'active', priority: null, next: '', summary: '', body: '' }), NOW).tasks.map((t) => t.title);
 	expect(plan('Projects/Home/Garden/Garden')).toEqual(['First', 'Water']);
 	expect(plan('Workshop/Shed')).toEqual(['Missed', 'Later']);
 });

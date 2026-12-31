@@ -43,6 +43,7 @@ export const stepFor = (db: Database, { id, next }: Note): Waiting | null => {
 
 /** The notes as they are after the Mac wrote what waits. */
 export function withSteps(db: Database, notes: Note[]): Note[] {
+	if (!notes.length) return notes;
 	const steps = new Map(all(db).filter(({ problem }) => problem === null).map((step) => [step.note, step]));
 	return notes.map((note) => {
 		const step = steps.get(note.id);
@@ -60,7 +61,9 @@ export function giveStep(db: Database, notes: Note[], body: unknown, now = new D
 	}
 	const step = next.replace(/\s+/g, ' ').trim();
 	if (step.length > MAX_NEXT) throw new RequestError(422, `Use at most ${MAX_NEXT} characters.`);
-	if (notes.find(({ id }) => id === note)?.next !== was) throw new RequestError(409, 'The note changed in the meantime. Nothing was saved.');
+	const current = notes.find(({ id }) => id === note);
+	if (current?.record) throw new RequestError(409, 'This project is a record now. Reload the page.');
+	if (current?.next !== was) throw new RequestError(409, 'The note changed in the meantime. Nothing was saved.');
 	if (step === was) drop();
 	else
 		db.query(

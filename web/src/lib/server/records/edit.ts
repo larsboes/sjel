@@ -277,6 +277,15 @@ function renameShelf(db: Database, shelf: Row, after: string): { row: Row; next:
 	});
 }
 
+/** Tasks name their project, so a new name of the project goes into them. With two projects of the old name they stay. */
+function renameProject(db: Database, before: string, after: string): { row: Row; next: Row }[] {
+	if (db.query('select 1 from projects where name = ?').get(before)) return [];
+	return db
+		.query<Row, [string]>("select * from tasks where fields ->> 'project' = ?")
+		.all(before)
+		.map((row) => ({ row, next: { ...row, fields: JSON.stringify({ ...JSON.parse(row.fields), project: after }) } }));
+}
+
 /**
  * Changes all records or none. Every edit names the revision it started from, so an old page never overwrites a
  * newer value.
@@ -301,6 +310,9 @@ export function changeRecords(db: Database, kind: RecordKind, login: string, edi
 				if (kind === 'items' && next.name !== row.name)
 					for (const held of renameShelf(db, row, next.name))
 						write(db, { kind, login, batch }, held.row, { ...held.next, hash: revisionOf(held.next) });
+				if (kind === 'projects' && next.name !== row.name)
+					for (const task of renameProject(db, row.name, next.name))
+						write(db, { kind: 'tasks', login, batch }, task.row, { ...task.next, hash: revisionOf(task.next) });
 			}
 			if (kind === 'goals') checkFocus(db);
 			return { batch: changed ? batch : '', changed };

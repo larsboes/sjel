@@ -22,7 +22,7 @@ export const relations = {
 	saved: { label: 'Saved for trip', from: ['trip'], to: ['place'], source: 'record' },
 	packing: { label: 'Packing list', from: ['trip'], to: ['gear'], source: 'record' },
 	pieces: { label: 'Includes item', from: ['outfit'], to: ['gear'], source: 'record', fields: ['outfits.pieces'] },
-	goal: { label: 'Step towards', from: ['task'], to: ['goal'], source: 'record', fields: ['tasks.goal'] },
+	goal: { label: 'Step towards', from: ['task', 'project'], to: ['goal'], source: 'record', fields: ['tasks.goal', 'projects.goal'] },
 	funding: { label: 'Has a funding target', from: ['goal'], to: ['funding'], source: 'record', fields: ['goals.target_eur', 'goals.status'] },
 	project: { label: 'Part of', from: ['task'], to: ['project'], source: 'record', fields: ['tasks.project'] },
 	pin: { label: 'On board', from: ['goal'], to: ['pin'], source: 'record', fields: ['goals.cover', 'goals.pins'] },

@@ -1,9 +1,10 @@
 import { blocksOf, spansOf, type Resolve } from '#lib/note/note.js';
-import { integer, nullable, object, ShapeError, text, type Of } from '../shape.js';
+import type { SharedRecord } from '../records/store.js';
+import { integer, nullable, object, optional, ShapeError, text, type Of } from '../shape.js';
 import { priorities, type OpenTask as Task } from './tasks.js';
 
-/** The note of an open project. `id` is its path, such as `Projects/Home/Garden/Garden`. */
-const shape = object({ id: text, vault: text, status: text, priority: nullable(integer), next: text, summary: text, body: text });
+/** The note of an open project. `id` is its path, such as `Projects/Home/Garden/Garden`. `record` is the ID of its record. */
+const shape = object({ id: text, record: optional(text, ''), vault: text, status: text, priority: nullable(integer), next: text, summary: text, body: text });
 export type Note = Of<typeof shape>;
 export function note(value: unknown, path: string): Note {
 	const found = shape(value, path);
@@ -17,20 +18,38 @@ const nameOf = (id: string) => id.split('/').at(-1)!;
 /** A note with the name of its folder is the main note of that folder, which can also hold `Tasks` and other projects. */
 const folderOf = (id: string) => (id.split('/').at(-2) === nameOf(id) ? id.slice(0, id.lastIndexOf('/')) : null);
 /** A main note comes before the notes in its folder. */
-const place = ({ id }: Note) => folderOf(id) ?? id;
+const place = ({ id, name, hasNote }: Project) => folderOf(id) ?? (hasNote ? id : name);
 export const notePage = (id: string) => `/projects/plan/${id.split('/').map(encodeURIComponent).join('/')}`;
+
+/** A project from its note, its record or both. `projects/all.ts` puts them together. */
+export type Project = Note & {
+	name: string;
+	/** A record keeps its address when its note moves. */
+	href: string;
+	hasNote: boolean;
+	closed: boolean;
+	due: string;
+	/** The ID of a goal. */
+	goal: string;
+	stored: SharedRecord | null;
+};
+/** The group of the projects that are only records. */
+export const WITHOUT_NOTE = 'Without a note';
+export const projectOf = (note: Note): Project => ({
+	...note, name: nameOf(note.id), href: notePage(note.record || note.id), hasNote: true, closed: false, due: '', goal: '', stored: null
+});
 const inVault = (vault: string, file: string) => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file)}`;
 
-const tasksOf = (id: string, tasks: Task[]) => {
+const tasksOf = ({ id, name }: Project, tasks: Task[]) => {
 	const folder = folderOf(id);
-	return tasks.filter((t) => (t.folder === null ? t.project === nameOf(id) : t.folder === folder));
+	return tasks.filter((t) => (t.folder === null ? t.project === name : t.folder === folder));
 };
 
-function row(found: Note, tasks: Task[], now: number) {
-	const own = priorities(tasksOf(found.id, tasks), now);
+function row(found: Project, tasks: Task[], now: number) {
+	const own = priorities(tasksOf(found, tasks), now);
 	return {
-		name: nameOf(found.id),
-		href: notePage(found.id),
+		name: found.name,
+		href: found.href,
 		status: found.status,
 		next: spansOf(found.next, () => null).map((span) => span.text).join(''),
 		tasks: own.length,
@@ -40,14 +59,14 @@ function row(found: Note, tasks: Task[], now: number) {
 export type NoteRow = ReturnType<typeof row>;
 
 /** The projects by their outer folder, the most important group first. In a group, the main note leads. */
-export function noteGroups(notes: Note[], tasks: Task[], now: number) {
+export function noteGroups(notes: Project[], tasks: Task[], now: number) {
 	const groups = Map.groupBy(notes, ({ id }) => (id.split('/').length > 2 ? id.split('/').slice(0, 2).join('/') : id.split('/')[0]!));
 	return [...groups]
 		.map(([folder, members]) => {
 			const main = members.find((n) => folderOf(n.id) === folder);
-			const rank = (n: Note) => n.priority ?? main?.priority ?? 3;
+			const rank = (n: Project) => n.priority ?? main?.priority ?? 3;
 			const rest = members.filter((n) => n !== main).sort((a, b) => rank(a) - rank(b) || place(a).localeCompare(place(b), 'en'));
-			const rows = (list: Note[]) => list.map((n) => row(n, tasks, now));
+			const rows = (list: Project[]) => list.map((n) => row(n, tasks, now));
 			return {
 				name: nameOf(folder),
 				rank: Math.min(...members.filter((n) => n.status === 'active').map(rank), 4),
@@ -67,7 +86,7 @@ const readable = (body: string) =>
 		.replace(/^\s*# .*\n?/, '');
 
 /** A link to another project opens it here. One to another note of the vault opens Obsidian, and any other stays text. */
-function resolver(from: Note, notes: Note[]): Resolve {
+function resolver(from: Note, notes: Project[]): Resolve {
 	return (target) => {
 		if (/^obsidian:\/\//.test(target)) return target;
 		if (/^[a-z][a-z\d+.-]*:/i.test(target)) return null;
@@ -79,23 +98,21 @@ function resolver(from: Note, notes: Note[]): Resolve {
 		}
 		if (!path) return null;
 		const known = notes.find((n) => n.id === path) ?? notes.find((n) => n.vault === from.vault && nameOf(n.id) === nameOf(path));
-		if (known) return notePage(known.id);
+		if (known) return known.href;
 		return from.vault && !path.startsWith('.') ? inVault(from.vault, path) : null;
 	};
 }
 
-export function notePlan(notes: Note[], tasks: Task[], id: string, now: number) {
-	const found = notes.find((n) => n.id === id);
-	if (!found) return null;
-	const folder = folderOf(id);
+export function notePlan(notes: Project[], tasks: Task[], found: Project, now: number) {
+	const folder = folderOf(found.id);
 	const resolve = resolver(found, notes);
 	return {
 		...row(found, tasks, now),
 		summary: found.summary,
 		next: spansOf(found.next, resolve),
-		tasks: priorities(tasksOf(id, tasks), now),
-		inside: folder ? notes.filter((n) => n !== found && n.id.startsWith(`${folder}/`)).map((n) => row(n, tasks, now)).sort((a, b) => a.name.localeCompare(b.name, 'en')) : [],
+		tasks: priorities(tasksOf(found, tasks), now),
+		inside: folder ? notes.filter((n) => n.id !== found.id && !n.closed && n.id.startsWith(`${folder}/`)).map((n) => row(n, tasks, now)).sort((a, b) => a.name.localeCompare(b.name, 'en')) : [],
 		blocks: blocksOf(readable(found.body), resolve),
-		obsidian: found.vault ? inVault(found.vault, id) : ''
+		obsidian: found.vault ? inVault(found.vault, found.id) : ''
 	};
 }

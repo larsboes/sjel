@@ -4,7 +4,8 @@ import { ZONE } from '#lib/overview-time.js';
 import type { Box } from '#lib/life/layout.js';
 import type { LifeCopy } from '#lib/life/offline.js';
 import { localTime } from '#lib/trips/time.js';
-import { notePage, type Note } from '../overview/notes.js';
+import type { Project } from '../overview/notes.js';
+import { openProjects } from '../projects/all.js';
 import { taskPage } from '../overview/tasks.js';
 import { formOf } from '../records/pages.js';
 import { readAllShared, readShared, type SharedRecord } from '../records/store.js';
@@ -56,11 +57,18 @@ export function goalsOf(db: Database, pins = pinsOf(db)): Goal[] {
 	return readAllShared(db, 'goals').map((goal) => goalOf(goal, pins, tasks)).toSorted((a, b) => (a.by ?? 9999) - (b.by ?? 9999));
 }
 
-/** One line for Home: the next step of the first goal in focus that has one. */
+/** The most important one first. */
+const byPriority = (projects: Project[]) => projects.toSorted((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
+
+/** One line for Home: the next step of the first goal in focus that has one, itself or in one of its projects. */
 export function nextOfFocus(db: Database) {
+	const projects = byPriority(openProjects(db, []).filter(({ status, next }) => status === 'active' && next));
 	for (const { id, name, picture, focus, status, steps } of goalsOf(db)) {
 		const step = steps[0];
-		if (focus && status === 'open' && step && !step.done) return { id, name, picture, step: { name: step.name, href: step.href } };
+		if (!focus || status !== 'open') continue;
+		if (step && !step.done) return { id, name, picture, step: { name: step.name, href: step.href } };
+		const project = projects.find(({ goal }) => goal === id);
+		if (project) return { id, name, picture, step: { name: project.next, href: project.href } };
 	}
 	return null;
 }
@@ -69,9 +77,10 @@ export function nextOfFocus(db: Database) {
 export function goalMarks(db: Database) {
 	const steps: Record<string, { name: string; picture: string }> = {};
 	const pictures: Record<string, string> = {};
-	for (const { name, picture, links, steps: own } of goalsOf(db).filter(({ status }) => status === 'open').toSorted((a, b) => Number(b.focus) - Number(a.focus))) {
+	const projects = openProjects(db, []);
+	for (const { id: goal, name, picture, links, steps: own } of goalsOf(db).filter(({ status }) => status === 'open').toSorted((a, b) => Number(b.focus) - Number(a.focus))) {
 		for (const { id } of own) steps[id] = { name, picture };
-		if (picture) for (const href of links) pictures[href] ??= picture;
+		if (picture) for (const href of [...projects.filter((one) => one.goal === goal).map((one) => one.href), ...links]) pictures[href] ??= picture;
 	}
 	return { steps, pictures };
 }
@@ -104,23 +113,23 @@ export function areasOf(goals: Goal[], pins: Pin[]) {
 }
 
 /** A goal can point at these pages of the app. */
-export const linkable = (db: Database, notes: Note[]) => [
+export const linkable = (db: Database, projects: Pick<Project, 'name' | 'href'>[]) => [
 	{ title: 'Trips', pages: listTrips(db).map(({ id, title }) => ({ href: `/trips/${encodeURIComponent(id)}`, label: title })) },
 	...(['events', 'places', 'items'] as const).map((kind) => ({
 		title: { events: 'Events', places: 'Places', items: 'Gear' }[kind],
 		pages: db.query<{ id: string; name: string }, []>(`select id, name from ${kind} order by name collate nocase`).all()
 			.map(({ id, name }) => ({ href: '/' + (kind === 'items' ? 'gear' : kind) + '/' + encodeURIComponent(id), label: name }))
 	})),
-	{ title: 'Projects', pages: notes.map(({ id }) => ({ href: notePage(id), label: id.split('/').at(-1)! })) },
+	{ title: 'Projects', pages: projects.map(({ name, href }) => ({ href, label: name })) },
 	{ title: 'Rooms', pages: [...new Map(listScans(db).map(({ flat, stamp }) => [flat, { href: `/rooms/${encodeURIComponent(flat)}/${encodeURIComponent(stamp)}`, label: flat }])).values()] }
 ];
 
-export function goalPage(db: Database, notes: Note[], id: string) {
+export function goalPage(db: Database, projects: Project[], id: string) {
 	const record = readShared(db, 'goals', id);
 	if (!record) return null;
 	const pins = pinsOf(db);
 	const goals = goalsOf(db, pins);
-	const groups = linkable(db, notes);
+	const groups = linkable(db, projects);
 	const pages = groups.flatMap((group) => group.pages);
 	const areas = areasOf(goals, pins).map(({ name }) => name);
 	const goal = goals.find((one) => one.id === id)!;
@@ -129,6 +138,7 @@ export function goalPage(db: Database, notes: Note[], id: string) {
 		goal,
 		pins, groups, areas,
 		links: goal.links.map((href) => ({ href, label: pages.find((page) => page.href === href)?.label ?? (URL.parse(href)?.hostname || decodeURI(href)) })),
+		projects: byPriority(projects.filter((project) => project.goal === id)).map(({ name, href, next }) => ({ name, href, next })),
 		focused: goals.filter((goal) => goal.focus && goal.status === 'open' && goal.id !== id),
 		form: formOf('goals', record.fields, ['area', 'by', 'target_eur', 'why', 'done_when', 'status']).map((field) => (field.name === 'area' ? { ...field, suggest: areas } : field))
 	};

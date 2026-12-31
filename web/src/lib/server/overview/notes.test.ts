@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { foldersOf, projectHeaders, projectNotes } from '../../../../notes.js';
-import { noteGroups, notePlan } from './notes.js';
+import { noteGroups, notePlan, projectOf } from './notes.js';
 import { task } from './tasks.js';
 import { SnapshotStore } from './snapshots.js';
 
@@ -56,14 +56,15 @@ test('a wrong header names its note, and a wrong setting is refused', () => {
 });
 
 test('the main note leads its group, and ideas come later', () => {
-	const [home, workshop] = noteGroups(filled().notes, tasks, NOW);
+	const [home, workshop] = noteGroups(filled().notes.map((n) => projectOf({ ...n, record: '' })), tasks, NOW);
 	expect(home).toMatchObject({ name: 'Home', main: { name: 'Home', next: 'Paint the shed', tasks: 1, overdue: 1 }, active: [{ name: 'Pond', next: 'Look at Fish' }], later: [{ name: 'Garden', status: 'idea' }] });
 	expect(workshop).toMatchObject({ name: 'Workshop', main: null, active: [{ name: 'Bench' }] });
 });
 
 test('a note opens with its tasks, and its links lead only to safe places', () => {
-	const { notes } = filled();
-	const plan = notePlan(notes, tasks, 'Projects/Home/Home', NOW)!;
+	const notes = filled().notes.map((n) => projectOf({ ...n, record: '' }));
+	const open = (id: string) => notePlan(notes, tasks, notes.find((n) => n.id === id)!, NOW);
+	const plan = open('Projects/Home/Home');
 	expect(plan.tasks.map((t) => t.title)).toEqual(['Brush']);
 	expect(plan.inside.map((p) => p.name)).toEqual(['Garden', 'Pond']);
 	const [text, list, ...rest] = plan.blocks;
@@ -73,6 +74,5 @@ test('a note opens with its tasks, and its links lead only to safe places', () =
 		{ text: 'Old barn', style: 'link', href: 'obsidian://open?vault=Den&file=Old%20barn' }
 	]);
 	expect(list).toMatchObject({ type: 'list', items: [{ mark: '1.', done: true }, { mark: '2.', done: false, spans: [{ text: 'Paint' }, { text: ' ' }, { text: 'twice' }] }] });
-	expect(notePlan(notes, tasks, 'Workshop/Bench', NOW)).toMatchObject({ obsidian: '', blocks: [{ spans: [{ text: 'See ' }, { text: 'the pond' }, { text: '.' }] }] });
-	expect(notePlan(notes, tasks, 'Projects/Home/Done', NOW)).toBeNull();
+	expect(open('Workshop/Bench')).toMatchObject({ obsidian: '', blocks: [{ spans: [{ text: 'See ' }, { text: 'the pond' }, { text: '.' }] }] });
 });

@@ -61,7 +61,7 @@ export const projectHeaders = (folders: [string, string][]) => ({
 export function projectNotes(folders: [string, string][]) {
 	const notes = [...projectFiles(folders)].filter(({ closed }) => !closed).map(({ id, vault, status, fields, body }) => {
 		const priority = Number(fields.priority);
-		return { id, vault, status, priority: [1, 2, 3].includes(priority) ? priority : null, next: words(fields.next), summary: words(fields.summary), body };
+		return { id, ...(words(fields.record) && { record: words(fields.record) }), vault, status, priority: [1, 2, 3].includes(priority) ? priority : null, next: words(fields.next), summary: words(fields.summary), body };
 	});
 	return { schema_version: 1, generated: new Date().toISOString(), notes };
 }

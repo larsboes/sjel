@@ -98,6 +98,14 @@
 				<button class="button" disabled={saved.busy || !step.trim()}>Add</button>
 			</form>
 		</section>
+		{#if data.projects.length}
+			<section class="block">
+				<h2>Projects</h2>
+				<ul class="rows" role="list">
+					{#each data.projects as { name, href, next } (href)}<li class="opens"><a class="name" {href}>{name}</a>{#if next}<p class="small">{next}</p>{/if}</li>{/each}
+				</ul>
+			</section>
+		{/if}
 		<section class="panel words">
 			<h2>Why</h2>
 			{#if goal.why}<p>{goal.why}</p>{:else}<button type="button" class="ask" onclick={() => form?.open()}>Say it in one line</button>{/if}

@@ -301,6 +301,27 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await step.getByText('The Mac writes this').waitFor({ state: 'hidden' });
 			is('old step', await step.locator('.panel').innerText(), old);
 		},
+		async 'change a project that is a record, and undo it'(tab) {
+			// The address of its note leads to the record.
+			await tab.goto(`${origin}/projects/plan/Projects/Demo/Garden/Garden`, { waitUntil: 'networkidle' });
+			is('one address', new URL(tab.url()).pathname, '/projects/plan/99999999-0000-4000-8000-000000000000');
+			const step = tab.locator('section', { has: tab.getByRole('heading', { name: 'Next step' }) });
+			await step.getByRole('button', { name: 'Edit' }).click();
+			await step.getByRole('textbox', { name: 'Next step' }).fill('Dig the first bed');
+			await step.getByRole('button', { name: 'Save' }).click();
+			await tab.getByRole('status').getByText('Saved.').waitFor();
+			await tab.reload({ waitUntil: 'networkidle' });
+			is('new step', await step.locator('.panel').innerText(), 'Dig the first bed');
+			await tab.getByRole('button', { name: 'Edit the project' }).click();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('State').selectOption('done');
+			await form.getByLabel('Goal').selectOption({ label: 'Climb twice a week' });
+			await form.getByRole('button', { name: 'Save' }).click();
+			await tab.getByRole('link', { name: 'Climb twice a week' }).waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).click();
+			await tab.getByRole('link', { name: 'A flat that is finished' }).click();
+			await tab.getByRole('link', { name: 'Garden' }).waitFor();
+		},
 		async 'write the plan of a project outside the vault'(tab) {
 			await tab.goto(`${origin}/projects/plan/Workshop/Bench`);
 			await tab.getByRole('button', { name: 'Edit text' }).click();

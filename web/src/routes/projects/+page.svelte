@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import RecordForm from '#lib/records/RecordForm.svelte';
+	import Undo from '#lib/records/Undo.svelte';
 	import { projectList } from '#lib/projects.js';
 	import Mark from './Mark.svelte';
 	import PlanRow from './PlanRow.svelte';
@@ -26,12 +29,22 @@
 	const plans = $derived(data.plans.map((group) => ({ ...group, active: group.active.toSorted((a, b) => Number(!a.next) - Number(!b.next)) })));
 	/** The first step of the most important group. */
 	const lead = $derived(plans.flatMap(({ main, active }) => [...(main?.status === 'active' ? [main] : []), ...active]).find(({ next }) => next));
+	let sheet = $state<ReturnType<typeof RecordForm>>();
+	const deleted = $derived(page.state.deleted);
+	let message = $derived(deleted ? `Deleted “${deleted.name}”.` : '');
+	let batch = $derived(deleted?.batch ?? '');
 	const updates = $derived(data.projects.reduce((n, p) => n + p.updates, 0));
 </script>
 
 <svelte:head><title>Projects · Sjel</title></svelte:head>
 
-<h1 data-full>Projects</h1>
+<div data-full>
+	<div class="page-head">
+		<h1>Projects</h1>
+		<button type="button" class="button" onclick={() => sheet?.open()}>New project</button>
+	</div>
+	<Undo bind:message bind:batch />
+</div>
 
 {#if data.notes.state !== 'ok'}<DataAge of={data.notes} />{/if}
 
@@ -55,6 +68,13 @@
 			</ul>
 		{/each}
 	</div>
+{/if}
+
+{#if data.closed.length}
+	<details data-full>
+		<summary><h2>Closed <span class="count">{data.closed.length}</span></h2></summary>
+		<ul class="rows" role="list">{#each data.closed as { name, href, status } (href)}<li class="row opens"><a class="name" {href}>{name}</a><span class="facts"><span class="tag">{status}</span></span></li>{/each}</ul>
+	</details>
 {/if}
 
 <details bind:open data-full>
@@ -106,6 +126,8 @@
 		{/each}
 	</div>
 </details>
+
+<RecordForm bind:this={sheet} kind="projects" one="project" form={data.form} saved={({ id }) => goto(`/projects/plan/${id}`)} />
 
 <style>
 	/* The groups fill the columns from the top, so a short one leaves no hole. */

@@ -492,6 +492,29 @@ class ProjectTrialTests(unittest.TestCase):
                 self.assertIn(f"Work/Boat: {name}:", plan.questions[0])
                 self.assertNotIn(name, plan.records[0]["values"])
 
+    def test_an_answer_replaces_the_value_of_a_note(self):
+        headers = [
+            {
+                "id": "Work/Boat",
+                "vault": "",
+                "closed": False,
+                "fields": {"priority": 4, "next": "Sand"},
+            }
+        ]
+        answered = self.move.with_answers(headers, ["Work/Boat:priority=3"])
+        plan = self.move.make_plan(answered, [], [], [])
+        self.assertEqual(plan.questions, [])
+        self.assertEqual(plan.records[0]["values"], {"priority": "3", "next": "Sand"})
+        self.assertEqual(headers[0]["fields"]["priority"], 4)
+        for wrong in (
+            "Work/Boat:priority",
+            "priority=3",
+            "Work/Boat:owner=me",
+            "Work/Gone:priority=3",
+        ):
+            with self.subTest(wrong), self.assertRaises(self.move.Failed):
+                self.move.with_answers(headers, [wrong])
+
     def test_a_name_belongs_to_one_project(self):
         tasks = [
             {"fields": {"project": name}} for name in ("Boat", "Shed", "Gone", None)

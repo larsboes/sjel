@@ -187,7 +187,7 @@ The code is in [src/routes](src/routes/+page.svelte).
 - **Nightly checks** come with `push-snapshots --refresh`. The `nightly` snapshot contains only the time of the last full run and the names of failed suites.
   A failure links to Machines. A report older than 36 hours is marked out of date. A partial run never clears a failure.
 - **Picture:** the [picture of the trip](#trips) stands behind the next stop. When something else comes first, it leads the trip instead.
-- **Goal:** below the tasks stands the next step of the first goal in focus, unless the list above shows that task already.
+- **Goal:** below the tasks stands the next step of the first goal in focus, unless the list above shows that task already. A goal without a step of its own shows the one of its most important project.
 - **Machines** have a panel only while a check, a service or a backup is failed, old or unknown. Otherwise one line at the end opens them.
 - **Old data:** one line at the end of the page names the old sources and opens the list of all sources.
 - **Navigation:** [areas.ts](src/lib/search/areas.ts) lists every area with its group. The bar of the phone has room for four areas and **More**,
@@ -419,16 +419,29 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 
 ## Projects
 
-`/projects` leads with the next step of the most important project. Below it stand the open projects from the owner's notes, the ones with a next step first. The repositories of the snapshots are below them.
+`/projects` leads with the next step of the most important project. Below it stand the open projects, the ones with a next step first. **Closed** lists the done and dropped ones that are records. The repositories of the snapshots are below them.
 
 **Project notes:** each line of `~/.config/sjel/project-folders` on the Mac is `<name> = <folder>`. [notes.ts](notes.ts) reads the Markdown notes there with
 `type: project` or `type: workstream` that are not closed, and `push-snapshots` sends them whole, as the snapshot `notes`. Only enable this for the private homelab.
 
+A project is a [record](#records), a note, or both. [all.ts](src/lib/server/projects/all.ts) puts them together for every page:
+
+| Project | State, priority, next step, goal | Text |
+|---|---|---|
+| A note with `record: <ID>` in its header | The record. The same fields in the header do not count. | The note |
+| A note without `record` | The header of the note | The note |
+| A record that no note names | The record | The record |
+
+A note whose record does not exist counts as a note without `record`. **New project** makes a record.
+
 - **Groups:** a folder is a group, and the note with the name of the folder leads it. The best `priority` in a group sets its place. A `status` other than `active` stands under **Later**.
-- **Picture:** a project shows the picture of an open [goal](#goals-and-the-board) that links to it. A group without one shows its first letter.
-- **One project:** `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
+  The state `open` of a record counts as `active`. Records that no note names stand under **Without a note**.
+- **Picture:** a project shows the picture of an open [goal](#goals-and-the-board) that it belongs to, or that links to it. A group without one shows its first letter.
+- **One project:** `/projects/plan/<ID of the record>` or `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
-- **Editing** uses the [same hourly sync](#next-steps) for the next step and the Markdown text. The note on the Mac stays the source.
+- **A record** saves its next step and **Edit** at once, with an undo. A new name goes into the tasks that name the project, unless two projects had the old name.
+- **A note without a record** uses the [hourly sync](#next-steps) for the next step.
+- **The text of a note** always uses that sync. The note on the Mac stays its source.
   **Edit text** is available outside the vault. Preview the change before submitting it. The Mac preserves the header and checks the text again before replacing it.
   If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
@@ -437,17 +450,18 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 
 [move-projects](move-projects) reports what the headers of these notes would become as [records](#records). It writes nothing, in the notes or in the app.
 Each value that a record cannot hold needs an answer first. The exit code is then 1. `--list` shows each project, and `--json` prints the planned records.
+`--answer "<note>:<field>=<value>"` plans with another value than the note has.
 Two runs plan the same IDs. The text of a note and its other fields stay where they are.
 
 ### Next steps
 
-The app keeps a new step and shows it at once. The hourly `web/push-snapshots` writes it into the note on the Mac, so it takes up to an hour while the Mac is awake.
+This is for a project without a record. The app keeps a new step and shows it at once. The hourly `web/push-snapshots` writes it into the note on the Mac, so it takes up to an hour while the Mac is awake.
 [notes.ts](notes.ts) changes only the line `next:`, and only while it still says what the owner saw. Otherwise the page says why and keeps the text until **Dismiss**.
 In a Git repository the change waits there for a commit.
 
 | Request | Effect |
 |---|---|
-| `POST /api/projects/next` with `{ note, was, next }` | Keeps the step. 409 when the last notes do not say `was`. `next: null` takes it back, or gives 409 when the Mac has settled it. |
+| `POST /api/projects/next` with `{ note, was, next }` | Keeps the step. 409 when the last notes do not say `was`, or when the project has a record. `next: null` takes it back, or gives 409 when the Mac has settled it. |
 | `POST /api/projects/text` with `{ note, was, body }` | Keeps the text if the snapshot matches and no other edit is waiting. Send `body: null` and `dismiss` with the edit ID to dismiss a failed edit. |
 | `GET /api/projects/next` | The steps and optional `texts` that wait for the Mac. The Mac acknowledges each text in `texts` with its note, edit ID and any problem when it settles the steps. |
 | `POST /api/projects/next/settle` with `{ settled: [{ note, next, problem? }] }` | Deletes each step. One with a `problem` stays for the owner. |
@@ -713,7 +727,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once.
   The trip lists the place in `places` and, until scheduled, in `loose`. This changes the place revision, not the itinerary.
   `google_cid` is decimal text, not a JavaScript number. Keep the original `google_url` and geocoding source `osm_url` separate from the website.
-- **Projects:** a record holds the state, priority, next step, dates and goal of a project. The pages do not read them yet. They still show the [project notes](#projects).
+- **Projects:** a record holds the state, priority, next step, dates and goal of a project. Its text can stay in a [project note](#projects).
 - **Stale revision:** nothing changes, and several records change together or not at all.
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.

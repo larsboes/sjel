@@ -1,20 +1,19 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { refreshAll } from '$app/navigation';
 	import type { Span } from '#lib/note/note.js';
 	import NoteText from '#lib/note/NoteText.svelte';
-	import { send } from '#lib/records/send.js';
 
 	type Props = {
-		note: string;
-		/** The step in the note on the Mac. */
+		/** The step without its links. */
 		was: string;
 		/** The step to show, with its links. */
 		spans: Span[];
 		/** What the Mac has not written yet. */
 		waiting: { next: string; problem: string | null } | null;
+		/** Saves the step and loads the page again. It returns what went wrong. `null` takes a waiting step back. */
+		onsave: (next: string | null) => Promise<string>;
 	};
-	let { note, was, spans, waiting }: Props = $props();
+	let { was, spans, waiting, onsave }: Props = $props();
 	let editing = $state(false);
 	let text = $state('');
 	let message = $state('');
@@ -36,13 +35,8 @@
 	}
 	async function save(next: string | null) {
 		busy = true;
-		const answer = await send('POST', '/api/projects/next', { note, was, next });
-		if ('problem' in answer) message = answer.problem;
-		else {
-			message = '';
-			await refreshAll();
-			await close();
-		}
+		message = await onsave(next);
+		if (!message) await close();
 		busy = false;
 	}
 </script>

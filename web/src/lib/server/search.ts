@@ -3,7 +3,8 @@ import { describe, Places, title } from '#lib/gear/lists.js';
 import type { Entry } from '#lib/search/match.js';
 import { formatRange } from '#lib/trips/time.js';
 import { readItems } from './gear/items.js';
-import { notePage, type Note } from './overview/notes.js';
+import type { Note } from './overview/notes.js';
+import { openProjects } from './projects/all.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
 import { recordRows } from './records/pages.js';
@@ -58,7 +59,7 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 				href: `/gear/${encodeURIComponent(item.id)}`
 			})
 		),
-		...(snapshots.notes?.notes ?? []).map(({ id, summary }): Entry => ({ kind: 'project', title: id.split('/').at(-1)!, detail: '', more: summary, href: notePage(id) })),
+		...openProjects(db, snapshots.notes?.notes ?? []).map(({ name, summary, href }): Entry => ({ kind: 'project', title: name, detail: '', more: summary, href })),
 		...projectRows(snapshots).map(({ name }): Entry => ({ kind: 'project', title: name, detail: '', href: `/projects/${name}` }))
 	];
 }

@@ -7,6 +7,7 @@
 Usage: web/move-projects [<url>]           totals, and each value that needs an answer
        web/move-projects [<url>] --list    also one line for each project
        web/move-projects [<url>] --json    the planned records, for a program
+       web/move-projects [<url>] --answer "<note>:<field>=<value>"    plan with another value than the note has
 
 It reads the headers of the notes in the folders of ~/.config/sjel/project-folders, and the tasks and goals of the app.
 The text of a note stays where it is. A closed project does not move.
@@ -129,6 +130,25 @@ def values_of(note: str, fields: dict, plan: Plan) -> dict[str, str]:
     return values
 
 
+def with_answers(headers: list[dict], answers: list[str]) -> list[dict]:
+    """The headers with the values that the owner gave. The notes stay as they are."""
+    given: dict[str, dict] = defaultdict(dict)
+    for answer in answers:
+        target, equals, value = answer.partition("=")
+        note, colon, name = target.rpartition(":")
+        if not (equals and colon and name in MOVED):
+            raise Failed(
+                f"“{answer}” is not <note>:<field>=<value> with a field of {', '.join(MOVED)}."
+            )
+        given[note][name] = value.strip()
+    if unknown := given.keys() - {one["id"] for one in headers}:
+        raise Failed(f"No project note is {', '.join(sorted(unknown))}.")
+    return [
+        {**one, "fields": {**one["fields"], **given.get(one["id"], {})}}
+        for one in headers
+    ]
+
+
 def make_plan(
     headers: list[dict], tasks: list[dict], goals: list[dict], known: list[dict]
 ) -> Plan:
@@ -234,12 +254,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("url", type=base_url, nargs="?")
     parser.add_argument("--list", action="store_true", help="show each project")
     parser.add_argument("--json", action="store_true", help="print the planned records")
+    parser.add_argument(
+        "--answer",
+        action="append",
+        default=[],
+        metavar="NOTE:FIELD=VALUE",
+        help="use this value, repeatable",
+    )
     parser.add_argument("--folders", type=Path, default=SETTING, metavar="FILE")
     args = parser.parse_args(argv)
     try:
         with redirect_stdout(sys.stderr):
             url = choose_url(args.url)
-        headers = read_headers(args.folders)
+        headers = with_answers(read_headers(args.folders), args.answer)
         kinds = {kind["records"] for kind in call(url, "/api/model")["kinds"]}
 
         def records(kind: str) -> list[dict]:

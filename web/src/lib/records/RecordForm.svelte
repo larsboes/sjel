@@ -8,16 +8,20 @@
 		kind: string;
 		/** One record, such as `person`. */
 		one: string;
-		/** `suggest` are values that the owner can choose or replace. */
-		form: (FormField & { suggest?: string[] })[];
+		/** `suggest` are values that the owner can choose or replace. `options` are the only ones, with their names. */
+		form: (FormField & { suggest?: string[]; options?: { value: string; label: string }[] })[];
 		/** Values of a new record that the page knows already. */
 		preset?: Record<string, string>;
 		/** Without it the form makes a new record. */
 		record?: Existing;
+		/** The text and the end of the record belong to a note, so the form leaves them out. */
+		hasNote?: boolean;
 		saved: (result: { id: string; name: string; batch: string; deleted: boolean }) => void;
 	};
-	let { kind, one, form, preset = {}, record, saved }: Props = $props();
+	let { kind, one, form, preset = {}, record, hasNote = false, saved }: Props = $props();
 
+	/** One page can hold two forms, such as a project and its new task. */
+	const uid = $props.id();
 	let dialog: HTMLDialogElement;
 	let start = $state<Record<string, string>>({});
 	let values = $state<Record<string, string>>({});
@@ -78,18 +82,22 @@
 	const TYPES: Partial<Record<FormField['type'], string>> = { date: 'date', time: 'time', moment: 'datetime-local', address: 'url' };
 </script>
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="record-title">
+<dialog bind:this={dialog} class="sheet" aria-labelledby="{uid}-title">
 	<form onsubmit={save}>
-		<h2 id="record-title">{from ? `Edit ${from.name}` : `New ${one}`}</h2>
+		<h2 id="{uid}-title">{from ? `Edit ${from.name}` : `New ${one}`}</h2>
 		<div class="field">
-			<label for="record-name">Name</label>
-			<input id="record-name" class="input" maxlength="200" autocomplete="off" required bind:value={name} />
+			<label for="{uid}-name">Name</label>
+			<input id="{uid}-name" class="input" maxlength="200" autocomplete="off" required bind:value={name} />
 		</div>
 		{#each form as field (field.name)}
-			{const id = $derived(`record-${field.name}`)}
+			{const id = $derived(`${uid}-field-${field.name}`)}
 			<div class="field">
 				<label for={id}>{field.label}{#if isList(field.type)}, one in each line{/if}</label>
-				{#if field.type === 'choice'}
+				{#if field.options}
+					<select {id} class="input" bind:value={values[field.name]}>
+						{#each field.options as { value, label } (value)}<option {value}>{label}</option>{/each}
+					</select>
+				{:else if field.type === 'choice'}
 					<select {id} class="input" bind:value={values[field.name]}>
 						{#each [...new Set([...(field.choices ?? []), field.value])] as option (option)}
 							<option value={option}>{option ? upper(option) : 'Not set'}</option>
@@ -111,10 +119,12 @@
 				{/if}
 			</div>
 		{/each}
-		<div class="field">
-			<label for="record-text">Note</label>
-			<textarea id="record-text" class="input" rows="6" bind:value={text}></textarea>
-		</div>
+		{#if !hasNote}
+			<div class="field">
+				<label for="{uid}-text">Note</label>
+				<textarea id="{uid}-text" class="input" rows="6" bind:value={text}></textarea>
+			</div>
+		{/if}
 		<footer>
 			{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
 			{#if deleting}
@@ -124,7 +134,7 @@
 			{:else}
 				<button class="button primary" disabled={busy}>Save</button>
 				<button type="button" class="button" onclick={() => dialog.close()}>Cancel</button>
-				{#if from}<button type="button" class="button danger end" onclick={() => (deleting = true)}>Delete…</button>{/if}
+				{#if from && !hasNote}<button type="button" class="button danger end" onclick={() => (deleting = true)}>Delete…</button>{/if}
 			{/if}
 		</footer>
 	</form>

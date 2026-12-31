@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import RecordForm from '#lib/records/RecordForm.svelte';
+	import Undo from '#lib/records/Undo.svelte';
+	import { send } from '#lib/records/send.js';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import NoteText from '#lib/note/NoteText.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
@@ -10,20 +12,54 @@
 
 	let { data } = $props();
 	const plan = $derived(data.plan);
+	const { stored } = $derived(data);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
+	let edit = $state<ReturnType<typeof RecordForm>>();
+	let message = $state('');
+	let batch = $state('');
+
+	/** The step of a record is saved at once. The one of a note waits for the Mac. */
+	async function saveStep(next: string | null): Promise<string> {
+		const answer = stored
+			? await send<{ batch: string }>('PATCH', `/api/records/projects/${stored.id}`, { revision: stored.revision, values: { next } })
+			: await send<{ batch?: string }>('POST', '/api/projects/next', { note: data.step.note, was: data.step.was, next });
+		if ('problem' in answer) return answer.problem;
+		if (stored) [message, batch] = answer.done.batch ? ['Saved.', answer.done.batch] : ['Nothing was different.', ''];
+		await refreshAll();
+		return '';
+	}
+	async function saved(result: { batch: string; name: string; deleted: boolean }) {
+		if (result.deleted) return goto('/projects', { state: { deleted: { name: result.name, batch: result.batch } } });
+		message = result.batch ? 'Saved.' : 'Nothing was different.';
+		batch = result.batch;
+		await refreshAll();
+	}
 </script>
 
 <svelte:head><title>{plan.name} · Projects · Sjel</title></svelte:head>
 
 <div class="block">
 	<p class="small"><a href="/projects">Projects</a></p>
-	<h1>{plan.name}</h1>
+	{#if stored}
+		<div class="page-head">
+			<h1>{plan.name}</h1>
+			<button type="button" class="button" aria-label="Edit the project" onclick={() => edit?.open()}>Edit</button>
+		</div>
+	{:else}<h1>{plan.name}</h1>{/if}
 	{#if plan.summary}<p>{plan.summary}</p>{/if}
-	{#if plan.status !== 'active'}<p><span class="tag">{plan.status}</span></p>{/if}
-	{#if data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
+	{#if plan.status !== 'active' || stored}
+		<p class="facts">
+			{#if plan.status !== 'active'}<span class="tag">{plan.status}</span>{/if}
+			{#if data.goal}<a href={data.goal.href}>{data.goal.name}</a>{/if}
+			{#if data.priority}<span>Priority {data.priority}</span>{/if}
+			{#if data.due}<span>Due {data.due}</span>{/if}
+		</p>
+	{/if}
+	{#if data.age && data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
+	<Undo bind:message bind:batch />
 </div>
 
-{#key data.step.note}<NextStep {...data.step} spans={plan.next} />{/key}
+{#key data.step.note}<NextStep was={data.step.was} waiting={data.step.waiting} spans={plan.next} onsave={saveStep} />{/key}
 
 <section class="block">
 	<div class="page-head">
@@ -50,3 +86,4 @@
 {#if plan.obsidian}<p class="small"><a href={plan.obsidian}>Edit in Obsidian</a></p>{/if}
 
 {#key plan.name}<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={{ project: plan.name }} saved={() => refreshAll()} />{/key}
+{#if stored && data.edit}{#key stored.id}<RecordForm bind:this={edit} kind="projects" one="project" form={data.edit} record={stored} hasNote={data.hasNote} {saved} />{/key}{/if}

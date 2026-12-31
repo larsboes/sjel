@@ -1,16 +1,19 @@
 import { getApp } from '#lib/server/app.js';
 import { goalMarks } from '#lib/server/life/views.js';
 import { noteGroups } from '#lib/server/overview/notes.js';
+import { projectForm, projectsOf } from '#lib/server/projects/all.js';
 import { recordTasks } from '#lib/server/overview/tasks.js';
 import { loadAll, projectRows } from '#lib/server/overview/views.js';
-import { withSteps } from '#lib/server/projects/next.js';
 
 /** Every project. The page filters them, so this never reads the address. */
 export function load() {
 	const { db, snapshots } = getApp();
 	const all = loadAll(snapshots, recordTasks(db));
+	const projects = projectsOf(db, all.notes?.notes ?? []);
 	return {
-		plans: noteGroups(withSteps(db, all.notes?.notes ?? []), all.tasks?.tasks ?? [], Date.now()),
+		plans: noteGroups(projects.filter(({ closed }) => !closed), all.tasks?.tasks ?? [], Date.now()),
+		closed: projects.filter(({ closed }) => closed).map(({ name, href, status }) => ({ name, href, status })),
+		form: projectForm(db),
 		pictures: goalMarks(db).pictures,
 		notes: all.freshness('notes'),
 		projects: projectRows(all),
