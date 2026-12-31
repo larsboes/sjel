@@ -6,7 +6,9 @@ import { notePlan } from '#lib/server/overview/notes.js';
 import { recordTasks } from '#lib/server/overview/tasks.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import { projectForm, projectsOf } from '#lib/server/projects/all.js';
+import { match } from '#lib/server/projects/match.js';
 import { stepFor, textFor } from '#lib/server/projects/next.js';
+import { repositoriesIn, workshop } from '#lib/server/projects/workshop.js';
 import { taskForm } from '#lib/server/tasks.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -26,6 +28,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const body = waiting && !waiting.problem && waiting.was === note!.body ? waiting.body : found.body;
 	const plan = notePlan(projects, all.tasks?.tasks ?? [], { ...found, body }, Date.now());
 	const goal = found.goal ? goalsOf(db).find(({ id }) => id === found.goal) : undefined;
+	const joined = match(projects, repositoriesIn(all, snapshots));
 	return {
 		plan: hasNote ? plan : { ...plan, blocks: blocksOf(body, inApp) },
 		text: note && !note.vault ? { note: note.id, was: note.body, waiting } : null,
@@ -36,6 +39,8 @@ export const load: PageServerLoad = ({ params }) => {
 		priority: found.priority,
 		due: found.due,
 		goal: goal ? { name: goal.name, href: `/life/goals/${goal.id}` } : null,
+		client: joined.clientOfProject(found),
+		work: workshop(all, snapshots, joined.repositoriesOf(found)),
 		edit: stored ? projectForm(db, stored) : null,
 		form: taskForm(db, projects.filter(({ closed }) => !closed)),
 		age: hasNote || all.freshness('notes').state !== 'ok' ? all.freshness('notes') : null

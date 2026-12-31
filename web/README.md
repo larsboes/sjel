@@ -438,6 +438,7 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 ## Projects
 
 `/projects` leads with the next step of the most important project. Below it stand the open projects, the ones with a next step first. **Closed** lists the done and dropped ones that are records. The repositories of the snapshots are below them.
+With client work, a row of links leads to the page of each [client](#clients).
 
 **Project notes:** each line of `~/.config/sjel/project-folders` on the Mac is `<name> = <folder>`. [notes.ts](notes.ts) reads the Markdown notes there with
 `type: project` or `type: workstream` that are not closed, and `push-snapshots` sends them whole, as the snapshot `notes`. Only enable this for the private homelab.
@@ -456,6 +457,7 @@ A note whose record does not exist counts as a note without `record`. **New proj
   The state `open` of a record counts as `active`. Records that no note names stand under **Without a note**.
 - **Picture:** a project shows the picture of an open [goal](#goals-and-the-board) that it belongs to, or that links to it. A group without one shows its first letter.
 - **One project:** `/projects/plan/<ID of the record>` or `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
+  With a [repository](#repositories-of-a-project), it also has the numbers, the open findings, the tools by area, the templates with what is different, and the repositories.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
 - **A record** saves its next step and **Edit** at once, with an undo. A new name goes into the tasks that name the project, unless two projects had the old name.
 - **A note without a record** uses the [hourly sync](#next-steps) for the next step.
@@ -463,6 +465,24 @@ A note whose record does not exist counts as a note without `record`. **New proj
   **Edit text** is available outside the vault. Preview the change before submitting it. The Mac preserves the header and checks the text again before replacing it.
   If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
+
+### Repositories of a project
+
+[match.ts](src/lib/server/projects/match.ts) compares the names without case, spaces and signs. [workshop.ts](src/lib/server/projects/workshop.ts) puts together what the snapshots know.
+
+- **Match:** the one repository, or the one folder of repositories below `~/Developer`, with the name of the record or the note. A folder brings every repository in it.
+  A record with the whole path as its name, such as `own/app`, always matches that repository.
+- **Two repositories with the name:** the one in a folder with the name of a folder around the note wins. A note in the folder of a client never gets a repository of somebody else.
+- **No certain match:** the page shows nothing about repositories. This is also so when two open projects have the name of one repository.
+- **Way back:** `/projects/<path>` links to the closest project around the repository and to its client.
+
+### Clients
+
+`/projects/client/<name>` shows the projects of one client with their next steps, all their open tasks, the findings with the worst repository first, the shared tools and the templates.
+
+- **Client:** a repository in the group `Client work` or `Clients` belongs to the first folder of its path, such as `Bakery` for `Bakery/apps/site`. For `clients/bakery` it is `bakery`.
+- **Projects:** the ones that match its repositories, and the ones without a repository whose note is in a folder with the name of the client. A repository without a project has its own row.
+- **Tasks:** a task of the app has only the name of its project. When a project outside this client has the same name, the task does not show here.
 
 ### Move to records
 
@@ -530,7 +550,7 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 - **Used in:** a technology or package shows every project that uses it, by folder, with its versions. The graph lights up the same projects.
   A solid line is a use from the inventory. A dotted one is only possible, and the row names the tool between. The search stops at two tools between.
   [reach.ts](src/lib/explore/reach.ts) has the rules. `Works with` in a note says nothing about a dependency, so it never counts as certain.
-- **Tools:** a project shows its tools by area with verdict and findings, and the projects that share the most tools with it.
+- **Tools:** a project shows its tools by area with verdict and findings, and the projects that share the most tools with it. Client work links to its [client](#clients).
 - **[Templates](#templates)** show the projects made from them, and what each one added or lacks.
 - The device remembers the last scope and the last view (graph, 3D or list) in the cookie `sjel-explore`, so the server draws the page with them.
 - The map opens at the section and with the layers that this device showed last ([`view.ts`](src/lib/explore/map/view.ts)). An address with a record or a choice wins. **Show everything** goes back to all records.

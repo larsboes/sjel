@@ -14,7 +14,7 @@ export function note(value: unknown, path: string): Note {
 	return found;
 }
 
-const nameOf = (id: string) => id.split('/').at(-1)!;
+export const nameOf = (id: string) => id.split('/').at(-1)!;
 /** A note with the name of its folder is the main note of that folder, which can also hold `Tasks` and other projects. */
 const folderOf = (id: string) => (id.split('/').at(-2) === nameOf(id) ? id.slice(0, id.lastIndexOf('/')) : null);
 /** A main note comes before the notes in its folder. */
@@ -40,12 +40,12 @@ export const projectOf = (note: Note): Project => ({
 });
 const inVault = (vault: string, file: string) => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file)}`;
 
-const tasksOf = ({ id, name }: Project, tasks: Task[]) => {
+export const tasksOf = ({ id, name }: Project, tasks: Task[]) => {
 	const folder = folderOf(id);
 	return tasks.filter((t) => (t.folder === null ? t.project === name : t.folder === folder));
 };
 
-function row(found: Project, tasks: Task[], now: number) {
+export function row(found: Project, tasks: Task[], now: number) {
 	const own = priorities(tasksOf(found, tasks), now);
 	return {
 		name: found.name,

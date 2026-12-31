@@ -3,6 +3,7 @@
 	import Actions from '../Actions.svelte';
 	import type { Links } from '../edits.svelte.js';
 	import LocalFilm from '../LocalFilm.svelte';
+	import { CLIENTS, clientIn, clientPage } from '../folders.js';
 	import { neighbours } from '../journey.js';
 	import type { Offered } from '../offers.js';
 	import { connections, type Relation } from '../relations.js';
@@ -102,6 +103,7 @@
 {#if record}
 	<h2>{record.label}</h2>
 	<p class="muted">{record.detail}</p>
+	{#if record.kind === 'project' && record.group === CLIENTS}{const client = $derived(clientIn(record.id.slice('project:'.length)))}<p class="small">Client <a href={clientPage(client)} data-sveltekit-reload>{client}</a></p>{/if}
 	{#if isApproximate(record)}<p><span class="tag">Approximate</span></p>{/if}
 	{#if record.kind === 'destination' && !record.id.startsWith('destination:film-area-')}
 		<p class="muted small">Approximate location from <a href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> and CountryInfo.</p>

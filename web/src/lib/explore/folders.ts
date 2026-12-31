@@ -6,6 +6,10 @@ const FOLDERS: Record<string, string> = {
 	forks: 'Forks'
 };
 const OTHER = 'Other projects';
+/** The group of the projects for clients. */
+export const CLIENTS = FOLDERS.clients!;
+/** A folder that only sorts projects, such as `own`. It is never a project or a client itself. */
+export const isCollection = (path: string): boolean => Object.hasOwn(FOLDERS, path.toLowerCase());
 /** The groups of the Mac (`FOLDER_GROUPS` in security/projects_overview.py). A group from its settings keeps its name. */
 const GROUPS: Record<string, string> = {
 	'Personal & Home': FOLDERS.own!,
@@ -30,3 +34,12 @@ export function folderOf(name: string, groups: Record<string, string> = {}): str
 /** The order in which every page shows the groups of projects. */
 export const folderRank = (title: string): number =>
 	ORDER.includes(title) ? ORDER.indexOf(title) : LAST.includes(title) ? 90 + LAST.indexOf(title) : 50;
+
+/** The client of a project in the group `CLIENTS`: the first folder of its path, without the folder for all clients. */
+export function clientIn(name: string): string {
+	const [first, second] = name.split('/');
+	return second && isCollection(first!) ? second : first!;
+}
+/** Null when the project is no client work. */
+export const clientOf = (name: string, groups?: Record<string, string>): string | null => (folderOf(name, groups) === CLIENTS ? clientIn(name) : null);
+export const clientPage = (client: string) => `/projects/client/${encodeURIComponent(client)}`;

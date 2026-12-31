@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { clientPage } from '#lib/explore/folders.js';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import Updates from '#lib/ui/Updates.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
@@ -11,11 +12,12 @@
 <svelte:head><title>{project.name} · Projects · Sjel</title></svelte:head>
 
 <div class="block">
-	<p class="small"><a href="/projects">Projects</a></p>
+	<p class="small"><a href="/projects">Projects</a>{#if data.client}{' · '}<a href={clientPage(data.client)}>{data.client}</a>{/if}</p>
 	<h1>{project.name}</h1>
 	{#if project.findings !== null}
 		<p>{counted(project.findings, 'open finding')} in the last scan.</p>
 	{/if}
+	{#if data.plan}<p>Part of <a href={data.plan.href}>{data.plan.name}</a></p>{/if}
 	<p class="small"><a href="/map?at={encodeURIComponent(`project:${project.name}`)}">Show on the map</a></p>
 	<DataAge of={data.age} />
 </div>

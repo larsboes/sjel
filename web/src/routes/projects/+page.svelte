@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
+	import { clientPage } from '#lib/explore/folders.js';
 	import { projectList } from '#lib/projects.js';
 	import Mark from './Mark.svelte';
 	import PlanRow from './PlanRow.svelte';
@@ -50,6 +51,12 @@
 
 {#if lead}
 	<div data-full><Lead href={lead.href} picture={data.pictures[lead.href] ?? ''} above="Next in {lead.name}" title={lead.next} /></div>
+{/if}
+{#if data.clients.length}
+	<nav class="clients" aria-labelledby="clients" data-full>
+		<h2 id="clients">Clients</h2>
+		<ul role="list">{#each data.clients as client (client)}<li><a class="button" href={clientPage(client)}>{client}</a></li>{/each}</ul>
+	</nav>
 {/if}
 {#if plans.length}
 	<div class="plans" data-full>
@@ -138,6 +145,19 @@
 	.plans > ul {
 		margin-bottom: 1rem;
 		break-inside: avoid;
+	}
+	.clients,
+	.clients ul {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.clients ul {
+		min-width: 0;
+	}
+	.clients h2 {
+		margin-right: 0.25rem;
 	}
 	.head {
 		display: flex;

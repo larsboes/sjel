@@ -5,14 +5,21 @@
 	import { send } from '#lib/records/send.js';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import NoteText from '#lib/note/NoteText.svelte';
+	import { clientPage } from '#lib/explore/folders.js';
 	import DataAge from '#lib/ui/DataAge.svelte';
+	import DataAges from '#lib/ui/DataAges.svelte';
+	import Findings from '../../Findings.svelte';
+	import Overview from '../../Overview.svelte';
 	import PlanRow from '../../PlanRow.svelte';
+	import RepositoryRow from '../../RepositoryRow.svelte';
+	import Templates from '../../Templates.svelte';
 	import ProjectText from './ProjectText.svelte';
 	import NextStep from './NextStep.svelte';
+	import Tools from './Tools.svelte';
 
 	let { data } = $props();
 	const plan = $derived(data.plan);
-	const { stored } = $derived(data);
+	const { stored, work } = $derived(data);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
 	let edit = $state<ReturnType<typeof RecordForm>>();
 	let message = $state('');
@@ -39,7 +46,7 @@
 <svelte:head><title>{plan.name} · Projects · Sjel</title></svelte:head>
 
 <div class="block">
-	<p class="small"><a href="/projects">Projects</a></p>
+	<p class="small"><a href="/projects">Projects</a>{#if data.client}{' · '}<a href={clientPage(data.client)}>{data.client}</a>{/if}</p>
 	{#if stored}
 		<div class="page-head">
 			<h1>{plan.name}</h1>
@@ -56,12 +63,15 @@
 		</p>
 	{/if}
 	{#if data.age && data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
+	{#if work?.ages.length}<DataAges of={work.ages} />{/if}
 	<Undo bind:message bind:batch />
 </div>
 
 {#key data.step.note}<NextStep was={data.step.was} waiting={data.step.waiting} spans={plan.next} onsave={saveStep} />{/key}
 
-<section class="block">
+{#if work}<Overview tasks={plan.tasks.length} overdue={plan.tasks.filter(({ overdue }) => overdue).length} workshop={work} />{/if}
+
+<section class="block" id="tasks">
 	<div class="page-head">
 		<h2>Tasks <span class="count">{plan.tasks.length}</span></h2>
 		<button type="button" class="button" onclick={() => sheet?.open()}>New task</button>
@@ -84,6 +94,16 @@
 	</section>
 {/if}
 {#if plan.obsidian}<p class="small"><a href={plan.obsidian}>Edit in Obsidian</a></p>{/if}
+
+{#if work}
+	{#if work.findings.length}<Findings of={work.findings} total={work.found ?? 0} />{/if}
+	{#if work.tools.length}<Tools of={work.tools} />{/if}
+	{#if work.templates.length}<Templates of={work.templates} named={work.repositories.length > 1} />{/if}
+	<section class="block" id="repositories">
+		<h2>Repositories <span class="count">{work.repositories.length}</span></h2>
+		<ul class="rows" role="list">{#each work.repositories as one (one.name)}<RepositoryRow of={one} />{/each}</ul>
+	</section>
+{/if}
 
 {#key plan.name}<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={{ project: plan.name }} saved={() => refreshAll()} />{/key}
 {#if stored && data.edit}{#key stored.id}<RecordForm bind:this={edit} kind="projects" one="project" form={data.edit} record={stored} hasNote={data.hasNote} {saved} />{/key}{/if}

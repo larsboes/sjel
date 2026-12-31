@@ -65,7 +65,10 @@ const notes = {
 		// Its state is a record, which the end of this file makes.
 		project('Projects/Demo/Garden/Garden', { record: '99999999-0000-4000-8000-000000000000', body: '# Garden\n\nTomatoes along the south wall.\n' }),
 		project('Projects/Demo/Someday', { status: 'idea', summary: 'Only an idea.' }),
-		project('Workshop/Bench', { vault: '', next: 'Sand the top.' })
+		project('Workshop/Bench', { vault: '', next: 'Sand the top.' }),
+		// Each has the name of a repository.
+		project('Workshop/Auto', { vault: '', next: 'Update the brakes.' }),
+		project('Workshop/Bakery', { vault: '', next: 'Send the first draft.' })
 	]
 };
 /** One template is a project of its own, and one is only a list. */

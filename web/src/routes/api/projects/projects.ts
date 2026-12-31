@@ -16,7 +16,7 @@ type All = ReturnType<typeof loadAll>;
 type Task = { title: string; url: string; due: string | null; doing: boolean };
 
 /** `Data Kit` in the vault is `own/data-kit` on the disk. */
-const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** The repository of a project folder in the vault. Null when none or more than one has its name, because a guess could mix two projects. */
 export function repository(folder: string, names: string[]): string | null {
@@ -38,7 +38,7 @@ function tasksOf({ tasks }: All, names: string[], now: number): Map<string, Task
 }
 
 /** The findings by place. The scan counts more: a package without a technology note is only in the count. */
-function findingsOf({ stack }: All): Map<string, Finding[]> {
+export function findingsOf({ stack }: All): Map<string, Finding[]> {
 	const found = new Map<string, Map<string, Finding>>();
 	for (const technology of stack?.technologies ?? [])
 		for (const raw of technology.findings) {

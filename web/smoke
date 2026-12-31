@@ -98,7 +98,11 @@ EXAMPLES = {
     "/map": ["/map?at=technology:Alpha/UI", "/map?view=drawing"],
     "/projects": ["/projects?q=auto"],
     "/projects/[...name]": ["/projects/own/auto"],
-    "/projects/plan/[...id]": ["/projects/plan/Projects/Demo/Demo"],
+    "/projects/plan/[...id]": [
+        "/projects/plan/Projects/Demo/Demo",
+        "/projects/plan/Workshop/Auto",
+    ],
+    "/projects/client/[name]": ["/projects/client/bakery"],
     "/rooms/[flat]/[stamp]": ["/rooms/Demo%20flat/2026-01-31_1830"],
     "/tasks": ["/tasks?project=Demo"],
     "/tasks/[id]": ["/tasks/33333333-3333-4333-8333-333333333333"],
