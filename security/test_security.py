@@ -2553,6 +2553,53 @@ class TestUpdateAll(unittest.TestCase):
             },
         )
 
+    def test_only_a_run_that_failed_on_time_limits_runs_again(self) -> None:
+        bun = "(fail) {0} [51.04ms]\n  ^ this test timed out after 50ms.\n"
+        vitest = (
+            "   × {0} 54ms\n FAIL  a.test.ts > {0}\n"
+            "TestTimeoutError: Test timed out in 50ms.\n"
+        )
+        broken = "(fail) other [0.21ms]\n"
+        for first, second, runs, passed in (
+            (bun.format("slow"), "", 2, True),
+            (vitest.format("slow"), "", 2, True),
+            (bun.format("a") + bun.format("b"), "", 2, True),
+            (bun.format("slow"), bun.format("slow"), 2, False),
+            (bun.format("slow"), broken, 2, False),
+            (broken, "", 1, False),
+            (bun.format("slow") + broken, "", 1, False),
+            (broken + bun.format("slow"), "", 1, False),
+            (bun.format("slow") + " 1 fail\n 1 error\n", "", 1, False),
+            ("no readable name", "", 1, False),
+        ):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "out1").write_text(first)
+                (root / "out2").write_text(second)
+                # The output of run N is in the file outN. An empty one passes.
+                script = "echo >> runs; f=out$(grep -c '' runs); cat $f; ! test -s $f"
+                got, output, _ = remediate._run_smoke_test(["sh", "-c", script], root)
+                count = len((root / "runs").read_text().splitlines())
+                self.assertEqual((count, got), (runs, passed))
+                self.assertEqual("Second run." in output, runs == 2)
+
+    @unittest.skipUnless(shutil.which("bun"), "bun is not installed")
+    def test_the_time_limit_of_the_real_bun_is_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # Too slow in the first run only.
+            (Path(tmp) / "a.test.ts").write_text(
+                'import { test } from "bun:test";\n'
+                'import { existsSync, writeFileSync } from "node:fs";\n'
+                'test("slow", async () => {\n'
+                '  if (existsSync("seen")) return;\n'
+                '  writeFileSync("seen", "");\n'
+                "  await Bun.sleep(5000);\n"
+                "}, 200);\n"
+            )
+            passed, output, _ = remediate._run_smoke_test(["bun", "test"], Path(tmp))
+            self.assertTrue(passed, output)
+            self.assertIn("Second run.", output)
+
     def test_red_suite_keeps_update_without_new_failures_and_restores_with_one(
         self,
     ) -> None:

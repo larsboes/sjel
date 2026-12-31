@@ -577,6 +577,8 @@ Sjel compares the names of the failing tests (pytest, unittest, cargo, Bun, Vite
 errors): no new name keeps the update, a new one restores it. If no names can be read, the
 update stays unverified and the result says so. A Python project that uses pytest runs
 `uv run --with pytest pytest -q`. One failing project does not stop the others.
+A busy Mac can push a good test over its time limit. So a check that fails only on the time limits of Bun or Vitest tests runs
+once more, and the second result counts (`_only_timeouts`). This also applies to merges and Dependabot pull requests.
 `--progress-file <path>` rewrites a JSON snapshot (project, step, elapsed time, last
 duration from `~/.local/state/sjel/security/update-durations.json`) at every step; the Mac
 sheet shows it as a live checklist with a time estimate.

@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 import difflib
 import hashlib
+import itertools
 import json
 import os
 import plistlib
@@ -2358,8 +2359,48 @@ def _failing_tests(output: str) -> set[str]:
     return found
 
 
+# The line that Bun and Vitest print below a test that passed its time limit.
+_TIMED_OUT = re.compile(
+    r"\s*(?:\^ this test timed out after|(?:TestTimeout)?Error: Test timed out in) \d"
+)
+# Their count of errors outside a test.
+_OTHER_ERRORS = re.compile(r"^\s*(?:Errors\s+)?[1-9]\d* errors?$", re.MULTILINE)
+
+
+def _only_timeouts(output: str) -> bool:
+    """Every failure in the test output is a test that passed its time limit."""
+    timed_out: set[str] = set()
+    for line, below in itertools.pairwise(output.splitlines()):
+        if _TIMED_OUT.match(below):
+            timed_out |= _failing_tests(line)
+    # Vitest prints each failure twice: `name`, then `file > name`.
+    names = _failing_tests(output)
+    return (
+        bool(names)
+        and not _OTHER_ERRORS.search(output)
+        and all(
+            any(t == name or t.endswith(f" > {name}") for t in timed_out)
+            for name in names
+        )
+    )
+
+
 def _run_smoke_test(cmd: list[str], cwd: Path) -> tuple[bool, str, set[str]]:
-    """Run the smoke test. Returns (passed, output tail, names of failing tests)."""
+    """Run the smoke test. Returns (passed, output tail, names of failing tests).
+
+    A busy Mac can push a good test over its time limit. So a run that fails only on time limits
+    runs once more, and the second result counts.
+    """
+    passed, output, failing = _run_smoke_test_once(cmd, cwd)
+    if passed or not _only_timeouts(output):
+        return passed, _tail(output, 20), failing
+    passed, output, failing = _run_smoke_test_once(cmd, cwd)
+    note = "Second run. In the first one, tests failed only on their time limit.\n"
+    return passed, note + _tail(output, 20), failing
+
+
+def _run_smoke_test_once(cmd: list[str], cwd: Path) -> tuple[bool, str, set[str]]:
+    """One run. Returns (passed, output, names of failing tests)."""
     # Project tests can use every core. At this priority they yield to the apps in use.
     taskpolicy = shutil.which("taskpolicy")
     clamp = [taskpolicy, "-c", "utility"] if taskpolicy else []
@@ -2372,7 +2413,7 @@ def _run_smoke_test(cmd: list[str], cwd: Path) -> tuple[bool, str, set[str]]:
     output = proc.stdout + "\n" + proc.stderr
     return (
         proc.returncode == 0,
-        _tail(output, 20),
+        output,
         set() if proc.returncode == 0 else _failing_tests(output),
     )
 
