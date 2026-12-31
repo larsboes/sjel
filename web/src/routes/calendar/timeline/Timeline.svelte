@@ -114,7 +114,7 @@
 	});
 	function scrolled() {
 		if (day) at = base + view.scrollLeft / day;
-		hide();
+		close();
 		if (!('onscrollend' in window)) {
 			clearTimeout(pause);
 			pause = setTimeout(rest, 120);
@@ -159,7 +159,7 @@
 	let tip = $state<{ item: Item; left: number; top: number } | null>(null);
 	let closing: ReturnType<typeof setTimeout> | undefined;
 	const TIP = 272;
-	/** The item that the keyboard is on. Its card comes back after a scroll. */
+	/** The item that the keyboard is on. Its card stays, also during a scroll. */
 	let reached: { link: HTMLElement; item: Item } | null = null;
 	function focused(link: HTMLElement, { item }: Mark) {
 		if (!link.matches(':focus-visible')) return;
@@ -180,8 +180,16 @@
 		clearTimeout(closing);
 		tip = null;
 	}
+	/** The scroll or the pointer is done with a card. The keyboard may still be on an item, and no later event would bring its card back. */
+	function close() {
+		if (reached) show(reached.link, reached.item);
+		else hide();
+	}
 	/** The pointer can reach the card before it closes. */
-	const leave = () => (closing = setTimeout(hide, 150));
+	function leave() {
+		clearTimeout(closing);
+		closing = setTimeout(close, 150);
+	}
 </script>
 
 <div class="timeline" bind:this={box}>
@@ -265,7 +273,7 @@
 	</div>
 	{#if tip}
 		<!-- The link says the same to a screen reader. -->
-		<div class="tip" aria-hidden="true" style:left="{tip.left}px" style:top="{tip.top}px" onpointerenter={() => clearTimeout(closing)} onpointerleave={hide}>
+		<div class="tip" aria-hidden="true" style:left="{tip.left}px" style:top="{tip.top}px" onpointerenter={() => clearTimeout(closing)} onpointerleave={close}>
 			<strong>{tip.item.title}</strong>
 			<span class="number">{whenOf(tip.item)}</span>
 			{#if tip.item.detail}<span class="muted">{tip.item.detail}</span>{/if}
