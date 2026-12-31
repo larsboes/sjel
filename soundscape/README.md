@@ -225,8 +225,10 @@ vault. That Mac plays Focus and logged a short night.
 
 While a night or nap runs, Sjel writes `NightMarker.containerPath` in the App Group
 ([NightMarker](Sources/SoundscapeKit/Model/NightMarker.swift)) and removes it at stop.
+If the app ended during the night, its next launch removes the marker.
 `mac/Sjel/build.sh --install` reads the Mac copy. `ios/Sjel/deploy.sh` reads the iPhone copy with
-`devicectl device copy from`, which only reads; it is also checked before `--watch-only`. Both refuse to
+`devicectl device copy from`, which only reads; it is also checked before `--watch-only`. Both check
+before the build and again right before each install, because a night can start while Xcode builds. Both refuse to
 install until `NightMarker.staleAfter` past the plan's latest wake. `--allow-during-night` overrides.
 
 ## Listening and tests

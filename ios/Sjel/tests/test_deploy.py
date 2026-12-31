@@ -677,6 +677,18 @@ class DeployTests(unittest.TestCase):
         self.assertIn("installing anyway", err)
         self.assertEqual(out.splitlines()[-1], "Installed on iPhone and Apple Watch.")
 
+    def test_a_night_that_starts_during_the_build_stops_the_install(self):
+        def build(args):
+            self.builds.append(args)
+            self.night = self.night_json(3600)
+            return 0
+
+        with patch.object(deploy, "xcodebuild", build):
+            status, _, err = self.run_deploy()
+        self.assertEqual(status, 1)
+        self.assertIn("Install refused", err)
+        self.assertEqual((len(self.builds), self.installs), (1, []))
+
     def test_stale_night_marker_does_not_block(self):
         self.night = self.night_json(-deploy.NIGHT_STALE_SECONDS - 60)
         self.assertEqual(self.run_deploy()[0], 0)

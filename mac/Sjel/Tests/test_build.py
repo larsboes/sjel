@@ -37,6 +37,9 @@ FIXTURE = textwrap.dedent("""
 
     def xcodebuild(args):
         trace("build")
+        if night := os.environ.get("FIXTURE_NIGHT_DURING_BUILD"):
+            build.NIGHT_MARKER.parent.mkdir(parents=True, exist_ok=True)
+            build.NIGHT_MARKER.write_text(night)
         contents = build.BUNDLE / "Contents"
         widget = contents / "PlugIns/SjelWidget.appex/Contents"
         for folder in (contents / "Resources", contents / "MacOS", widget / "MacOS"):
@@ -313,6 +316,18 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(
             self.run_build("build", "--allow-during-night", check=False).returncode, 2
         )
+
+    def test_a_night_that_starts_during_the_build_stops_the_install(self) -> None:
+        ends = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
+        result = self.run_build(
+            "--install",
+            check=False,
+            FIXTURE_NIGHT_DURING_BUILD=f'{{"kind": "overnight", "endsBy": "{ends}"}}',
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Install refused", result.stderr)
+        self.assertEqual(self.lines("build"), ["build"])
+        self.assertFalse(self.destination.exists())
 
     def test_install_refuses_an_unreleased_checkout(self) -> None:
         result = self.run_build("--install", check=False, FIXTURE_RELEASE="")

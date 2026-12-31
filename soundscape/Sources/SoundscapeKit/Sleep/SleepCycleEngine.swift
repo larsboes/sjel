@@ -365,6 +365,8 @@ public final class SleepCycleController {
         profile = (defaults.data(forKey: Self.profileKey)).flatMap { try? JSONDecoder().decode(SleepProfile.self, from: $0) }
             ?? .standard
         wakeThresholds = NightCalibration.wakeThresholds(from: [])
+        // No night runs at launch. A marker left here belongs to one that ended with the app.
+        nightMarker.save(nil)
         loadHistory()
     }
 

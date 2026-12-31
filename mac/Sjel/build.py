@@ -731,6 +731,8 @@ def main(argv: list[str]) -> int:
             check_no_night("--allow-during-night" in flags)
         build_id = build_app()
         if mode == "--install":
+            # A night can start while Xcode builds.
+            check_no_night("--allow-during-night" in flags)
             print(install_and_relaunch(build_id))
         else:
             print(BUNDLE)

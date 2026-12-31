@@ -1082,6 +1082,8 @@ def deploy(request: Request) -> int:
                 raise DeployError(f"error: {error}") from error
             print("Sent to the iPhone. iOS finishes the install there.")
             return 0
+        # A night can start while Xcode builds.
+        check_no_night(request)
         status, output = install(request.phone, app)
         print(output, end="", flush=True)
         if status != 0:
@@ -1092,6 +1094,7 @@ def deploy(request: Request) -> int:
     if not request.watch:
         print("Installed on iPhone. Apple Watch not reachable, skipped.")
         return 0
+    check_no_night(request)
     install_watch(request, app, build_options)
     print(
         "Installed on Apple Watch."
