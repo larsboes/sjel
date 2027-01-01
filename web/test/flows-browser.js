@@ -1106,18 +1106,18 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		},
 		async 'check my own investment rules'(tab) {
 			await tab.goto(`${origin}/finance/investments`);
-			const rules = tab.getByRole('region', { name: 'Your rules' });
+			const rules = tab.getByRole('region', { name: /^Your rules/ });
 			const step = rules.getByRole('listitem').filter({ hasText: /Northwind Corp at or above 145,00/ });
 			await step.getByText('Needs a look').waitFor();
 			await step.getByText('Since the week of 14 Dec 2026').waitFor();
-			await rules.getByText('Cannot say', { exact: false }).first().tap();
+			await rules.getByText(/1 cannot say/).tap();
 			await rules.getByText('No tax entry for 2026').waitFor();
-			await rules.getByText('Not set').tap();
 			await rules.getByText('guide.toml, band_pp').waitFor();
 			await step.getByRole('link').tap();
 			await tab.getByRole('heading', { name: 'Price steps' }).waitFor();
 			const month = tab.getByRole('region', { name: "This month's money" });
-			await month.getByText('How much loss you accept, in euros').waitFor();
+			await month.getByRole('heading', { name: 'Next: The loss you accept' }).waitFor();
+			await month.getByText(/^Waits for this: this month’s amounts/).waitFor();
 			is('no amount without a policy', /€/.test(await month.innerText()), false);
 			await tab.getByText('What a sale would mean').tap();
 			await tab.getByRole('row', { name: /^Tax 132/ }).waitFor();
@@ -1125,15 +1125,37 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText('Cannot say. The cost of the holding is unknown.').waitFor();
 			is('no order from the page', await tab.getByRole('button', { name: /buy|sell|order|transfer|pay/i }).count(), 0);
 		},
-		async 'make an investment plan'(tab) {
+		async 'read the portfolio chart'(tab) {
 			await tab.goto(`${origin}/finance/investments`);
+			const portfolio = tab.getByRole('region', { name: 'Portfolio', exact: true });
+			const date = portfolio.getByRole('slider', { name: 'Date in the chart' });
+			await portfolio.getByText('28 Dec 2026 · Securities and broker cash').waitFor();
+			// A finger on the left end of the line shows the first reading, and the way back.
+			await portfolio.locator('.plot').tap({ position: { x: 8, y: 60 } });
+			await portfolio.getByText('6 Nov 2026 · Securities and broker cash').waitFor();
+			await portfolio.getByRole('button', { name: 'Later reading' }).tap();
+			is('one reading further', await date.getAttribute('aria-valuetext').then((t) => t.slice(0, 11)), '13 Nov 2026');
+			await portfolio.getByRole('button', { name: 'Latest' }).tap();
+			await portfolio.getByText('28 Dec 2026 · Securities and broker cash').waitFor();
+			await tab.getByText('Statements and funding').tap();
+			await tab.getByRole('button', { name: 'View 28 Nov 2026 on chart' }).tap();
+			await portfolio.getByText('28 Nov 2026 · Securities and broker cash').waitFor();
 			await tab.getByText('All securities accounts').tap();
-			await tab.getByRole('img', { name: /^Value from/ }).waitFor();
-			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).tap();
+			await tab.getByRole('slider', { name: 'Date in the value chart' }).waitFor({ state: 'attached' });
+			is('one part is open at a time', await tab.locator('details[name="closer"][open]').count(), 1);
+		},
+		async 'make an investment plan'(tab) {
+			await tab.goto(`${origin}/finance`);
+			await tab.getByRole('link', { name: 'Investment plan: The loss you accept' }).tap();
+			await tab.getByRole('button', { name: 'Decide it now' }).tap();
 			const next = tab.getByRole('button', { name: 'Next' });
 			await tab.getByLabel(/How many euros/).fill('9000');
 			is('falls over the limit', await tab.getByText('Over your limit').count(), 2);
 			await next.tap();
+			// Later keeps the answer and names the next question.
+			await tab.getByRole('button', { name: 'Later', exact: true }).tap();
+			await tab.getByRole('heading', { name: 'Next: What the money is for' }).waitFor();
+			await tab.getByRole('button', { name: 'Go on' }).tap();
 			await tab.getByLabel('What is the money for?').fill('A house');
 			await tab.getByLabel('Needed by').fill('2045-01-01');
 			await next.tap();
@@ -1151,7 +1173,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			await tab.getByText(/"bonds" = 30/).waitFor();
 			await tab.getByRole('button', { name: 'Discard' }).tap();
-			await tab.getByRole('button', { name: 'Make a plan in 4 steps' }).waitFor();
+			await tab.getByRole('button', { name: 'Decide it now' }).waitFor();
 		},
 		async 'follow a package from Security'(tab) {
 			await tab.goto(`${origin}/security`);

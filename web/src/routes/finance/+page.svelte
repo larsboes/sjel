@@ -11,6 +11,7 @@
 	import { deadline, needsAttention } from '#lib/tax-returns.js';
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
+	import { planSteps } from './investments/path.js';
 	import Spending from './Spending.svelte';
 
 	let { data } = $props();
@@ -48,7 +49,7 @@
 					items.push({
 						text: `${pos.name}: ${cond}. ${action}?`,
 						warn: true,
-						href: '/finance/investments'
+						href: '/finance/investments#rules-title'
 					});
 				}
 			}
@@ -65,6 +66,16 @@
 				detail: decisionTimeLeft(d.days_left, d.due),
 				warn: (d.days_left ?? 0) < 0,
 				href: '#decisions'
+			});
+		}
+		const steps = data.finance ? planSteps(data.finance, 0) : [];
+		const open = steps.find((step) => !step.done);
+		if (open) {
+			items.push({
+				text: `Investment plan: ${open.title}`,
+				detail: `${steps.filter((step) => step.done).length} of ${steps.length} done`,
+				warn: false,
+				href: '/finance/investments#month-title'
 			});
 		}
 		for (const item of returns) {
@@ -200,14 +211,11 @@
 				<div><dt>Assets</dt><dd>{formatEur(netWorth.assets_eur)}</dd></div>
 				<div><dt>Debts</dt><dd>{formatEur(netWorth.debts_eur)}</dd></div>
 			{/if}
-			{#if guide?.money}
-				<div><dt>Free to invest</dt><dd>{guide.money.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</dd></div>
-			{/if}
 			{#if largestCompany}
 				<div>
 					<dt>Largest company</dt>
 					<dd>{formatPct(largestCompany.exposure_pct)}</dd>
-					<dd class="note"><a href="/finance/investments">{largestCompany.name}</a></dd>
+					<dd class="note"><a href="/finance/investments#holdings-title">{largestCompany.name}</a></dd>
 				</div>
 			{/if}
 			{#if tax}
@@ -220,10 +228,10 @@
 		</dl>
 
 		<div class="grid-two">
-			{#if guide?.money || guide?.limit_pct}
+			{#if guide?.money}
 				<section class="panel block" id="rules">
-					<h2>Investment rules</h2>
-					{#if guide.money?.reserve}
+					<h2>Free to invest</h2>
+					{#if guide.money.reserve}
 						{const r = $derived(guide.money.reserve)}
 						{const pct = $derived(Math.min(100, Math.max(0, ((toNumber(r.have_eur) ?? 0) / Math.max(1, toNumber(r.target_eur) ?? 1)) * 100)))}
 						<div class="rule-row">
@@ -237,7 +245,7 @@
 							{/if}
 						</div>
 					{/if}
-					{#if guide.money?.keep}
+					{#if guide.money.keep}
 						{const k = $derived(guide.money.keep)}
 						{const pct = $derived(Math.min(100, Math.max(0, ((toNumber(k.have_eur) ?? 0) / Math.max(1, toNumber(k.target_eur) ?? 1)) * 100)))}
 						<div class="rule-row">
@@ -248,18 +256,14 @@
 							<Bar parts={[{ share: pct }]} />
 						</div>
 					{/if}
-					{#if guide.money}
-						<div class="row tight">
-							<span class="small">Open card bills</span>
-							<span class="facts number">{formatEur(guide.money.bills_eur)}</span>
-						</div>
-					{/if}
-					{#if guide.limit_pct}
-						<div class="row tight">
-							<span class="small">Limit per company (with leverage)</span>
-							<span class="facts number">{guide.limit_pct}%</span>
-						</div>
-					{/if}
+					<div class="row tight">
+						<span class="small">Open card bills</span>
+						<span class="facts number">{formatEur(guide.money.bills_eur)}</span>
+					</div>
+					<div class="row tight">
+						<span>Free after reserve and card bills</span>
+						<strong class="number">{guide.money.free_eur ? formatEur(guide.money.free_eur) : 'No rule'}</strong>
+					</div>
 				</section>
 			{/if}
 		</div>

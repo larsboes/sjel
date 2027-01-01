@@ -80,29 +80,34 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 `/finance`, `/finance/investments`, `/finance/taxes` and `/mac` read snapshots. Imports, corrections and financial actions stay on the Mac.
 Without a snapshot, each page says how to send one.
-**How it develops** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
+Investments answers three questions in this order: **Portfolio**, **Your rules** and **This month's money**. **Holdings** follow, five at first.
+Every other part is a closed row under **Look closer** with its answer beside the name. One row is open at a time. A link to a part opens it.
+Lay out a form there in columns, not in grids inside grids. WebKit needed seconds for six levels, and Chromium did not show it.
+
+**All securities accounts** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
-**Your plan** shows the investment policy and marks each modelled fall over the accepted loss. Without a policy, four steps write a draft of `policy.toml`.
-The draft stays in the browser tab. Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules.
+An unfinished plan shows one next step in **This month's money**, what waits for it, and all steps in a list ([path.ts](src/routes/finance/investments/path.ts)).
+Four questions write a draft of `policy.toml`. **Later** closes a question and keeps the answers in the browser tab.
+Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules. **Your plan** then shows the policy and marks each modelled fall over the accepted loss.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
 **Funding and performance** uses the Mac’s [broker report](../finance/README.md#broker-funding-and-investment-gain).
 Choose two Scalable valuations for investment gain after net funding. With one valuation, the page labels the first-booking estimate.
 Expand a source, year and month to see the recorded activity. Ledger activity alone supplies no gain figure.
-**Scalable portfolio** opens with the broker’s full history of securities and cash.
+**Portfolio** opens with the broker’s full history of securities and cash. **Change, with deposits** is the difference between the first and last reading shown.
 On dates without a broker value, the chart uses a saved snapshot, then a [reconstructed value](../finance/README.md#daily-snapshots-and-historical-prices).
-Choose a year and move the slider to inspect a date. **Compare estimates** shows same-day differences and possible explanations.
+Choose a range or a year, and touch the chart to inspect a date. Under **About these readings**, **Compare estimates** shows same-day differences and possible explanations.
 Expand **Verified share adjustments** to inspect the original and corrected estimates. Differences use the corrected value.
 Open **Statements and funding** for the [funding review](../finance/README.md#funding-review) and the last completed mailbox check.
 Choose a year to filter changes. Select a change to see that day on the chart.
 Amounts matched to taxes and refunds stay collapsed. Estimates and unexplained changes appear separately.
 The [Mac collector](../finance/README.md#scalable-statements) keeps the PDFs private.
 The next broker reading provides timing context only. Estimates never enter plan comparisons.
-Expand **All securities accounts** for the separate history excluding cash.
+**All securities accounts** excludes cash.
 The scheduled `--refresh` run without an explicit URL collects a daily balance when `~/.config/sjel/finance-daily` exists.
 Local collection can succeed even when the server is unreachable. The separate `finance-on-web` setting controls automatic uploads.
 
-**Compare scenarios** in Investments uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
+**Plan for your goals** in Investments (`#funding`) compares scenarios. It uses [Life goals](#goals-and-the-board) and optional policy goals. Select each expense once.
 The [server](src/lib/server/finance/planning.ts) checks the broker dates and missing accounts.
 If the total is unusable, enter a starting amount. Only a complete, matching risk report supplies stress tests.
 The [calculation](src/lib/life/scenario.ts) applies a constant assumed annual return as equal monthly factors.
@@ -112,7 +117,7 @@ The comparison excludes taxes, fees and inflation. Leaving the page discards uns
 
 **Save a copy** keeps the assumptions, goal amounts and dates, starting value and monthly projections in the app database.
 Reusing a name adds a dated version. Choose A and B in **Scenario history**.
-Move the slider across their shared calendar months to compare projected balances. The list shows input changes from B to A.
+Touch the chart across their shared calendar months to compare projected balances. The list shows input changes from B to A.
 **Portfolio vs plan** shows the last broker reading of each month after the save date beside the projected month-end balance.
 The date matters. An early reading can precede a contribution or a withdrawal. The difference measures balances, not returns.
 Choose **Use Scalable securities and broker cash** to track that balance separately. The growth assumption includes cash.
@@ -122,7 +127,7 @@ Unpaid costs do not count as planned withdrawals. The comparison starts on the s
 A securities-only plan covering that same account also shows the change in cash needed to explain the difference.
 Both endpoints must match their recorded values and the broker history must be continuous.
 Only complete, dated readings with the same securities accounts qualify. A manual plan needs an explicit choice of current accounts.
-Older readings without coverage evidence stay in **How it develops**. Another upload for the same day replaces its coverage evidence.
+Older readings without coverage evidence stay in **All securities accounts**. Another upload for the same day replaces its coverage evidence.
 **Use assumptions** starts a draft with current goals and a fresh portfolio when available.
 Review skipped goals and any change of accounts before saving. Archiving hides a version until you restore it.
 

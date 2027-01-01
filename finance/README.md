@@ -282,7 +282,7 @@ Downloading a statement can mark it as read. The job never signs in or approves 
 
 1. Enable the daily job above. Run `./finance/finance broker-daily --enable-statements` in your own terminal.
 2. Enter the recipient line from a statement. The private setting stores its hash and the start date.
-3. Check **Investments → Scalable portfolio → Statements and funding** after the next hourly run.
+3. Check **Investments → Look closer → Statements and funding** after the next hourly run.
    Move `~/.config/sjel/finance-statements` away to pause collection.
 
 The [collector](broker_statements.py) reads new deliveries from the start date with a week of overlap.
