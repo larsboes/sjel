@@ -52,6 +52,8 @@ def workspace(arguments, *, token=None):
         raise GmailError("offline", "Gmail did not answer in time.") from None
     if done.returncode:
         message = done.stderr or done.stdout
+        if "approval" in message.lower() and "confirm" in message.lower():
+            raise GmailError("failed", "Google did not confirm this mail action.")
         if OFFLINE.search(message):
             raise GmailError("offline", "Gmail did not answer.")
         if NO_ACCESS.search(message):

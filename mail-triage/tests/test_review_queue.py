@@ -491,6 +491,10 @@ class GmailTests(TestCase):
         with patch.object(gmail, "workspace", return_value=done([], 0, "", "")):
             self.assertEqual(gmail.connection(True)["state"], "failed")
         for stderr, kind in (
+            (
+                "Auth token: confirmation required. approval_choice private detail",
+                "failed",
+            ),
             ("Error: invalid_grant, run auth login", "access"),
             ("Error: no valid cached token found\nprivate detail", "access"),
             ("dial tcp: no such host", "offline"),
