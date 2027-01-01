@@ -72,7 +72,8 @@ The sound card works with all Bluetooth headphones, also without **Connect**.
 - **Call mode** means that the headset microphone is on. Bluetooth then sends speech quality, which sounds muffled. The card names the app that records.
 - **Codec**, **Link** and **Signal** come from the macOS Bluetooth log, because no public API has them. Sjel reads the log only while the page is open.
   The format can change with a macOS update, and the values then say **Unknown**. Only an administrator account may read this log.
-- **Link** is the share of packets that the Mac sent again in the last seconds. It needs sound to measure. The limits are in [HeadphoneSound.swift](Sources/Sony/HeadphoneSound.swift).
+- **Link** counts the packets that the Mac gave up in the last minute. Each one is missing from the sound. It needs sound to measure.
+  Packets **sent again** still arrive. Many of them at a strong signal point to interference or a second device on the headphones. A drop inside the headphones does not show here.
 
 **Keep this Mac’s microphone when Bluetooth headphones connect** is on by default. macOS makes a new headset the default microphone, and Sjel then selects the one from before.
 It acts only in the first seconds of a connection, so you can still choose the headset microphone later. It does not change an app that has its own microphone setting.

@@ -95,31 +95,41 @@ struct MicGuard {
 /// What macOS logs about the Bluetooth music link. No public API has the codec or the resent packets.
 /// A log line that changes its format leaves a value empty, never wrong.
 struct BluetoothLink: Equatable {
-    enum Quality: String { case good = "Good", fair = "Fair", weak = "Weak" }
+    enum Quality: String { case good = "Good", losing = "Losing sound" }
 
     static let predicate = """
     process == "bluetoothd" AND subsystem == "com.apple.bluetooth" AND (eventMessage CONTAINS "A2DP LinkQualityReport" \
     OR eventMessage CONTAINS "AuLQ [" OR eventMessage BEGINSWITH "A2DP configured")
     """
     /// The log has one report per second while sound plays.
-    private static let window = 10
+    private static let window = 60
 
     private(set) var codec: String?
     private(set) var kbps: Int?
     private(set) var signal: Int?
-    private var reports: [Double] = []
+    private var reports: [(resent: Double, lost: Int?)] = []
 
-    /// The share of packets that the Mac sent again, as a mean of the last reports.
-    var resent: Double? { reports.isEmpty ? nil : reports.reduce(0, +) / Double(reports.count) }
-    /// Sjel's own limits. A link without trouble resends a few percent.
-    var quality: Quality? { resent.map { $0 < 10 ? .good : $0 < 25 ? .fair : .weak } }
+    static func == (one: Self, other: Self) -> Bool {
+        one.codec == other.codec && one.kbps == other.kbps && one.signal == other.signal
+            && one.reports.elementsEqual(other.reports, by: ==)
+    }
+
+    /// The share of packets that the Mac sent again in the last minute. They still arrive, so this alone says nothing about the sound.
+    var resent: Double? { reports.isEmpty ? nil : reports.map(\.resent).reduce(0, +) / Double(reports.count) }
+    /// The packets that the Mac gave up in the last minute. Each one is missing from the sound.
+    var lost: Int? {
+        let known = reports.compactMap(\.lost)
+        return known.isEmpty ? nil : known.reduce(0, +)
+    }
+    var quality: Quality? { lost.map { $0 == 0 ? .good : .losing } }
 
     /// Returns true for a report about the link.
     @discardableResult
     mutating func read(_ line: String, device: String) -> Bool {
         if let match = line.firstMatch(of: /A2DP LinkQualityReport:.*?ReTx =\s*([\d.]+)%.*?RSSI =\s*(-?\d+)/),
            let share = Double(match.1) {
-            reports = (reports + [share]).suffix(Self.window)
+            let gaveUp = line.firstMatch(of: /TxFlush pkts =\s*(\d+), Tx2Flush pkts =\s*(\d+)/)
+            reports = (reports + [(share, gaveUp.flatMap { Int($0.1)! + Int($0.2)! })]).suffix(Self.window)
             signal = Int(match.2)
             return true
         }

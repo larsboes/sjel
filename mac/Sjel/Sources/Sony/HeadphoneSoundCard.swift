@@ -41,14 +41,19 @@ struct HeadphoneSoundCard: View {
         return "\(apps.formatted(.list(type: .and))) \(apps.count == 1 ? "uses" : "use") the headset microphone, so the sound is muffled."
     }
 
+    private var linkDetail: String? {
+        if let lost = sound.link.lost, lost > 0 { return "\(lost) packets lost" }
+        return sound.link.resent.map { "\(Int($0.rounded())) % sent again" }
+    }
+
     private var figures: some View {
         HStack(alignment: .top, spacing: SjelSpacing.l) {
             figure("Codec", sound.link.codec ?? "Unknown", sound.link.kbps.map { "up to \($0) kbps" })
-            figure("Link", sound.link.quality?.rawValue ?? (sound.linkUnavailable ? "Unknown" : "No sound"),
-                   sound.link.resent.map { "\(Int($0.rounded())) % sent again" }, warns: sound.link.quality == .weak)
-                .help("The share of Bluetooth packets that the Mac had to send again. Many cause gaps in the sound.")
+            figure("Link", sound.link.quality?.rawValue ?? (sound.linkUnavailable || sound.link.resent != nil ? "Unknown" : "No sound"),
+                   linkDetail, warns: sound.link.quality == .losing)
+                .help("Lost Bluetooth packets in the last minute. Packets that the Mac sent again still arrive and do not change the sound.")
             figure("Signal", sound.link.signal.map { "\($0) dBm" } ?? "–", nil)
-                .help("Closer to 0 is stronger. A weak link at a strong signal points to interference or a second connected device.")
+                .help("Closer to 0 is stronger. Many packets sent again at a strong signal point to interference or a second connected device.")
         }
     }
 

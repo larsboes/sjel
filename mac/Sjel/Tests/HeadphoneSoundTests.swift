@@ -109,8 +109,8 @@ struct HeadphoneSoundTests {
         #expect(CoreAudioReader.appName(URL(filePath: "/usr/bin/tool")) == nil)
     }
 
-    private static func report(_ share: String) -> String {
-        "A2DP LinkQualityReport: Handle = 16 ReTx = \(share)% ( 48 / 149), NAK =    0, NoSync =   48, TxPwr =  6 dBm, RSSI =  -40, {50,75,90}th Noise = { -99, -98, -98} for 59 ch"
+    private static func report(_ share: String, lost: Int = 0) -> String {
+        "A2DP LinkQualityReport: Handle = 16 ReTx = \(share)% ( 48 / 149), NAK =    0, NoSync =   48, TxPwr =  6 dBm, RSSI =  -40, {50,75,90}th Noise = { -99, -98, -98} for 59 ch, TxFlush pkts =  \(lost), Tx2Flush pkts =   0, rate = 256 kbps"
     }
 
     @Test static func readsTheBluetoothLog() throws {
@@ -136,9 +136,20 @@ struct HeadphoneSoundTests {
         link.read(report(" 2.0"), device: "Sample Headphones")
         #expect(link.quality == .good)
         #expect(link.signal == -40)
-        for _ in 0..<10 { link.read(report("40.5"), device: "Sample Headphones") }
+        // Packets sent again arrive. Only a lost one is missing from the sound, and it counts for a minute.
+        for _ in 0..<60 { link.read(report("40.5"), device: "Sample Headphones") }
         #expect(try #require(link.resent) == 40.5)
-        #expect(link.quality == .weak)
+        #expect(link.quality == .good)
+        link.read(report("40.5", lost: 3), device: "Sample Headphones")
+        #expect(link.lost == 3)
+        #expect(link.quality == .losing)
+        for _ in 0..<60 { link.read(report("2.0"), device: "Sample Headphones") }
+        #expect(link.quality == .good)
+        // A new log format without the count says nothing about lost sound.
+        link.forgetReports()
+        link.read("A2DP LinkQualityReport: Handle = 16 ReTx = 40.5% ( 48 / 149), RSSI =  -40", device: "Sample Headphones")
+        #expect(link.resent == 40.5)
+        #expect(link.quality == nil)
         link.forgetReports()
         #expect(link.quality == nil)
         #expect(link.codec == "SBC")
@@ -175,9 +186,11 @@ struct HeadphoneSoundTests {
         let music = sound([Self.connected(1)])
         _ = music.read("A2DP configured at 44.1 KHz. Codec: AAC-LC, VBR max: 256 kbps.", device: "Sample Headphones")
         _ = music.read(Self.report("40.5"), device: "Sample Headphones")
+        let losing = sound([Self.connected(1)])
+        _ = losing.read(Self.report("40.5", lost: 3), device: "Sample Headphones")
         let fight = sound([Self.before] + Array(repeating: [Self.connected(11), Self.connected(1)], count: MicGuard.limit).flatMap(\.self) + [Self.connected(11)])
         #expect(fight.isContested)
-        for (name, state) in [("music", music), ("call", sound([call])), ("fight", fight), ("none", sound([Self.before]))] {
+        for (name, state) in [("music", music), ("losing", losing), ("call", sound([call])), ("fight", fight), ("none", sound([Self.before]))] {
             for scheme in [ColorScheme.light, .dark] {
                 let image = try #require(TodaySnapshotTests.render(HeadphoneSoundCard(sound: state).padding(), width: 640, scheme: scheme))
                 #expect(TodaySnapshotTests.colors(in: image) > 8, "\(name) is empty")
