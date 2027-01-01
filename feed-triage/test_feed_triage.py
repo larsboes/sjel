@@ -231,6 +231,103 @@ class EndToEndCLITests(unittest.TestCase):
             rc = ft.main(argv)
         return rc, buf.getvalue()
 
+    def test_sync_separates_radar_and_baselines_each_new_subscription(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            opml = root / "feeds.opml"
+            state = root / "cache"
+            opml.write_text("""<opml><body>
+                <outline text="Radar"><outline xmlUrl="https://tools.example.org/"/></outline>
+                <outline text="Reading"><outline xmlUrl="https://news.example.org/"/>
+                <outline type="link" htmlUrl="https://manual.example.org/"/></outline>
+                </body></opml>""")
+            args = ["sync", "--json", "--feeds", str(opml), "--state-dir", str(state)]
+            with (
+                patch.object(
+                    ft, "fetch_url", side_effect=[SAMPLE_RSS, SAMPLE_ATOM] * 2
+                ),
+                patch.object(ft, "reading_records") as client,
+            ):
+                code, out = self._run_cli(args)
+                self.assertEqual(code, 0)
+                self.assertTrue(json.loads(out)["feeds"][1]["baseline"])
+                self.assertFalse(state.exists())
+                self.assertEqual(self._run_cli(args + ["--write"])[0], 0)
+                client.assert_not_called()
+            cached = ft.StateStore(state).load_items()
+            self.assertEqual(
+                {i.feed_url for i in cached.values()}, {"https://tools.example.org/"}
+            )
+            previous = (state / "reading.json").read_bytes()
+            opml.write_text(opml.read_text().replace('type="link" htmlUrl', "xmlUrl"))
+            new = SAMPLE_ATOM.replace("python-cli", "python-latest")
+            with (
+                patch.object(ft, "fetch_url", side_effect=[SAMPLE_RSS, new, new] * 3),
+                patch.object(
+                    ft, "reading_records", return_value={"changes": [1]}
+                ) as client,
+            ):
+                self.assertEqual(json.loads(self._run_cli(args)[1])["pending"], 1)
+                self.assertEqual((state / "reading.json").read_bytes(), previous)
+                client.assert_not_called()
+                for sent in (1, 0):
+                    code, out = self._run_cli(args + ["--write"])
+                    self.assertEqual(code, 0)
+                    self.assertEqual(json.loads(out)["sent"], sent)
+                client.assert_called_once()
+                self.assertIn(
+                    "url=https://compilers.example.com/python-latest",
+                    client.call_args.args,
+                )
+                self.assertIn("source=Feed", client.call_args.args)
+
+    def test_sync_caps_attempts_and_retries_after_the_article_leaves_the_feed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            opml = root / "feeds.opml"
+            opml.write_text(
+                '<opml><body><outline text="Reading"><outline xmlUrl="https://news.example.org/"/></outline></body></opml>'
+            )
+            args = [
+                "sync",
+                "--json",
+                "--feeds",
+                str(opml),
+                "--state-dir",
+                tmp,
+                "--write",
+            ]
+            links = "".join(
+                f"<item><link>https://news.example.org/story/{i}</link></item>"
+                for i in range(ft.SYNC_LIMIT + 1)
+            )
+            latest = f"<rss><channel>{links}</channel></rss>"
+            with (
+                patch.object(
+                    ft,
+                    "fetch_url",
+                    side_effect=[SAMPLE_RSS, latest, OSError(), SAMPLE_RSS],
+                ),
+                patch.object(
+                    ft,
+                    "reading_records",
+                    side_effect=[ValueError("Lost reply")]
+                    + [{"changes": [1]}] * ft.SYNC_LIMIT
+                    + [{"changes": []}],
+                ) as client,
+            ):
+                self.assertEqual(self._run_cli(args)[0], 0)
+                code, out = self._run_cli(args)
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(out)["pending"], 2)
+                self.assertEqual(client.call_count, ft.SYNC_LIMIT)
+                code, out = self._run_cli(args)
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(out)["pending"], 0)
+                self.assertEqual(client.call_args_list[0], client.call_args_list[-1])
+                self.assertEqual(self._run_cli(args)[0], 0)
+                self.assertEqual(client.call_count, ft.SYNC_LIMIT + 2)
+
     def test_reading_previews_one_ranked_feed_then_retries_the_same_capture(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

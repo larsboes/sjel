@@ -27,11 +27,13 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "sjel" / "feed-triage"
 USER_AGENT = "sjel-feed-triage/1.0 (+local)"
+SYNC_LIMIT = 10
 
 CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
 DC_NS = "http://purl.org/dc/elements/1.1/"
@@ -1317,12 +1319,136 @@ def reading_records(url: str | None, command: str, *args: str) -> Any:
     return json.loads(run.stdout)
 
 
+def feed_id(url: str) -> str:
+    # A subscription URL may contain a private token. Only the ID travels.
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+
+def send_entry(url: str | None, feed: str, entry: str, title: str, link: str) -> bool:
+    capture = uuid.uuid5(uuid.NAMESPACE_URL, f"sjel:feed:{feed}:{entry}")
+    answer = reading_records(
+        url,
+        "add",
+        "--id",
+        str(capture),
+        "--",
+        "reading",
+        title,
+        f"url={link}",
+        "source=Feed",
+        f"feed_id={feed}",
+        f"entry_id={entry}",
+    )
+    return bool(answer["changes"])
+
+
+def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
+    """Keep Radar's cache separate from the Reading queue. Checkpoint before sending."""
+    path = store.state_dir / "reading.json"
+    try:
+        sources = parse_opml(Path(args.feeds).expanduser().read_text(encoding="utf-8"))
+        if not sources or any(
+            s.category not in ("Radar", "Reading")
+            or not s.url.startswith(("http://", "https://"))
+            for s in sources
+        ):
+            raise ValueError("Put HTTP feeds under Radar or Reading in the OPML file.")
+        radar = store.load_items()
+        state = (
+            json.loads(path.read_text(encoding="utf-8"))
+            if path.exists()
+            else {"seen": {}, "pending": []}
+        )
+    except (ValueError, OSError, ET.ParseError) as exc:
+        print(f"Cannot load subscriptions or local state. {exc}", file=sys.stderr)
+        return 2
+    seen, pending = state["seen"], state["pending"]
+    active = {feed_id(s.url) for s in sources if s.category == "Reading"}
+    report, errors = [], []
+    for source in sources:
+        key = feed_id(source.url)
+        try:
+            items = parse_feed_xml(fetch_url(source.url), source.url, source.title)
+        except (ValueError, OSError, ET.ParseError, LookupError, HTTPException) as exc:
+            detail = (
+                f"HTTP {exc.code}"
+                if isinstance(exc, urllib.error.HTTPError)
+                else type(exc).__name__
+            )
+            errors.append(f"{key} fetch failed ({detail})")
+            continue
+        baseline = source.category == "Reading" and key not in seen
+        if source.category == "Radar":
+            radar.update((item.id, item) for item in items)
+        else:
+            known = set(seen.get(key, []))
+            for item in items:
+                if item.id in known or not item.link.startswith(
+                    ("http://", "https://")
+                ):
+                    continue
+                known.add(item.id)
+                if not baseline:
+                    pending.append(
+                        dict(feed=key, entry=item.id, title=item.title, link=item.link)
+                    )
+            seen[key] = sorted(known)
+        report.append(
+            dict(
+                id=key, category=source.category, entries=len(items), baseline=baseline
+            )
+        )
+
+    def checkpoint() -> None:
+        replace_file(path, json.dumps(state, ensure_ascii=False) + "\n")
+
+    batch = [p for p in pending if p["feed"] in active][:SYNC_LIMIT]
+    sent = 0
+    if args.write:
+        if any(s.category == "Radar" for s in sources):
+            store.save_items(radar)
+        else:
+            store.ensure_dir()
+        checkpoint()
+        for item in batch:
+            try:
+                sent += send_entry(None, **item)
+            except (ValueError, KeyError, OSError) as exc:
+                errors.append(
+                    f"{item['feed']}/{item['entry']} send failed ({type(exc).__name__})"
+                )
+                # Retry behind the rest so a rejected entry cannot block the queue.
+                pending.append(item)
+            pending.remove(item)
+        if batch:
+            checkpoint()
+
+    result = dict(
+        preview=not args.write,
+        feeds=report,
+        selected=len(batch),
+        sent=sent,
+        pending=sum(p["feed"] in active for p in pending),
+        errors=errors,
+    )
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        if not args.write:
+            print("Preview only. Nothing was written.")
+            for item in batch:
+                print(f"[{item['entry']}] {item['title']}")
+        print(f"{len(report)} feeds fetched, {sent} sent, {result['pending']} pending.")
+        for error in errors:
+            print(error, file=sys.stderr)
+    return int(bool(errors))
+
+
 def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
     """Send ranked items from one subscription or import missing votes from Reading."""
     feeds: dict[str, list[FeedItem]] = {}
     for item in store.load_items().values():
-        # A subscription URL may contain a private token. Only the ID travels.
-        key = hashlib.sha256(item.feed_url.encode()).hexdigest()[:16]
+        key = feed_id(item.feed_url)
         feeds.setdefault(key, []).append(item)
 
     def show(rows: list[dict]) -> None:
@@ -1393,23 +1519,10 @@ def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
                 item = rank.item
                 action = "In Reading" if item.id in known else "Send"
                 if args.write and item.id not in known:
-                    capture = uuid.uuid5(
-                        uuid.NAMESPACE_URL, f"sjel:feed:{args.feed}:{item.id}"
+                    changed = send_entry(
+                        args.url, args.feed, item.id, item.title, item.link
                     )
-                    answer = reading_records(
-                        args.url,
-                        "add",
-                        "--id",
-                        str(capture),
-                        "--",
-                        "reading",
-                        item.title,
-                        f"url={item.link}",
-                        "source=Feed",
-                        f"feed_id={args.feed}",
-                        f"entry_id={item.id}",
-                    )
-                    action = "Sent" if answer["changes"] else "In Reading"
+                    action = "Sent" if changed else "In Reading"
                 rows.append(
                     {
                         "id": item.id,
@@ -1478,6 +1591,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_fetch.add_argument(
         "--timeout", type=int, default=15, help="HTTP timeout in seconds (default: 15)"
+    )
+
+    sync = sub.add_parser(
+        "sync", parents=[sub_common], help="Preview Radar feeds and new Reading links"
+    )
+    sync.add_argument(
+        "--feeds", required=True, help="OPML file with Radar and Reading folders"
+    )
+    sync.add_argument(
+        "--write",
+        action="store_true",
+        help="Update Radar and send new links to Reading",
     )
 
     p_preview = sub.add_parser(
@@ -1550,6 +1675,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "fetch":
         return cmd_fetch(args, store)
+    if args.command == "sync":
+        return cmd_sync(args, store)
     if args.command == "preview":
         return cmd_preview(args, store)
     if args.command == "reading":

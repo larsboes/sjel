@@ -2,7 +2,7 @@
 
 Zero-daemon RSS 2.0 and Atom triage CLI. Fetches feeds on demand, ranks unseen items against a Markdown interest profile and local keep/dismiss history using pure-Python TF-IDF cosine similarity + Naive Bayes log-odds, and writes explicitly saved items into `$SJEL_VAULT/Resources/Inbox/`.
 
-Local commands use the Python standard library. The optional Reading command uses [web/record](../web/record) and its configured Sjel address. Local state stays in `~/.local/state/sjel/feed-triage/` (override with `--state-dir` or `FEED_TRIAGE_STATE_DIR`). Vault files are only written when you run `save`, and existing files are never overwritten.
+Local commands use the Python standard library. Both `reading` and `sync` use [web/record](../web/record) and its configured Sjel address. Local state stays in `~/.local/state/sjel/feed-triage/` (override with `--state-dir` or `FEED_TRIAGE_STATE_DIR`). Vault files are only written when you run `save`, and existing files are never overwritten.
 
 ## Usage
 
@@ -29,7 +29,7 @@ All subcommands accept `--state-dir PATH` and `--json`.
 
 ## Send one subscription to Reading
 
-Run `./feed-triage/feed-triage reading` to list already fetched subscriptions and their IDs. Choose one ID. Preview its highest ranked links before sending them.
+Run `./feed-triage/feed-triage reading` to list the feeds in the Radar cache and their IDs. Choose one ID. Preview its highest ranked links before sending them.
 
 ```sh
 feed=YOUR_FEED_ID
@@ -48,12 +48,39 @@ After reviewing the articles in Sjel, preview the votes that the local ranking c
 
 This imports kept and dismissed votes for this subscription only. It preserves existing votes and saved paths. Use `decide` to change a local vote. Neither command changes a schedule or writes to the vault.
 
-## Daily fetch on this Mac
+## Daily subscriptions
 
-`shell/schedules/local.sjel.feed-triage.plist` fetches the vault note `Areas/Digital/Security/Tooling-Feeds.md`
-every day at 09:00. Load it with `shell/schedules/install.sh local.sjel.feed-triage`; the log is
-`~/Library/Logs/sjel-feed-triage.log`. Sjel for Mac → Inventory → Radar ranks the result against
-`Resources/Interests.md` in the vault.
+Keep subscriptions in the private file `~/.config/sjel/subscriptions.opml`. Use trusted public RSS or Atom URLs.
+
+```xml
+<opml version="2.0"><body>
+  <outline text="Radar">
+    <outline text="Tools" xmlUrl="https://tools.example.org/commits.atom"/>
+  </outline>
+  <outline text="Reading">
+    <outline text="Articles" xmlUrl="https://news.example.org/rss.xml"/>
+    <outline text="Archive" type="link" htmlUrl="https://news.example.org/archive"/>
+  </outline>
+</body></opml>
+```
+
+`Radar` feeds update the local cache for Inventory → Radar. It ranks tools against `Resources/Interests.md` in the vault.
+`Reading` feeds send new article links to Sjel. An outline with only a homepage stays available for manual visits.
+
+```sh
+feeds="$HOME/.config/sjel/subscriptions.opml"
+./feed-triage/feed-triage sync --feeds "$feeds" --json
+./feed-triage/feed-triage sync --feeds "$feeds" --write
+shell/schedules/install.sh local.sjel.feed-triage
+```
+
+The preview fetches feeds without saving anything. The first successful write for each Reading feed marks existing entries as seen.
+Later runs queue new links and send up to ten per run. A repeated link keeps its existing review status.
+Removing a feed pauses its queue. Restoring the same URL resumes it.
+
+The schedule runs daily at 09:00. Check `~/Library/Logs/sjel-feed-triage.log` for failures.
+Keep `reading.json` in the local state directory. It holds seen IDs and links waiting for delivery.
+After a failure repeat the write command. It retries pending links even after the publisher drops them from the feed.
 
 ## Input formats
 
