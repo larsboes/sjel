@@ -32,12 +32,18 @@
 		result="{list.count} of {counted(list.total, 'wish', 'wishes')}"
 	/>
 	{#each list.groups as group (group.title)}
+		{const thumbs = $derived(group.rows.some((wish) => wish.picture))}
 		<section class="block">
 			<h2>{group.title} <span class="count">{group.rows.length}</span></h2>
 			<svelte:element this={isQueue(group.title) ? 'ol' : 'ul'} class="rows" role="list">
 				{#each group.rows as wish (wish.id)}
-					<li class={{ queue: isQueue(group.title) }}>
+					<li class={{ beside: thumbs || isQueue(group.title) }}>
 						{#if isQueue(group.title)}<span class="order number">{wish.priority}</span>{/if}
+						{#if wish.picture}
+							<img class="thumb" src={wish.picture} alt="" loading="lazy" decoding="async" />
+						{:else if thumbs}
+							<span class="thumb blank" aria-hidden="true">{wish.name.charAt(0)}</span>
+						{/if}
 						<div class="wish">
 							<div class="row">
 								<a class="name" href="/gear/{encodeURIComponent(wish.id)}">{wish.name}</a>
@@ -67,16 +73,34 @@
 {/if}
 
 <style>
-	.queue {
+	.beside {
+		display: flex;
+		align-items: start;
+		gap: 0.75rem;
+	}
+	.thumb {
+		flex: none;
+		width: 2.75rem;
+		height: 2.75rem;
+		border-radius: var(--radius-small);
+		object-fit: cover;
+	}
+	.blank {
 		display: grid;
-		grid-template-columns: 1.5rem minmax(0, 1fr);
-		gap: 0.5rem;
+		place-items: center;
+		background: var(--fill);
+		color: var(--muted);
+		font-weight: 600;
 	}
 	.order {
+		flex: none;
+		width: 1.25rem;
 		color: var(--accent);
 		font-weight: 640;
 	}
 	.wish {
+		flex: 1;
+		min-width: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.125rem;

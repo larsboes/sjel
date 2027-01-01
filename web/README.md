@@ -1095,6 +1095,8 @@ An earlier picture is a file without the field. It shows until the field has a v
 | `PUT /api/gear/pictures/<id>` | A JPEG, PNG or WebP file, with its type in `Content-Type`. It works for both owners, because it does not change the item. |
 
 `packingItems(db)` gives the packable items with category, weight, bag and kinds of trip to the packing list of a trip.
+The list and the wishlist show a small picture. In a group with pictures, an item without one shows its first letter.
+
 **Decide on wishes** on the wishlist shows the wishes without a decision one by one, with the owned items of the same kind.
 **Buy next** adds the wish to the end of the buying order. **Later** sets the decision `Deferred`. **Drop** retires the item, so it stays in Gear. Each has an undo.
 
