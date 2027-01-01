@@ -40,7 +40,7 @@ export const WITHOUT_NOTE = 'Without a note';
 export const projectOf = (note: Note): Project => ({
 	...note, name: nameOf(note.id), href: notePage(note.record || note.id), hasNote: true, closed: false, due: '', goal: '', repository: '', stored: null
 });
-const inVault = (vault: string, file: string) => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file)}`;
+export const inVault = (vault: string, file: string) => `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file)}`;
 
 export const tasksOf = ({ id, name }: Project, tasks: Task[]) => {
 	const folder = folderOf(id);
@@ -87,14 +87,14 @@ export function noteGroups(notes: Project[], tasks: Task[], now: number) {
 }
 
 /** What only Obsidian can show, and the title, which the page has already. */
-const readable = (body: string) =>
+export const readable = (body: string) =>
 	body
 		.replace(/^(```|~~~)(?:dataview|dataviewjs|base|button)\b[\s\S]*?^\1[ \t]*$/gm, '')
 		.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, '')
 		.replace(/^\s*# .*\n?/, '');
 
 /** A link to another project opens it here. One to another note of the vault opens Obsidian, and any other stays text. */
-function resolver(from: Note, notes: Project[]): Resolve {
+export function resolver(vault: string, notes: Pick<Project, 'id' | 'vault' | 'href'>[]): Resolve {
 	return (target) => {
 		if (/^obsidian:\/\//.test(target)) return target;
 		if (/^[a-z][a-z\d+.-]*:/i.test(target)) return null;
@@ -105,15 +105,15 @@ function resolver(from: Note, notes: Project[]): Resolve {
 			return null;
 		}
 		if (!path) return null;
-		const known = notes.find((n) => n.id === path) ?? notes.find((n) => n.vault === from.vault && nameOf(n.id) === nameOf(path));
+		const known = notes.find((n) => n.id === path) ?? notes.find((n) => n.vault === vault && nameOf(n.id) === nameOf(path));
 		if (known) return known.href;
-		return from.vault && !path.startsWith('.') ? inVault(from.vault, path) : null;
+		return vault && !path.startsWith('.') ? inVault(vault, path) : null;
 	};
 }
 
 export function notePlan(notes: Project[], tasks: Task[], found: Project, now: number) {
 	const folder = folderOf(found.id);
-	const resolve = resolver(found, notes);
+	const resolve = resolver(found.vault, notes);
 	return {
 		...row(found, tasks, now),
 		summary: found.summary,

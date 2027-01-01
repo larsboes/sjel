@@ -19,6 +19,7 @@ export type Measured = Exclude<SnapshotName, 'atlas' | 'backups' | 'films' | 'te
 const MAX_AGE: Record<Measured, number> = {
 	tasks: 24 * HOUR,
 	notes: 24 * HOUR,
+	journal: 24 * HOUR,
 	nightly: 36 * HOUR,
 	decisions: 48 * HOUR,
 	stack: 7 * 24 * HOUR,
@@ -30,6 +31,7 @@ const MAX_AGE: Record<Measured, number> = {
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
 	notes: 'Project notes',
+	journal: 'Journal',
 	nightly: 'Nightly checks',
 	decisions: 'Security scan',
 	stack: 'Technologies and projects',
@@ -74,6 +76,8 @@ export function freshness(
 }
 
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
+/** The journal is private and has its own page, so no list of the other pages gets it. */
+export type Shared = Exclude<Measured, 'journal'>;
 export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
 	const [decisions, stack, stars, tasks, notes, nightly, finance, machine, storage] = [
 		snapshots.get('decisions'),
@@ -96,7 +100,7 @@ export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
 		finance: finance.state === 'ok' ? finance.data : null,
 		machine: machine.state === 'ok' ? machine.data : null,
 		storage: storage.state === 'ok' ? storage.data : null,
-		freshness: (name: Measured) =>
+		freshness: (name: Shared) =>
 			freshness(name, { decisions, stack, stars, tasks, notes, nightly, finance, machine, storage }[name], Date.now())
 	};
 }

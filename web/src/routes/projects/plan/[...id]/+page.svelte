@@ -16,7 +16,7 @@
 	import PlanRow from '../../PlanRow.svelte';
 	import RepositoryRow from '../../RepositoryRow.svelte';
 	import Templates from '../../Templates.svelte';
-	import ProjectText from './ProjectText.svelte';
+	import EditText from '#lib/note/EditText.svelte';
 	import NextStep from './NextStep.svelte';
 	import Tools from './Tools.svelte';
 
@@ -94,7 +94,7 @@
 {/if}
 
 {#if data.text}
-	{#key data.step.note}<ProjectText {...data.text} blocks={plan.blocks} />{/key}
+	{#key data.step.note}<EditText title="Plan" label="Project text" to="/api/projects/text" {...data.text} blocks={plan.blocks} />{/key}
 {:else if plan.blocks.length}
 	<section class="block" aria-label="Plan">
 		<div class="panel"><NoteText of={plan.blocks} sections /></div>

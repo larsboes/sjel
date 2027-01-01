@@ -1,9 +1,9 @@
 /** Shared parts of the answers that the native apps keep on the device. Their names are in snake case, and times are Unix milliseconds. */
 import type { Stack } from './schemas.js';
-import { fixedVersions, isWebAddress, severityRank, type loadAll, type Measured } from './views.js';
+import { fixedVersions, isWebAddress, severityRank, type loadAll, type Shared } from './views.js';
 
 /** The state of each snapshot behind an answer. `at` is when it was measured, or null when nobody knows. */
-export const sources = (all: ReturnType<typeof loadAll>, names: readonly Measured[]) =>
+export const sources = (all: ReturnType<typeof loadAll>, names: readonly Shared[]) =>
 	names.map((name) => {
 		const { label, state, at } = all.freshness(name);
 		return { name, label, state, at };

@@ -572,6 +572,31 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText('oak', { exact: true }).waitFor();
 			is('one submission at a time', await tab.getByRole('button', { name: 'Edit text' }).count(), 0);
 		},
+		async 'write a journal entry, take one back and change a month'(tab) {
+			await tab.goto(`${origin}/journal`, { waitUntil: 'networkidle' });
+			const write = async (words) => {
+				await tab.getByLabel('What do you want to remember?').fill(words);
+				await tab.getByRole('button', { name: 'Save entry' }).click();
+				await tab.getByText(words.split('\n')[0]).waitFor();
+			};
+			await write('Found the old key.\n\nIt opens the shed.');
+			await write('A mistake.');
+			await tab.locator('.entry', { hasText: 'A mistake.' }).getByRole('button', { name: 'Take back' }).click();
+			await tab.getByText('A mistake.').waitFor({ state: 'detached' });
+			await tab.reload();
+			await tab.getByText('Found the old key.').waitFor();
+			await tab.getByLabel(/Search all/).fill('cold stones');
+			await tab.getByRole('button', { name: 'Search', exact: true }).last().click();
+			await tab.getByRole('link', { name: 'May 2030' }).click();
+			await tab.getByRole('heading', { level: 1, name: 'May 2030' }).waitFor();
+			await tab.getByText('What worked').waitFor();
+			await tab.getByRole('button', { name: 'Edit text' }).click();
+			await tab.getByLabel('Journal text · Markdown').fill('Only the **sea**.');
+			await tab.getByRole('button', { name: 'Save text' }).click();
+			await tab.getByText('Waiting for the Mac').waitFor();
+			await tab.reload();
+			await tab.getByText('sea', { exact: true }).waitFor();
+		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);
 			await tab.getByRole('button', { name: 'Add', exact: true }).click();

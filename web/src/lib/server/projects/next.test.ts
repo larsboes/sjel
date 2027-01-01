@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { projectNotes, writeHeaders, writeSteps, writeTexts } from '../../../../notes.js';
 import { migrate } from '../database.js';
 import { projects } from './migrations.js';
-import { giveStep, giveText, textFor, waitingTexts, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
+import { giveStep, projectTexts, settleSteps, stepFor, waitingSteps, withSteps } from './next.js';
 
 const id = 'Projects/Shed/Shed';
 const note = { id, record: '', vault: '', status: 'active', priority: null, next: 'Paint', summary: '', body: '' };
@@ -20,6 +20,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
+const giveText = (...args: Parameters<typeof projectTexts.give>) => projectTexts.give(...args);
+const waitingTexts = (of: Database) => projectTexts.waiting(of);
+const textFor = (of: Database, id: string) => projectTexts.of(of, id);
 const give = (next: string | null, was = 'Paint') => giveStep(db, [note], { note: id, was, next });
 const status = (work: () => unknown) => {
 	try {
@@ -100,7 +103,7 @@ test('text and next step survive the same run, a lost reply and a later header c
 	writeFileSync(file, header);
 	const folders: [string, string][] = [['Projects', folder]];
 	const edit = { note: id, was: '', body: '## Plan\n\nBuy wood' };
-	expect(status(() => giveText(db, [{ ...note, vault: 'Books' }], edit))).toBe(409);
+	expect(status(() => giveText(db, [], edit))).toBe(409);
 	expect(status(() => giveText(db, [note], { ...edit, was: 'Older' }))).toBe(409);
 	expect(status(() => giveText(db, [note], { ...edit, body: ' ' }))).toBe(422);
 	giveText(db, [note], edit);

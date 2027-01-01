@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Inside from './NoteText.svelte';
 	import { blocksOf, type Block, type Span } from './note.js';
 
 	/** With `sections`, the headings of the note are headings of the page. */
@@ -8,7 +9,7 @@
 
 {#snippet inline(spans: Span[])}{#each spans as { text, style, href }, i (i)}{#if href}<a {href} rel="noreferrer"
 				>{text}</a
-			>{:else if style === 'code'}<code>{text}</code>{:else if style}<strong>{text}</strong>{:else}{text}{/if}{/each}{/snippet}
+			>{:else if style === 'code'}<code>{text}</code>{:else if style === 'em'}<em>{text}</em>{:else if style}<strong>{text}</strong>{:else}{text}{/if}{/each}{/snippet}
 
 <div class="note">
 	{#each blocks as block, i (i)}
@@ -48,6 +49,13 @@
 					</tbody>
 				</table>
 			</div>
+		{:else if block.type === 'quote'}
+			<blockquote>
+				{#if block.title.length}<p class="heading">{@render inline(block.title)}</p>{/if}
+				{#if block.blocks.length}<Inside of={block.blocks} {ontick} />{/if}
+			</blockquote>
+		{:else if block.type === 'rule'}
+			<hr />
 		{:else}
 			<pre>{block.text}</pre>
 		{/if}
@@ -148,6 +156,23 @@
 	th {
 		color: var(--muted);
 		font-weight: 500;
+	}
+	td {
+		white-space: pre-line;
+	}
+	blockquote {
+		display: grid;
+		gap: 0.375rem;
+		margin: 0;
+		padding: 0.75rem 1rem;
+		border-radius: var(--radius-small);
+		background: var(--fill);
+	}
+	hr {
+		width: 100%;
+		margin: 0.25rem 0;
+		border: 0;
+		border-top: 1px solid var(--line);
 	}
 	pre {
 		margin: 0;

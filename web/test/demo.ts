@@ -74,6 +74,21 @@ const notes = {
 		project('Auto/Paint', { vault: '', status: 'later', next: 'Choose the colour.' })
 	]
 };
+const written = new Date().toLocaleDateString('sv');
+const journal = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	vault: 'Demo',
+	root: 'Journal',
+	notes: [
+		{ id: 'Journal', type: 'moc', summary: 'The start of the invented journal.', status: '', body: '# Journal\n\n[[2030-05]]\n' },
+		{ id: `Monthly/${written.slice(0, 7)}`, type: 'journal', summary: '', status: '', body: `\n# This month\n\n## Log\n\n- ${written} 08:15 Walked along the *harbor* before breakfast.\n- ${written} 21:40 Long talk about the garden.\n\n  We start with the **tomatoes**.\n` },
+		{ id: 'Monthly/2030-05', type: 'journal', summary: 'Two weeks by the sea and the first swim of the year.', status: '', body: '# May 2030\n\n> [!tip] What worked\n> Leaving the phone at home.\n>\n> - Two books\n> - One long letter\n\n---\n\n## The sea\n\nCold water, warm stones. See [[Journal/Reflections/Slow mornings|slow mornings]] and [[North Pier]].\n\n| Day | Water |\n|---|---|\n| Monday | 14 °C<br>windy |\n' },
+		{ id: 'Monthly/2030-04', type: 'journal', summary: 'Rain, and a new bench.', status: '', body: '# April 2030\n\nBuilt the bench.\n' },
+		{ id: 'Yearly/2030', type: 'journal', summary: '', status: '', body: '# 2030\n\nA calm year.\n' },
+		{ id: 'Reflections/Slow mornings', type: 'note', summary: 'Why the first hour stays empty.', status: 'active-practice', body: '# Slow mornings\n\n> The first hour belongs to nobody.\n' }
+	]
+};
 /** One template is a project of its own, and one is only a list. */
 const [firstUser, ...otherUsers] = [...new Set(stack.technologies.flatMap((t) => t.projects.map((p) => p.name)))];
 const templates = {
@@ -169,7 +184,7 @@ const storage = {
 		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, nightly, backups, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

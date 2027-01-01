@@ -606,6 +606,26 @@ milliseconds. The [example](test/phone/projects.json) has every field.
 - **Tasks:** a folder in the vault belongs to the one repository with the same name, without case, spaces and signs. A folder without
   a repository, or with several, is its own project in the group `Vault`.
 
+## Journal
+
+`/journal` holds every note of the journal: an entry for today or an earlier day, the last seven days with an entry, a search through all texts, the months by year, the reflections and the rest.
+The notes stay Markdown. `~/.config/sjel/journal-folder` on the Mac names their folder, in a vault or in a repository. Only enable this for the private homelab.
+
+- **To the app:** [journal.ts](journal.ts) reads the folder, and `push-snapshots` sends it whole as the snapshot `journal`. A folder that is missing or empty sends nothing, so the app keeps its last copy.
+- **An entry** waits in the app, where **Take back** removes it. The hourly `push-snapshots` adds it under `## Log` of its month as `- 2031-03-02 09:05 text`, with more lines indented. It makes the note of a new month.
+  [log.ts](src/lib/journal/log.ts) has this form for both sides. **Log to Journal** in the native apps writes the same one.
+- **Edit text** replaces the text below the header, by the rules of a [project text](#projects): one edit at a time, and only while the note says what the owner saw.
+- **Only on its own page:** the search of the app, the graph and Home do not read the journal.
+- **Folders:** `Monthly/<yyyy-MM>`, `Yearly/<yyyy>` and `Reflections/` have their own groups. Every other note stands under **Other notes**.
+
+| Request | Result |
+|---|---|
+| `GET /api/journal` | The entries and texts that wait for the Mac |
+| `POST /api/journal` with `{ id, day, time, text }` | Keeps an entry. The same ID again changes nothing |
+| `DELETE /api/journal` with `{ id }` | Takes it back, or gives 409 when the Mac wrote it |
+| `POST /api/journal/text` with `{ note, was, body }` | Like `POST /api/projects/text` |
+| `POST /api/journal/settle` with `{ entries, texts }` | The Mac wrote these. A text with a `problem` stays for the owner |
+
 ## Explore
 
 Open `/explore` from Search. Select a record and switch between Graph, Map and List. Map leads to the map with the same record. **Find a path** follows up to four links.
@@ -803,6 +823,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 |---|---|---|---|
 | Life | More Screens | Native | Goals with the board and the year in one place. Native has the goals and the look back |
 | Board | More Screens | Goals → Board | A free canvas of pictures (Svelte Flow) |
+| [Journal Notes](#journal) | More Screens | Screens → Plan | Months, search and editing of Markdown. Native logs one line and has the check-ins |
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | [Hours](#hours) | In Calendar, Week Review | Calendar → Hours | Drawing times on a week is still a trial |
 | [Timeline](#timeline) | In Calendar | Calendar → Timeline | Four sources on one scale. The same page is a list on a phone |

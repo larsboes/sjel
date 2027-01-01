@@ -7,7 +7,7 @@ import { recordTasks } from '#lib/server/overview/tasks.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import { projectForm, projectsOf } from '#lib/server/projects/all.js';
 import { match } from '#lib/server/projects/match.js';
-import { stepFor, textFor } from '#lib/server/projects/next.js';
+import { projectTexts, stepFor } from '#lib/server/projects/next.js';
 import { repositoriesIn, workshop } from '#lib/server/projects/workshop.js';
 import { taskForm } from '#lib/server/tasks.js';
 import type { PageServerLoad } from './$types.js';
@@ -24,7 +24,7 @@ export const load: PageServerLoad = ({ params }) => {
 	if (found.record && found.record !== params.id) redirect(307, found.href);
 	const { stored, hasNote } = found;
 	const note = hasNote ? notes.find(({ id }) => id === found.id)! : null;
-	const waiting = note && !note.vault ? textFor(db, note.id) : null;
+	const waiting = note && !note.vault ? projectTexts.of(db, note.id) : null;
 	const body = waiting && !waiting.problem && waiting.was === note!.body ? waiting.body : found.body;
 	const plan = notePlan(projects, all.tasks?.tasks ?? [], { ...found, body }, Date.now());
 	const goal = found.goal ? goalsOf(db).find(({ id }) => id === found.goal) : undefined;

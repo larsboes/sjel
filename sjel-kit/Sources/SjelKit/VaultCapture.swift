@@ -2,8 +2,8 @@ import Foundation
 
 /// Capture to Inbox and Log to Journal on the Mac and the iPhone.
 /// Capture adds a bullet under `## Quick capture` in the vault Inbox. The Vault Contract's Inbox
-/// section names it as the manual capture point (vault decision 2026-12-01). Log adds a timed
-/// line to `## Log` in this month's journal note and creates the note from
+/// section names it as the manual capture point (vault decision 2026-12-01). Log adds a line
+/// with its day and time to `## Log` in this month's journal note and creates the note from
 /// `Resources/Templates/Monthly.md` first, so it keeps its properties.
 public enum VaultCapture {
     public static let inboxNote = "Inbox/Inbox.md"
@@ -31,14 +31,14 @@ public enum VaultCapture {
         "Journal/Monthly/\(yearMonth(date)).md"
     }
 
-    /// One Markdown bullet. Line breaks inside the text become spaces so the bullet stays one item.
+    /// One Markdown bullet, with the day because a note holds a whole month. `web/src/lib/journal/log.ts` reads this form. Line breaks inside the text become spaces so the bullet stays one item.
     public static func bullet(_ text: String, time: Date? = nil) -> String? {
         let flat = text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         guard !flat.isEmpty else { return nil }
-        if let time { return "- \(format("HH:mm", time)) \(flat)" }
+        if let time { return "- \(format("yyyy-MM-dd HH:mm", time)) \(flat)" }
         return "- \(flat)"
     }
 

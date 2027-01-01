@@ -84,3 +84,14 @@ test('an idea is no open task until it becomes one', () => {
 	expect(ideas(db)).toEqual([]);
 	expect(recordTasks(db).some((task) => task.title === 'Folding shelf')).toBe(true);
 });
+
+test('a callout keeps its title, its list and the lines of its boxes', () => {
+	const text = 'Start\n\n> [!tip]- What *worked*\n> Rest\n> - [ ] Swim\n\n---\n\n> Quoted<br>twice\n\n2 * 3 * 4';
+	const blocks = blocksOf(text);
+	expect(blocks.map(({ type }) => type)).toEqual(['text', 'quote', 'rule', 'quote', 'text']);
+	expect(blocks[1]).toMatchObject({ title: [{ text: 'What ' }, { text: 'worked', style: 'em' }], blocks: [{ type: 'text' }, { type: 'list', items: [{ line: 4 }] }] });
+	expect(tick(text, 4, true)).toContain('> - [x] Swim');
+	expect(blocks[3]).toMatchObject({ title: [], blocks: [{ spans: [{ text: 'Quoted\ntwice' }] }] });
+	expect(blocks[4]).toMatchObject({ spans: [{ text: '2 * 3 * 4' }] });
+	expect(blocksOf('> [!note]')).toMatchObject([{ type: 'quote', title: [{ text: 'Note' }], blocks: [] }]);
+});

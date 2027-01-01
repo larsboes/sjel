@@ -14,6 +14,8 @@ With --refresh it also sends the times of the backups of the web app and the vau
 It sends the templates from ~/.config/sjel/templates.toml, when that file exists.
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
 Before that it writes the proposed text and next steps that the owner changed in the app into those notes.
+It sends the journal from the folder that ~/.config/sjel/journal-folder names, when that setting exists. Before that it
+writes the entries and texts from the app into those notes.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
 Tailscale adds the login. A file that is missing or refused does not stop the others. Exit 1 when one failed.
@@ -51,6 +53,7 @@ BACKUP_DAYS = 60
 ATLAS_SETTING = Path.home() / ".config/sjel/atlas-folder"
 TEMPLATES = Path.home() / ".config/sjel/templates.toml"
 PROJECTS_SETTING = Path.home() / ".config/sjel/project-folders"
+JOURNAL_SETTING = Path.home() / ".config/sjel/journal-folder"
 # While this file exists, each run sends the finance figures when they changed.
 FINANCE_SETTING = Path.home() / ".config/sjel/finance-on-web"
 FINANCE_SENT = Path.home() / ".local/state/sjel/web-finance-sent"
@@ -284,6 +287,47 @@ def push_notes(url: str, setting: Path) -> str:
     except (OSError, subprocess.SubprocessError):
         return "cannot read the project notes. Run web/notes.ts to see why"
     return send(url, "notes", notes.stdout)
+
+
+def push_journal(url: str, setting: Path) -> str:
+    """Writes what waits in the app into the journal, sends the whole journal, and then settles it. Never logs its text."""
+    command = [
+        "bun",
+        str(Path(__file__).resolve().with_name("journal.ts")),
+        str(setting),
+    ]
+    waiting, error = ask(f"{url}/api/journal", "GET")
+    if error.startswith("the app answered 404:"):
+        print("journal: waiting for the web release")
+        return ""
+    if error:
+        return error
+    written, missing = b"", 0
+    try:
+        changes = json.loads(waiting)
+        if changes["entries"] or changes["texts"]:
+            written = subprocess.run(
+                [*command, "--write"],
+                input=waiting,
+                check=True,
+                capture_output=True,
+                timeout=TIMEOUT,
+            ).stdout
+            missing = len(changes["entries"]) - len(json.loads(written)["entries"])
+        notes = subprocess.run(
+            command, check=True, capture_output=True, timeout=TIMEOUT
+        ).stdout
+    except (ValueError, KeyError, TypeError):
+        return "the app sent no list of entries"
+    except (OSError, subprocess.SubprocessError):
+        return "cannot read or write the journal. Run web/journal.ts to see why"
+    error = send(url, "journal", notes)
+    # Not before the app has the new journal. Until then an entry would disappear.
+    if written and not error:
+        _, error = ask(f"{url}/api/journal/settle", "POST", written)
+    if missing and not error:
+        error = f"{missing} entries not written, the next run tries again"
+    return error
 
 
 def allocation_summary(report: dict) -> dict:
@@ -752,6 +796,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"next steps: {error or 'settled'}",
                 file=sys.stderr if error else sys.stdout,
             )
+    if JOURNAL_SETTING.exists():
+        error = push_journal(args.url, JOURNAL_SETTING)
+        failed |= bool(error)
+        print(f"journal: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
     if args.tasks_from:
         try:
             task_file = Path(__file__).resolve().with_name("tasks.ts")

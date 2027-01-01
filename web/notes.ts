@@ -16,14 +16,16 @@ import { allowed } from './tasks.js';
 
 const TYPES = ['project', 'workstream'];
 const CLOSED = ['done', 'complete', 'archived', 'dropped'];
-const HEADER = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)([\s\S]*)$/m;
+export const HEADER = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)([\s\S]*)$/m;
 const words = (value: unknown) => (typeof value === 'string' ? value : '');
 
-/** The Obsidian vault that holds the folder, for links into it, or an empty text. */
-function vaultOf(folder: string): string {
-	for (let at = folder; at !== dirname(at); at = dirname(at)) if (existsSync(join(at, '.obsidian'))) return basename(at);
+/** The folder of the Obsidian vault that holds this one, or an empty text. */
+export function vaultFolder(folder: string): string {
+	for (let at = folder; at !== dirname(at); at = dirname(at)) if (existsSync(join(at, '.obsidian'))) return at;
 	return '';
 }
+/** The name of that vault, for links into it. */
+const vaultOf = (folder: string) => basename(vaultFolder(folder));
 
 /** Every note of a project, also of a closed one. */
 function* projectFiles(folders: [name: string, folder: string][]) {
@@ -157,7 +159,7 @@ export const writeHeaders = (folders: [string, string][], edits: HeaderEdit[]) =
 	})
 });
 
-function replaceNote(file: string, old: string, updated: string): string {
+export function replaceNote(file: string, old: string, updated: string): string {
 	const copy = join(dirname(file), `.${crypto.randomUUID()}.sjel-new`);
 	writeFileSync(copy, updated, { mode: statSync(file).mode, flag: 'wx' });
 	try {
@@ -169,7 +171,22 @@ function replaceNote(file: string, old: string, updated: string): string {
 	}
 }
 
-type Edit = { note: string; id: string; was: string; body: string };
+export type Edit = { note: string; id: string; was: string; body: string };
+
+/** Replaces the text below the header, and only while it says what the owner saw. Returns a problem or an empty text. */
+export function replaceBody(file: string, old: string, was: string, body: string): string {
+	if (!body.trim() || body.includes('\0') || body.length > 128_000) return 'The replacement text is empty or invalid.';
+	const parts = HEADER.exec(old);
+	const before = parts && !parts.index ? parts[2]! : old;
+	const end = /^[^\n]*\r\n/.test(old) ? '\r\n' : '\n';
+	const header = old.slice(0, old.length - before.length);
+	const after = body.replace(/\r?\n/g, end);
+	const updated = header + (!header || header.endsWith('\n') ? '' : end) + after + (before.endsWith('\n') && !after.endsWith('\n') ? end : '');
+	// An earlier run wrote it.
+	if (old === updated) return '';
+	if (before !== was) return 'The note changed on the Mac.';
+	return replaceNote(file, old, updated);
+}
 
 /** Check the file afresh. A project can move or close between snapshots. The header belongs to the Mac. */
 function writeText(folders: [string, string][], { note, was, body }: Edit): string {
@@ -180,15 +197,7 @@ function writeText(folders: [string, string][], { note, was, body }: Edit): stri
 	if (!parts || parts.index) return 'The note has no header.';
 	const fields = (YAML.parse(parts[1]!) ?? {}) as Record<string, unknown>;
 	if (!TYPES.includes(words(fields.type)) || CLOSED.includes(words(fields.status))) return 'This is no longer an open project.';
-	if (!body.trim() || body.includes('\0') || body.length > 128_000) return 'The replacement text is empty or invalid.';
-	const end = old.startsWith('---\r\n') ? '\r\n' : '\n';
-	const before = parts[2]!;
-	const header = old.slice(0, old.length - before.length);
-	const after = body.replace(/\r?\n/g, end);
-	const updated = header + (header.endsWith('\n') ? '' : end) + after + (before.endsWith('\n') && !after.endsWith('\n') ? end : '');
-	if (old === updated) return '';
-	if (before !== was) return 'The note changed on the Mac.';
-	return replaceNote(file, old, updated);
+	return replaceBody(file, old, was, body);
 }
 
 export function writeTexts(folders: [string, string][], texts: Edit[]) {

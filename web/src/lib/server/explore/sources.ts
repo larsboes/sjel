@@ -1,7 +1,7 @@
 import { formatAge, formatTime, parseTime } from '#lib/overview-time.js';
 import { baseMaps, type BaseMap } from '../maps/files.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
-import { loadAll, type Measured } from '../overview/views.js';
+import { loadAll, type Shared } from '../overview/views.js';
 
 export type Source = { name: string; label: string; count: number | null; unit: string; state: 'ok' | 'old' | 'missing' | 'unreadable'; age: string; time: string; href?: string };
 
@@ -11,7 +11,7 @@ export function sources(snapshots: SnapshotStore, mapsDir: string): { sources: S
 	const films = snapshots.get('films');
 	const at = films.state === 'ok' ? parseTime(films.data.generated) : null;
 	const maps = baseMaps(mapsDir);
-	const from = (name: Measured, count: number | undefined, [one, more]: [string, string], href?: string): Source => {
+	const from = (name: Shared, count: number | undefined, [one, more]: [string, string], href?: string): Source => {
 		const { label, state, age, time } = all.freshness(name);
 		return { name, label, count: count ?? null, unit: count === 1 ? one : more, state, age, time, href };
 	};

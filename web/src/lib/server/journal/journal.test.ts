@@ -1,0 +1,138 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { journalNotes, writeJournal } from '../../../../journal.js';
+import { entriesOf, lineOf, withEntry } from '#lib/journal/log.js';
+import { migrate } from '../database.js';
+import { dropEntry, giveEntry, journalTexts, settleJournal, waitingEntries } from './edits.js';
+import { journal } from './migrations.js';
+import { find, openNote, recentDays, shelves } from './views.js';
+
+const NOW = Date.parse('2031-03-02T10:00:00Z');
+const ID = '11111111-1111-4111-8111-111111111111';
+const entry = { id: ID, day: '2031-03-02', time: '09:05', text: 'Saw a heron.\n\n## Not a heading\n- and a frog' };
+let db: Database;
+let vault: string;
+let folder: string;
+const put = (id: string, text: string) => {
+	mkdirSync(join(folder, id, '..'), { recursive: true });
+	writeFileSync(join(folder, `${id}.md`), text);
+};
+const read = (id: string) => readFileSync(join(folder, `${id}.md`), 'utf8');
+const status = (work: () => unknown) => {
+	try {
+		work();
+	} catch (error) {
+		return (error as { status: number }).status;
+	}
+	return 200;
+};
+beforeEach(() => {
+	db = new Database(':memory:', { strict: true });
+	migrate(db, [journal]);
+	vault = mkdtempSync(join(tmpdir(), 'sjel-journal-'));
+	folder = join(vault, 'Journal');
+	mkdirSync(join(vault, '.obsidian'));
+	mkdirSync(folder);
+});
+afterEach(() => rmSync(vault, { recursive: true }));
+
+test('an entry of several lines comes back as it was, and stays inside the log', () => {
+	const note = '# March 2031\n\n## Log\n\n- 2031-03-01 First\n\n## Plans\n\nSwim\n';
+	const after = withEntry(note, entry);
+	expect(after).toBe(`# March 2031\n\n## Log\n\n- 2031-03-01 First\n${lineOf(entry)}\n\n## Plans\n\nSwim\n`);
+	expect(entriesOf(after)).toEqual([{ day: '2031-03-01', time: '', text: 'First' }, { day: entry.day, time: entry.time, text: entry.text }]);
+	expect(withEntry('# March\n\nText', { ...entry, text: 'A' })).toBe('# March\n\nText\n\n## Log\n\n- 2031-03-02 09:05 A\n');
+	expect(withEntry('## Log', { ...entry, text: 'A' })).toBe('## Log\n\n- 2031-03-02 09:05 A\n');
+});
+
+test('an entry waits, can be sent twice, and can be taken back', () => {
+	giveEntry(db, entry, NOW);
+	giveEntry(db, entry, NOW);
+	expect(waitingEntries(db)).toEqual([entry]);
+	for (const wrong of [{ day: '2031-03-05' }, { day: '2031-02-30' }, { time: '25:00' }, { text: '  ' }, { text: 'x'.repeat(20_001) }, { id: 'x' }])
+		expect(status(() => giveEntry(db, { ...entry, ...wrong }, NOW))).toBe(422);
+	dropEntry(db, { id: ID });
+	expect(status(() => dropEntry(db, { id: ID }))).toBe(409);
+});
+
+test('the Mac makes the month, writes an entry once, and settles it', () => {
+	giveEntry(db, entry, NOW);
+	const waiting = { entries: waitingEntries(db), texts: [] };
+	expect(writeJournal(folder, waiting)).toEqual({ entries: [ID], texts: [] });
+	const first = read('Monthly/2031-03');
+	expect(first).toContain('# March 2031\n\n## Log\n\n- 2031-03-02 09:05 Saw a heron.\n');
+	// The answer got lost, so the same entry comes again.
+	const done = writeJournal(folder, waiting);
+	expect(read('Monthly/2031-03')).toBe(first);
+	expect(settleJournal(db, done)).toEqual({ settled: 1 });
+	expect(waitingEntries(db)).toEqual([]);
+	expect(readdirSync(join(folder, 'Monthly'))).toEqual(['2031-03.md']);
+});
+
+test('a text and an entry for the same month both arrive, and a changed note stays', () => {
+	const header = '---\r\ntype: journal\r\n---\r\n';
+	put('Monthly/2031-03', `${header}Old\r\n`);
+	const { notes } = journalNotes(folder);
+	journalTexts.give(db, notes, { note: 'Monthly/2031-03', was: 'Old\r\n', body: 'New\n\nText' });
+	giveEntry(db, { ...entry, text: 'Heron' }, NOW);
+	const all = () => ({ entries: waitingEntries(db), texts: journalTexts.waiting(db) });
+	const done = writeJournal(folder, all());
+	expect(done.texts[0]!.problem).toBeUndefined();
+	expect(read('Monthly/2031-03')).toBe(`${header}New\r\n\r\nText\r\n\r\n## Log\r\n\r\n- 2031-03-02 09:05 Heron\r\n`);
+	settleJournal(db, done);
+
+	put('Monthly/2031-03', 'Newer');
+	journalTexts.give(db, notes, { note: 'Monthly/2031-03', was: 'Old\r\n', body: 'Mine' });
+	settleJournal(db, writeJournal(folder, all()));
+	expect(read('Monthly/2031-03')).toBe('Newer');
+	expect(journalTexts.of(db, 'Monthly/2031-03')).toMatchObject({ body: 'Mine', problem: 'The note changed on the Mac.' });
+});
+
+test('every note is sent, also with a broken header, and nothing outside the folder is read or written', () => {
+	put('Journal', '---\ntype: moc\n---\n');
+	put('Reflections/Broken', '---\ntype: [\n---\nText');
+	put('Reflections/Plain', 'No header');
+	put('.hidden/Note', 'x');
+	writeFileSync(join(vault, 'Outside.md'), 'Secret');
+	symlinkSync(vault, join(folder, 'Link'));
+	const sent = journalNotes(folder);
+	expect([sent.vault.startsWith('sjel-journal-'), sent.root]).toEqual([true, 'Journal']);
+	expect(sent.notes.map(({ id, body }) => [id, body])).toEqual([['Journal', ''], ['Reflections/Broken', 'Text'], ['Reflections/Plain', 'No header']]);
+	for (const note of ['Link/Outside', '../Outside', '.hidden/Note'])
+		expect(writeJournal(folder, { entries: [], texts: [{ note, id: '1', was: 'Secret', body: 'Mine' }] }).texts[0]!.problem).toBe('The note is not there any more.');
+	expect(readFileSync(join(vault, 'Outside.md'), 'utf8')).toBe('Secret');
+	// A folder that moved must not empty the journal in the app.
+	expect(() => journalNotes(join(vault, 'None'))).toThrow();
+	rmSync(folder, { recursive: true });
+	mkdirSync(folder);
+	expect(() => journalNotes(folder)).toThrow('no notes');
+});
+
+test('no note is left out of the page, and links stay in the journal where they can', () => {
+	const note = (id: string, body = '', more: object = {}) => ({ id, type: 'journal', summary: '', status: '', body, ...more });
+	const all = {
+		vault: 'Den', root: 'Journal',
+		notes: [
+			note('Journal', '', { type: 'moc' }), note('Monthly/2031-02', '# February\n\n[[Journal/Reflections/Calm|calm]] [[2031-03]] [[Atlas/Pier]]'),
+			note('Monthly/2031-03', `## Log\n\n${lineOf({ ...entry, text: 'Cold WATER' })}`), note('Yearly/2031'), note('Yearly/2029'), note('Reflections/Calm'), note('Reflections/Reflections', '', { type: 'moc' })
+		]
+	};
+	const { years, reflections, other } = shelves(all);
+	expect(years).toMatchObject([{ year: '2031', review: '/journal/Yearly/2031', months: [{ title: 'March 2031' }, { title: 'February 2031' }] }]);
+	expect(reflections.map(({ title }) => title)).toEqual(['Calm']);
+	expect(other.map(({ title }) => title)).toEqual(['Journal', '2029', 'Reflections']);
+	const open = openNote(all, 'Monthly/2031-02', all.notes[1]!.body);
+	expect(open).toMatchObject({ title: 'February 2031', before: null, after: { title: 'March 2031' } });
+	expect(open.blocks[0]!.type === 'text' && open.blocks[0]!.spans.flatMap(({ href }) => href ?? [])).toEqual([
+		'/journal/Reflections/Calm', '/journal/Monthly/2031-03', 'obsidian://open?vault=Den&file=Atlas%2FPier'
+	]);
+	expect(find(all, 'water cold')).toMatchObject({ total: 1, rows: [{ title: 'March 2031', part: 'Log 2031-03-02 09:05 Cold WATER' }] });
+	expect(find({ ...all, notes: [note('A', '> [!tip] Sea\n> - one\n> - [[B|two]]\n\n---\n\n| a | b |\n|---|---|\n| c | d |')] }, 'sea').rows[0]!.part).toBe('Sea: one · two a b · c d');
+	const days = recentDays(all, [{ ...entry, time: '08:00', text: 'Early' }, { ...entry, id: '2', day: '2031-04-01' }]);
+	expect(days.map(({ day, href, entries }) => [day, href, entries.map(({ waiting }) => waiting)])).toEqual([
+		['2031-04-01', '', ['2']], ['2031-03-02', '/journal/Monthly/2031-03', [ID, '']]
+	]);
+});

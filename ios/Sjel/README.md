@@ -136,7 +136,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 - **Capture:** the Control Center widget opens the capture field. Shortcuts and the Action button can save directly.
   Say “New idea in Sjel” to file the answer as an idea. “Capture in Sjel” reads the kind from the words.
   **Capture to Inbox** adds a bullet under `## Quick capture` in
-  `Inbox/Inbox.md`. **Log to Journal** adds `- HH:mm text` under `## Log` in
+  `Inbox/Inbox.md`. **Log to Journal** adds `- yyyy-MM-dd HH:mm text` under `## Log` in
   `Journal/Monthly/<yyyy-MM>.md`. If that month's note is missing, it first creates the note from
   `Resources/Templates/Monthly.md`. See [capture rules](../../sjel-kit/README.md#plan).
 

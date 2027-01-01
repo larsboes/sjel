@@ -7,6 +7,7 @@ import { answers } from './answers/migrations.js';
 import { backupDatabase, backupPath, migrate, openDatabase } from './database.js';
 import { finance } from './finance/migrations.js';
 import { gear } from './gear/migrations.js';
+import { journal } from './journal/migrations.js';
 import { NODE_MAPS_DIR } from './maps/files.js';
 import { SnapshotStore } from './overview/snapshots.js';
 import { projects } from './projects/migrations.js';
@@ -16,7 +17,7 @@ import { trips } from './trips/migrations.js';
 import { rooms } from './rooms/migrations.js';
 
 /** The areas with tables. To delete an area, remove its line here, its folder and its routes. */
-const AREAS = [records, trips, gear, rooms, settings, answers, projects, finance];
+const AREAS = [records, trips, gear, rooms, settings, answers, projects, finance, journal];
 const NODE_DATA_DIR = '/var/lib/sjel-data/app';
 
 type App = { dataDir: string; mapsDir: string; allowed: Allowed; db: Database; snapshots: SnapshotStore };

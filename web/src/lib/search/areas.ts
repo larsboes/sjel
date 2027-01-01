@@ -14,6 +14,7 @@ const GROUPS: Group[] = [
 		areas: [
 			{ href: '/', label: 'Home', phone: true, icon: 'M4 11 12 4l8 7M6 9.5V20h12V9.5' },
 			{ href: '/life', label: 'Life', phone: true, icon: 'M12 20 4.750 12.750a4.500 4.500 0 0 1 6.500-6.250L12 7.250l.750-.750a4.500 4.500 0 0 1 6.500 6.250Z' },
+			{ href: '/journal', label: 'Journal', icon: 'M7 3.500h11.500v17H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM8.500 3.500v17M11.500 8h4M11.500 11.500h4' },
 			{ href: '/calendar', label: 'Calendar', icon: 'M4 5h16v15H4ZM4 10h16M8 3v4m8-4v4' },
 			{ href: '/tasks', label: 'Tasks', icon: 'M4 5.500l1.500 1.500L8.500 4M4 12l1.500 1.500 3-3M4 18.500 5.500 20l3-3M12 6h8M12 12.500h8M12 19h8' },
 			{ href: '/trips', label: 'Trips', phone: true, icon: 'M9 7V4.5h6V7M4 7h16v12.5H4ZM8.500 7v12.5M15.500 7v12.5' },

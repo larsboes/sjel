@@ -19,7 +19,7 @@ import Testing
 
     @Test func bulletFlattensLinesAndRejectsEmptyText() {
         #expect(VaultCapture.bullet("  first\n\n second  ") == "- first second")
-        #expect(VaultCapture.bullet("ran 5 km", time: Self.date) == "- 08:05 ran 5 km")
+        #expect(VaultCapture.bullet("ran 5 km", time: Self.date) == "- 2026-12-01 08:05 ran 5 km")
         #expect(VaultCapture.bullet(" \n ") == nil)
     }
 
@@ -75,6 +75,6 @@ import Testing
         #expect(try VaultCapture.logToJournal("ran 5 km", at: Self.date, vaultRoot: root) == "2026-12")
         try VaultCapture.logToJournal("read", at: Self.date, vaultRoot: root)
         let note = try String(contentsOf: root.appending(path: VaultCapture.monthNote(for: Self.date)), encoding: .utf8)
-        #expect(note == "---\ntype: journal\n---\n\n# December 2026\n\n## Log\n- 08:05 ran 5 km\n- 08:05 read\n")
+        #expect(note == "---\ntype: journal\n---\n\n# December 2026\n\n## Log\n- 2026-12-01 08:05 ran 5 km\n- 2026-12-01 08:05 read\n")
     }
 }

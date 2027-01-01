@@ -3,6 +3,7 @@ import type { Atlas } from '#lib/atlas/types.js';
 import { combine, read } from '../atlas/parse.js';
 import { finance } from './finance.js';
 import { machine, storage } from './mac.js';
+import { journalNote } from '../journal/views.js';
 import { note } from './notes.js';
 import { templates } from './templates.js';
 import { task } from './tasks.js';
@@ -163,6 +164,8 @@ const backups = object({
 });
 const nightly = object({ schema_version: exactly(1), generated: text, failed: list(text) });
 const notes = object({ schema_version: exactly(1), generated: text, notes: list(note) });
+/** `root` is the path of the journal in its vault. Outside a vault, `vault` is empty. */
+const journal = object({ schema_version: exactly(1), generated: text, vault: text, root: text, notes: list(journalNote) });
 
 /** The YAML files of the atlas in their order. One parser reads them, and a mistake is refused with its place. */
 const things: Shape<Atlas> = (value, path) => {
@@ -203,7 +206,7 @@ const films = object({
 	})), [])
 });
 
-export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, nightly, backups, atlas, templates, finance, machine, storage };
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

@@ -392,6 +392,7 @@ class PushTests(unittest.TestCase):
         self.waiting = waiting = []
         self.steps = steps = []
         self.texts = texts = []
+        self.entries = entries = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_PUT(self):
@@ -415,6 +416,7 @@ class PushTests(unittest.TestCase):
                         "answers": waiting,
                         "steps": steps,
                         "texts": texts,
+                        "entries": entries,
                     }
                 ).encode()
                 self.send_response(200)
@@ -635,6 +637,9 @@ class PushTests(unittest.TestCase):
                 self.push, "PROJECTS_SETTING", self.file.parent / "project-folders"
             ),
             mock.patch.object(
+                self.push, "JOURNAL_SETTING", self.file.parent / "journal-folder"
+            ),
+            mock.patch.object(
                 self.push, "FINANCE_SETTING", self.file.parent / "finance-on-web"
             ),
             mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
@@ -750,6 +755,37 @@ class PushTests(unittest.TestCase):
         self.assertEqual(
             self.requests[-1], ("/api/projects/next/settle", "1", done.stdout)
         )
+
+    def test_the_journal_is_opt_in_and_an_entry_is_settled_after_the_new_journal(self):
+        (self.file.parent / "journal-folder").write_text("~/none\n")
+        notes = mock.Mock(stdout=b'{"notes":[1]}')
+        self.assertEqual(
+            self.run_main(self.url, runs=mock.Mock(return_value=notes)), (0, "")
+        )
+        self.assertEqual(self.requests[-1][0], "/api/snapshots/journal")
+        self.entries += [{"id": "a", "text": "Private"}, {"id": "b", "text": "Words"}]
+        done = mock.Mock(stdout=b'{"entries":["a"],"texts":[]}')
+        runs = mock.Mock(side_effect=[done, notes])
+        code, err = self.run_main(self.url, runs=runs)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err, "journal: 1 entries not written, the next run tries again\n"
+        )
+        self.assertEqual(
+            json.loads(runs.call_args_list[0].kwargs["input"])["entries"], self.entries
+        )
+        self.assertEqual(
+            [(path, body) for path, _, body in self.requests[-2:]],
+            [
+                ("/api/snapshots/journal", notes.stdout),
+                ("/api/journal/settle", done.stdout),
+            ],
+        )
+        # When the journal does not arrive, the app keeps the entry and the next run settles it.
+        self.requests.clear()
+        runs.side_effect = [done, OSError()]
+        self.assertEqual(self.run_main(self.url, runs=runs)[0], 1)
+        self.assertFalse([p for p, _, _ in self.requests if "journal" in p])
 
     def test_refresh_makes_the_stack_each_time_and_old_stars_only(self):
         (self.file.parent / "web-url").write_text(f"{self.url}\n")

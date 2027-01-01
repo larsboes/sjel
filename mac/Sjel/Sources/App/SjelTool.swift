@@ -14,7 +14,7 @@ extension Notification.Name {
 enum SjelTool: String, Hashable, CaseIterable {
     case today
     case worldMap, graph
-    case trip, planner, plan, weekReview, tasks, calendarReview, week, hours, timeline, goals, board = "life", events, mail
+    case trip, planner, plan, weekReview, tasks, calendarReview, week, hours, timeline, goals, board = "life", journal, events, mail
     case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
     case projects, reading, appsInventory, homelab, services, atlas, techMap, agents
     /// Opens the Settings window.
@@ -107,6 +107,7 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .investments: page(.investments, .home)
         // The saved choice of screens has the older name.
         case .board: page(.board, .plan, name: "web-life")
+        case .journal: page(.journal, .plan)
         case .people: page(.people, .home)
         case .planner: page(.trips, .plan)
         case .graph: page(.explore, nil)
@@ -137,7 +138,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     var webArea: SjelWebArea? { if case .web(let area) = info.route { area } else { nil } }
 
     /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
-    private static let quiet: Set<SjelTool> = [.tasks, .week, .timeline, .board, .sonyHeadphones, .places, .documents, .projects, .homelab,
+    private static let quiet: Set<SjelTool> = [.tasks, .week, .timeline, .board, .journal, .sonyHeadphones, .places, .documents, .projects, .homelab,
                                                .services, .atlas, .techMap, .agents, .reading]
 
     var isShownByDefault: Bool { !Self.quiet.contains(self) }

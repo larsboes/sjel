@@ -91,7 +91,7 @@ Each kind has one home:
 | Projects and plans | A private repository, shown by the [web app](web/README.md#projects) | |
 | Content of the [atlas](web/README.md#atlas) | The private repository | |
 | Personal settings | `~/.config/sjel` ([private values](shell/README.md#private-values)) | |
-| Journal | The vault. It moves to the private repository | |
+| Journal | The vault, shown and edited in the [web app](web/README.md#journal). It moves to the private repository | |
 | Everything else, also personal documents | The vault | |
 
 To move another kind, the owner decides first. Then extend the backup, compare the tool's results before and after,
