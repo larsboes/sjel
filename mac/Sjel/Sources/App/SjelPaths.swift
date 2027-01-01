@@ -72,6 +72,8 @@ enum SjelPaths {
     static let mapScreen: SavedAnswer<HomelabMapScreen>? = homelabAnswer()
     /// Trips, places, films and events for the map. It never holds people.
     static let explore: SavedAnswer<ExploreSnapshot>? = homelabAnswer()
+    /// When the owner works and has time.
+    static let hours: SavedAnswer<PlanHours>? = homelabAnswer()
     private static func homelabAnswer<Answer: HomelabAnswer>() -> SavedAnswer<Answer>? {
         webApp.map { app in
             SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))

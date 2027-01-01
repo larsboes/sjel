@@ -12,7 +12,7 @@ struct PlanTasksPage: View {
     var body: some View {
         @Bindable var plan = plan
         TasksPage(plan.tasks, goals: plan.goals.records, hour: TodayClock.hour, chosen: $plan.chosenTask, note: { try vault.captureToInbox($0) },
-                  slots: { AnyView(SlotSheet($0, book: plan.tasks, hour: TodayClock.hour)) }, extra: notes)
+                  slots: { AnyView(SlotSheet($0, book: plan.tasks, hours: plan.hours, hour: TodayClock.hour)) }, extra: notes)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { PlanWeekPage() } label: { Label("Week Review", systemImage: "calendar.badge.checkmark") }.accessibilityIdentifier("sjel.tasks.week")
@@ -55,7 +55,7 @@ struct PlanGoalsPage: View {
     var body: some View {
         @Bindable var plan = plan
         GoalsPage(plan, hour: TodayClock.hour, chosen: $plan.chosenGoal, planned: planned,
-                  slots: { AnyView(SlotSheet($0, book: plan.tasks, hour: TodayClock.hour)) })
+                  slots: { AnyView(SlotSheet($0, book: plan.tasks, hours: plan.hours, hour: TodayClock.hour)) })
             .webPage(.life)
             .toolbarTitleDisplayMode(.inline)
             .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
@@ -90,7 +90,7 @@ struct PlanWeekPage: View {
     @State private var calendarEvents: [TodayFeed.Event]?
 
     var body: some View {
-        WeekReviewPage(tasks: plan.tasks, events: plan.events, goals: plan.goals.records, calendarEvents: calendarEvents, hour: TodayClock.hour)
+        WeekReviewPage(tasks: plan.tasks, events: plan.events, goals: plan.goals.records, calendarEvents: calendarEvents, hours: plan.hours, hour: TodayClock.hour)
             .toolbarTitleDisplayMode(.inline)
             .task { calendarEvents = DeviceCalendar.shared.events(days: 7) }
     }

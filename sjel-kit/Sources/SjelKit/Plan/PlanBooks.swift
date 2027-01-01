@@ -28,9 +28,12 @@ public final class PlanBooks {
     /// The Mac shows the copy of Apple Reminders over the task page. ⌘K opens it too.
     public var copiesReminders = false
     public let store: RecordStore?
+    /// When the owner works and has time.
+    public let hours: SavedAnswerModel<PlanHours>
 
-    public init(_ store: RecordStore?) {
+    public init(_ store: RecordStore?, hours: SavedAnswer<PlanHours>? = nil) {
         self.store = store
+        self.hours = SavedAnswerModel(hours)
         func book(_ kind: RecordKind) -> RecordBook { RecordBook(kind, store: store) }
         (tasks, events, goals, pins, outfits, items, places) = (book(.tasks), book(.events), book(.goals), book(.pins), book(.outfits), book(.items), book(.places))
     }

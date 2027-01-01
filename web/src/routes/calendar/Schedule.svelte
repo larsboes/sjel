@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import type { Hours } from '#lib/hours.js';
 	import { ZONE } from '#lib/overview-time.js';
 	import { localTime, longDay } from '#lib/trips/time.js';
 	import { Agenda } from './agenda.svelte.js';
@@ -8,7 +9,7 @@
 	import EventRow from './EventRow.svelte';
 	import WeekGrid from './WeekGrid.svelte';
 
-	let { start, days = 1 }: { start: string; days?: number } = $props();
+	let { start, days = 1, hours = [] }: { start: string; days?: number; hours?: Hours[] } = $props();
 	const agenda = new Agenda();
 	const wide = new MediaQuery('width >= 68rem', false);
 	let visible = $state<DocumentVisibilityState>();
@@ -25,7 +26,7 @@
 
 {#if agenda.schedule && (agenda.selected.length || !agenda.calendars.length)}
 	{#if wide.current && shown.length > 1}
-		<WeekGrid {agenda} />
+		<WeekGrid {agenda} {hours} />
 	{:else}
 		<div class={['days', { busy: agenda.busy }]} aria-busy={agenda.busy}>
 			{#each shown as day (day.date)}

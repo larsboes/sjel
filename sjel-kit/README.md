@@ -73,6 +73,8 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 [`Plan/`](Sources/SjelKit/Plan) holds the pages for tasks, events, goals and the week review, with their rules. Both apps show the same views.
 
 - **`RecordBook`** holds the records of one kind for a screen. Each change says what it did, and the bar offers **Undo**. **`PlanBooks`** holds one book for each kind.
+- **`PlanHours`** is when the owner works and has time, from the web app's [`/api/calendar/hours`](../web/README.md#hours) with a copy on the device. **`FreeTime`** looks only inside
+  it, for **Find Free Time** and the Week Review. A task of the job can go into the work hours instead. **Change My Hours** opens the page.
 - **`PlanCapture`** reads a day, a time, a reminder and a link from the words of a capture field. The owner sees the result as chips before saving.
 - **`EventPageReader`** loads an event page on the device, without cookies or scripts. It reads the schema.org data, else the title.
 - **`EventAdvice`** gives an open event a hint: Go, Maybe or Not, with its reasons. It uses fixed rules, on the device. `Points` holds the weights.

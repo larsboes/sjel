@@ -64,6 +64,7 @@
 	<nav class="segments" aria-label="View" data-sveltekit-reset="false">
 		<a aria-current={view === 'day' ? 'page' : undefined} href="/calendar?{asked}view=day">Day</a>
 		<a aria-current={view === 'week' ? 'page' : undefined} href="/calendar?{asked}view=week">Week</a>
+		<a href="/calendar/hours{date ? `?week=${date}` : ''}">Hours</a>
 		<a aria-current={view === 'timeline' ? 'page' : undefined} href="/calendar/timeline{date ? `?date=${date}` : ''}">Timeline</a>
 	</nav>
 </header>

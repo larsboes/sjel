@@ -97,6 +97,10 @@ export const records: Area = {
 		{
 			name: 'projects',
 			sql: `${recordTable('projects')} insert into record_owners values ('projects', 'app');`
+		},
+		{
+			name: 'hours',
+			sql: `${recordTable('hours')} insert into record_owners values ('hours', 'app');`
 		}
 	]
 };

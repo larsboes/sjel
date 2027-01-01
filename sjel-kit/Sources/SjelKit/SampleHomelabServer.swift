@@ -21,9 +21,18 @@ public final class SampleHomelabServer: Sendable {
             // The page of this checkout, when a test names it. Without it the app shows the native map.
             guard let file = ProcessInfo.processInfo.environment["SJEL_MAP_SCREEN"], let page = try? Data(contentsOf: URL(filePath: file)) else { return answer(Data(), 404) }
             return answer(page)
+        case "/api/calendar/hours": return answer(Self.hours())
         case "/api/decisions/answers": return answer(Data(#"{"answer":null}"#.utf8))
         default: return answer(Data(), 404)
         }
+    }
+
+    /// Work from 9 to 17 and free time in the evening, on each day.
+    public static func hours(now: Date = .now) -> Data {
+        data([
+            "schema": 1, "saved_at": (now.timeIntervalSince1970 * 1000).rounded(),
+            "days": (0..<28).map { ["date": PlanDate.text(day: Calendar.current.date(byAdding: .day, value: $0, to: now)!), "work": [[540, 1020]], "free": [[1080, 1320]]] as [String: Any] }
+        ])
     }
 
     public static func projects(now: Date = .now) -> Data {

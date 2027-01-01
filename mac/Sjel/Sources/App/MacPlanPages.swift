@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 enum MacPlan {
     static let books: PlanBooks = {
-        let books = PlanBooks(SjelPaths.records)
+        let books = PlanBooks(SjelPaths.records, hours: SjelPaths.hours)
         books.copiesReminders = UserDefaults.standard.bool(forKey: SjelRestart.copiesReminders)
         return books
     }()
@@ -32,7 +32,7 @@ struct MacTasksPage: View {
     var body: some View {
         @Bindable var books = books
         TasksPage(books.tasks, goals: books.goals.records, hour: MacPlan.hour, chosen: $books.chosenTask, note: MacPlan.note,
-                  slots: { AnyView(SlotSheet($0, book: books.tasks, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
+                  slots: { AnyView(SlotSheet($0, book: books.tasks, hours: books.hours, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
             .toolbar {
                 Button("Copy Reminders…", systemImage: "square.and.arrow.down") { books.copiesReminders = true }
                     .help("Copy lists of Apple Reminders into the tasks, once")
@@ -68,7 +68,7 @@ struct MacGoalsPage: View {
     var body: some View {
         @Bindable var books = books
         GoalsPage(books, hour: MacPlan.hour, chosen: $books.chosenGoal, planned: planned,
-                  slots: { AnyView(SlotSheet($0, book: books.tasks, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
+                  slots: { AnyView(SlotSheet($0, book: books.tasks, hours: books.hours, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
             .onReceive(NotificationCenter.default.publisher(for: DeviceCalendar.changed)) { _ in readCalendar() }
             .task { readCalendar() }
     }
@@ -82,7 +82,7 @@ struct MacWeekPage: View {
     private let books = MacPlan.books
 
     var body: some View {
-        WeekReviewPage(tasks: books.tasks, events: books.events, goals: books.goals.records, calendarEvents: calendarEvents, hour: MacPlan.hour,
+        WeekReviewPage(tasks: books.tasks, events: books.events, goals: books.goals.records, calendarEvents: calendarEvents, hours: books.hours, hour: MacPlan.hour,
                        extra: AnyView(Section("This Mac") { Button("Open Weekly Sweep", systemImage: "sparkles.rectangle.stack", action: openSweep) }))
             .task { await books.goals.open() }
             .task { calendarEvents = DeviceCalendar.shared.events(days: 7) }

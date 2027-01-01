@@ -6,6 +6,7 @@ import { isPictureId } from '../life/pictures.js';
 import { hashOf } from './import.js';
 import { readTrip } from '../trips/service.js';
 import { ZONE } from '#lib/overview-time.js';
+import { parseRanges, rangeText } from '#lib/hours.js';
 import { localTime } from '#lib/trips/time.js';
 
 const refuse = (status: number, message: string): never => {
@@ -20,7 +21,7 @@ const LONGEST_VALUE = 500;
 const LONGEST_NAME = 200;
 export const LONGEST_TEXT = 200_000;
 /** Types whose stored value is a list. */
-const LISTS = new Set<Field['type']>(['words', 'list', 'point', 'records', 'links', 'days']);
+const LISTS = new Set<Field['type']>(['words', 'list', 'point', 'records', 'links', 'days', 'ranges']);
 const isDay = (text: string) => {
 	const date = new Date(`${text}T00:00:00Z`);
 	return /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
@@ -58,6 +59,10 @@ function check(field: Field, value: unknown, stored: unknown, recordName: string
 		const days = [...new Set(value.map((v) => v.trim()).filter(Boolean))].sort().reverse();
 		if (!days.every(isDay)) return refuse(422, `${label} must be a list of dates.`);
 		return days.length ? days : undefined;
+	}
+	if (type === 'ranges') {
+		const ranges = parseRanges(value) ?? refuse(422, `${label} must be a list of times, such as 09:00-17:00.`);
+		return ranges.length ? ranges.map(rangeText) : undefined;
 	}
 	if (typeof value !== 'string') return refuse(422, `${label} must be a text.`);
 	const text = value.trim();
@@ -195,6 +200,15 @@ function checkFocus(db: Database): void {
 	if (n > MOST_IN_FOCUS) refuse(409, `Only ${MOST_IN_FOCUS} goals can be in focus. Choose one that waits. Nothing was saved.`);
 }
 
+/** One record for each weekday and each date, so there is one answer for a day. Two devices can write at the same time. */
+function checkHours(db: Database): void {
+	const rows = db
+		.query<{ n: number; weekday: string | null; date: string | null }, []>("select count(*) as n, fields ->> 'weekday' as weekday, fields ->> 'date' as date from hours group by 2, 3")
+		.all();
+	if (rows.some(({ weekday, date }) => !weekday === !date)) refuse(422, 'Hours belong to a weekday or to one date.');
+	if (rows.some(({ n }) => n > 1)) refuse(409, STALE);
+}
+
 /** The row with the new values. Fields that `values` does not name stay as they are. */
 function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, unknown>): Row {
 	const fields = JSON.parse(row.fields) as Fields;
@@ -315,6 +329,7 @@ export function changeRecords(db: Database, kind: RecordKind, login: string, edi
 						write(db, { kind: 'tasks', login, batch }, task.row, { ...task.next, hash: revisionOf(task.next) });
 			}
 			if (kind === 'goals') checkFocus(db);
+			if (kind === 'hours') checkHours(db);
 			return { batch: changed ? batch : '', changed };
 		})
 		.immediate();
@@ -349,7 +364,42 @@ export function createRecord(db: Database, kind: RecordKind, login: string, { id
 			const batch = crypto.randomUUID();
 			write(db, { kind, login, batch }, null, row);
 			if (kind === 'goals') checkFocus(db);
+			if (kind === 'hours') checkHours(db);
 			return { batch, id, revision: row.hash };
+		})
+		.immediate();
+}
+
+/** `revision: null` means that the sender saw no record for this day. Without `parts` the day goes back to its usual ones. */
+export type HoursEdit = { weekday?: string; date?: string; revision: string | null; parts: { work: string[]; free: string[] } | null };
+
+/** Sets some days, all or none, as one change. So Monday can go to the whole week and come back with one undo. */
+export function saveHours(db: Database, login: string, edits: HoursEdit[]): { batch: string; changed: number } {
+	return db
+		.transaction(() => {
+			checkOwner(db, 'hours');
+			const batch = crypto.randomUUID();
+			let changed = 0;
+			for (const { weekday = '', date = '', revision, parts } of edits) {
+				const before = db
+					.query<Row, [string, string]>("select * from hours where coalesce(fields ->> 'weekday', '') = ? and coalesce(fields ->> 'date', '') = ?")
+					.get(weekday, date);
+				if ((before?.hash ?? null) !== revision) refuse(409, STALE);
+				if (!parts) {
+					if (!before) continue;
+					write(db, { kind: 'hours', login, batch }, before, null);
+					changed++;
+					continue;
+				}
+				const id = before?.id ?? crypto.randomUUID();
+				const blank = { id, source: `app:${id}`, name: weekday || date, fields: '{}', text: '', links: '[]', extra: '{}', hash: '', imported_at: new Date().toISOString() };
+				const next = apply(db, 'hours', before ?? blank, { weekday, date, ...parts });
+				if (next === before) continue;
+				write(db, { kind: 'hours', login, batch }, before, { ...next, hash: revisionOf(next) });
+				changed++;
+			}
+			checkHours(db);
+			return { batch: changed ? batch : '', changed };
 		})
 		.immediate();
 }

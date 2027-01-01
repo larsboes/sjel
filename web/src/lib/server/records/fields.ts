@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
@@ -28,6 +28,8 @@ export type FieldType =
 	| 'moment'
 	/** Several dates, the newest first. */
 	| 'days'
+	/** Parts of a day, such as `09:00-17:00`, in order and without an overlap. The last one can end at `24:00`. */
+	| 'ranges'
 	| 'address'
 	/** `50.7, 7.1`, stored as a list of two numbers. */
 	| 'point'
@@ -191,6 +193,13 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		repository: { label: 'Repository', type: 'text' },
 		links: { label: 'Belongs to', type: 'links' },
 		summary
+	},
+	/** When I work and when I have time. One record for a weekday, or for one date that differs. `#lib/hours` reads them. */
+	hours: {
+		weekday: { label: 'Every', type: 'choice', choices: ['', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] },
+		date: { label: 'Only on', type: 'date' },
+		work: { label: 'Work', type: 'ranges' },
+		free: { label: 'Free', type: 'ranges' }
 	}
 };
 /** More goals than this are a list, not a focus. */

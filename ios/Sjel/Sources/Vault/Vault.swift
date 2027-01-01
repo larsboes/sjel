@@ -45,6 +45,18 @@ final class Vault {
         }
     }()
 
+    /// When the owner works and has time, with its copy on this iPhone.
+    nonisolated static let hours: SavedAnswer<PlanHours>? = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+            return SavedAnswer(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: "sjel-ui-hours"), send: SampleHomelabServer().send)
+        }
+        #endif
+        return webApp.map { app in
+            SavedAnswer(server: app, folder: .applicationSupportDirectory.appending(path: "Homelab/\(app.host() ?? "app")-\(app.port ?? 443)"))
+        }
+    }()
+
     private static func gearModel(_ root: URL?) -> GearModel { GearModel(records, read: gearReader(root)) }
 
     /// Without the vault, the items have no pictures.

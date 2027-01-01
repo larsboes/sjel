@@ -14,7 +14,7 @@ extension Notification.Name {
 enum SjelTool: String, Hashable, CaseIterable {
     case today
     case worldMap, graph
-    case trip, planner, plan, weekReview, tasks, calendarReview, week, timeline, goals, board = "life", events, mail
+    case trip, planner, plan, weekReview, tasks, calendarReview, week, hours, timeline, goals, board = "life", events, mail
     case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
     case projects, appsInventory, homelab, services, atlas, techMap, agents
     /// Opens the Settings window.
@@ -102,6 +102,7 @@ enum SjelTool: String, Hashable, CaseIterable {
                          palette: .init(subtitle: "Prompt drift and skills per coding agent"))
         case .week: page(.calendar, .plan)
         case .timeline: page(.timeline, .plan)
+        case .hours: page(.hours, .plan)
         case .tasks: page(.tasks, .plan)
         case .investments: page(.investments, .home)
         // The saved choice of screens has the older name.
@@ -156,7 +157,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     /// comes first. Apps & Security contributes one tab per section, so the window shows one tab bar.
     static let rowTabs: [SjelTool: [SjelRowTab]] = [
         .plan: [SjelRowTab(title: "Tasks", tool: .plan), SjelRowTab(title: "Week Review", tool: .weekReview), SjelRowTab(title: "All Tasks", tool: .tasks)],
-        .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week), SjelRowTab(title: "Timeline", tool: .timeline)],
+        .calendarReview: [SjelRowTab(title: "Review", tool: .calendarReview), SjelRowTab(title: "Week", tool: .week), SjelRowTab(title: "Hours", tool: .hours), SjelRowTab(title: "Timeline", tool: .timeline)],
         // Finance has an Investments tab of its own below this switch.
         .finance: [SjelRowTab(title: "Finance", tool: .finance), SjelRowTab(title: "Portfolio", tool: .investments)],
         .trip: [SjelRowTab(title: "Travel", tool: .trip), SjelRowTab(title: "Planner", tool: .planner), SjelRowTab(title: "Places", tool: .places)],

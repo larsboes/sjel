@@ -164,6 +164,6 @@ final class AppNavigatorTests: XCTestCase {
             XCTAssertTrue(SearchPlace.all.contains { $0.place.page == .library(screen.page) }, screen.title)
         }
         let areas = LibraryScreen.all.compactMap { if case .web(let area) = $0.page { area } else { nil } }
-        XCTAssertEqual(Set(SjelWebArea.allCases).subtracting(areas), [.places, .world, .timeline], "Places is native and leads to its web page. The map is a tab. The timeline is a view of the calendar page.")
+        XCTAssertEqual(Set(SjelWebArea.allCases).subtracting(areas), [.places, .world, .timeline, .hours], "Places is native and leads to its web page. The map is a tab. The timeline and the hours are views of the calendar page.")
     }
 }

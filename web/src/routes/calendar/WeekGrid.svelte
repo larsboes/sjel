@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { hoursOn, type Hours } from '#lib/hours.js';
 	import { ZONE } from '#lib/overview-time.js';
 	import { dayOfMonth, localTime, longDay, weekday } from '#lib/trips/time.js';
 	import type { Agenda } from './agenda.svelte.js';
 	import { blocks, DAY, hoursOf, minutes } from './week.js';
 
 	/** A week with a column for each day. Only the browser draws it, because the positions are styles of single elements. */
-	let { agenda }: { agenda: Agenda } = $props();
+	let { agenda, hours: own }: { agenda: Agenda; hours: Hours[] } = $props();
 	const days = $derived(
 		(agenda.schedule?.days ?? []).map((day) => {
 			const events = agenda.events(day);
-			return { date: day.date, whole: events.filter((e) => e.allDay), blocks: blocks(events, day.date) };
+			return { date: day.date, work: hoursOn(own, day.date).work, whole: events.filter((e) => e.allDay), blocks: blocks(events, day.date) };
 		})
 	);
 	const hours = $derived(hoursOf(days.flatMap((day) => day.blocks)));
@@ -39,6 +40,10 @@
 				{/each}
 			</ul>
 			<ul class="timed" role="list">
+				{#each day.work as [from, until] (from)}
+					{const [top, end] = $derived([Math.max(from, hours.first * 60), Math.min(until, hours.last * 60)])}
+					{#if end > top}<li class="work" style:top={share(top)} style:height={`${((end - top) / span) * 100}%`}><span class="visually-hidden">Work</span></li>{/if}
+				{/each}
 				{#each day.blocks as { event, from, until, lane, lanes }, n (n)}
 					{const [begin, end] = $derived(lanes > 1 ? event.when.split(' – ') : [event.when])}
 					<li
@@ -159,6 +164,12 @@
 	.timed li {
 		position: absolute;
 		padding: 0.0625rem 0.125rem;
+	}
+	/* Work hours are the ground behind the events. */
+	.timed .work {
+		inset-inline: 0;
+		background: var(--fill);
+		pointer-events: none;
 	}
 	.timed div {
 		height: 100%;

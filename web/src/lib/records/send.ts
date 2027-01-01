@@ -1,5 +1,5 @@
 /** Sends one change. The answer is the result or a sentence for the owner. */
-export async function send<T>(method: 'PATCH' | 'POST' | 'DELETE', path: string, body: unknown): Promise<{ done: T } | { problem: string; stale: boolean }> {
+export async function send<T>(method: 'PATCH' | 'POST' | 'PUT' | 'DELETE', path: string, body: unknown): Promise<{ done: T } | { problem: string; stale: boolean }> {
 	try {
 		const response = await fetch(path, {
 			method,

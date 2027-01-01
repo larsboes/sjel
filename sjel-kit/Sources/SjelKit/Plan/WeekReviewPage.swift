@@ -7,17 +7,18 @@ public struct WeekReviewPage: View {
     let events: RecordBook
     let goals: [SharedRecord]
     let calendarEvents: [TodayFeed.Event]?
+    let hours: SavedAnswerModel<PlanHours>?
     let hour: Int
     /// The other parts of the review that only one app has.
     let extra: AnyView?
 
-    public init(tasks: RecordBook, events: RecordBook, goals: [SharedRecord] = [], calendarEvents: [TodayFeed.Event]?, hour: Int, extra: AnyView? = nil) {
-        (self.tasks, self.events, self.goals, self.calendarEvents, self.hour, self.extra) = (tasks, events, goals, calendarEvents, hour, extra)
+    public init(tasks: RecordBook, events: RecordBook, goals: [SharedRecord] = [], calendarEvents: [TodayFeed.Event]?, hours: SavedAnswerModel<PlanHours>? = nil, hour: Int, extra: AnyView? = nil) {
+        (self.tasks, self.events, self.goals, self.calendarEvents, self.hours, self.hour, self.extra) = (tasks, events, goals, calendarEvents, hours, hour, extra)
     }
 
     public var body: some View {
         let now = Date.now
-        let review = WeekReview(tasks: tasks.records, events: events.records, calendarEvents: calendarEvents ?? [], now: now)
+        let review = WeekReview(tasks: tasks.records, events: events.records, calendarEvents: calendarEvents ?? [], hours: hours?.answer, now: now)
         SjelForm(hour: hour) {
             Section { headline(review) }
             let focus = LifeGoals(goals, tasks: tasks.records, now: now).focus
@@ -65,7 +66,7 @@ public struct WeekReviewPage: View {
                 }
             }
             if let extra { extra }
-            if calendarEvents != nil { Section("Free time, 7 days") { free(review) } }
+            if calendarEvents != nil { Section("Free time, 7 days") { free(review); EditHoursLink(hours: hours) } }
             if !review.done.isEmpty { Section("Done this week") { ForEach(review.done) { text($0.title, $0.closedOn.map { PlanDate.label($0, now: now) } ?? "") } } }
         }
         .buttonStyle(.borderless)
@@ -76,6 +77,8 @@ public struct WeekReviewPage: View {
             async let two: Void = events.open()
             _ = await (one, two)
         }
+        // The Hours page can have changed them.
+        .onAppear { Task { await hours?.refresh() } }
         .refreshable {
             await tasks.refresh()
             await events.refresh()

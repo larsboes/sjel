@@ -1,6 +1,6 @@
 import { RequestError } from '../body.js';
-import { anything, filled, list, object, optional, record, ShapeError, text, type Shape } from '../shape.js';
-import type { Edit } from './edit.js';
+import { anything, filled, list, nullable, object, optional, record, ShapeError, text, type Shape } from '../shape.js';
+import type { Edit, HoursEdit } from './edit.js';
 import { isKind, type RecordKind } from './fields.js';
 
 export const MAX_EDIT_BYTES = 1024 * 1024;
@@ -33,6 +33,19 @@ const edit = {
 export const parseEdit = checked(object(edit));
 const edits = checked(object({ edits: list(object({ id: filled, ...edit })) }));
 export const parseEdits = (value: unknown): Edit[] => edits(value).edits;
+const hours = checked(
+	object({
+		days: list(
+			object({
+				weekday: optional(text, ''),
+				date: optional(text, ''),
+				revision: nullable(filled),
+				parts: nullable(object({ work: list(filled), free: list(filled) }))
+			})
+		)
+	})
+);
+export const parseHours = (value: unknown): HoursEdit[] => hours(value).days;
 export const parseDelete = checked(object({ revision: filled }));
 
 const undo = checked(object({ batch: filled }));

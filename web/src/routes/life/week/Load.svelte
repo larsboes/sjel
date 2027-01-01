@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { formatDay } from '#lib/finance-format.js';
 	import { capacity } from '#lib/life/capacity.js';
+	import type { Hours } from '#lib/hours.js';
 	import type { Saved } from '#lib/life/saved.svelte.js';
 	import { formatClock } from '#lib/overview-time.js';
 	import type { CardOf } from '#lib/server/life/cards.js';
@@ -11,14 +12,14 @@
 	import Tasks from './Tasks.svelte';
 
 	/** `active`: the calendar is read while the card is on the screen, and never stored. */
-	let { card, saved, active }: { card: CardOf<'week'>; saved: Saved; active: boolean } = $props();
+	let { card, saved, active, hours }: { card: CardOf<'week'>; saved: Saved; active: boolean; hours: Hours[] } = $props();
 	const agenda = new Agenda();
 	$effect(() => {
 		const { today } = card;
 		if (active) return untrack(() => agenda.watch(today, 7, true));
 	});
 	const time = (minutes: number) => formatDuration(minutes * 60_000);
-	const days = $derived(!agenda.busy && !agenda.oldFrom ? capacity(agenda.schedule, card.today, agenda.checked, card.load) : null);
+	const days = $derived(!agenda.busy && !agenda.oldFrom ? capacity(agenda.schedule, card.today, agenda.checked, card.load, hours) : null);
 	const total = $derived(days?.at(-1));
 	const gap = $derived(days?.find(({ short }) => short > 0));
 	const planned = $derived(card.load.reduce((sum, { minutes }) => sum + (minutes ?? 0), 0));
@@ -43,7 +44,7 @@
 				<li>{shortDay(date)} · {time(planned)} due · {time(available)} free{short ? ` · ${time(short)} short` : ''}</li>
 			{/each}
 		</ul>
-		<p class="small muted">Added up through each day, with overdue work. Free time counts gaps of 30 minutes or more from 08:00 to 21:00 in Berlin. Timed events of all calendars have a buffer of ten minutes. All-day events leave the day open.</p>
+		<p class="small muted">Added up through each day, with overdue work. Free time counts gaps of 30 minutes or more in your <a href="/calendar/hours">free hours</a>. Timed events of all calendars have a buffer of ten minutes. All-day events leave the day open.</p>
 	</details>
 {/if}
 {#if card.later.length}

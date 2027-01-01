@@ -165,7 +165,7 @@
 					<div class="content">
 						{#if card.id === 'done'}<Changes since={card.since} entries={card.finished} finished />
 						{:else if card.id === 'late'}<Tasks tasks={card.tasks} projects={card.projects} {saved} />
-						{:else if card.id === 'week'}<Load {card} {saved} active={id === current} />
+						{:else if card.id === 'week'}<Load {card} {saved} hours={data.hours} active={id === current} />
 						{:else if card.id === 'goals'}<Goals {card} {saved} />
 						{:else if card.id === 'projects'}<Projects projects={card.stuck} {saved} />
 						{:else if card.id === 'ideas'}<Ideas ideas={card.ideas} {saved} />

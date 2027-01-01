@@ -1,12 +1,12 @@
 // Generated from web/src/lib/server/records/fields.ts by swift.ts beside it. Do not edit.
 
 /// The kinds that have one format in the web app. `web/README.md#records` owns the format and the API.
-public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects }
+public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects, hours }
 
 /// One field that the owner can change.
 public struct RecordField: Sendable, Hashable, Identifiable {
     /// What the web app accepts. `check` in `edit.ts` has the rules.
-    public enum Kind: String, Sendable { case address, choice, date, days, links, list, long, moment, number, offset, picture, point, record, records, shelf, text, time, whole, word, words, year }
+    public enum Kind: String, Sendable { case address, choice, date, days, links, list, long, moment, number, offset, picture, point, ranges, record, records, shelf, text, time, whole, word, words, year }
 
     public let name, label: String
     public let kind: Kind
@@ -156,6 +156,12 @@ extension RecordKind {
             RecordField("repository", "Repository", .text),
             RecordField("links", "Belongs to", .links),
             RecordField("summary", "Summary", .long),
+        ],
+        .hours: [
+            RecordField("weekday", "Every", .choice, choices: ["", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
+            RecordField("date", "Only on", .date),
+            RecordField("work", "Work", .ranges),
+            RecordField("free", "Free", .ranges),
         ]
     ]
 }

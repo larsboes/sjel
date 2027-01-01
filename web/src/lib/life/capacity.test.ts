@@ -14,6 +14,9 @@ test('free time counts overlaps once, carries overdue work and refuses partial c
 	const days = capacity(schedule, today, now, tasks)!;
 	expect(days[0]).toMatchObject({ free: 575, planned: 600, short: 25, missing: 0 });
 	expect(days[1]).toMatchObject({ free: 780, short: 0, missing: 1 });
+	// Work in the morning, free only from 11:00 to 13:00 and in the last hour of the day.
+	const own = { id: 'x', revision: 'r', weekday: '', date: today, work: [[540, 660]] as [number, number][], free: [[660, 780], [1380, 1440]] as [number, number][] };
+	expect(capacity(schedule, today, now, tasks, [own])![0]).toMatchObject({ free: 45 + 60 });
 	expect(capacity({ ...schedule, calendars: [{ ...calendar, available: false }] }, today, now, tasks)).toBeNull();
 	expect(capacity({ ...schedule, days: schedule.days.slice(1) }, today, now, tasks)).toBeNull();
 });

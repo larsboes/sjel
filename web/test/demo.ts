@@ -13,7 +13,7 @@ import { SnapshotStore } from '../src/lib/server/overview/snapshots.js';
 import { own, planned, sample as financeSample } from './finance-sample.js';
 import type { SnapshotName } from '../src/lib/server/overview/schemas.js';
 import { importBundle, parseBundle } from '../src/lib/server/records/import.js';
-import { createRecord } from '../src/lib/server/records/edit.js';
+import { createRecord, saveHours } from '../src/lib/server/records/edit.js';
 import { sizeFor, tidy, type Placed } from '../src/lib/life/layout.js';
 import { storePicture as storeGearPicture } from '../src/lib/server/gear/pictures.js';
 import { storePicture, storeSmall } from '../src/lib/server/life/pictures.js';
@@ -289,6 +289,12 @@ step(0, 0, 'Book the first two huts');
 step(1, 0, 'Choose the week', 'done');
 step(2, 1, 'Measure the wall for the shelf');
 createRecord(db, 'tasks', 'demo', { id: idOf(6, 3), name: 'A shelf that folds away', values: { status: 'idea', summary: 'Seen in an invented shop.' }, text: '' });
+const workday = { work: ['09:00-12:30', '13:00-17:00'], free: ['18:00-21:30'] };
+saveHours(db, 'demo', [
+	...['mon', 'tue', 'wed', 'thu'].map((weekday) => ({ weekday, revision: null, parts: workday })),
+	{ weekday: 'fri', revision: null, parts: { work: ['09:00-14:00'], free: ['15:00-20:00'] } },
+	{ date: addDays(today, 1), revision: null, parts: { work: [], free: ['10:00-22:00'] } }
+]);
 // For the weekly review: work with and without a time, and a project without a next step.
 createRecord(db, 'tasks', 'demo', { id: idOf(6, 4), name: 'Oil the garden gate', values: { due: addDays(today, 4), minutes: '45' }, text: '' });
 createRecord(db, 'tasks', 'demo', { id: idOf(6, 5), name: 'Write to the invented boat club', values: { due: addDays(today, 5) }, text: '' });

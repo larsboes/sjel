@@ -208,7 +208,7 @@ The code is in [src/routes](src/routes/+page.svelte).
 
 ### Timeline
 
-`/calendar/timeline` is the third view of the calendar: one lane each for events, trips, tasks with a due date and homelab jobs, over 3 days to a quarter.
+`/calendar/timeline` is a view of the calendar: one lane each for events, trips, tasks with a due date and homelab jobs, over 3 days to a quarter.
 `date` is the first day and `days` is 3, 14, 42 or 91. An address without a date opens at today.
 
 - **Move:** scroll, or use the buttons above. With the focus on the timeline, the arrow keys move by a day, or by a week in the quarter, Page Up and Page Down by a screen,
@@ -222,6 +222,20 @@ The code is in [src/routes](src/routes/+page.svelte).
 - **Unknown:** hatched days have no answer from their source, and the note beside the lane says why. They are never shown as free.
 - **Calendar:** the page asks `/api/calendar` for each week in sight, two at a time, and again after five minutes ([horizon.svelte.ts](src/routes/calendar/timeline/horizon.svelte.ts)).
 - **Narrow screen:** a list by day. It joins the days without an entry and shows only jobs that failed or were missed.
+
+### Hours
+
+`/calendar/hours` holds when the owner works and when they have time. Everything that looks for free time uses it: the weekly review here, and
+**Find Free Time** and the Week Review in the apps.
+
+- **Usual week and one date:** a weekday has its usual hours. A date can have its own, such as a day off, and **Back to usual** removes them.
+- **Edit:** draw Work, Free or Clear on a day in steps of 30 minutes, or open the day for exact times. A day can be copied to the others. Each change has one undo.
+- **Without a record** a day has no work and is free as `USUAL` in [hours.ts](src/lib/hours.ts) says. That file has the one rule for all views.
+- **Work wins:** free time never lies in work hours. Work hours do not block the calendar, and the week view shows them behind the events.
+- **Records:** kind `hours`, one for each weekday or date.
+
+`GET /api/calendar/hours` gives the hours of the next 28 days in minutes after midnight, so the apps need no rule of their own.
+`PUT` with `days` changes several at once. Each one has `weekday` or `date`, the `revision` that the page saw, and `parts`, or null for the usual ones.
 
 ### Today on the iPhone
 
@@ -778,6 +792,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | Life | More Screens | Native | Goals with the board and the year in one place. Native has the goals and the look back |
 | Board | More Screens | Goals → Board | A free canvas of pictures (Svelte Flow) |
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
+| [Hours](#hours) | In Calendar, Week Review | Calendar → Hours | Drawing times on a week is still a trial |
 | [Timeline](#timeline) | In Calendar | Calendar → Timeline | Four sources on one scale. The same page is a list on a phone |
 | Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
@@ -836,7 +851,7 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places, people, tasks, goals, pins, events, outfits and projects have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals, pins, events, outfits, projects and hours have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
 A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
 The Swift apps get the same table: after a change, run `bun src/lib/server/records/swift.ts`. A test compares both.
@@ -1003,7 +1018,7 @@ A card without content does not appear. The last card always does.
 - **Mark reviewed** saves a checkpoint per login, also without changes. Undo restores the previous one. New changes stop it until the page shows them.
 - **Sources:** each card names its sources with a link and the time of their data. One that is old, missing or not readable says so.
 - **No stored copy:** [cards.ts](src/lib/server/life/cards.ts) builds the cards for each request, in a few milliseconds. A copy would only be older.
-- **Free time** comes from the calendar when its card opens, and is never stored. It uses the native rules, waits for all calendars and includes overdue work.
+- **Free time** comes from the calendar when its card opens, and is never stored. It lies inside the [hours](#hours) of the owner, leaves the same pauses as the apps, waits for all calendars and includes overdue work.
 - **Films:** link a dated task to a film with **Film deadline** in Explore. The shoot month never sets a deadline.
 - **No amounts:** they stay in Investments.
 

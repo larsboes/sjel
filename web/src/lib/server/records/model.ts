@@ -21,7 +21,8 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		circle: { title: 'Circle', summary: 'A company, interest or skill that people share.' },
 		goal: { title: 'Goal', summary: 'Something that I want.', records: 'goals' },
 		pin: { title: 'Pin', summary: 'A picture, line or link on the board.', records: 'pins' },
-		task: { title: 'Task', summary: 'Something to do, or an idea.', records: 'tasks' }
+		task: { title: 'Task', summary: 'Something to do, or an idea.', records: 'tasks' },
+		hours: { title: 'Hours', summary: 'When I work and when I have time, for a weekday or one date.', records: 'hours' }
 	},
 	Finance: {
 		funding: { title: 'Goal funding', summary: 'Open goals with a funding target. The amounts stay out of Explore.' },

@@ -18,5 +18,5 @@
 <svelte:head><title>Calendar · Sjel</title></svelte:head>
 
 <CalendarHead {view} date={selected} {selected} {range} step={view} action="/calendar" keep={['view', view]} moves={[link(addDays(selected, -days)), link(data.today), link(addDays(selected, days))]} />
-<Schedule {start} {days} />
+<Schedule {start} {days} hours={data.hours} />
 <p class="muted small">Berlin time. Change the events in <a href="https://calendar.google.com/calendar/" rel="noreferrer">Google Calendar</a>.</p>

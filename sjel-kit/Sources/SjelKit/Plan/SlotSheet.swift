@@ -11,26 +11,35 @@ public struct SlotSheet: View {
     @State private var calendars: [CalendarOption] = []
     @State private var problem: String?
     @State private var knowsAccess = false
+    @State private var part = PlanHours.Part.free
     let task: PlanTask
     let book: RecordBook
+    let hours: SavedAnswerModel<PlanHours>
     let hour: Int
 
-    public init(_ task: PlanTask, book: RecordBook, hour: Int) {
-        (self.task, self.book, self.hour) = (task, book, hour)
+    public init(_ task: PlanTask, book: RecordBook, hours: SavedAnswerModel<PlanHours>, hour: Int) {
+        (self.task, self.book, self.hours, self.hour) = (task, book, hours, hour)
         _minutes = State(initialValue: task.minutes ?? 30)
     }
 
     public var body: some View {
-        let slots = events.map { FreeTime().offers($0, minutes: minutes, now: .now, limit: 8) }
+        let slots = events.map { FreeTime(hours.answer, part: part).offers($0, minutes: minutes, now: .now, limit: 8) }
         NavigationStack {
             SjelForm(hour: hour) {
                 Section {
                     Text(task.title).font(.title3.weight(.semibold))
                     Stepper("Takes \(sjelDuration(minutes))", value: $minutes, in: 5...480, step: minutes < 60 ? 5 : 15)
+                    if hours.answer?.knowsWork == true {
+                        Picker("When", selection: $part) {
+                            Text("Free time").tag(PlanHours.Part.free)
+                            Text("Work hours").tag(PlanHours.Part.work)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
                 }
                 if let slots {
-                    Section("Free") {
-                        if slots.isEmpty { Text("No free time of this length in the next 7 days").foregroundStyle(SjelText.secondary) }
+                    Section("Open times") {
+                        if slots.isEmpty { Text("Nothing of this length is open in the next 7 days").foregroundStyle(SjelText.secondary) }
                         ForEach(slots, id: \.self) { slot in
                             Button { chosen = slot } label: {
                                 HStack {
@@ -46,6 +55,7 @@ public struct SlotSheet: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(chosen == slot ? .isSelected : [])
                         }
+                        EditHoursLink(hours: hours) { dismiss() }
                     }
                     if !calendars.isEmpty {
                         Section {
@@ -71,7 +81,10 @@ public struct SlotSheet: View {
         .frame(minWidth: 440, minHeight: 560)
         #endif
         .task { load() }
+        .task { await hours.refreshIfOld() }
         .onChange(of: minutes) { chosen = nil }
+        .onChange(of: part) { chosen = nil }
+        .onChange(of: hours.answer) { chosen = nil }
     }
 
     private func load() {

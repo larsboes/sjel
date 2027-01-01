@@ -52,7 +52,7 @@ import WebKit
 
     @Test(arguments: [
         ("finance", .finance), ("finance/taxes", .finance), ("finance/investments", .investments), ("gear/wishlist/decide", .wishlist), ("gear/a", nil),
-        ("calendar", .calendar), ("calendar/timeline", .timeline), ("explore", .explore), ("explore/map", .world), ("life/goals/a", .life), ("life/board", .board), ("tools/packages/npm/a", .packages), ("mapper", nil), ("", nil)
+        ("calendar", .calendar), ("calendar/timeline", .timeline), ("calendar/hours", .hours), ("explore", .explore), ("explore/map", .world), ("life/goals/a", .life), ("life/board", .board), ("tools/packages/npm/a", .packages), ("mapper", nil), ("", nil)
     ] as [(String, SjelWebArea?)])
     func aPageBelongsToItsClosestArea(path: String, area: SjelWebArea?) {
         #expect(SjelWebArea.of(path.split(separator: "/").map(String.init)) == area)

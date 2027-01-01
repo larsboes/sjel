@@ -73,6 +73,7 @@ private let server = URL(string: "https://sjel.example")!
     private let folder = URL.temporaryDirectory.appending(path: "every-\(UUID().uuidString)")
 
     @Test func projects() async throws { try await check(HomelabProjects.self, example("projects")) }
+    @Test func hours() async throws { try await check(PlanHours.self, SampleHomelabServer.hours()) }
     @Test func trip() async throws { try await check(TripCopy.self, Self.trip) }
     @Test func today() async throws { try await check(TodayFeed.self, TodayFeed.encoder.encode(TodayFeed(savedAt: Date(timeIntervalSince1970: 1_893_484_800)))) }
 

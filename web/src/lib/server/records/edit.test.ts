@@ -6,7 +6,7 @@ import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
 import { changePacking, changeTrip, createTrip, readTrip, tripsWithPlace } from '../trips/service.js';
 import { trips } from '../trips/migrations.js';
-import { changeRecords, createRecord, deleteRecord, undoChange, type Edit } from './edit.js';
+import { changeRecords, createRecord, deleteRecord, saveHours, undoChange, type Edit } from './edit.js';
 import { isNoteKind, KINDS, type RecordKind } from './fields.js';
 import { importBundle, parseBundle } from './import.js';
 import { records } from './migrations.js';
@@ -45,7 +45,8 @@ const change = (kind: RecordKind, id: string, edit: Omit<Edit, 'id' | 'revision'
 const remove = (kind: RecordKind, id: string) => deleteRecord(db, kind, ME, id, readShared(db, kind, id)!.revision);
 
 test('a new record can be sent twice, changed, deleted and brought back', () => {
-	for (const kind of KINDS) {
+	// Hours need a day, so they have a test of their own.
+	for (const kind of KINDS.filter((k) => k !== 'hours')) {
 		const field = kind === 'goals' || kind === 'pins' ? 'why' : 'summary';
 		const before = readAllShared(db, kind);
 		const first = add(kind, 'Lighthouse', { [field]: 'Tall' }, ID, 'Bright');
@@ -280,4 +281,23 @@ test('a closed task knows its day, and an open one has none', () => {
 	set({ status: 'done' });
 	set({ status: 'doing' });
 	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'doing' });
+});
+
+test('hours are set as one change, and a day has one record', () => {
+	const parts = { work: ['09:00-17:00'], free: ['18:00-21:00'] };
+	const revisionOn = (weekday: string) => readAllShared(db, 'hours').find((h) => h.fields.weekday === weekday)?.revision ?? null;
+	const { batch, changed } = saveHours(db, ME, ['mon', 'tue'].map((weekday) => ({ weekday, revision: null, parts })));
+	expect(changed).toBe(2);
+	expect(readAllShared(db, 'hours').map((h) => h.fields)).toEqual([{ weekday: 'mon', ...parts }, { weekday: 'tue', ...parts }]);
+	// Another device saw no record yet, or an older one.
+	refused(409, () => saveHours(db, ME, [{ weekday: 'mon', revision: null, parts }]));
+	refused(422, () => saveHours(db, ME, [{ weekday: 'wed', revision: null, parts: { work: ['25:00-26:00'], free: [] } }]));
+	refused(422, () => saveHours(db, ME, [{ revision: null, parts }]));
+	refused(409, () => createRecord(db, 'hours', ME, { id: crypto.randomUUID(), name: 'mon', values: { weekday: 'mon' }, text: '' }));
+	expect(saveHours(db, ME, [{ weekday: 'mon', revision: revisionOn('mon'), parts }])).toEqual({ batch: '', changed: 0 });
+	saveHours(db, ME, [{ weekday: 'mon', revision: revisionOn('mon'), parts: null }]);
+	expect(revisionOn('mon')).toBeNull();
+	// The newer deletion of Monday stays, and Tuesday goes back.
+	expect(undoChange(db, ME, batch)).toEqual({ undone: 1, kept: 1 });
+	expect(readAllShared(db, 'hours')).toEqual([]);
 });

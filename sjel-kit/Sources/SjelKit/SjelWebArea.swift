@@ -3,13 +3,14 @@ import Foundation
 /// A page of the web app that the apps show as a screen of their own, beside its native neighbours and without the menu of the web app.
 /// A row goes when its native screen is better. `web/README.md#single-web-screens` says why each one is still a web page.
 public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
-    case life, board, calendar, timeline, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
+    case life, board, calendar, timeline, hours, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
 
     /// The parts of its address below the web app.
     public var path: [String] {
         switch self {
         case .board: ["life", "board"]
         case .timeline: ["calendar", "timeline"]
+        case .hours: ["calendar", "hours"]
         case .world: ["explore", "map"]
         case .wishlist: ["gear", "wishlist"]
         case .investments: ["finance", "investments"]
@@ -32,6 +33,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .board: "Board"
         case .calendar: "Week"
         case .timeline: "Timeline"
+        case .hours: "Hours"
         case .tasks: "All Tasks"
         case .trips: "Trip Planner"
         case .world: "Map"
@@ -57,6 +59,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .board: "rectangle.3.group"
         case .calendar: "calendar"
         case .timeline: "calendar.day.timeline.left"
+        case .hours: "clock.badge.checkmark"
         case .tasks: "checklist"
         case .trips: "suitcase"
         case .world: "map"
@@ -83,6 +86,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .board: "life goals moodboard pins pictures"
         case .calendar: "calendar week events free time"
         case .timeline: "calendar trips tasks homelab quarter weeks ahead"
+        case .hours: "calendar when I work free time slots availability days off"
         case .tasks: "todo steps projects due"
         case .trips: "plan days ideas packing costs"
         case .world: "places trips films events people hotels sleep layers world"

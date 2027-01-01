@@ -29,6 +29,35 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		if (found !== expected) throw new Error(`${what}: ${JSON.stringify(found)} instead of ${JSON.stringify(expected)}`);
 	};
 	const flows = {
+		async 'draw work hours, copy them, change one date and take it back'(tab) {
+			const day = (name) => tab.locator('main li', { has: tab.getByRole('button', { name, exact: true }) });
+			const line = (name) => day(name).locator('p').first().innerText();
+			await tab.goto(origin + '/calendar/hours', { waitUntil: 'networkidle' });
+			const row = day('Saturday');
+			await row.scrollIntoViewIfNeeded();
+			const bar = await row.getByTestId('bar').boundingBox();
+			// The bar shows 18 hours from 06:00. This is a stroke from 09:00 to 12:00.
+			const x = (hour) => bar.x + (bar.width * (hour - 6)) / 18;
+			await tab.mouse.move(x(9.1), bar.y + 20);
+			await tab.mouse.down();
+			await tab.mouse.move(x(11.9), bar.y + 20, { steps: 5 });
+			await tab.mouse.up();
+			await row.getByText('Work 09:00 – 12:00').waitFor();
+			await row.getByRole('button', { name: 'Saturday', exact: true }).click();
+			await tab.getByRole('button', { name: 'Copy to every day' }).click();
+			await tab.getByText('copied to every day').waitFor();
+			await tab.reload({ waitUntil: 'networkidle' });
+			is('Sunday after the copy', await line('Sunday'), await line('Saturday'));
+
+			await tab.getByRole('link', { name: 'Next week' }).click();
+			const sunday = tab.locator('main li', { has: tab.getByTestId('bar') }).last();
+			await sunday.getByRole('button').first().click();
+			await sunday.getByRole('button', { name: 'Day off' }).click();
+			await sunday.getByText('Only this day').waitFor();
+			is('the work of the day off', (await sunday.locator('p').first().innerText()).includes('Work'), false);
+			await sunday.getByRole('button', { name: 'Back to usual' }).click();
+			await sunday.getByText('Work 09:00 – 12:00').waitFor();
+		},
 		async 'follow a trip from graph to map and a film, then hide people'(tab) {
 			await tab.goto(origin + '/explore?at=trip:' + trip.split('/').at(-1), { waitUntil: 'networkidle' });
 			await tab.locator('.space[data-ready]').or(tab.getByText('This browser cannot draw the whole graph')).first().waitFor();

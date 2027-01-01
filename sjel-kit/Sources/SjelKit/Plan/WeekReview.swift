@@ -10,7 +10,7 @@ public struct WeekReview: Equatable, Sendable {
     /// Free minutes of the next seven days, by day.
     public var free: [(day: Date, minutes: Int)] = []
 
-    public init(tasks: [SharedRecord], events: [SharedRecord] = [], calendarEvents: [TodayFeed.Event] = [], now: Date, calendar: Calendar = .current) {
+    public init(tasks: [SharedRecord], events: [SharedRecord] = [], calendarEvents: [TodayFeed.Event] = [], hours: PlanHours? = nil, now: Date, calendar: Calendar = .current) {
         let all = tasks.compactMap { PlanTask($0, calendar: calendar) }, today = calendar.startOfDay(for: now)
         let start = calendar.date(byAdding: .day, value: -6, to: today)!, end = calendar.date(byAdding: .day, value: 28, to: today)!
         done = all.filter { $0.state == .done && $0.closedOn.map { $0 >= start } ?? false }.sorted { $0.closedOn! > $1.closedOn! }
@@ -19,7 +19,7 @@ public struct WeekReview: Equatable, Sendable {
         undecided = events.compactMap { PlanEvent($0, calendar: calendar) }
             .filter { event in (event.verdict == nil || event.verdict == .maybe) && event.day.map { $0 >= today && $0 <= end } ?? true }
             .sorted { ($0.day ?? .distantFuture) < ($1.day ?? .distantFuture) }
-        let gaps = FreeTime().gaps(calendarEvents, minutes: 30, now: now, days: 7, calendar: calendar)
+        let gaps = FreeTime(hours).gaps(calendarEvents, minutes: 30, now: now, days: 7, calendar: calendar)
         free = (0..<7).map { offset in
             let day = calendar.date(byAdding: .day, value: offset, to: today)!
             return (day, Int(gaps.filter { calendar.isDate($0.start, inSameDayAs: day) }.reduce(0) { $0 + $1.duration } / 60))

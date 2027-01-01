@@ -33,7 +33,7 @@ final class AppServices {
     /// Today and tomorrow from the calendars of this iPhone. Nil without access.
     private(set) var deviceEvents: [TodayFeed.Event]?
     /// Tasks, events, goals and outfits.
-    let plan = PlanBooks(Vault.records)
+    let plan = PlanBooks(Vault.records, hours: Vault.hours)
     let alerts = TaskAlerts()
     /// The tasks that were finished on this iPhone.
     let ticks: TaskTicks

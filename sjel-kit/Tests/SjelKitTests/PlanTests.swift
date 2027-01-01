@@ -90,6 +90,19 @@ import Testing
         #expect(FreeTime.conflict(DateInterval(start: at("2027-01-06T16:30"), duration: 600), in: events)?.title == "Overlaps")
     }
 
+    @Test func theHoursOfTheOwnerDecideWhatIsOpen() throws {
+        let body = #"{"schema":1,"saved_at":1,"days":[{"date":"2027-01-06","work":[[540,720],[780,1020]],"free":[[1080,1440]]},{"date":"2027-01-07","work":[],"free":[]}]}"#
+        let hours = try PlanHours.read(Data(body.utf8), askedAt: nil)
+        let events = [TodayFeed.Event(title: "Choir", start: at("2027-01-06T19:00"), end: at("2027-01-06T20:00"))]
+        func open(_ part: PlanHours.Part) -> [String] {
+            FreeTime(hours, part: part).gaps(events, minutes: 30, now: at("2027-01-06T10:00"), days: 3, calendar: calendar)
+                .map { "\(PlanDate.text(moment: $0.start, calendar)) \(PlanDate.text(time: $0.end, calendar))" }
+        }
+        #expect(open(.free) == ["2027-01-06T18:00 18:50", "2027-01-06T20:15 00:00", "2027-01-08T08:00 21:00"], "a day after the answer has the usual hours")
+        #expect(open(.work) == ["2027-01-06T10:00 12:00", "2027-01-06T13:00 17:00"])
+        #expect(WeekReview(tasks: [], calendarEvents: events, hours: hours, now: at("2027-01-06T10:00"), calendar: calendar).free.map(\.minutes).prefix(2) == [275, 0])
+    }
+
     @Test func remindersComeInOnceWithOneWayBack() async throws {
         let reminders = [
             ReminderItem(id: "r1", title: "Milk #2 tomorrow", list: "Shop", notes: "Oat", due: at("2027-01-07T09:00"), hasTime: true, priority: 1),
