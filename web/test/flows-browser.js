@@ -390,6 +390,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('link', { name: 'Send the invented tax form' }).waitFor();
 		},
 		async 'sort the later tasks, with a key and with undo'(tab) {
+			// Its own tasks, because Sort needs two and each run moves one.
+			for (const name of ['Oil the garden bench', 'Wax the sledge'])
+				await tab.request.post(`${origin}/api/records/tasks`, { headers: { 'X-Sjel': '1', Origin: origin }, data: { id: crypto.randomUUID(), name: `${name} ${crypto.randomUUID().slice(0, 4)}`, values: {} } });
 			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
 			const sheet = tab.getByRole('dialog', { name: 'Later' });
 			const open = async () => {
@@ -415,6 +418,21 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.evaluate(() => localStorage.clear());
 			await open();
 			is('it stayed under Later', await title(), second);
+			// Undo keeps what another device decided since, and says so.
+			const stored = async () => (await (await tab.request.get(`${origin}/api/records/tasks`)).json()).records.find((task) => task.name === second);
+			const write = async (values) => {
+				const { id, revision } = await stored();
+				await tab.request.patch(`${origin}/api/records/tasks/${id}`, { headers: { 'X-Sjel': '1', Origin: origin }, data: { revision, values } });
+			};
+			const { fields } = await stored();
+			const saved = tab.waitForResponse((answer) => answer.request().method() === 'PATCH');
+			await sheet.getByRole('button', { name: 'Next' }).click();
+			await saved;
+			await write({ due: '2099-01-01' });
+			await sheet.getByRole('button', { name: 'Undo' }).click();
+			await sheet.getByText(`“${second}” changed again since and keeps the newer values.`).waitFor();
+			// The same flow in the other browser needs it under Later.
+			await write({ status: fields.status ?? '', priority: fields.priority ?? '', due: fields.due ?? '' });
 		},
 		async 'choose several tasks and change them together, with one undo'(tab) {
 			// Its own project, because other flows change the ones of the demo at the same time.
@@ -1167,6 +1185,14 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await next.tap();
 			await tab.getByText('The parts add up to 90%. They need 100%.').waitFor();
 			await tab.getByLabel('Percent of part 2').fill('30');
+			await next.tap();
+			// An answer that is gone after Back is the next question again.
+			await tab.getByRole('button', { name: 'Back' }).tap();
+			await tab.getByLabel('To invest each month').fill('');
+			await tab.getByRole('button', { name: 'Later', exact: true }).tap();
+			await tab.getByRole('heading', { name: 'Next: Monthly amount and split' }).waitFor();
+			await tab.getByRole('button', { name: 'Go on' }).tap();
+			await tab.getByLabel('To invest each month').fill('500');
 			await next.tap();
 			await tab.getByRole('button', { name: 'Show my plan' }).tap();
 			await tab.getByText(/tolerable_loss_eur = 9000/).waitFor();

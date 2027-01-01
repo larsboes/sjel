@@ -87,10 +87,15 @@
 			undoing = false;
 			return;
 		}
-		const back = batch ? await send('POST', '/api/records/undo', { batch }) : null;
+		const back = batch ? await send<{ kept: number }>('POST', '/api/records/undo', { batch }) : null;
 		undoing = false;
 		if (back && 'problem' in back) {
 			problem = back.problem;
+			return;
+		}
+		if (back?.done.kept) {
+			// The card shows the old version, so it does not come back.
+			[steps, problem] = [steps.slice(0, -1), `“${last.card.title}” changed again since and keeps the newer values.`];
 			return;
 		}
 		forget(last.card.id);

@@ -19,6 +19,7 @@ public final class SampleRecordServer: Sendable {
         public var pictures: [String: Data] = [:]
         /// The records before the last change, for undo.
         fileprivate var before: [SharedRecord] = []
+        fileprivate var after: [SharedRecord] = []
     }
     public let state = Mutex(State())
 
@@ -78,12 +79,16 @@ public final class SampleRecordServer: Sendable {
             return (200, try JSONEncoder().encode(["id": stored]))
         }
         if id == "undo" {
-            if state.before.isEmpty, state.records.count == 1 { state.records = [] }
-            state.records = state.before.map { old in
-                guard let now = state.records.first(where: { $0.id == old.id }), now != old else { return old }
-                return SharedRecord(id: old.id, name: old.name, revision: "\(Int(now.revision)! + 1)", fields: old.fields, text: old.text)
+            var kept = 0
+            for id in Set((state.before + state.after).map(\.id)) {
+                func one(_ records: [SharedRecord]) -> SharedRecord? { records.first { $0.id == id } }
+                let old = one(state.before), made = one(state.after), now = one(state.records)
+                guard old != made else { continue }
+                guard now == made else { kept += 1; continue }
+                let back = old.map { SharedRecord(id: id, name: $0.name, revision: now.map { "\(Int($0.revision)! + 1)" } ?? $0.revision, fields: $0.fields, text: $0.text) }
+                if let index = state.records.firstIndex(where: { $0.id == id }) { state.records.replaceSubrange(index...index, with: back.map { [$0] } ?? []) } else if let back { state.records.append(back) }
             }
-            return (200, try JSONEncoder().encode(["kept": 0]))
+            return (200, try JSONEncoder().encode(["kept": kept]))
         }
         func validSize(_ values: [String: RecordValue]) -> Bool {
             for key in ["width_cm", "depth_cm", "height_cm"] {
@@ -112,7 +117,7 @@ public final class SampleRecordServer: Sendable {
             }
             for edit in edits { apply(edit.id, edit.values, name: edit.name, text: edit.text, in: &state) }
         }
-        state.before = before
+        (state.before, state.after) = (before, state.records)
         return (200, try JSONEncoder().encode(["batch": "b"]))
     }
 }

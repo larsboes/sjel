@@ -35,6 +35,27 @@ export function weightSum(targets: Draft['targets']): number {
 	return targets.reduce((sum, t) => sum + Math.round((t.weight ?? 0) * 100), 0) / 100;
 }
 
+/** Why the split cannot be used yet, or an empty text. */
+export function splitProblem(targets: Draft['targets']): string {
+	if (new Set(targets.map((t) => t.name.trim().toLowerCase())).size < targets.length) return 'Two parts have the same name.';
+	const sum = weightSum(targets);
+	return sum === 100 ? '' : `The parts add up to ${sum}%. They need 100%.`;
+}
+
+/** How many of the four questions have a complete answer, counted from the first one. `from` is the first day that a date can be. */
+export function answeredIn(draft: Draft, from: string): number {
+	const least = (value: number | null | undefined, min: number, max = Infinity) => value != null && value >= min && value <= max;
+	const complete = [
+		least(draft.loss, 1),
+		draft.goals.length > 0 && draft.goals.every((g) => g.name.trim() && g.needed_by >= from && (g.amount == null || g.amount >= 0)),
+		least(draft.living, 0.01) && least(draft.months, 0, 60) && [draft.reserve, draft.upcoming, draft.monthly].every((value) => least(value, 0)) &&
+			draft.targets.every((t) => t.name.trim() && least(t.weight, 0, 100)) && !splitProblem(draft.targets),
+		draft.custodians.length > 0 && draft.custodians.every((c) => c.trim()) && draft.review_by >= from
+	];
+	const open = complete.findIndex((answer) => !answer);
+	return open < 0 ? complete.length : open;
+}
+
 /** A JSON string is also a valid TOML string, except for the DEL character. */
 const quoted = (text: string) => JSON.stringify(text.trim()).replaceAll('\u007f', '\\u007f');
 const amount = (value: number | null) => String(Math.round((value ?? 0) * 100) / 100);

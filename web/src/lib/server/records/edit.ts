@@ -209,6 +209,13 @@ function checkHours(db: Database): void {
 	if (rows.some(({ n }) => n > 1)) refuse(409, STALE);
 }
 
+function hoursTaken(db: Database, { id, fields }: Row): boolean {
+	const { weekday = '', date = '' } = JSON.parse(fields) as { weekday?: string; date?: string };
+	return db
+		.query("select 1 from hours where id <> ? and coalesce(fields ->> 'weekday', '') = ? and coalesce(fields ->> 'date', '') = ?")
+		.get(id, weekday, date) !== null;
+}
+
 /** The row with the new values. Fields that `values` does not name stay as they are. */
 function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, unknown>): Row {
 	const fields = JSON.parse(row.fields) as Fields;
@@ -465,6 +472,8 @@ export function undoChange(db: Database, login: string, batch: string): { undone
 				// A new record that something needs by now stays.
 				if (now && before === null && usedBy(db, kind, now)) continue;
 				const old = before === null ? null : (JSON.parse(before) as Row);
+				// The day got a new record since, and a day has only one.
+				if (old && kind === 'hours' && hoursTaken(db, old)) continue;
 				// All or nothing, because the things on a shelf must not go back to a name that means another shelf by now.
 				if (old && old.name !== now?.name && nameTaken(db, kind, old.name, old.id))
 					refuse(409, 'Another record has the old name by now. Nothing was undone.');
@@ -472,6 +481,7 @@ export function undoChange(db: Database, login: string, batch: string): { undone
 				undone++;
 			}
 			if (changes.some(({ kind }) => kind === 'goals')) checkFocus(db);
+			if (changes.some(({ kind }) => kind === 'hours')) checkHours(db);
 			return { undone, kept: changes.length - undone };
 		})
 		.immediate();

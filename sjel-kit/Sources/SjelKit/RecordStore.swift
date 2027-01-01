@@ -115,6 +115,14 @@ public struct RecordChange: Codable, Sendable, Equatable {
         return result
     }
 
+    /// The way back from `current`, or nil when it no longer has the values of this change.
+    fileprivate func reversed(from current: SharedRecord) -> RecordChange? {
+        guard values.allSatisfy({ RecordValue.same(current.fields[$0.key], $0.value) }),
+              name == nil || current.name == name, text == nil || current.text == text else { return nil }
+        let before = values.reduce(into: [String: RecordValue]()) { $0[$1.key] = record.fields[$1.key]?.asSent ?? "" }
+        return RecordChange(current, values: before, name: name.map { _ in record.name }, text: text.map { _ in record.text })
+    }
+
     /// This change on top of the newest version, or nil when somebody else changed one of the same values.
     fileprivate func moved(to current: SharedRecord) -> RecordChange? {
         let fits = values.allSatisfy { field, value in
@@ -138,6 +146,9 @@ public actor RecordStore {
 
     public enum Failure: LocalizedError, Equatable {
         case unreachable, newerFormat, readOnly, stale, refused(String)
+        /// An undo that left this many records alone, because they have newer values.
+        case kept(Int)
+        var isKept: Bool { if case .kept = self { true } else { false } }
         public var errorDescription: String? {
             switch self {
             case .unreachable: "Sjel’s web app does not answer. Check Tailscale."
@@ -145,6 +156,7 @@ public actor RecordStore {
             case .readOnly: "These records cannot be changed here yet."
             case .stale: "This changed on another device. Nothing was saved."
             case .refused(let message): message
+            case .kept(let count): "\(sjelCount(count, "record")) changed again since and kept the newer values."
             }
         }
     }
@@ -287,6 +299,24 @@ public actor RecordStore {
         }
     }
 
+    /// Takes changes back that had to wait for a connection. They can be on their way by now, or refused.
+    /// So only a record that still has the values of its change goes back. Returns how many records stay.
+    public func takeBack(_ kind: RecordKind, _ changes: [RecordChange]) async throws -> Int {
+        try await inOrder { store in
+            var isDown = false
+            do {
+                try await store.sendWaiting()
+                try await store.load(kind)
+            } catch Failure.unreachable { isDown = true }
+            let newest = try await store.records(kind)
+            let back = changes.compactMap { change in newest.first { $0.id == change.record.id }.flatMap(change.reversed) }
+            if !back.isEmpty {
+                if isDown { try await store.wait(kind, back) } else { let _: Outcome = try await store.save(kind, back) }
+            }
+            return changes.count - back.count
+        }
+    }
+
     private struct Saved: Decodable { let batch: String }
     private struct Refusal: Decodable { let error: String }
     /// The answer 409, with the reason of the web app.
@@ -313,17 +343,21 @@ public actor RecordStore {
             try? await load(kind)
             return .saved(batch: batch)
         } catch Failure.unreachable {
-            try updateOutbox { outbox in
-                for change in changes {
-                    let index = outbox.waiting.firstIndex { !$0.isNew && $0.kind == kind && $0.change.record.id == change.record.id }
-                    guard let index else { outbox.waiting.append(Waiting(kind: kind, isNew: false, change: change)); continue }
-                    // The first change knows the version that the web app has.
-                    outbox.waiting[index].change.values.merge(change.values) { $1 }
-                    outbox.waiting[index].change.name = change.name ?? outbox.waiting[index].change.name
-                    outbox.waiting[index].change.text = change.text ?? outbox.waiting[index].change.text
-                }
-            }
+            try wait(kind, changes)
             return .waiting
+        }
+    }
+
+    private func wait(_ kind: RecordKind, _ changes: [RecordChange]) throws {
+        try updateOutbox { outbox in
+            for change in changes {
+                let index = outbox.waiting.firstIndex { !$0.isNew && $0.kind == kind && $0.change.record.id == change.record.id }
+                guard let index else { outbox.waiting.append(Waiting(kind: kind, isNew: false, change: change)); continue }
+                // The first change knows the version that the web app has.
+                outbox.waiting[index].change.values.merge(change.values) { $1 }
+                outbox.waiting[index].change.name = change.name ?? outbox.waiting[index].change.name
+                outbox.waiting[index].change.text = change.text ?? outbox.waiting[index].change.text
+            }
         }
     }
 

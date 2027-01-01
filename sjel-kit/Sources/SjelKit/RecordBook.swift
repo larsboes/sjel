@@ -15,18 +15,11 @@ extension RecordStore {
         switch try await change(kind, changes) {
         case .saved(let batch):
             // Without a batch nothing was different.
-            return { if !batch.isEmpty, try await self.undo(kind, batch: batch) > 0 { throw Failure.stale } }
+            return { if !batch.isEmpty { try await self.takeBack(kind, batch: batch) } }
         case .waiting:
-            // It can be on its way by then, so the way back starts from the newest copy.
             return {
-                let newest = try await self.records(kind)
-                let back = try changes.map { change in
-                    let old = change.record
-                    guard let now = newest.first(where: { $0.id == old.id }) else { throw Failure.stale }
-                    let before = change.values.reduce(into: [String: RecordValue]()) { $0[$1.key] = old.fields[$1.key]?.asSent ?? "" }
-                    return RecordChange(now, values: before, name: change.name.map { _ in old.name }, text: change.text.map { _ in old.text })
-                }
-                _ = try await self.change(kind, back)
+                let kept = try await self.takeBack(kind, changes)
+                if kept > 0 { throw Failure.kept(kept) }
             }
         }
     }
@@ -34,7 +27,7 @@ extension RecordStore {
     public func create(_ kind: RecordKind, name: String, values: [String: RecordValue] = [:], text: String = "", id: UUID = UUID()) async throws -> RecordUndo {
         let key = id.uuidString.lowercased()
         switch try await add(kind, name: name, values: values, text: text, id: id) {
-        case .saved(let batch): return { if !batch.isEmpty, try await self.undo(kind, batch: batch) > 0 { throw Failure.stale } }
+        case .saved(let batch): return { if !batch.isEmpty { try await self.takeBack(kind, batch: batch) } }
         case .waiting:
             return {
                 if try await self.withdraw(kind, id: key) { return }
@@ -42,6 +35,11 @@ extension RecordStore {
                 _ = try await self.delete(kind, now)
             }
         }
+    }
+
+    fileprivate nonisolated func takeBack(_ kind: RecordKind, batch: String) async throws {
+        let kept = try await undo(kind, batch: batch)
+        if kept > 0 { throw Failure.kept(kept) }
     }
 }
 
@@ -141,7 +139,7 @@ public final class RecordBook {
     public func delete(_ record: SharedRecord) async -> Bool {
         await run([record.id], done: "Deleted: \(record.name)") { [kind] store in
             guard case .saved(let batch) = try await store.delete(kind, record) else { return {} }
-            return { if try await store.undo(kind, batch: batch) > 0 { throw RecordStore.Failure.stale } }
+            return { try await store.takeBack(kind, batch: batch) }
         } != nil
     }
 
@@ -149,13 +147,13 @@ public final class RecordBook {
         if let last { await undo(last) }
     }
 
-    /// Takes one change back. False when it could not.
+    /// Takes one change back. False when it could not. Records with newer values stay, and `problem` counts them.
     @discardableResult
     public func undo(_ done: Done) async -> Bool {
         guard let undo = done.undo else { return false }
         if last == done { last = nil }
         var worked = true
-        do { try await undo() } catch { (problem, worked) = (error.localizedDescription, false) }
+        do { try await undo() } catch let kept as RecordStore.Failure where kept.isKept { problem = kept.localizedDescription } catch { (problem, worked) = (error.localizedDescription, false) }
         await read()
         return worked
     }

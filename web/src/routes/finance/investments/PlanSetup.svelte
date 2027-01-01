@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { formatEur, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
-	import { emptyDraft, policyToml, weightSum, type Draft } from '#lib/policy.js';
+	import { answeredIn, emptyDraft, policyToml, splitProblem, type Draft } from '#lib/policy.js';
 	import type { FinanceRisk, FinanceSnapshot } from '#lib/server/overview/finance.js';
 	import { QUESTIONS } from './path.js';
 
@@ -41,15 +41,7 @@
 
 	const securities = $derived(toNumber(risk?.securities_eur));
 	const share = $derived(draft.loss && securities ? Math.round((draft.loss / securities) * 100) : null);
-	const sum = $derived(weightSum(draft.targets));
-	const names = $derived(draft.targets.map((t) => t.name.trim().toLowerCase()));
-	const splitProblem = $derived(
-		new Set(names).size < names.length
-			? 'Two parts have the same name.'
-			: sum !== 100
-				? `The parts add up to ${sum}%. They need 100%.`
-				: ''
-	);
+	const split = $derived(splitProblem(draft.targets));
 	const file = $derived(policyToml(draft));
 
 	onMount(() => {
@@ -58,6 +50,9 @@
 			if (saved) {
 				({ draft, step } = saved);
 				answered = saved.answered ?? Math.max(0, step - 1);
+				recount();
+				// The finished file needs every answer, and a date can be over by now.
+				if (step > QUESTIONS.length) step = Math.min(step, answered + 1);
 			}
 		} catch {
 			sessionStorage.removeItem(STORE);
@@ -67,6 +62,13 @@
 		if (step || answered) sessionStorage.setItem(STORE, JSON.stringify({ draft, step, answered }));
 	});
 
+	/** An earlier answer can be gone after Back. Then its question is the next one again. */
+	const recount = () => (answered = Math.min(answered, answeredIn(draft, tomorrow)));
+	function pause() {
+		recount();
+		step = 0;
+	}
+
 	export async function go(to: number) {
 		step = to;
 		copied = '';
@@ -75,7 +77,7 @@
 	}
 	function next(event: SubmitEvent) {
 		event.preventDefault();
-		if (step === 3 && splitProblem) return;
+		if (step === 3 && split) return;
 		answered = Math.max(answered, step);
 		void go(step + 1);
 	}
@@ -179,7 +181,7 @@
 					</div>
 				{/each}
 				<div><button type="button" class="button quiet" onclick={() => draft.targets.push({ name: '', weight: null })}>Add a part</button></div>
-				<p role="status" class="small">{splitProblem}</p>
+				<p role="status" class="small">{split}</p>
 			</fieldset>
 		{:else}
 			<fieldset>
@@ -200,7 +202,7 @@
 		<div class="actions">
 			<button type="submit" class="button primary">{step < QUESTIONS.length ? 'Next' : 'Show my plan'}</button>
 			{#if step > 1}<button type="button" class="button" onclick={() => go(step - 1)}>Back</button>{/if}
-			<button type="button" class="button quiet" onclick={() => (step = 0)}>Later</button>
+			<button type="button" class="button quiet" onclick={pause}>Later</button>
 		</div>
 	</form>
 {:else if step}

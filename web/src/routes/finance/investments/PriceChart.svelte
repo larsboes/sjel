@@ -4,7 +4,8 @@
 	import Plot, { type Scale } from './Plot.svelte';
 
 	let { position }: { position: GuidePosition } = $props();
-	let showsAll = $state(false);
+	/** One range can be empty while the other one has prices. */
+	let showsAll = $derived(!position.chart.weeks.length && position.chart.months.length > 0);
 
 	const candles = $derived(
 		(showsAll ? position.chart.months : position.chart.weeks).map((c) => ({
@@ -76,12 +77,18 @@
 				{/each}
 			{/snippet}
 		</Plot>
+	{:else}
+		<p class="muted small">{position.chart.weeks.length || position.chart.months.length ? 'No prices in this range yet.' : 'No prices yet.'}</p>
+	{/if}
+	{#if position.chart.weeks.length || position.chart.months.length}
 		<div>
 			<div class="segments" role="group" aria-label="Price range">
 				<label><input type="radio" name="range-{position.isin}" checked={!showsAll} onchange={() => (showsAll = false)} />1 year</label>
 				<label><input type="radio" name="range-{position.isin}" checked={showsAll} onchange={() => (showsAll = true)} />Since buying</label>
 			</div>
 		</div>
+	{/if}
+	{#if picked}
 		{#if trades.length}
 			<details>
 				<summary class="small">Bought and sold <span class="muted number">{trades.length}</span></summary>
@@ -93,8 +100,6 @@
 				{position.chart.below_high_pct}% below 12-month high of {formatEur(position.chart.high_eur)}. Low {formatEur(position.chart.low_eur)}.
 			</p>
 		{/if}
-	{:else}
-		<p class="muted small">No prices yet.</p>
 	{/if}
 </div>
 

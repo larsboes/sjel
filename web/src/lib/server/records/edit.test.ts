@@ -301,3 +301,15 @@ test('hours are set as one change, and a day has one record', () => {
 	expect(undoChange(db, ME, batch)).toEqual({ undone: 1, kept: 1 });
 	expect(readAllShared(db, 'hours')).toEqual([]);
 });
+
+test('undo never gives a day a second record', () => {
+	const old = { work: ['09:00-17:00'], free: ['18:00-21:00'] }, newer = { work: ['10:00-12:00'], free: ['13:00-15:00'] };
+	saveHours(db, ME, ['mon', 'tue'].map((weekday) => ({ weekday, revision: null, parts: old })));
+	const days = readAllShared(db, 'hours');
+	const reset = saveHours(db, ME, days.map(({ revision, fields }) => ({ weekday: String(fields.weekday), revision, parts: null })));
+	saveHours(db, ME, [{ weekday: 'mon', revision: null, parts: newer }]);
+	expect(undoChange(db, ME, reset.batch)).toEqual({ undone: 1, kept: 1 });
+	expect(readAllShared(db, 'hours').map((h) => h.fields).toSorted((a, b) => String(a.weekday).localeCompare(String(b.weekday)))).toEqual([{ weekday: 'mon', ...newer }, { weekday: 'tue', ...old }]);
+	// The other days can still be saved.
+	expect(saveHours(db, ME, [{ weekday: 'wed', revision: null, parts: old }]).changed).toBe(1);
+});

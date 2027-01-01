@@ -114,6 +114,38 @@ import Testing
         #expect(server.record("1")?.fields["status"] == "done")
     }
 
+    @Test(arguments: [true, false]) func undoKeepsWhatAnotherDeviceDecidedSince(offline: Bool) async throws {
+        let server = SampleRecordServer(Self.task("1", "Water"), Self.task("2", "Sow")), book = RecordBook(.tasks, store: server.store())
+        await book.open()
+        if offline { server.set { $0.line = .down } }
+        let both = book.records.map { RecordChange($0, values: ["status": "done"]) }
+        let done = try #require(await book.save(both, done: "Done"))
+        server.set { $0.line = .up }
+        server.change("1", ["status": "cancelled"])
+        if offline {
+            await book.refresh()
+            await book.dismissRefused(try #require(book.refused.first).id)
+        }
+        #expect(server.record("2")?.fields["status"] == "done")
+        #expect(await book.undo(done))
+        #expect(book.problem == "1 record changed again since and kept the newer values.")
+        #expect(server.record("1")?.fields["status"] == "cancelled")
+        #expect(server.record("2")?.fields["status"] == nil)
+        #expect(book.record("1")?.fields["status"] == "cancelled")
+    }
+
+    @Test func aWaitingChangeGoesBackBeforeItWasSent() async throws {
+        let server = SampleRecordServer(Self.task("1", "Water")), book = RecordBook(.tasks, store: server.store())
+        await book.open()
+        server.set { $0.line = .down }
+        let done = try #require(await book.save([RecordChange(book.records[0], values: ["status": "done"])], done: "Done"))
+        #expect(await book.undo(done))
+        #expect(book.record("1")?.fields["status"] == nil && book.problem == nil)
+        server.set { $0.line = .up }
+        await book.refresh()
+        #expect(server.record("1")?.fields["status"] == nil && book.refused.isEmpty)
+    }
+
     @Test func theHintOfTheWebAppStaysWithoutAConnection() async throws {
         let server = SampleRecordServer(Self.task("1", "Water"))
         server.set { $0.similar = ["1": ["2"]] }
