@@ -99,6 +99,31 @@ note to `Inbox/`, with its link and a warning that nobody checked it. The owner 
   `defuse` turns embeds and pictures into links, shows active HTML as text, and marks unknown code blocks as `text`.
   It does not judge the content, so read a note before you or an agent act on it.
 
+## Documents out of the vault
+
+`documents` moves the originals of one vault folder to `~/Documents`, which Google Drive for desktop syncs. Notes stay, and each link to
+a moved file then opens it in Drive, on the Mac and the phone.
+
+```sh
+./drive-publish/drive-publish documents Areas/Travel                       # show what would move
+./drive-publish/drive-publish documents Areas/Travel --skip '*/Exports/*'  # leave some files
+./drive-publish/drive-publish documents Areas/Travel --write               # move them
+```
+
+1. It copies each file to the same path without the first folder: `Areas/Travel/2031/Ticket.pdf` becomes `~/Documents/Travel/2031/Ticket.pdf`.
+   Another file at that place stops the run.
+2. It waits until Drive holds the same bytes (MD5). If some are late, nothing leaves the vault. Run it again later.
+3. It changes the links in all notes of the vault and of `link_folders`, and keeps each changed note as it was in `documents-before/` of the state directory.
+4. It moves the originals to the Trash and removes empty folders.
+
+- **What stays:** pictures that a note shows, files on a canvas, notes, bases and what `--skip` names.
+- **A link to a page** opens the whole file, and the page stays as words, because a Drive link cannot name a page of a PDF.
+- **A link by name only** stops the run when several files have that name. Give it the full path first.
+- **Settings** in `~/.config/sjel/drive-publish.json`: `documents_folder_id` is the folder below **Computers** in Drive. `link_folders` are other folders with notes.
+- `documents.json` in the state directory maps each path to its Drive ID. An ID survives a rename or a move, but not a new upload.
+
+Everything in the folder uploads at once. So check first that no file with a secret is in it.
+
 ## Each night
 
 `shell/schedules/install.sh local.sjel.drive-publish` loads the job. It collects and then publishes at 20:30, before the vault backup.

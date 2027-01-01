@@ -614,7 +614,18 @@ def cmd_nightly(
     return 1 if found else 0
 
 
-COMMANDS = {"publish": cmd_publish, "collect": cmd_collect, "nightly": cmd_nightly}
+def cmd_documents(args: argparse.Namespace) -> int:
+    from move_documents import cmd_documents as run
+
+    return run(args)
+
+
+COMMANDS = {
+    "publish": cmd_publish,
+    "collect": cmd_collect,
+    "nightly": cmd_nightly,
+    "documents": cmd_documents,
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -627,7 +638,21 @@ def build_parser() -> argparse.ArgumentParser:
         choices=COMMANDS,
         default="publish",
         help="publish notes as Docs (default), collect new files from Drive, "
-        "or nightly for both with --write",
+        "nightly for both with --write, or documents to move the originals "
+        "of one vault folder to the folder that Drive syncs",
+    )
+    parser.add_argument(
+        "folder", nargs="?", help="documents: the vault folder, such as Areas/Travel"
+    )
+    parser.add_argument(
+        "--skip",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="documents: leave files whose vault path matches, such as '*/Exports/*'",
+    )
+    parser.add_argument(
+        "--documents", help="documents: the synced folder (default: ~/Documents)"
     )
     parser.add_argument(
         "--vault", help="Vault path (default: $SJEL_VAULT or the iCloud vault)"
@@ -642,7 +667,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Create and update Docs, or add inbox notes (default: dry run)",
+        help="Create and update Docs, add inbox notes or move documents (default: dry run)",
     )
     return parser
 
