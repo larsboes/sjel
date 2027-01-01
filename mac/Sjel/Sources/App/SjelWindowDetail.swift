@@ -88,7 +88,7 @@ extension SjelWindow {
             CalendarReviewView().navigationTitle("Calendar Review")
         case .documents:
             DocumentReviewView().navigationTitle("Document Review")
-        case .week, .timeline, .hours, .tasks, .projects, .investments, .board, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
+        case .week, .timeline, .hours, .tasks, .projects, .reading, .investments, .board, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
             if let area = tool?.webArea {
                 webScreen(area).navigationTitle(area.title)
             }

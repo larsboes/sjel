@@ -389,8 +389,8 @@ and does not bundle those projects.
 
 **Sjel** stands in the share sheet of each app that shares a link, text or pictures. If it is missing, turn it on under **More**.
 
-- It reads the page on the iPhone. A page with event data becomes an **Event**, with **Go**, **Maybe** or **Not**. Another link becomes an **Idea**, and plain text becomes a **Task**.
-  You can change the kind and the name before you save. **Board** pins a link or a line to the board of Life.
+- Share a link and tap **Save** for **Reading**. Add a title or a reason if useful. Find **Reading** in Search or **Library → More Screens → Workshop**.
+- Choose **Event** to read event details on the iPhone and mark **Go**, **Maybe** or **Not**. A link can also become a **Task**, an **Idea** or a **Board** pin. Plain text starts as a **Task**.
 - Up to ten pictures go to the board at once, with one line that says why. Sjel sends smaller copies without the place and the time.
   The originals stay in Photos.
 - The same link is saved once. A new verdict goes to the event that is there.

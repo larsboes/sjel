@@ -3,7 +3,7 @@ import Foundation
 /// A page of the web app that the apps show as a screen of their own, beside its native neighbours and without the menu of the web app.
 /// A row goes when its native screen is better. `web/README.md#single-web-screens` says why each one is still a web page.
 public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
-    case life, board, calendar, timeline, hours, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, map, atlas, security, packages, mac
+    case life, board, calendar, timeline, hours, tasks, trips, world, explore, people, places, rooms, wishlist, finance, investments, projects, reading, map, atlas, security, packages, mac
 
     /// The parts of its address below the web app.
     public var path: [String] {
@@ -45,6 +45,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .finance: "Finance"
         case .investments: "Investments"
         case .projects: "Project Plans"
+        case .reading: "Reading"
         case .map: "Technology Map"
         case .atlas: "Atlas"
         case .security: "Security Details"
@@ -71,6 +72,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .finance: "eurosign.circle"
         case .investments: "chart.line.uptrend.xyaxis"
         case .projects: "list.bullet.rectangle"
+        case .reading: "book"
         case .map: "circle.grid.cross"
         case .atlas: "square.3.layers.3d"
         case .security: "checkmark.shield"
@@ -98,6 +100,7 @@ public enum SjelWebArea: String, CaseIterable, Hashable, Sendable {
         case .finance: "net worth accounts spending taxes"
         case .investments: "portfolio holdings plan shares"
         case .projects: "next step notes text sub-projects"
+        case .reading: "read later links papers blogs feeds GitHub tools compare alternatives"
         case .map: "technologies groups needs you stack"
         case .security: "waits upstream updates answers"
         case .packages: "versions findings fixed places used in"

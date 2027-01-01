@@ -37,6 +37,7 @@ struct LibraryScreen: Identifiable {
         web(.rooms, .home), web(.wishlist, .home), web(.investments, .home),
 
         web(.explore, .workshop, shown: true),
+        web(.reading, .workshop),
         screen(.projects, "Projects", "folder.fill", "repositories updates tasks", .workshop, shown: true),
         screen(.security, "Security", "shield.fill", "findings decisions vulnerabilities", .workshop, shown: true),
         screen(.homelab, "Homelab", "server.rack", "nodes machines server services", .workshop),

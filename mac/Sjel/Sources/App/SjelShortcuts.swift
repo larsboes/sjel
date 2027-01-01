@@ -1,5 +1,25 @@
 import AppIntents
+import Foundation
 import SjelKit
+
+/// A Shortcut can receive a link from the Mac Share menu without opening the workspace.
+struct SaveReadingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Save to Reading"
+    static let description = IntentDescription("Save a link for later and compare it with tools you use.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Link") var link: URL
+    @Parameter(title: "Reason") var reason: String?
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let item = SharedItem(kind: .reading, text: "", link: link, reason: reason ?? "")
+        switch try await MacPlan.share(item) {
+        case .saved: return .result(dialog: "Saved to Reading.")
+        case .waiting: return .result(dialog: "Saved on this Mac. Open Sjel when connected to send it.")
+        case .known(let name): return .result(dialog: "Already in Reading: \(name)")
+        }
+    }
+}
 
 /// Shortcuts, Spotlight and Siri: save a task, an idea or a note without opening a window. `PlanCapture` (SjelKit) reads the words.
 struct CaptureIntent: AppIntent {

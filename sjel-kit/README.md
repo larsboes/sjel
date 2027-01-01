@@ -77,6 +77,7 @@ shell/build-slot shell/record-contract
 - **`PlanHours`** is when the owner works and has time, from the web app's [`/api/calendar/hours`](../web/README.md#hours) with a copy on the device. **`FreeTime`** looks only inside
   it, for **Find Free Time** and the Week Review. A task of the job can go into the work hours instead. **Change My Hours** opens the page.
 - **`PlanCapture`** reads a day, a time, a reminder and a link from the words of a capture field. The owner sees the result as chips before saving.
+- **[SharedItemQueue](Sources/SjelKit/Plan/SharedItem.swift)** keeps a Reading share until the server confirms the capture. A retry sends the same UUID. A separate share of the same URL sends its own reason. The server matches links across devices. The share sheet fetches the linked page only when the owner chooses **Event**.
 - **`EventPageReader`** loads an event page on the device, without cookies or scripts. It reads the schema.org data, else the title.
 - **`EventAdvice`** gives an open event a hint: Go, Maybe or Not, with its reasons. It uses fixed rules, on the device. `Points` holds the weights.
   - **`EventFacts`** is what it knows: the calendar of the next `days` days, the running or next trip, and the saved places of the kind `home`. None of it goes to the server.

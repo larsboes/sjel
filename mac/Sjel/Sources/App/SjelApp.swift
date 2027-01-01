@@ -27,6 +27,7 @@ private let captureSceneID = "capture"
     @AppStorage("sjel.appInventoryTab") private var appInventoryTab: AppInventoryView.Tab = .actionQueue
     @State private var media = MediaJob()
     @State private var navigator = SjelNavigator()
+    @State private var radarDraft: AddRadarItemSheet.Prefill?
     @State private var securityAlertCount = 0
     @State private var securityDriftCount = 0
     @State private var didRegisterHotkeys = false
@@ -174,8 +175,17 @@ private let captureSceneID = "capture"
                     refreshSecurityAlerts()
                 }
             }
+            .sheet(item: $radarDraft) { draft in
+                AddRadarItemSheet(prefill: draft) { _ in }
+            }
             .onOpenURL { url in
-                if let link = TicketLink(url: url) { open(link) } else if let route = SjelRoute(url: url) { open(route) }
+                if let link = TicketLink(url: url) { open(link) }
+                else if let route = SjelRoute(url: url) { open(route) }
+                else if radarDraft == nil, let draft = AddRadarItemSheet.Prefill.readingLink(url) {
+                    openWindow(id: workspaceSceneID)
+                    NSApp.activate()
+                    radarDraft = draft
+                }
             }
         }
         .defaultLaunchBehavior(.suppressed)
@@ -490,6 +500,9 @@ struct SjelWindow: View {
     let onOpenSecurity: () -> Void
     let onPopOutSoundscape: () -> Void
     @State private var showPalette = false
+    @Environment(\.scenePhase) private var scenePhase
+    private struct Share: Identifiable { let id: URL }
+    @State private var share: Share?
     @State var paletteFlats: [RoomCatalog.FlatOption] = []
     @State var soundscapePage: SoundscapePage?
     @State var showWeeklySweep = false
@@ -637,12 +650,21 @@ struct SjelWindow: View {
                 onOpenCalendar: { tool = .calendarReview }
             )
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active, let queue = SjelPaths.sharedItems { Task { await MacPlan.books.sendShared(queue) } }
+        }
+        .sheet(item: $share) { item in
+            SharedItemSheet(text: "", link: item.id, hour: MacPlan.hour, save: MacPlan.share) {
+                share = nil
+            }
+            .frame(width: 560, height: 360)
+        }
         .overlay {
             if showPalette {
                 Color.black.opacity(0.15)
                     .ignoresSafeArea()
                     .onTapGesture { showPalette = false }
-                CommandPaletteView(actions: paletteActions, isPresented: $showPalette)
+                CommandPaletteView(actions: paletteActions, isPresented: $showPalette) { share = Share(id: $0) }
                     .padding(32)
             }
         }

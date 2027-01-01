@@ -15,6 +15,7 @@ struct PaletteAction: Identifiable {
 struct CommandPaletteView: View {
     let actions: [PaletteAction]
     @Binding var isPresented: Bool
+    let share: (URL) -> Void
 
     @AppStorage("sjel.palette.recentIDs") private var recentIDsRaw = ""
     @State private var query = ""
@@ -71,7 +72,9 @@ struct CommandPaletteView: View {
             }
             .sorted { $0.score > $1.score }
             .map(\.action)
-        if let text = capturePayload {
+        if let link = Self.readingLink(trimmed) {
+            results.insert(PaletteAction(id: "reading.save", title: "Save to Reading…", subtitle: trimmed, systemImage: SjelWebArea.reading.symbol, category: "Capture") { share(link) }, at: 0)
+        } else if let text = capturePayload {
             let (said, words) = PlanCapture.said(text)
             let kinds = [said ?? .task] + PlanCapture.Kind.allCases.filter { $0 != said ?? .task }
             results = kinds.map { kind in
@@ -81,6 +84,11 @@ struct CommandPaletteView: View {
             } + results
         }
         return results
+    }
+
+    static func readingLink(_ text: String) -> URL? {
+        guard !text.contains(where: \.isWhitespace), let link = URL(string: text), SharedItem.canRead(link) else { return nil }
+        return link
     }
 
     private var grouped: [(category: String, items: [PaletteAction])] {
@@ -107,7 +115,7 @@ struct CommandPaletteView: View {
                 TextField(
                     askMode
                         ? "Ask Sjel on-device (security, projects, trips)…"
-                        : "Jump to tool, mode, `+ new task`, or ask Sjel…",
+                        : "Find a tool, paste a link, type + new task, or ask Sjel…",
                     text: $query
                 )
                 .textFieldStyle(.plain)

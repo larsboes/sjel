@@ -8,6 +8,41 @@ import Testing
     private let link = URL(string: "https://example.com/tide")!
     private func queue() -> SharedItemQueue { SharedItemQueue(folder: .temporaryDirectory.appending(path: "shared-\(UUID().uuidString)")) }
 
+    @Test func aReadingLinkNeedsNoTitleAndRetriesTheOriginalCapture() async throws {
+        let queue = queue(), link = URL(string: "https://example.com/paper#results")!
+        defer { try? FileManager.default.removeItem(at: queue.folder) }
+        let item = SharedItem(kind: .reading, text: "", link: link, values: ["venue": "Pier"], reason: "  Compare two tools.  ")
+        #expect(item.name == link.absoluteString)
+        #expect(SharedItem(kind: .reading, text: "C# | Tools\n today", link: link).name == "C# | Tools today")
+        #expect(item.values == ["url": .text(link.absoluteString), "reason": "Compare two tools.", "source": "Mac"])
+        try queue.keep(item)
+        let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: queue.folder) { _ in throw URLError(.notConnectedToInternet) }
+        #expect(try await queue.send(item, to: store, keepsOutbox: true) == .waiting)
+        let retry = try #require(queue.items().first)
+        #expect(retry == item)
+        let online = RecordStore(server: URL(string: "https://sjel.example")!, folder: queue.folder) { request in
+            #expect(request.httpMethod == "POST")
+            #expect(request.url?.path == "/api/records/reading")
+            #expect(request.value(forHTTPHeaderField: "X-Sjel") == "1")
+            let body = try JSONDecoder().decode([String: RecordValue].self, from: try #require(request.httpBody))
+            #expect(body["id"]?.text == item.id.uuidString.lowercased())
+            #expect(body["values"] == .group(item.values))
+            return (Data(#"{"known":true,"name":"First title"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        #expect(try await queue.send(retry, to: online, keepsOutbox: true) == .known("First title"))
+        #expect(queue.items().isEmpty)
+    }
+
+    @Test func privateLinksStayOutOfTheReadingQueue() {
+        let queue = queue()
+        for raw in ["file:///tmp/test", "http://127.0.0.1", "https://host.local/a", "https://private.ts.net/a",
+                    "https://user@example.com", "https://example.com/a?access_token=sample", "https://example.com/a#sig=demo"] {
+            let item = SharedItem(kind: .reading, text: "Article", link: URL(string: raw))
+            #expect(throws: RecordStore.Failure.self) { try queue.keep(item) }
+        }
+        #expect(queue.items().isEmpty)
+    }
+
     @Test func theWordsOfATaskHaveADayButTheNameOfAnEventStays() {
         let task = SharedItem(kind: .task, text: "Buy the ticket tomorrow 9:00", link: link, values: ["venue": "Pier Hall"], now: PlanCaptureTests.now, calendar: PlanCaptureTests.calendar)
         #expect(task.name == "Buy the ticket")

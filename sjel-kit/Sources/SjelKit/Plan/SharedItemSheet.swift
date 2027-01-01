@@ -9,8 +9,8 @@ public struct SharedItemSheet: View {
     enum Phase: Equatable { case editing, saving, done(String, symbol: String) }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var kind = SharedItem.Kind.idea
-    @State private var choseKind = false
+    @State private var kind = SharedItem.Kind.reading
+    @State private var reason = ""
     @State private var text: String
     /// The name that the page has. Other words are the owner's.
     @State private var pageName: String
@@ -38,32 +38,44 @@ public struct SharedItemSheet: View {
     }
 
     private var item: SharedItem {
-        SharedItem(id: id, kind: kind, text: text, isTyped: link == nil || text != pageName, link: link, values: found?.values ?? [:], verdict: verdict)
+        SharedItem(id: id, kind: kind, text: text, isTyped: link == nil || text != pageName, link: link, values: found?.values ?? [:], verdict: verdict, reason: reason)
     }
     private var hasPictures: Bool { !pictures.isEmpty }
-    /// A picture needs no words.
-    private var isEmpty: Bool { !hasPictures && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// The page is read, or there is none.
-    private var isReading: Bool { link != nil && !hasPictures && found == nil }
+    /// A picture or a link for Reading needs no extra words.
+    private var isEmpty: Bool { !hasPictures && kind != .reading && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var loadingEvent: Bool { kind == .event && link != nil && found == nil }
+
+    private var saveButton: some View {
+        Button("Save", action: submit).disabled(isEmpty || phase == .saving).accessibilityIdentifier("sjel.share.save")
+    }
 
     public var body: some View {
         NavigationStack {
             Group { if case .done(let words, let symbol) = phase { done(words, symbol) } else { form } }
                 .navigationTitle("Add to Sjel")
+                #if os(macOS)
+                .safeAreaInset(edge: .bottom) {
+                    if case .done = phase {} else {
+                        HStack {
+                            Spacer()
+                            Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                            saveButton.keyboardShortcut(.defaultAction)
+                        }
+                        .padding(SjelSpacing.l)
+                    }
+                }
+                #else
                 .toolbar {
                     if case .done = phase {} else {
                         ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Save", action: submit).disabled(isEmpty || phase == .saving).accessibilityIdentifier("sjel.share.save")
-                        }
+                        ToolbarItem(placement: .confirmationAction) { saveButton }
                     }
                 }
-                #if os(iOS)
                 .toolbarTitleDisplayMode(.inline)
                 #endif
                 .sjelBackdrop(hour: hour)
         }
-        .task { await read() }
+        .task(id: kind) { if loadingEvent { await read() } }
     }
 
     private var form: some View {
@@ -73,8 +85,8 @@ public struct SharedItemSheet: View {
                     ScrollView(.horizontal) {
                         GlassEffectContainer {
                             HStack(spacing: SjelSpacing.s) {
-                                ForEach(SharedItem.Kind.allCases) { one in
-                                    SjelChip(one.title, systemImage: one.symbol, isSelected: kind == one) { (kind, choseKind) = (one, true) }.accessibilityIdentifier("sjel.share.\(one.rawValue)")
+                                ForEach(SharedItem.Kind.allCases.filter { $0 != .reading || link != nil }) { one in
+                                    SjelChip(one.title, systemImage: one.symbol, isSelected: kind == one) { kind = one; problem = nil }.accessibilityIdentifier("sjel.share.\(one.rawValue)")
                                 }
                             }
                         }
@@ -83,12 +95,17 @@ public struct SharedItemSheet: View {
                     .scrollClipDisabled()
                 }
                 VStack(alignment: .leading, spacing: SjelSpacing.s) {
-                    TextField(hasPictures ? "Why, in one line" : "Name", text: $text, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...5).accessibilityIdentifier("sjel.share.name")
+                    TextField(hasPictures ? "Why, in one line" : kind == .reading ? "Title (optional)" : "Name", text: $text, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...5).accessibilityIdentifier("sjel.share.name")
                     HStack(spacing: SjelSpacing.s) {
-                        if isReading { ProgressView().controlSize(.small) }
-                        Text(isReading ? "Reading the page" : detail).font(.subheadline).foregroundStyle(SjelText.secondary)
+                        if loadingEvent { ProgressView().controlSize(.small) }
+                        Text(loadingEvent ? "Reading the page" : detail).font(.subheadline).foregroundStyle(SjelText.secondary).lineLimit(2)
                     }
                     .frame(minHeight: 22)
+                    if kind == .reading {
+                        Divider()
+                        TextField("Why save this? (optional)", text: $reason, axis: .vertical)
+                            .textFieldStyle(.plain).lineLimit(1...4).accessibilityIdentifier("sjel.share.reason")
+                    }
                 }
                 .padding(SjelSpacing.l).frame(maxWidth: .infinity, alignment: .leading).sjelTileSurface()
                 if kind == .event {
@@ -110,7 +127,7 @@ public struct SharedItemSheet: View {
             }
             .padding(SjelSpacing.l)
             .animation(reduceMotion ? nil : .smooth, value: kind)
-            .animation(reduceMotion ? nil : .smooth, value: isReading)
+            .animation(reduceMotion ? nil : .smooth, value: loadingEvent)
         }
         .scrollBounceBehavior(.basedOnSize)
         .disabled(phase == .saving)
@@ -139,6 +156,7 @@ public struct SharedItemSheet: View {
     /// The day, the place and the price of an event, or the day of a task. Else the site.
     private var detail: String {
         if hasPictures { return pictures.count == 1 ? "Goes to your board. You can place it there." : "\(pictures.count) pictures go to your board." }
+        if kind == .reading, let link { return link.absoluteString }
         let item = item, record = SharedRecord(id: "", name: item.name, revision: "", fields: item.values)
         let site = link?.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
         let known = kind == .event ? PlanEvent(record).detail(.now) : PlanTask(record).flatMap { task in
@@ -162,8 +180,8 @@ public struct SharedItemSheet: View {
         guard let link, !hasPictures, found == nil else { return }
         // A page that does not answer still has its address, and the owner can name it.
         let page = (try? await reader.read(link)) ?? EventPageReader.Found()
+        guard !Task.isCancelled else { return }
         if text == pageName, !page.name.isEmpty { (text, pageName) = (page.name, page.name) }
-        if !page.isGuess, !choseKind { kind = .event }
         found = page
     }
 
@@ -183,7 +201,7 @@ public struct SharedItemSheet: View {
                 let (words, symbol) = switch outcome {
                 case .saved: ("Saved", "checkmark.circle")
                 case .known(let name): ("Already in Sjel: \(name)", "checkmark.circle")
-                case .waiting: ("Saved on this iPhone. It goes to your homelab when you open Sjel.", "clock")
+                case .waiting: ("Saved on this device. Open Sjel when connected to send it.", "clock")
                 }
                 withAnimation(reduceMotion ? nil : .smooth) { phase = .done(words, symbol: symbol) }
                 try? await Task.sleep(for: outcome == .saved ? .seconds(0.9) : .seconds(2.4))

@@ -33,18 +33,20 @@ final class ShareViewController: UIViewController {
     /// The first link and the words that came with it, or the pictures. A link can also come as text.
     private func shared() async -> (String, URL?, [SharedPicture]) {
         let items = (extensionContext?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }, parts = items.flatMap { $0.attachments ?? [] }
-        var pictures: [SharedPicture] = []
-        // One after the other, because an extension gets little memory.
-        for part in parts { if let picture = await picture(part) { pictures.append(picture) } }
-        if !pictures.isEmpty { return ("", nil, pictures) }
         var link: URL?, text = items.compactMap { $0.attributedContentText?.string }.first { !$0.isEmpty } ?? ""
-        for part in parts where link == nil { link = await load(URL.self, from: part) }
-        for part in parts where text.isEmpty { text = await load(String.self, from: part) ?? "" }
-        if link?.isFileURL == true { link = nil }
-        if link == nil, let found = PlanCapture(text).link {
-            link = found
-            text = text.replacing(found.absoluteString, with: "")
+        // A shared page can include a preview image. Keep the link in that case.
+        for part in parts where link == nil {
+            if let url = await load(URL.self, from: part), ["http", "https"].contains(url.scheme?.lowercased()) { link = url }
         }
+        if link == nil {
+            var pictures: [SharedPicture] = []
+            // One after the other, because an extension gets little memory.
+            for part in parts { if let picture = await picture(part) { pictures.append(picture) } }
+            if !pictures.isEmpty { return ("", nil, pictures) }
+        }
+        for part in parts where text.isEmpty { text = await load(String.self, from: part) ?? "" }
+        if link == nil { link = PlanCapture(text).link }
+        if let link { text = text.replacing(link.absoluteString, with: "") }
         return (text.trimmingCharacters(in: .whitespacesAndNewlines), link, [])
     }
 

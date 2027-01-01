@@ -154,6 +154,18 @@ private let testServer = ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVE
         for kind in RecordKind.allCases { try await store.refresh(kind) }
         #expect(try await store.records(.people).isEmpty == false)
 
+        let repository = "example/\(UUID().uuidString.lowercased())"
+        let link = SharedItem(kind: .reading, text: "Example", link: URL(string: "https://github.com/\(repository)"), reason: "Compare its output")
+        #expect(try await store.saveReading(link) == nil)
+        #expect(try await store.saveReading(link) == link.name)
+        let again = SharedItem(kind: .reading, text: "Another title", link: URL(string: "https://github.com/\(repository.uppercased()).git"), reason: "Check its licence")
+        #expect(try await store.saveReading(again) == link.name)
+        try await store.refresh(.reading)
+        let saved = try #require(try await store.records(.reading).first { $0.id == link.id.uuidString.lowercased() })
+        #expect(saved.fields["reason"] == "Compare its output")
+        if case .list(let captures) = saved.fields["captures"] { #expect(captures.count == 2) }
+        else { Issue.record("Missing sources for the two shares") }
+
         let name = "Contract \(UUID().uuidString.prefix(8))", id = UUID()
         #expect(try await store.add(.items, name: name, values: ["weight_g": .text("120"), "trip_types": .words(["city"])], id: id) != .waiting)
         #expect(try await store.add(.items, name: name, values: ["weight_g": .text("120"), "trip_types": .words(["city"])], id: id) == .saved(batch: ""))

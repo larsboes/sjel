@@ -3,11 +3,12 @@ import Foundation
 /// Something that another app shared, on its way to the web app.
 public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case event, task, idea, board
+        case reading, event, task, idea, board
         public var id: Self { self }
         public var title: String { rawValue.capitalized }
         public var symbol: String {
             switch self {
+            case .reading: SjelWebArea.reading.symbol
             case .event: "ticket"
             case .task: PlanCapture.Kind.task.symbol
             case .idea: PlanCapture.Kind.idea.symbol
@@ -16,6 +17,7 @@ public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
         }
         var records: RecordKind {
             switch self {
+            case .reading: .reading
             case .event: .events
             case .task, .idea: .tasks
             case .board: .pins
@@ -28,16 +30,43 @@ public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
     public let name: String
     public let values: [String: RecordValue]
 
+    /// Keep private links and common credentials off the queue. The server validates each submission again.
+    public static func canRead(_ url: URL) -> Bool {
+        guard ["http", "https"].contains(url.scheme?.lowercased()), url.user() == nil, url.password() == nil,
+              url.absoluteString.utf16.count <= 2000, var host = url.host()?.lowercased() else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        guard host.contains("."), !host.contains(":"), !host.allSatisfy({ $0.isNumber || $0 == "." }),
+              ![".local", ".localhost", ".internal", ".lan", ".home.arpa", ".ts.net"].contains(where: host.hasSuffix) else { return false }
+        for part in [url.query(), url.fragment()].compactMap({ $0 }) {
+            for pair in part.split(separator: "&") {
+                let key = String(pair.prefix { $0 != "=" }).removingPercentEncoding ?? ""
+                if key.contains(/(?i)(?:^|[-_])(?:key|apikey|token|password|credential|signature|sig|auth|secret|jwt)$/) { return false }
+            }
+        }
+        return true
+    }
+
     /// - Parameters:
     ///   - isTyped: the owner wrote the text, so a task and an idea take a day or a time from it. `Friday` in the title of a page is no date.
     ///   - values: what the page said about an event. A task and an idea keep only the link.
-    public init(id: UUID = UUID(), kind: Kind, text: String, isTyped: Bool = true, link: URL?, values: [String: RecordValue] = [:], verdict: PlanEvent.Verdict? = nil, now: Date = .now, calendar: Calendar = .current) {
+    public init(id: UUID = UUID(), kind: Kind, text: String, isTyped: Bool = true, link: URL?, values: [String: RecordValue] = [:], verdict: PlanEvent.Verdict? = nil, reason: String = "", now: Date = .now, calendar: Calendar = .current) {
         (self.id, self.kind) = (id, kind)
         let reads = isTyped && [.task, .idea].contains(kind)
         let capture = PlanCapture(text, now: now, calendar: calendar, ignoring: reads ? [] : Set(PlanCapture.Part.allCases))
-        name = capture.recordName
+        if kind == .reading {
+            let title = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            name = title.isEmpty ? link?.absoluteString ?? "" : title
+        } else { name = capture.recordName }
         var fields: [String: RecordValue]
         switch kind {
+        case .reading:
+            #if os(macOS)
+            fields = ["source": "Mac"]
+            #else
+            fields = ["source": "iPhone"]
+            #endif
+            let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !reason.isEmpty { fields["reason"] = .text(reason) }
         case .event:
             fields = values
             if let verdict { fields["verdict"] = .text(verdict.rawValue) }
@@ -77,6 +106,12 @@ public struct SharedItemQueue: Sendable {
     private static let large = ".jpg", small = "-small.jpg"
 
     public func keep(_ item: SharedItem, picture: SharedPicture? = nil) throws {
+        if item.kind == .reading {
+            guard let raw = item.values["url"]?.text, let url = URL(string: raw), SharedItem.canRead(url) else {
+                throw RecordStore.Failure.refused("Choose a public web link without login details or tokens, up to 2,000 characters.")
+            }
+            guard (item.values["reason"]?.text?.utf16.count ?? 0) <= 4000 else { throw RecordStore.Failure.refused("Shorten the reason before saving.") }
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The app can also send while the iPhone is locked.
         func write(_ data: Data, _ end: String) throws { try data.write(to: file(item, end), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
@@ -101,6 +136,14 @@ public struct SharedItemQueue: Sendable {
     /// - Parameter keepsOutbox: the store stays after this call and sends later what waits. The store of the share sheet does not.
     @discardableResult
     public func send(_ item: SharedItem, to store: RecordStore, keepsOutbox: Bool) async throws -> Outcome {
+        // The server joins equivalent URLs and keeps each reason. The queue owns retries, even on a new device without a copy.
+        if item.kind == .reading {
+            do {
+                let known = try await store.saveReading(item)
+                remove(item)
+                return known.map(Outcome.known) ?? .saved
+            } catch RecordStore.Failure.unreachable { return .waiting }
+        }
         let kind = item.kind.records
         do { try await store.refresh(kind) } catch RecordStore.Failure.unreachable {
             guard keepsOutbox, await store.canEdit(kind) else { return .waiting }

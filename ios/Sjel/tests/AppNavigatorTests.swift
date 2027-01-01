@@ -1,9 +1,41 @@
 import SjelKit
+import SwiftUI
 import XCTest
 @testable import Sjel
 
 @MainActor
 final class AppNavigatorTests: XCTestCase {
+    func testReadingStartsInMoreScreens() throws {
+        let screen = try XCTUnwrap(LibraryScreen.all.first { $0.page == .web(.reading) })
+        XCTAssertFalse(screen.isShownByDefault)
+        XCTAssertTrue(screen.words.contains("GitHub"))
+        XCTAssertEqual(SjelRoute.web(.reading).place, SjelPlace(tab: .library, page: .library(.web(.reading))))
+    }
+
+    func testReadingShareSheet() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let sheet = SharedItemSheet(text: "A faster formatter", link: URL(string: "https://github.com/example/format"), hour: 10, save: { _, _ in .saved }, close: {})
+            let host = UIHostingController(rootView: sheet)
+            window.overrideUserInterfaceStyle = style
+            window.rootViewController = host
+            window.isHidden = false
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+            }
+            let shot = XCTAttachment(image: image)
+            shot.name = style == .light ? "Reading light" : "Reading dark"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
     /// `SjelRoute.place` has no default case, so a new route does not compile without a place. This table says which one.
     func testEveryRouteLeadsToItsPlace() {
         let needs = SjelPlace(tab: .today, page: .todayList(.needs))

@@ -16,7 +16,7 @@ enum SjelTool: String, Hashable, CaseIterable {
     case worldMap, graph
     case trip, planner, plan, weekReview, tasks, calendarReview, week, hours, timeline, goals, board = "life", events, mail
     case soundscape, sonyHeadphones, gear, outfits, wishlist, rooms, roomsWeb, people, places, finance, investments, photoReview, media, documents
-    case projects, appsInventory, homelab, services, atlas, techMap, agents
+    case projects, reading, appsInventory, homelab, services, atlas, techMap, agents
     /// Opens the Settings window.
     case systemPermissions
 
@@ -114,6 +114,7 @@ enum SjelTool: String, Hashable, CaseIterable {
         case .roomsWeb: page(.rooms, .home)
         case .wishlist: page(.wishlist, .home)
         case .projects: page(.projects, .workshop)
+        case .reading: page(.reading, .workshop)
         case .atlas: page(.atlas, .workshop)
         case .techMap: page(.map, .workshop)
         case .systemPermissions:
@@ -137,7 +138,7 @@ enum SjelTool: String, Hashable, CaseIterable {
 
     /// The tools that wait until the owner turns them on in Settings, Screens. ⌘K, the Workspace menu and a link open them anyway.
     private static let quiet: Set<SjelTool> = [.tasks, .week, .timeline, .board, .sonyHeadphones, .places, .documents, .projects, .homelab,
-                                               .services, .atlas, .techMap, .agents]
+                                               .services, .atlas, .techMap, .agents, .reading]
 
     var isShownByDefault: Bool { !Self.quiet.contains(self) }
 

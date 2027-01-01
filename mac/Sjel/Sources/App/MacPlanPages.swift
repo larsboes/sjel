@@ -13,6 +13,15 @@ enum MacPlan {
 
     static func note(_ text: String) throws { try VaultCapture.captureToInbox(text, vaultRoot: SjelPaths.vault) }
 
+    /// ⌘K and Shortcuts both keep the link before sending it.
+    nonisolated static func share(_ item: SharedItem, picture: SharedPicture? = nil) async throws -> SharedItemQueue.Outcome {
+        guard let queue = SjelPaths.sharedItems, let store = SjelPaths.records else {
+            throw RecordStore.Failure.refused("Set the web app address before sharing.")
+        }
+        try queue.keep(item, picture: picture)
+        return try await queue.send(item, to: store, keepsOutbox: true)
+    }
+
     /// Saves from ⌘K, which is already closed. A problem or the undo shows on the task page.
     static func capture(_ text: String, as kind: PlanCapture.Kind) {
         Task {

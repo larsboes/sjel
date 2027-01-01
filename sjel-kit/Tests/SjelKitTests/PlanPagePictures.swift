@@ -21,6 +21,12 @@ import Testing
         ]
     }
 
+    @Test(arguments: [ColorScheme.light, .dark]) func reading(_ scheme: ColorScheme) async throws {
+        try await picture("reading", scheme, size: CGSize(width: 560, height: 360)) {
+            SharedItemSheet(text: "", link: URL(string: "https://github.com/example/format"), hour: 10, save: { _, _ in .saved }, close: {})
+        }
+    }
+
     @Test(arguments: [ColorScheme.light, .dark]) func tasks(_ scheme: ColorScheme) async throws {
         let store = SampleRecordServer()
         store.set { ($0.records, $0.similar) = (Self.records(), ["Oil the bench": ["Oil the garden bench"]]) }

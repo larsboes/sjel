@@ -377,11 +377,22 @@ public actor RecordStore {
         }
     }
 
+    private struct NewRecord: Encodable { let id, name: String; let values: [String: RecordValue]; let text: String }
+
+    /// Returns the existing title if another share already saved this link.
+    func saveReading(_ item: SharedItem) async throws -> String? {
+        struct Receipt: Decodable { let known: Bool; let name: String }
+        let body = NewRecord(id: item.id.uuidString.lowercased(), name: item.name, values: item.values, text: "")
+        do {
+            let receipt: Receipt = try await request("POST", RecordKind.reading.rawValue, body: body)
+            return receipt.known ? receipt.name : nil
+        } catch let conflict as Conflict { throw Failure.refused(conflict.message) }
+    }
+
     private func create(_ new: Waiting) async throws -> String {
-        struct Body: Encodable { let id, name: String; let values: [String: RecordValue]; let text: String }
         let change = new.change, id = change.record.id
         do {
-            let body = Body(id: id, name: change.name ?? change.record.name, values: change.values, text: change.text ?? "")
+            let body = NewRecord(id: id, name: change.name ?? change.record.name, values: change.values, text: change.text ?? "")
             let saved: Saved = try await request("POST", new.kind.rawValue, body: body)
             return saved.batch
         } catch let conflict as Conflict {

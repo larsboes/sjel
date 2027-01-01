@@ -57,6 +57,29 @@ enum SjelNavigationTests {
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 
+    @Test static func readingIsQuietAndThePaletteAcceptsOnePublicLink() {
+        #expect(!SjelTool.reading.isShownByDefault)
+        #expect(SjelTool.reading.info.route == .web(.reading))
+        #expect(CommandPaletteView.readingLink("https://example.com/a?b=1")?.host() == "example.com")
+        #expect(CommandPaletteView.readingLink("capture https://example.com") == nil)
+        #expect(CommandPaletteView.readingLink("https://example.com https://example.org") == nil)
+        #expect(CommandPaletteView.readingLink("https://example.com/?token=demo") == nil)
+    }
+
+    @Test static func radarLinksOnlyPrefillRepositoryDrafts() throws {
+        let link = URL(string: "sjel://radar?url=https%3A%2F%2Fgithub.com%2Fsample%2Feditor")!
+        let draft = try #require(AddRadarItemSheet.Prefill.readingLink(link) { [] })
+        #expect(draft.tool == "editor" && draft.status == "watching")
+        let saved = ToolingRadarItem(tool: "Editor", category: "Editor", status: "passed", replaces: "Text", brew: "", url: draft.url + "/", notes: "Keep my notes")
+        let previous = try #require(AddRadarItemSheet.Prefill.readingLink(link) { [saved] })
+        #expect(previous.status == saved.status && previous.notes == saved.notes)
+        let other = URL(string: "sjel://radar?url=https://github.com/other/editor")!
+        #expect(AddRadarItemSheet.Prefill.readingLink(other, existing: { [saved] })?.tool == "other/editor")
+        for invalid in ["https://github.com.example/me/tool", "https://github.com/me/tool/issues", "https://github.com/a/..", "file:///tmp/test"] {
+            #expect(AddRadarItemSheet.Prefill.readingLink(URL(string: "sjel://radar?url=" + invalid)!, existing: { [] }) == nil)
+        }
+    }
+
     /// The tab had the page of the goals before. What the owner saved about it still counts.
     @Test static func theBoardTabOpensTheBoard() {
         let tab = SjelTool.rowTabs[.goals]?.first { $0.title == "Board" }

@@ -424,6 +424,23 @@ struct AddRadarItemSheet: View {
         var brew: String = ""
         var url: String = ""
         var notes: String = ""
+
+        /// A link can propose a repository. Only the owner can save a verdict in the sheet.
+        static func readingLink(_ link: URL, existing: () -> [ToolingRadarItem] = { AppInventoryScanner.loadToolingRadar() }) -> Self? {
+            guard link.scheme == "sjel", link.host() == "radar", link.path().isEmpty,
+                  let address = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
+                  let match = address.wholeMatch(of: #/https://github\.com/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_.-]+)/?/#),
+                  ![".", ".."].contains(match.2) else { return nil }
+            let repository = "\(match.1)/\(match.2)", url = "https://github.com/" + repository
+            let rows = existing()
+            if let row = rows.first(where: { $0.url.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/")) == url.lowercased() }) {
+                return Self(tool: row.tool, category: row.category, status: row.status, replaces: row.replaces, brew: row.brew, url: row.url, notes: row.notes)
+            }
+            // Radar updates by tool name. Never replace another repository with the same short name.
+            let tool = rows.contains { $0.id == match.2.lowercased() } ? repository : String(match.2)
+            guard !rows.contains(where: { $0.id == tool.lowercased() }) else { return nil }
+            return Self(tool: tool, url: url)
+        }
     }
 
     let prefill: Prefill

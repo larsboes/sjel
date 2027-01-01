@@ -56,10 +56,12 @@ enum SjelPaths {
     }()
 
     /// The records of the web app, with their copy on this Mac.
-    static let records = webApp.map { app in
+    private static let recordFolder = webApp.map { app in
         // An app with sample data must not meet the copy of the real one.
-        RecordStore(server: app, folder: .applicationSupportDirectory.appending(path: "Sjel/Records/\(app.host() ?? "app")-\(app.port ?? 443)"))
+        URL.applicationSupportDirectory.appending(path: "Sjel/Records/\(app.host() ?? "app")-\(app.port ?? 443)")
     }
+    static let records = webApp.flatMap { app in recordFolder.map { RecordStore(server: app, folder: $0) } }
+    static let sharedItems = recordFolder.map { SharedItemQueue(folder: $0.appending(path: "Shared items")) }
     /// The running or next trip of the web app, with its copy on this Mac.
     static let trips = webApp.map { SavedAnswer<TripCopy>(server: $0, folder: tripFolder($0)) }
     /// Changes that trip.
