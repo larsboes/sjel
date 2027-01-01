@@ -796,6 +796,19 @@ class ProjectMoveTests(unittest.TestCase):
         self.assertEqual(self.writes, [])
         self.assertEqual([f.read_bytes() for f in (self.boat, self.shed)], before)
 
+    def test_a_return_refuses_the_same_note_id_in_two_folders(self):
+        self.assertEqual(self.run_main("--write")[0], 0)
+        other = self.folder / "other"
+        other.mkdir()
+        (other / self.boat.name).write_text(self.BOAT)
+        self.setting.write_text(self.setting.read_text() + f"Work = {other}\n")
+        self.commit()
+        self.writes.clear()
+        code, message = self.run_main("--back", "--write")
+        self.assertEqual(code, 1)
+        self.assertIn("more than one folder", message)
+        self.assertEqual(self.writes, [])
+
     def test_a_change_of_somebody_else_stops_the_move(self):
         self.steps = [{"note": "Work/Shed"}]
         code, text = self.run_main("--write")

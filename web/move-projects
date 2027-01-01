@@ -524,7 +524,12 @@ def main(argv: list[str] | None = None) -> int:
         stops = obstacles(chosen, steps)
         if args.back:
             ids = Counter(one["fields"].get("record") for one in found)
+            notes_by_id = Counter(one["id"] for one in found)
             for one in chosen:
+                if notes_by_id[one["id"]] > 1:
+                    stops.append(
+                        f"{one['id']}: more than one folder has this note. Check the folder names first."
+                    )
                 if ids[one["fields"]["record"]] > 1:
                     stops.append(
                         f"{one['id']}: another note has this record ID. Resolve the duplicate first."
