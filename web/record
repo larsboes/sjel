@@ -7,6 +7,7 @@
 Usage: web/record fields <kind>                          the fields that can change, with their choices
        web/record list <kind> [<field>=<value> ...]      one line for each open record. --all shows the closed ones too
        web/record show <kind> <name or ID>               one record with its text
+       web/record bookmark <reading ID> --topic <topic> [--write]
        web/record add <kind> <name> [<field>=<value> ...] a new record. --id makes a second run change nothing
        web/record set <kind> <name or ID> <field>=<value> ...
        web/record undo <batch>                           take one change back
@@ -15,6 +16,8 @@ Usage: web/record fields <kind>                          the fields that can cha
 `name=` and `text=` change the name and the text. An empty value removes a field. Commas separate the values of a list.
 A field that names another record takes its name or its ID.
 Reading takes url= and an optional reason=. With source=Feed, also give feed_id= and entry_id=.
+On the Mac, bookmark previews a link in an existing Library topic. --write saves the link without fetching it.
+SJEL_VAULT selects another vault. The Mac needs bun and the private vault-check tool to write.
 A picture field takes the path of a picture file. The app gets two smaller copies without position, camera or time.
 <name> must be the whole name. When two records share it, use the ID.
 --json prints the answer of the app. --url names another app than the one in ~/.config/sjel/web-url.
@@ -25,7 +28,11 @@ Without the app nothing is saved or kept for later. Exit 2 means that the comman
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -33,13 +40,15 @@ import uuid
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 PRIVATE = "people"
+VAULT = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
+VAULT_CHECK = Path.home() / "Developer/sjel-private/agents/vault-check/vault-check.ts"
 CLOSED = ("done", "cancelled", "dropped", "dismissed")
 LISTS = ("words", "list", "records", "links", "days")
 WORDING = ("name", "text")
@@ -319,6 +328,135 @@ def cmd_show(records: Records, args: argparse.Namespace) -> int:
     return 0
 
 
+def bookmark_url(url: str) -> str:
+    parts = urlsplit(url)
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or parts.username is not None
+        or re.search(r"[\s\\\x00-\x1f]", url)
+    ):
+        raise Failed("This record has no usable web link.")
+    # Keep Markdown delimiters out of both the link destination and the YAML.
+    return quote(url, safe=":/?#@!$&'*+,;=%")
+
+
+def existing_source(library: Path, fields: dict) -> Path | None:
+    """Include the hub's grouped bookmarks and earlier addresses of this record."""
+    links = {fields["url"], *(item["url"] for item in fields.get("captures", []))}
+    links.update({bookmark_url(url) for url in links})
+
+    def unreadable(error: OSError) -> None:
+        raise error
+
+    for folder, dirs, files in os.walk(library, onerror=unreadable):
+        dirs[:] = [
+            name for name in dirs if not name.startswith(".") and name != "Assets"
+        ]
+        for name in files:
+            path = Path(folder) / name
+            if (
+                name.startswith(".")
+                or path.suffix != ".md"
+                or path.is_symlink()
+                or not path.is_file()
+            ):
+                continue
+            text = path.read_text(encoding="utf-8")
+            for url in links:
+                if url in text and re.search(
+                    r"""(?:^|[\s(<"'])""" + re.escape(url) + r"""(?=$|[\s)>"'])""", text
+                ):
+                    return path
+    return None
+
+
+def write_bookmark(vault: Path, path: Path, note: str, *, create: bool) -> None:
+    if not VAULT_CHECK.is_file() or not shutil.which("bun"):
+        raise Failed(
+            "Install bun and the private vault-check tool before saving a bookmark."
+        )
+    if create:
+        with os.fdopen(
+            os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600),
+            "w",
+            encoding="utf-8",
+        ) as file:
+            file.write(note)
+    relative = path.relative_to(vault)
+    checked = subprocess.run(
+        ["bun", VAULT_CHECK, relative],
+        env=os.environ | {"SJEL_VAULT": str(vault)},
+        stdout=subprocess.DEVNULL,
+    )
+    if checked.returncode or path.read_text(encoding="utf-8") != note:
+        raise Failed(f"Could not verify {relative}. Check the note in Obsidian.")
+
+
+def cmd_bookmark(records: Records, args: argparse.Namespace) -> int:
+    if sys.platform != "darwin":
+        raise Failed("Save Library bookmarks on the Mac that holds the vault.")
+    topic = args.topic
+    if (
+        not topic
+        or topic.startswith(".")
+        or "/" in topic
+        or "\\" in topic
+        or plain(topic) in ("assets", "undated")
+        or re.fullmatch(r"\d{4}", topic)
+    ):
+        raise Failed("Give one existing Library topic.")
+    record = records.find("reading", args.id)
+    fields = record["fields"]
+    vault = Path(os.environ.get("SJEL_VAULT") or VAULT).expanduser().absolute()
+    library = vault / "Resources/Library"
+    folder = library / topic
+    try:
+        if (
+            any(p.is_symlink() for p in (vault, library.parent, library, folder))
+            or not folder.is_dir()
+        ):
+            raise Failed("Choose an existing Library topic without symbolic links.")
+        title = re.sub(r"[^\w .,+-]+", " ", record["name"])
+        title = " ".join(title.split())[:60].strip(" .") or "Reading bookmark"
+        link = bookmark_url(fields["url"])
+        note = (
+            "---\ntype: source\ncapture: bookmark\n"
+            f"summary: {json.dumps('Bookmark for ' + title + '.', ensure_ascii=False)}\n"
+            'categories:\n  - "[[Resources/Library/Library]]"\n'
+            f"sources:\n  - {json.dumps(link)}\n---\n\n[Open source]({link})\n"
+        )
+        # Serialize retries even if another command chose a different topic.
+        fd = os.open(library, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            existing = existing_source(library, fields)
+            path = existing or folder / f"{title}.md"
+            if not existing and (path.exists() or path.is_symlink()):
+                raise Failed(
+                    "Another note has this title. Rename the Reading entry and try again."
+                )
+            if args.write and (
+                not existing or existing.read_text(encoding="utf-8") == note
+            ):
+                write_bookmark(vault, path, note, create=existing is None)
+        finally:
+            os.close(fd)
+    except (OSError, ValueError):
+        raise Failed(
+            "Could not verify the Library. Check the vault and the link."
+        ) from None
+    result = "Already in Library" if existing else "Saved" if args.write else "Preview"
+    relative = str(path.relative_to(vault))
+    if args.json:
+        print(json.dumps({"result": result, "path": relative, "url": link}))
+    else:
+        print(f"{result}: {relative}")
+        if not existing and not args.write:
+            print(note)
+    return 0
+
+
 def save(
     records: Records, args: argparse.Namespace, action: str, body: dict, same: str
 ) -> int:
@@ -398,6 +536,13 @@ def parser() -> argparse.ArgumentParser:
     listed.add_argument("values", nargs="*", metavar="field=value")
     listed.add_argument("--all", action="store_true", help="also the closed ones")
     add("show", cmd_show, "kind", "name")
+    bookmark = add("bookmark", cmd_bookmark, "id")
+    bookmark.add_argument(
+        "--topic", required=True, help="an existing folder under Resources/Library"
+    )
+    bookmark.add_argument(
+        "--write", action="store_true", help="save the bookmark on this Mac"
+    )
     added = add("add", cmd_add, "kind", "name")
     added.add_argument("values", nargs="*", metavar="field=value")
     added.add_argument("--id", help="a UUID in lower case. Default: a new one")

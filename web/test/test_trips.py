@@ -524,6 +524,87 @@ class RecordCommandTests(unittest.TestCase):
         exported = self.run_main("list", "reading", "--all", "--json")[1]
         self.assertEqual(json.loads(exported), self.records["reading"])
 
+    def bookmark_fixture(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        vault = Path(root.name)
+        self.library = vault / "Resources/Library"
+        (self.library / "Tools").mkdir(parents=True)
+        (self.library / "Research").mkdir()
+        self.records["reading"] = [
+            TASK
+            | {
+                "name": "../A [[title]]\n---\n![](file:///demo)",
+                "fields": {"url": "https://example.org/a(b)[c]?n=2&v=1"},
+            }
+        ]
+        self.checked = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+        for patch in (
+            mock.patch.dict(self.record.os.environ, SJEL_VAULT=str(vault)),
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(self.record, "VAULT_CHECK", Path(__file__)),
+            mock.patch.object(self.record.shutil, "which", return_value="/usr/bin/bun"),
+            mock.patch.object(subprocess, "run", self.checked),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return "bookmark", "t1", "--topic"
+
+    def test_bookmark_previews_escapes_checks_and_reuses_one_note_across_topics(self):
+        command = self.bookmark_fixture()
+        code, out, _ = self.run_main(*command, "Tools")
+        self.assertEqual(code, 0)
+        self.assertIn("Preview", out)
+        self.assertFalse(list(self.library.rglob("*.md")))
+        self.checked.assert_not_called()
+        self.checked.return_value.returncode = 1
+        code, _, err = self.run_main(*command, "Tools", "--write")
+        self.assertEqual(code, 2)
+        self.assertIn("Could not verify", err)
+        (path,) = self.library.rglob("*.md")
+        self.assertEqual(path.parent, self.library / "Tools")
+        text = path.read_text()
+        self.assertIn("capture: bookmark", text)
+        self.assertIn("https://example.org/a%28b%29%5Bc%5D?n=2&v=1", text)
+        self.assertNotIn("[[title]]", text)
+        self.assertNotIn("file:", text)
+        self.checked.return_value.returncode = 0
+        code, out, _ = self.run_main(*command, "Research", "--write", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            json.loads(out)["path"], str(path.relative_to(self.library.parents[1]))
+        )
+        self.assertEqual(self.checked.call_count, 2)
+        self.assertEqual(list(self.library.rglob("*.md")), [path])
+        self.records["reading"][0].update(
+            name="A second note", fields={"url": "https://example.org/b"}
+        )
+        code, out, _ = self.run_main(*command, "Tools", "--write")
+        self.assertEqual(code, 0)
+        self.assertIn("Saved", out)
+        self.assertTrue((path.parent / "A second note.md").is_file())
+        self.assertFalse(self.sent)
+
+    def test_bookmark_refuses_unsafe_topics_links_and_overwrites(self):
+        command = self.bookmark_fixture()
+        (self.library / "Alias").symlink_to(self.library / "Tools")
+        for topic in ("../Library/Tools", "Alias", "/tmp", "Missing"):
+            self.assertEqual(self.run_main(*command, topic, "--write")[0], 2)
+        reading = self.records["reading"][0]
+        reading.update(name="Notes", fields={"url": "file:///example"})
+        self.assertEqual(self.run_main(*command, "Tools", "--write")[0], 2)
+        reading["fields"]["url"] = "https://example.org/a"
+        path = self.library / "Tools/Notes.md"
+        path.write_text("[Other](https://example.org/another)")
+        self.assertEqual(self.run_main(*command, "Tools", "--write")[0], 2)
+        self.assertEqual(path.read_text(), "[Other](https://example.org/another)")
+        (self.library / "Library.md").write_text("[Known](https://example.org/a)")
+        code, out, _ = self.run_main(*command, "Tools", "--write")
+        self.assertEqual(code, 0)
+        self.assertIn("Already in Library", out)
+        self.checked.assert_not_called()
+        self.assertFalse(self.sent)
+
     def test_feed_sources_go_with_a_new_link_only(self):
         args = ["add", "--url", URL, "--json", "--id", "n1", "--", "reading", "- Title"]
         source = {
