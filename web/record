@@ -7,12 +7,14 @@
 Usage: web/record fields <kind>                          the fields that can change, with their choices
        web/record list <kind> [<field>=<value> ...]      one line for each open record. --all shows the closed ones too
        web/record show <kind> <name or ID>               one record with its text
+       web/record add <kind> <name> [<field>=<value> ...] a new record. --id makes a second run change nothing
        web/record set <kind> <name or ID> <field>=<value> ...
        web/record undo <batch>                           take one change back
 
-`set` saves at once and prints the old values and the command for undo. --preview saves nothing.
+`add` and `set` save at once and print the values and the command for undo. --preview saves nothing.
 `name=` and `text=` change the name and the text. An empty value removes a field. Commas separate the values of a list.
 A field that names another record takes its name or its ID.
+A picture field takes the path of a picture file. The app gets two smaller copies without position, camera or time.
 <name> must be the whole name. When two records share it, use the ID.
 --json prints the answer of the app. --url names another app than the one in ~/.config/sjel/web-url.
 People are not here, because their records must not reach a cloud model.
@@ -23,10 +25,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import unicodedata
+import uuid
 from contextlib import redirect_stdout
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 sys.dont_write_bytecode = True
@@ -40,6 +45,23 @@ WORDING = ("name", "text")
 # What a line of `list` shows, for each kind that has the field.
 COLUMNS = ("status", "priority", "due", "next")
 MOST_SIMILAR = 5
+# The longer side of both copies, as in src/lib/life/sizes.ts. The app refuses a larger one.
+LARGE, SMALL = 1600, 480
+# ImageIO of macOS. `sips` leaves a photo of the iPhone on its side, and the app removes the note that says so.
+SHRINK = """
+ObjC.import('ImageIO')
+function run([from, to, longest]) {
+    const source = $.CGImageSourceCreateWithURL($.NSURL.fileURLWithPath(from), $())
+    const image = $.CGImageSourceCreateThumbnailAtIndex(source, 0, $({
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: Number(longest)
+    }))
+    const target = $.CGImageDestinationCreateWithURL($.NSURL.fileURLWithPath(to), $('public.jpeg'), 1, $())
+    $.CGImageDestinationAddImage(target, image, $({ kCGImageDestinationLossyCompressionQuality: 0.85 }))
+    if (!$.CGImageDestinationFinalize(target)) throw new Error('No picture came out.')
+}
+"""
 
 
 def plain(text: str) -> str:
@@ -143,6 +165,51 @@ class Records:
         return parts
 
 
+def smaller(file: Path, longest: int) -> bytes:
+    """A JPEG copy of a picture, turned upright. A small picture keeps its size."""
+    with TemporaryDirectory() as folder:
+        copy = Path(folder) / "copy.jpg"
+        try:
+            subprocess.run(
+                [
+                    *("osascript", "-l", "JavaScript", "-e", SHRINK),
+                    *(str(file.resolve()), str(copy), str(longest)),
+                ],
+                capture_output=True,
+                check=True,
+            )
+            return copy.read_bytes()
+        except (OSError, subprocess.CalledProcessError):
+            raise Failed(f"{file} is not a picture that this Mac can read.") from None
+
+
+def values_of(records: Records, args: argparse.Namespace) -> dict:
+    """The values to send. Pictures go last, so a wrong value uploads nothing. A preview uploads nothing either."""
+    given = pairs(args.values)
+    values = {
+        name: records.given(args.kind, name, text) for name, text in given.items()
+    }
+    pictures = {
+        name: Path(text).expanduser()
+        for name, text in given.items()
+        if text
+        and name not in WORDING
+        and records.field(args.kind, name)["type"] == "picture"
+    }
+    copies = {
+        name: [smaller(file, side) for side in (LARGE, SMALL)]
+        for name, file in pictures.items()
+    }
+    for name, (large, small) in copies.items():
+        if args.preview:
+            del values[name]
+            print(f"{name}: {pictures[name]} can be read and was not sent")
+            continue
+        values[name] = call(records.url, "/api/life/pictures", large)["id"]
+        call(records.url, f"/api/life/pictures/{values[name]}", small, "PUT")
+    return values
+
+
 def pairs(texts: list[str]) -> dict[str, str]:
     found: dict[str, str] = {}
     for text in texts:
@@ -235,28 +302,16 @@ def cmd_show(records: Records, args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_set(records: Records, args: argparse.Namespace) -> int:
-    given = pairs(args.values)
-    values = {
-        name: records.given(args.kind, name, text) for name, text in given.items()
-    }
-    record = records.find(args.kind, args.name)
-    answer = call(
-        records.url,
-        "/api/actions/change",
-        {
-            "kind": args.kind,
-            "id": record["id"],
-            "revision": record["revision"],
-            "values": values,
-            "preview": args.preview,
-        },
-    )
+def save(
+    records: Records, args: argparse.Namespace, action: str, body: dict, same: str
+) -> int:
+    body |= {"kind": args.kind, "preview": args.preview}
+    answer = call(records.url, f"/api/actions/{action}", body)
     if args.json:
         print(json.dumps(answer, ensure_ascii=False, indent=2))
         return 0
     if not answer["changes"]:
-        print("Nothing to change. The record has these values already.")
+        print(same)
         return 0
     show_changes(records, answer)
     if args.preview:
@@ -264,6 +319,28 @@ def cmd_set(records: Records, args: argparse.Namespace) -> int:
     elif undo := answer.get("undo"):
         print(f"Saved. Undo: web/record undo {undo['body']['values']['batch']}")
     return 0
+
+
+def cmd_add(records: Records, args: argparse.Namespace) -> int:
+    records.fields(args.kind)
+    body = {"id": args.id or str(uuid.uuid4())}
+    body["values"] = {"name": args.name} | values_of(records, args)
+    return save(
+        records, args, "create", body, "Nothing to add. This ID is there already."
+    )
+
+
+def cmd_set(records: Records, args: argparse.Namespace) -> int:
+    record = records.find(args.kind, args.name)
+    body = {"id": record["id"], "revision": record["revision"]}
+    body["values"] = values_of(records, args)
+    return save(
+        records,
+        args,
+        "change",
+        body,
+        "Nothing to change. The record has these values already.",
+    )
 
 
 def cmd_undo(records: Records, args: argparse.Namespace) -> int:
@@ -304,6 +381,10 @@ def parser() -> argparse.ArgumentParser:
     listed.add_argument("values", nargs="*", metavar="field=value")
     listed.add_argument("--all", action="store_true", help="also the closed ones")
     add("show", cmd_show, "kind", "name")
+    added = add("add", cmd_add, "kind", "name")
+    added.add_argument("values", nargs="*", metavar="field=value")
+    added.add_argument("--id", help="a UUID in lower case. Default: a new one")
+    added.add_argument("--preview", action="store_true", help="save nothing")
     changed = add("set", cmd_set, "kind", "name")
     changed.add_argument("values", nargs="+", metavar="field=value")
     changed.add_argument("--preview", action="store_true", help="save nothing")

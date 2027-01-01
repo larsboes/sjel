@@ -895,6 +895,8 @@ web/record list tasks priority=now
 
 - **`fields <kind>`** lists the fields and their choices. `show <kind> <name>` prints one record. The kinds and fields come from the app, so a new kind needs no change here.
 - **`set <kind> <name> <field>=<value>`** saves at once. It prints the old values and the command for undo. `--preview` saves nothing.
+- **`add <kind> <name> [<field>=<value> ...]`** makes a new record. `picture=<file>` uploads smaller copies, such as for a pin on the board.
+  With `--id <UUID>`, a second run changes nothing, so an import can repeat.
 - **A refusal:** it needs the whole name of a record, and an ID when two have the same name. A record that changed in between stays as it is.
 - **People are not there,** because their records must not reach a cloud model.
 - **Without the app** the command fails with exit code 2 and keeps nothing for later.

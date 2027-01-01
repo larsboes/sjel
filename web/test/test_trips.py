@@ -363,7 +363,10 @@ class RecordCommandTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def call(self, url, path, body=None):
+    def call(self, url, path, body=None, method=None):
+        if isinstance(body, bytes):
+            self.sent.append((path, method))
+            return {"id": "p1"}
         if body is not None:
             self.sent.append((path, body))
             undo = (
@@ -375,10 +378,12 @@ class RecordCommandTests(unittest.TestCase):
             status |= {"choices": ["open", "done"], "unset": "open"}
             goal = {"name": "goal", "label": "Goal", "type": "record", "of": "goals"}
             labels = {"name": "labels", "label": "Labels", "type": "words"}
+            picture = {"name": "picture", "label": "Picture", "type": "picture"}
             return {
                 "kinds": [
                     {"records": "tasks", "fields": [status, goal, labels]},
                     {"records": "goals", "fields": []},
+                    {"records": "pins", "fields": [picture]},
                     {"records": "people", "fields": []},
                     {"records": None, "fields": []},
                 ]
@@ -413,6 +418,35 @@ class RecordCommandTests(unittest.TestCase):
         self.assertIs(self.sent[0][1]["preview"], True)
         self.assertIn("Nothing was saved", out)
         self.assertNotIn("undo", out)
+
+    def test_a_new_record_has_the_given_id_or_a_new_one(self):
+        code, out, _ = self.run_main("add", "tasks", "New", "goal=g1", "--id", "u1")
+        body = {"id": "u1", "values": {"name": "New", "goal": "g1"}}
+        body |= {"kind": "tasks", "preview": False}
+        self.assertEqual((code, self.sent), (0, [("/api/actions/create", body)]))
+        self.assertIn("web/record undo b1", out)
+        self.run_main("add", "tasks", "New")
+        self.assertRegex(self.sent[1][1]["id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-")
+
+    def test_a_picture_goes_first_and_only_when_it_is_saved(self):
+        new = ("add", "pins", "Lamp", "picture=lamp.png")
+        with mock.patch.object(self.record, "smaller", return_value=b"jpeg"):
+            self.run_main(*new, "--preview")
+            ((path, body),) = self.sent
+            self.assertEqual(path, "/api/actions/create")
+            self.assertEqual(body["values"], {"name": "Lamp"})
+            self.sent.clear()
+            self.run_main(*new)
+        self.assertEqual(
+            self.sent[:2],
+            [("/api/life/pictures", None), ("/api/life/pictures/p1", "PUT")],
+        )
+        self.assertEqual(self.sent[2][1]["values"], {"name": "Lamp", "picture": "p1"})
+
+    def test_a_file_that_is_no_picture_sends_nothing(self):
+        code, _, err = self.run_main("add", "pins", "Lamp", f"picture={__file__}")
+        self.assertEqual((code, self.sent), (2, []))
+        self.assertIn("is not a picture", err)
 
     def test_an_unclear_request_sends_nothing(self):
         for args, reason in (
