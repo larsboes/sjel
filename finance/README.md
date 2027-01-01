@@ -48,9 +48,9 @@ Colour appears only on a terminal without `NO_COLOR`. The command never writes.
 | Scalable Capital | A [`scalable-fetch` snapshot](#fetch-from-scalable) folder, or the broker CSV export for the cash account. See [Broker activity](#broker-activity). | The CSV has no balance. Supply both statement balances. |
 | Generic | Named amount or debit and credit columns | Use `--source generic` with `--date-order`, `--skip-rows` or `--invert-sign` when needed. |
 
-The ledger and the settings files (`accounts.toml`, `guide.toml`, `plan.toml`, `rules.toml`, `policy.toml` and the sale plan) live in `~/Library/Application Support/Sjel/Finance`. Original statements, broker snapshots and the note `Ledger.md` stay in the vault under `Areas/Finance`. The nightly [vault backup](../vault-backup/README.md) covers both. The folder does not sync to other devices.
+The ledger and the settings files (`accounts.toml`, `guide.toml`, `plan.toml`, `rules.toml`, `policy.toml` and the sale plan) live in `~/Library/Application Support/Sjel/Finance`. That folder does not sync to other devices. Original statements and broker snapshots are in `~/Documents/Finance`, which Google Drive syncs. The note `Ledger.md` stays in the vault under `Areas/Finance/Ledger`. The nightly [vault backup](../vault-backup/README.md) covers all three.
 
-`SJEL_FINANCE_DATA` names another data folder. With a test vault in `SJEL_VAULT` it is required, so a test cannot write into the real ledger. Each yearly CSV contains `date,description,account,amount,currency,category,source_id`. Use `--ledger-dir` to test a separate directory.
+`SJEL_FINANCE_DATA` names another data folder. With a test vault in `SJEL_VAULT` it is required, so a test cannot write into the real ledger. Statements then stay in that data folder. `SJEL_DOCUMENTS` names another documents folder. Each yearly CSV contains `date,description,account,amount,currency,category,source_id`. Use `--ledger-dir` to test a separate directory.
 
 The main ledger requires both dates and both balances for additions. Use signed account balances, including negative card debt. A separate test directory permits the first import of each account without balances. Later additions require both balances. Supplying dates also checks the projected row count and net movement against the export. A failed check blocks the batch.
 
@@ -129,7 +129,7 @@ The `trade-republic` adapter also reads the app's transaction CSV ([layout](http
 
 ## Drop files
 
-`inbox` takes dropped bank CSVs and PDFs. It recognizes each file, checks it, imports it when every check passes, and files a copy in the vault. The original stays where it is. Sjel for Mac calls it after a drop.
+`inbox` takes dropped bank CSVs and PDFs. It recognizes each file, checks it, imports it when every check passes, and files a copy in `~/Documents/Finance`. The original stays where it is. Sjel for Mac calls it after a drop.
 
 ```sh
 # input.json: {"files": ["/full/path/umsatz.csv"], "answers": {}}
@@ -156,7 +156,7 @@ PDFs need `pdftotext` from the [Brewfile](../shell/Brewfile). Links, folders and
 |---|---|
 | `ready`, `file` | Every check passed. `--apply` imports or files it. |
 | `imported`, `filed` | Done in this run. |
-| `known` | The ledger or the vault already has it. |
+| `known` | The ledger or the documents folder already has it. |
 | `needs` | `questions` lists the missing answers: `account`, `period`, `balances` or `matches`. |
 | `failed` | A check failed. `message` names it. The other files continue. |
 | `unknown` | Sjel cannot read it. Nothing happens to it. |
@@ -186,7 +186,7 @@ Sjel picks a card only on evidence, and asks when the evidence is missing or dis
 
 ### Copies and undo
 
-Copies go to `Areas/Finance/<year>/Statements/<Institution>/`, for example `2026-11 ING transactions.csv`. The year is the last year of the period. A file with the same content is not copied again. Different content under the same name gets a number.
+Copies go to `~/Documents/Finance/<year>/Statements/<Institution>/`, for example `2026-11 ING transactions.csv`. The year is the last year of the period. A file with the same content is not copied again. Different content under the same name gets a number.
 
 One run is one change in [`changes.py`](changes.py). Files import in date order, and each is checked against the ledger plus the files before it. `finance edit undo` puts the ledger back and removes the copies.
 
@@ -232,7 +232,7 @@ Setup:
 ./finance/finance scalable-fetch
 ```
 
-Each run writes a new folder to `Areas/Finance/<year>/Statements/Scalable/` in the vault. It holds `holdings.json` and one folder each for the `broker` and `overnight` accounts, with the balance and all transaction pages. The command adds up each history and compares it with the balance. When they match, it prints the `ledger-import` preview command for that account. The output shows counts and totals only. The command calls read commands only. It exits 1 and keeps the files when a check fails.
+Each run writes a new folder to `~/Documents/Finance/<year>/Statements/Scalable/`. It holds `holdings.json` and one folder each for the `broker` and `overnight` accounts, with the balance and all transaction pages. The command adds up each history and compares it with the balance. When they match, it prints the `ledger-import` preview command for that account. The output shows counts and totals only. The command calls read commands only. It exits 1 and keeps the files when a check fails.
 
 - A session ends after 24 hours without a request, and after seven days at most ([limits](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/automation.md)). Then repeat step 3.
 - `sc login` gives a session that can trade. The investing skill requires a preview and a separate yes for each order. This is an instruction to the agent, not a technical lock.
@@ -252,7 +252,7 @@ Use `sc login --local-read-only` in your own terminal when Scalable requires ano
 The [daily job](broker_daily.py) takes the first usable snapshot of each Berlin calendar day while the Mac is awake.
 It accepts a manual export for that day. This is a point in time, not necessarily a market close.
 The job checks the account, cash and units before it moves a new export into the usual list.
-Rejected exports stay under `.daily` beside the snapshots. Check pending orders and the selected portfolio.
+Rejected exports stay in `Broker history/Rejected` of the data folder, which does not sync. Check pending orders and the selected portfolio.
 The job can retry later. It never writes ledger rows or places orders.
 When every quote is outdated, as on a night, a weekend or a holiday, the job reports `waiting` and saves no snapshot.
 It still checks the account, cash and units. Old quotes among new ones, or none new within `CLOSED_DAYS`, report `check`.

@@ -427,8 +427,10 @@ class BrokerReturns(unittest.TestCase):
         def pending(folder, now, runner):
             day = now.day
             self.snapshot(day, balance=31 if day == 3 else 30)
-            source = folder.parent / f"2030-01-{day:02d}T130000"
-            folder.mkdir(exist_ok=True)
+            source = (
+                self.root / "2030/Statements/Scalable" / f"2030-01-{day:02d}T130000"
+            )
+            folder.mkdir(parents=True, exist_ok=True)
             return {"path": str(source.rename(folder / source.name))}
 
         with (
@@ -453,8 +455,9 @@ class BrokerReturns(unittest.TestCase):
 
         def pending(folder, now, runner):
             self.snapshot(now.day, **snapshot)
-            source = folder.parent / f"2030-01-{now.day:02d}T130000"
-            folder.mkdir(exist_ok=True)
+            name = f"2030-01-{now.day:02d}T130000"
+            source = self.root / "2030/Statements/Scalable" / name
+            folder.mkdir(parents=True, exist_ok=True)
             target = source.rename(folder / source.name)
             os.utime(target, (now.timestamp(), now.timestamp()))
             return {"path": str(target)}
@@ -479,7 +482,7 @@ class BrokerReturns(unittest.TestCase):
             report["daily"],
             {"day": "2030-01-02", "state": "saved", "stage": "snapshot"},
         )
-        shutil.rmtree(self.root / "2030/Statements/Scalable/.daily")
+        shutil.rmtree(archive(self.ledger) / "Rejected")
         noon = night.replace(hour=12)
         self.assertEqual(self.capture_with(noon), ("saved", 1))
 

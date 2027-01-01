@@ -141,7 +141,7 @@ class Bookings(InboxCase):
                 "new_count": 2,
                 "known_count": 0,
                 "uncategorized_count": 2,
-                "file_to": "Areas/Finance/2026/Statements/ING/2026-11 ING transactions.csv",
+                "file_to": "Documents/Finance/2026/Statements/ING/2026-11 ING transactions.csv",
             },
         )  # fmt: skip
         self.assertEqual(sum(r.amount for r in self.rows()), D("40"))

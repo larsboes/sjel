@@ -62,16 +62,22 @@ def _is_default(ledger_dir: Path) -> bool:
 
 
 def records_dir(ledger_dir: Path) -> Path:
-    """The vault folder with the original statements. A separate ledger keeps them beside it."""
-    return _vault() / "Areas/Finance" if _is_default(ledger_dir) else ledger_dir.parent
+    """The folder with the original statements. A separate ledger keeps them beside it."""
+    if not _is_default(ledger_dir):
+        return ledger_dir.parent
+    override = os.environ.get("SJEL_DOCUMENTS")
+    if override:
+        return Path(override).expanduser() / "Finance"
+    if os.environ.get("SJEL_FINANCE_DATA"):
+        # A test must not read or write the real statements.
+        return ledger_dir / "Statements and exports"
+    return Path.home() / "Documents/Finance"
 
 
 def note_path(ledger_dir: Path) -> Path:
     """The note with the statement dashboard."""
-    folder = (
-        records_dir(ledger_dir) / "Ledger" if _is_default(ledger_dir) else ledger_dir
-    )
-    return folder / "Ledger.md"
+    main = _is_default(ledger_dir)
+    return (_vault() / "Areas/Finance/Ledger" if main else ledger_dir) / "Ledger.md"
 
 
 def _files(path):

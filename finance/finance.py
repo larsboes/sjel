@@ -876,7 +876,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sf.add_argument(
         "--out",
-        help="Snapshot folder outside the repo (default: Areas/Finance/<year>/Statements/Scalable in the vault)",
+        help="Snapshot folder outside the repo (default: ~/Documents/Finance/<year>/Statements/Scalable)",
     )
 
     p_port = sub.add_parser(

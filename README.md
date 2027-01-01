@@ -179,7 +179,7 @@ Private media, app state and machine reports stay outside Git. Secrets stay in t
    |---|---|
    | `Atlas/Items`, `Atlas/Places`, `Atlas/People` | One note for each item, place or person |
    | `Atlas/Events/Trips` | One folder for each trip |
-   | `Areas/Finance`, `Areas/Housing`, `Areas/Digital/Security` | Ledger and statements, flats and room scans, security reports |
+   | `Areas/Finance`, `Areas/Housing`, `Areas/Digital/Security` | Notes about finance, flats and room scans, security reports |
    | `Journal/Mood`, `Journal/Monthly`, `Journal/Reflections` | Check-ins and reviews |
    | `Inbox` | New captures that are not sorted |
    | `Projects` | Projects and their tasks |

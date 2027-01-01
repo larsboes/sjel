@@ -134,9 +134,10 @@ def capture(ledger, now, runner):
         owner, history, _, _ = reading(*last)
         return owner, history
 
-    # Validate outside the list of usable snapshots. Retain rejected exports for inspection.
+    # Validate outside the list of usable snapshots, in the private data: the folder of the statements syncs.
+    # Retain rejected exports for inspection.
     root = records_dir(ledger) / str(today.year) / "Statements" / "Scalable"
-    pending = root / ".daily"
+    pending = archive(ledger) / "Rejected"
     rejected = max(
         (
             p
@@ -167,6 +168,7 @@ def capture(ledger, now, runner):
         )
     if latest_snapshot(ledger) != last:
         raise ValueError("Another export finished during the capture.")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     candidate.rename(root / candidate.name)
     return owner, history
 

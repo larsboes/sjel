@@ -593,7 +593,7 @@ def _filed_already(folder, content):
 
 
 def choose_copy(item, finance, planned):
-    """Set where the copy goes. Add it to `planned` when the vault does not hold it yet."""
+    """Set where the copy goes. Add it to `planned` when the folder does not hold it yet."""
     title = item.title
     if item.account == AMEX_PLATINUM:
         title = title.replace("Amex", IMPORT_ACCOUNTS[AMEX_PLATINUM], 1)
@@ -611,9 +611,9 @@ def choose_copy(item, finance, planned):
             target = path
             planned[path] = item.content
         number += 1
-    item.file_to = f"Areas/Finance/{target.relative_to(finance).as_posix()}"
+    item.file_to = f"Documents/Finance/{target.relative_to(finance).as_posix()}"
     if held and item.state == "file":
-        item.end("known", "The vault already has this file.")
+        item.end("known", "Documents already has this file.")
 
 
 def _write(ledger_dir, existing, new_rows, planned, count):
@@ -737,7 +737,7 @@ def add_parser(sub, parents):
     p.add_argument(
         "--apply",
         action="store_true",
-        help="Import each file that passes every check and file a copy in the vault",
+        help="Import each file that passes every check and file a copy in Documents",
     )
     p.add_argument(
         "--ledger-dir",

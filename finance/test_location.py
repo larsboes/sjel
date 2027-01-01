@@ -20,11 +20,11 @@ class LocationTests(unittest.TestCase):
         clean = {k: v for k, v in os.environ.items() if not k.startswith("SJEL_")}
         return patch.dict(os.environ, clean | values, clear=True)
 
-    def test_main_ledger_is_outside_the_vault_and_statements_stay_in_it(self):
+    def test_ledger_and_statements_are_outside_the_vault_and_the_note_is_in_it(self):
         with self.environment():
             ledger = default_ledger_dir()
             self.assertNotIn("Mobile Documents", str(ledger))
-            self.assertEqual(records_dir(ledger).parts[-2:], ("Areas", "Finance"))
+            self.assertEqual(records_dir(ledger), Path.home() / "Documents/Finance")
             self.assertIn("Mobile Documents", str(note_path(ledger)))
 
     def test_overrides(self):
@@ -32,9 +32,14 @@ class LocationTests(unittest.TestCase):
             SJEL_FINANCE_DATA=str(self.data), SJEL_VAULT=str(self.vault)
         ):
             self.assertEqual(default_ledger_dir(), self.data)
-            finance = self.vault / "Areas/Finance"
-            self.assertEqual(records_dir(self.data), finance)
-            self.assertEqual(note_path(self.data), finance / "Ledger/Ledger.md")
+            self.assertTrue(records_dir(self.data).is_relative_to(self.data))
+            self.assertEqual(
+                note_path(self.data), self.vault / "Areas/Finance/Ledger/Ledger.md"
+            )
+        with self.environment(
+            SJEL_FINANCE_DATA=str(self.data), SJEL_DOCUMENTS=str(self.root)
+        ):
+            self.assertEqual(records_dir(self.data), self.root / "Finance")
 
     def test_a_test_vault_never_falls_back_to_the_real_ledger(self):
         with self.environment(SJEL_VAULT=str(self.vault)):
