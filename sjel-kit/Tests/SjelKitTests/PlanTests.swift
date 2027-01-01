@@ -167,6 +167,13 @@ import Testing
         #expect(server.state.withLock { $0.records.count } == 2)
     }
 
+    @Test func aCaptureGoesIntoTheProjectOnTheScreenUnlessItNamesOne() async throws {
+        let server = SampleRecordServer(), book = RecordBook(.tasks, store: server.store())
+        await book.open()
+        for text in ["Oil the bench", "Book the ferry #Trip"] { await #expect(book.capture(PlanCapture(text), as: .task, in: "Home")) }
+        #expect(book.records.compactMap { PlanTask($0)?.project }.sorted() == ["Home", "Trip"])
+    }
+
     @Test func aDeletedRecordComesBack() async throws {
         let server = SampleRecordServer(Self.task("1", "Water"), Self.task("2", "Sow"))
         let book = RecordBook(.tasks, store: server.store())

@@ -85,21 +85,23 @@ public struct TasksPage: View {
         .onChange(of: chosen, initial: true) { openChosen() }
         .onChange(of: book.records) { openChosen() }
         .toolbar {
-            if book.isEditable, !lists.isEmpty {
+            let canSelect = book.isEditable && !lists.isEmpty
+            if selection != nil {
+                ToolbarItem(placement: .primaryAction) { Button("Cancel") { selection = nil }.accessibilityIdentifier("sjel.tasks.select.cancel") }
+            } else if canSelect || projects.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
-                    Button(selection == nil ? "Select" : "Cancel") { selection = selection == nil ? [] : nil }.accessibilityIdentifier("sjel.tasks.select")
-                }
-            }
-            if projects.count > 1 {
-                ToolbarItem(placement: .primaryAction) {
+                    // One button for both, because the bar of the iPhone is full.
                     Menu {
-                        Picker("Project", selection: $project) {
-                            Text("All Projects").tag(String?.none)
-                            ForEach(projects, id: \.self) { Text($0).tag(Optional($0)) }
+                        if canSelect { Button("Select Tasks", systemImage: "checkmark.circle") { selection = [] }.accessibilityIdentifier("sjel.tasks.select") }
+                        if projects.count > 1 {
+                            Picker("Project", selection: $project) {
+                                Text("All Projects").tag(String?.none)
+                                ForEach(projects, id: \.self) { Text($0).tag(Optional($0)) }
+                            }
+                            .pickerStyle(.inline)
                         }
-                        .pickerStyle(.inline)
                     } label: {
-                        Label(project ?? "All Projects", systemImage: project == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        Label(project ?? "Select or Filter", systemImage: project == nil ? "ellipsis" : "line.3.horizontal.decrease.circle.fill")
                     }
                     .accessibilityIdentifier("sjel.tasks.filter")
                 }
@@ -115,7 +117,7 @@ public struct TasksPage: View {
 
     private func save(_ capture: PlanCapture, _ kind: PlanCapture.Kind) async -> Bool {
         if kind == .note { return (try? note(text)) != nil }
-        return await book.capture(capture, as: kind)
+        return await book.capture(capture, as: kind, in: project)
     }
 
     @ViewBuilder private func quiet(_ lists: TaskLists) -> some View {
@@ -184,6 +186,8 @@ public struct TasksPage: View {
             Text("\(chosen.count) selected").monospacedDigit()
             Spacer(minLength: 0)
             Menu("Change") { changes(chosen, projects) { self.selection = nil } }
+                // The menu opens upwards, and would turn the order around.
+                .menuOrder(.fixed)
                 .fontWeight(.semibold).disabled(chosen.isEmpty).accessibilityIdentifier("sjel.tasks.change")
         }
         .padding(.horizontal, SjelSpacing.l).padding(.vertical, SjelSpacing.m)

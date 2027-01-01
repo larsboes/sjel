@@ -83,7 +83,7 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
   - **Go also needs a free calendar.** One similar event is never enough for it. The distance is a straight line, not a travel time.
   - **The reason of a Not counts:** "too far", "too expensive" or "no time" says nothing about the taste. The first two set a limit for later events. `Obstacle` lists the words.
 - **`TasksPage`** works as [the page of the web app](../web/README.md#tasks): **Later** by project, **Sort**, **Select** and the same quick changes (`PlanMove`, the same table as [moves.ts](../web/src/lib/tasks/moves.ts)).
-  A project in the menu shows its next step above its tasks. The hint about similar tasks comes from the web app and stays in the copy.
+  A project in the menu shows its next step above its tasks, and a new task goes into it. The hint about similar tasks comes from the web app and stays in the copy.
 - **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
   A card in focus names the project of that step and its time in the calendar, or offers **Find Free Time**.
   `DeviceCalendar.plannedTasks` finds the time by the link that `SlotSheet` writes into the event.

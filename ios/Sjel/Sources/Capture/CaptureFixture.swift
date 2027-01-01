@@ -32,7 +32,7 @@ enum CaptureFixture {
         let clothes = ProcessInfo.processInfo.arguments.contains("--clothes") ? OutfitSample.clothes() : []
         let pier = SharedRecord(id: "pier", name: "Salt Pier", revision: "1", fields: ["kind": "landmark", "summary": "Along the boardwalk"])
         return RecordStore(server: SampleHomelabServer.address, folder: .temporaryDirectory.appending(path: UUID().uuidString),
-                           send: PlanSample.send([.items: [lamp] + clothes, .places: [pier], .tasks: PlanSample.tasks(),
+                           send: PlanSample.send([.items: [lamp] + clothes, .places: [pier], .tasks: PlanSample.tasks(), .projects: PlanSample.projects(),
                                                   .events: PlanSample.events(), .goals: PlanSample.goals()]))
     }
 

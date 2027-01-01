@@ -125,7 +125,7 @@ struct TaskSortSheet: View {
             #if !os(macOS)
             .toolbarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("sjel.sort.done") } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("sjel.sort.close") } }
         }
         .sensoryFeedback(.success, trigger: book.last) { _, new in new != nil }
         #if os(macOS)

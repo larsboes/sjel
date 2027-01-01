@@ -127,6 +127,9 @@ public enum PlanSample {
             record(13, "Swim twice a week", ["status": "doing", "goal": .text(id(42))])
         ]
     }
+    public static func projects() -> [SharedRecord] {
+        [record(61, "Home", ["next": "Measure the shelf for the hall."]), record(62, "Salt Coast film", ["next": "Choose the harbour shots", "priority": 1])]
+    }
     public static func goals(_ now: Date = .now) -> [SharedRecord] {
         let year = Calendar.current.component(.year, from: now)
         return [

@@ -96,6 +96,10 @@ TODAY = (
     "testATaskIsFinishedOnTodayAndTakenBack",
     "testEverySjelLinkOpensItsPlace",
 )
+TASKS = (
+    "testLaterIsSortedAndSeveralTasksChangeTogether",
+    "testATaskIsFinishedOnTodayAndTakenBack",
+)
 # They open every tab and link. A change that belongs to no page, such as the shared look, runs only these.
 SHORT = (
     "testTabNavigationAndVaultFixtureSections",
@@ -120,6 +124,7 @@ FLOWS = {
     "sjel-kit/Sources/SjelKit/Today": TODAY,
     "sjel-kit/Sources/SjelKit/Homelab": HOMELAB,
     "sjel-kit/Sources/SjelKit/HomelabTrip": TRAVEL,
+    "sjel-kit/Sources/SjelKit/Plan/": TASKS,
     "sjel-kit/Sources/SjelKit/SampleTrip": TRAVEL,
     "sjel-kit/Sources/SjelKit/Trip": TRAVEL,
     "homelab/": HOMELAB,

@@ -26,7 +26,7 @@ struct ProjectStep: View {
                     if new.hasSuffix("\n") { save(String(new.dropLast())) }
                 }
                 .accessibilityIdentifier("sjel.project.step.text")
-            ForEach(open.prefix(5)) { task in
+            ForEach(open.filter { $0.title != name }.prefix(5)) { task in
                 Button { save(task.title) } label: {
                     Label(task.title, systemImage: "circle").foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }

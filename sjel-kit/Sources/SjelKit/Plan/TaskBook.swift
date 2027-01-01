@@ -60,8 +60,11 @@ extension RecordBook {
         await save(task.record, values: task.values(due: day, calendar: calendar), done: "\(PlanDate.label(day, now: .now, calendar)): \(task.title)")
     }
 
-    public func capture(_ capture: PlanCapture, as kind: PlanCapture.Kind, calendar: Calendar = .current) async -> Bool {
-        await add(name: capture.recordName, values: capture.values(kind, calendar: calendar), done: "\(kind == .idea ? "Idea" : "Task") saved: \(capture.recordName)")
+    /// - Parameter project: the project on the screen. A name in the text wins.
+    public func capture(_ capture: PlanCapture, as kind: PlanCapture.Kind, in project: String? = nil, calendar: Calendar = .current) async -> Bool {
+        var values = capture.values(kind, calendar: calendar)
+        if let project, values["project"] == nil { values["project"] = .text(project) }
+        return await add(name: capture.recordName, values: values, done: "\(kind == .idea ? "Idea" : "Task") saved: \(capture.recordName)")
     }
 }
 
