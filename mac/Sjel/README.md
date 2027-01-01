@@ -377,7 +377,7 @@ are saved in your iCloud-backed vault.
 
 Choose **Documents** in the sidebar or Command Palette and open a PDF. Compare adjacent
 pages, review any proposed cuts, and inspect page text, filing hints, and on-device
-`FoundationModels` filing suggestions (suggested date, counterparty, target vault folder, and
+`FoundationModels` filing suggestions (suggested date, counterparty, target folder, and
 export filename, with a local fallback). Scanned pages use local Apple Vision. Export verified
 searchable copies or copies without added OCR; the original stays put. See
 [Vault intake](../../vault-intake/README.md) for limits and the optional export fallback.

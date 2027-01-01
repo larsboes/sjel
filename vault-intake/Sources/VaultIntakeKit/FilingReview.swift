@@ -24,6 +24,14 @@ public struct FilingHint: Sendable {
 }
 
 public enum FilingReview {
+    /// Areas whose original documents are in `~/Documents`, outside the vault. Their notes stay in the vault.
+    public static let documentAreas: Set<String> = ["Contracts", "Education", "Finance", "Health", "Housing", "Travel"]
+
+    /// The folder for an original document of an area.
+    public static func folder(forArea area: String) -> String {
+        documentAreas.contains(area) ? "~/Documents/\(area)" : "Areas/\(area)"
+    }
+
     // Printed numbering belongs to the input. Never infer a cut from low OCR confidence.
     private static func printedPage(_ page: IntakePage) -> (Int, Int?, String)? {
         let pageMarker = /(?i)^\s*(?:page|seite)\s+(\d+)(?:\s*(?:of|von|\/)\s*(\d+))?\s*$/
@@ -79,7 +87,7 @@ public enum FilingReview {
         let destination = switch area {
         case "Library": "Library (choose a topic)"
         case "Identity": "Identity (handle privately)"
-        default: "Areas/\(area)"
+        default: folder(forArea: area)
         }
         return FilingHint(destination: destination, page: lines[index].0, excerpt: String(lines[index].1.prefix(170)))
     }

@@ -17,7 +17,7 @@ import Vision
 
         let packet = try await PDFIntake.open(source)
         #expect(packet.pages.map(\.source) == [.embedded])
-        #expect(FilingReview.hint(for: packet.pages[...])?.destination == "Areas/Finance")
+        #expect(FilingReview.hint(for: packet.pages[...])?.destination == "~/Documents/Finance")
         #expect(FilingReview.cuts(in: packet.pages).isEmpty)
         let exported = try packet.export(cuts: [], to: root, addingOCR: true, ocrCommand: nil)
         let receipt = try readReceipt(exported)
@@ -45,7 +45,7 @@ import Vision
         #expect(page.source == .vision)
         #expect(page.text.contains("Rechnung"))
         let hint = try #require(FilingReview.hint(for: packet.pages[...]))
-        #expect(hint.destination == "Areas/Finance")
+        #expect(hint.destination == "~/Documents/Finance")
         #expect(hint.page == 1)
         #expect(page.text.contains(hint.excerpt))
 
@@ -80,7 +80,7 @@ import Vision
         let proposals = FilingReview.cuts(in: packet.pages)
         #expect(proposals.map(\.id) == [2])
         #expect(proposals.first?.reason.contains("Seite 1 von 1") == true)
-        #expect(FilingReview.hint(for: packet.pages[2...])?.destination == "Areas/Travel")
+        #expect(FilingReview.hint(for: packet.pages[2...])?.destination == "~/Documents/Travel")
         #expect(FilingReview.parts(pageCount: 3, cuts: []) == [1...3])
         #expect(FilingReview.parts(pageCount: 3, cuts: [3]) == nil)
         #expect(throws: PDFIntake.Failure.invalidCuts) {

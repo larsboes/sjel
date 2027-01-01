@@ -273,6 +273,7 @@ Xberg is part of [Notability recovery](notability-recovery/README.md), not the D
    Suggested cuts are not applied for you. Unnumbered bundles may need all-manual cuts.
 2. The current part shows a possible filing area and the page and excerpt that support it.
    Weak or tied matches get no proposal. The tool does not choose a vault note or file anything.
+   Areas in `documentAreas` of [FilingReview](Sources/VaultIntakeKit/FilingReview.swift) keep their originals in `~/Documents`.
 3. **Export Copies → Searchable PDFs** creates a new review folder in a location you select.
    `source-pages.json` records the source filename and SHA-256, the original page range of each part,
    and any pages without verified embedded text. The input is never modified. Choose **Without

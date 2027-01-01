@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 import SjelKit
 #endif
+import VaultIntakeKit
 
 /// On-device Apple Intelligence helpers for Sjel for Mac, with deterministic local fallbacks.
 enum MacOnDeviceIntelligence {
@@ -51,18 +52,9 @@ enum MacOnDeviceIntelligence {
         let sources: [String]
     }
 
-    static let allowedDocumentFolders: [String] = [
-        "Areas/Finance",
-        "Areas/Contracts",
-        "Areas/Housing",
-        "Areas/Health",
-        "Areas/Work",
-        "Areas/Education",
-        "Areas/Travel",
-        "Library",
-        "Identity",
-        "Inbox"
-    ]
+    static let allowedDocumentFolders: [String] =
+        ["Finance", "Contracts", "Housing", "Health", "Work", "Education", "Travel"].map(FilingReview.folder(forArea:))
+            + ["Library", "Identity", "Inbox"]
 
     static var isAvailable: Bool {
         #if canImport(FoundationModels)
@@ -98,7 +90,7 @@ enum MacOnDeviceIntelligence {
         var counterparty: String
         @Guide(description: "Clean descriptive filename without path separators, ending in .pdf, e.g. '2026-03-14 Beispiel Rechnung.pdf'.")
         var suggestedFilename: String
-        @Guide(description: "Best target vault folder from: Areas/Finance, Areas/Contracts, Areas/Housing, Areas/Health, Areas/Work, Areas/Education, Areas/Travel, Library, Identity, Inbox.")
+        @Guide(description: "Best target folder, copied exactly from the list in the instructions.")
         var targetFolder: String
         @Guide(description: "One concise sentence summarizing what this document is.")
         var summary: String
@@ -181,8 +173,7 @@ enum MacOnDeviceIntelligence {
             let session = LanguageModelSession(
                 instructions: """
                 You suggest personal document filing metadata from scanned PDF text. \
-                Choose targetFolder only from: Areas/Finance, Areas/Contracts, Areas/Housing, Areas/Health, \
-                Areas/Work, Areas/Education, Areas/Travel, Library, Identity, Inbox. \
+                Choose targetFolder only from: \(allowedDocumentFolders.joined(separator: ", ")). \
                 Never invent dates or organizations not supported by the text.
                 """
             )

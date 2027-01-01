@@ -1,5 +1,6 @@
 import Foundation
 import SjelKit
+import VaultIntakeKit
 
 extension MacOnDeviceIntelligence {
     // MARK: - Read-Only Local Context Readers
@@ -239,7 +240,11 @@ extension MacOnDeviceIntelligence {
         if let exact = allowedDocumentFolders.first(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             return exact
         }
+        // The model can add a year, or name the area alone or with its folder in the vault.
         return allowedDocumentFolders.first(where: { trimmed.localizedCaseInsensitiveContains($0) })
+            ?? allowedDocumentFolders.first(where: { folder in
+                trimmed.split(separator: "/").contains { $0.caseInsensitiveCompare((folder as NSString).lastPathComponent) == .orderedSame }
+            })
     }
 
     static func inferDocumentFolder(from ocrText: String) -> String {
@@ -247,13 +252,13 @@ extension MacOnDeviceIntelligence {
         let tokens = Set(lower.split { !$0.isLetter && !$0.isNumber }.map(String.init))
         let rules: [(folder: String, keywords: [String])] = [
             ("Identity", ["personalausweis", "reisepass", "passport", "geburtsurkunde", "meldebescheinigung", "führerschein", "steuer-id", "identifikationsnummer"]),
-            ("Areas/Finance", ["rechnung", "invoice", "kontoauszug", "steuer", "finanzamt", "lohnsteuer", "versicherung", "insurance", "sparkasse", "volksbank", "paypal", "quittung", "receipt", "überweisung", "iban", "mwst", "depot", "mahnung"]),
-            ("Areas/Contracts", ["vertrag", "contract", "kündigung", "vereinbarung", "mobilfunk", "telekom", "vodafone", "laufzeit", "abonnement", "vertragsbestätigung", "kundennummer", "tarif"]),
-            ("Areas/Housing", ["miete", "mietvertrag", "wohnung", "vermieter", "nebenkosten", "strom", "zählerstand", "hausrat", "rundfunk", "wohnungsgeberbestätigung", "kaution", "heizkosten"]),
-            ("Areas/Health", ["arzt", "praxis", "befund", "rezept", "krankenhaus", "attest", "arbeitsunfähigkeit", "zahnarzt", "labor", "diagnose", "krankenkasse", "techniker", "barmer", "patient"]),
-            ("Areas/Work", ["arbeitsvertrag", "gehalt", "lohnabrechnung", "entgeltabrechnung", "bewerbung", "lebenslauf", "zeugnis", "arbeitgeber", "employment"]),
-            ("Areas/Education", ["hochschule", "universität", "university", "semester", "immatrikulation", "klausur", "vorlesung", "transcript", "notenspiegel", "bachelor", "studiengang", "prüfung"]),
-            ("Areas/Travel", ["flug", "flight", "boarding", "bahn", "fernverkehr", "ticket", "fahrkarte", "buchung", "booking", "hotel", "airbnb", "itinerary", "lufthansa", "bahncard"]),
+            (FilingReview.folder(forArea: "Finance"), ["rechnung", "invoice", "kontoauszug", "steuer", "finanzamt", "lohnsteuer", "versicherung", "insurance", "sparkasse", "volksbank", "paypal", "quittung", "receipt", "überweisung", "iban", "mwst", "depot", "mahnung"]),
+            (FilingReview.folder(forArea: "Contracts"), ["vertrag", "contract", "kündigung", "vereinbarung", "mobilfunk", "telekom", "vodafone", "laufzeit", "abonnement", "vertragsbestätigung", "kundennummer", "tarif"]),
+            (FilingReview.folder(forArea: "Housing"), ["miete", "mietvertrag", "wohnung", "vermieter", "nebenkosten", "strom", "zählerstand", "hausrat", "rundfunk", "wohnungsgeberbestätigung", "kaution", "heizkosten"]),
+            (FilingReview.folder(forArea: "Health"), ["arzt", "praxis", "befund", "rezept", "krankenhaus", "attest", "arbeitsunfähigkeit", "zahnarzt", "labor", "diagnose", "krankenkasse", "techniker", "barmer", "patient"]),
+            (FilingReview.folder(forArea: "Work"), ["arbeitsvertrag", "gehalt", "lohnabrechnung", "entgeltabrechnung", "bewerbung", "lebenslauf", "zeugnis", "arbeitgeber", "employment"]),
+            (FilingReview.folder(forArea: "Education"), ["hochschule", "universität", "university", "semester", "immatrikulation", "klausur", "vorlesung", "transcript", "notenspiegel", "bachelor", "studiengang", "prüfung"]),
+            (FilingReview.folder(forArea: "Travel"), ["flug", "flight", "boarding", "bahn", "fernverkehr", "ticket", "fahrkarte", "buchung", "booking", "hotel", "airbnb", "itinerary", "lufthansa", "bahncard"]),
             ("Library", ["handbuch", "manual", "whitepaper", "arxiv", "documentation", "datasheet", "abstract", "proceedings", "tutorial", "preprint"])
         ]
 

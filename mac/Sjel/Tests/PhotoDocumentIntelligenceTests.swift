@@ -51,7 +51,7 @@ enum PhotoDocumentIntelligenceTests {
         #expect(suggestion.suggestedFilename.hasPrefix("2026-03-14 Beispiel Mobilfunk GmbH"), "Unexpected filename: \(suggestion.suggestedFilename)")
         #expect(suggestion.suggestedFilename.hasSuffix(".pdf"))
         #expect(
-            suggestion.targetFolder == "Areas/Finance" || suggestion.targetFolder == "Areas/Contracts",
+            suggestion.targetFolder == "~/Documents/Finance" || suggestion.targetFolder == "~/Documents/Contracts",
             "Unexpected folder: \(suggestion.targetFolder)"
         )
 
@@ -66,7 +66,15 @@ enum PhotoDocumentIntelligenceTests {
             currentFilename: "doc.pdf"
         )
         #expect(healthSuggestion.date == "2026-05-01")
-        #expect(healthSuggestion.targetFolder == "Areas/Health", "Got \(healthSuggestion.targetFolder)")
+        #expect(healthSuggestion.targetFolder == "~/Documents/Health", "Got \(healthSuggestion.targetFolder)")
+
+        for (raw, folder) in [
+            "~/Documents/Health/2026": "~/Documents/Health", "Areas/Finance": "~/Documents/Finance", "travel": "~/Documents/Travel",
+            "Areas/Work": "Areas/Work", "Identity": "Identity",
+        ] {
+            #expect(MacOnDeviceIntelligence.normalizeDocumentFolder(raw) == folder)
+        }
+        #expect(MacOnDeviceIntelligence.normalizeDocumentFolder("Elsewhere") == nil)
     }
 
     private static func testVaultReferenceNoteFormattingAndNonOverwrite() throws {
