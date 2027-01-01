@@ -91,6 +91,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   here for a day, so `verify-all --changed` and `release` show `SAME` for it. Both sides need the same Xcode. The Swift packages always run here too,
   because Apple's image analysis fails on a virtual Mac.
   Each run tests what changed since the newest commit in its history that passed. So `main` skips what passed on the check branch, and a cancelled or failed run is made up for by the next one.
+  [Check](../.github/workflows/check.yml) reuses the static and portable checks on the first push to `main` only if the exact commit passed on its check branch. A missing result, a pull request or a manual run gets both jobs.
   GitHub compiles everything each time. A saved compile cache did not make a changed app faster (measured 2026-12-30).
 - **Small changes release first.** `WAITS`, `STORES` and `SMALL_LINES` in [`affected`](affected) decide what must pass the app suites before a release.
   The merge compares with `origin/main`, and a release with the release before. For the rest the gate shows `AFTER`, and GitHub tests the push to `main`.
@@ -101,6 +102,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   The outer run includes the individual Xcode phases. `gate-log` excludes phases marked as nested.
   Older entries have no marker and can overstate the total.
 - **Not twice.** `verify-all` prints `SAME` for a check or Swift suite whose files passed in the last day, in any worktree, with the same tools.
+  The record contract reuses the Swift test bundle only after the root package passed in this run. If another checkout supplied the web pass, it builds the web app here before starting the server.
   Normal releases reuse both light and Swift results. A failed repeat invalidates the matching pass.
   `verify-all --all` and `release --check` run everything. Changing either gate script invalidates every cached result.
 - **What a check reads.** `CHECKS` in [`affected`](affected) lists it for each check. A check without a list runs every time.
@@ -114,6 +116,8 @@ Several sessions work on this Mac at the same time. These rules keep their build
 - **Not in vain.** When a check has failed, `verify-all` builds no further Swift suite.
 - **On record.** [`gate-log`](gate-log) shows unstable and slow checks from `gates.jsonl`. A check that passes in a second run after a failure with the
   same files is marked `UNSTABLE` in the summary. Its failure is a finding, also when the gate passes.
+  Run `shell/gate-log --compare --days 14` to compare a successful changed run with a later full run of the same commit and files.
+  Local check time excludes cache hits and hosted jobs. Investigate full-run failures before blaming test selection. Some checks run only at night.
   Each command in the slot adds its waiting time, duration and processor time to `log.jsonl`. This prints the most expensive ones:
 
   ```sh

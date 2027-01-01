@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Test the record store and the readers of the apps against the real web app.
 
-    shell/record-contract [COMMAND...]    without COMMAND, the Swift tests RecordStoreServerTests
+    shell/record-contract [--build-web] [--skip-build | COMMAND...]
 
 It starts web/build with invented records in a temporary folder, on a free port of 127.0.0.1, and stops it afterwards.
 COMMAND gets the address in SJEL_RECORDS_SERVER. Without that address the Swift test skips itself and still exits 0.
-So this script fails when the output does not say that the test passed. `verify-all` makes web/build before.
+Both Swift tests have to pass. Use --skip-build only just after testing the root package.
+Use --build-web when this run did not build the web app in this checkout.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 START_SECONDS = 60
 STOP_SECONDS = 10
-TEST = "theWebAppAnswersAsTheStoreExpects"
+TESTS = ("theWebAppAnswersAsTheStoreExpects", "everyAnswerOfTheWebAppFitsItsReader")
 SWIFT_TEST = [
     *("swift", "test", "--disable-index-store", "--package-path", str(ROOT)),
     *("--filter", "RecordStoreServerTests"),
@@ -99,6 +100,13 @@ def web_app(folder: Path) -> Iterator[str]:
 def main(command: list[str]) -> int:
     # An interrupted gate stops the app too.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+    if command[:1] == ["--build-web"]:
+        build = subprocess.run(["bun", "--bun", "run", "build"], cwd=WEB)
+        if build.returncode:
+            return build.returncode
+        command = command[1:]
+    if command == ["--skip-build"]:
+        command = [*SWIFT_TEST, "--skip-build"]
     with tempfile.TemporaryDirectory() as folder, web_app(Path(folder)) as origin:
         run = subprocess.run(
             command or SWIFT_TEST,
@@ -108,8 +116,12 @@ def main(command: list[str]) -> int:
             text=True,
         )
     print(run.stdout, end="")
-    if run.returncode == 0 and f"{TEST}() passed" not in run.stdout:
-        raise Failed("The contract test did not run, although the command passed.")
+    if run.returncode == 0:
+        for test in TESTS:
+            if f"{test}() passed" not in run.stdout:
+                raise Failed(
+                    f"{test} did not run to completion, although the command passed."
+                )
     return run.returncode
 
 

@@ -15,8 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  previous:
+    name: Check for a tested merge
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.lookup.outputs.passed }}
+    steps:
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only the push of this exact commit to its check branch can replace these jobs.
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&head_sha=$GITHUB_SHA")" || exit 0
+          if jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            [.workflow_runs[] | select(.event == "push" and .head_sha == $sha
+              and .head_repository.full_name == $repo and .head_branch == ("check/" + $sha[:9]))]
+            | first | .status == "completed" and .conclusion == "success"
+          ' <<<"$runs" >/dev/null; then
+            echo 'passed=true' >>"$GITHUB_OUTPUT"
+          fi
+
   static:
     name: Secrets, format and spelling
+    needs: previous
+    if: "!cancelled() && needs.previous.outputs.passed != 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -58,6 +84,8 @@ jobs:
 
   tests:
     name: Tests of the command-line tools
+    needs: previous
+    if: "!cancelled() && needs.previous.outputs.passed != 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

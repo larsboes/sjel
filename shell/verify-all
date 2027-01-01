@@ -516,7 +516,15 @@ run_swift() {
         run_check "swift-packages" shell/affected --record "$umbrella_csv" "${umbrella_cmd[@]}"
     fi
     finish_checks
-    swift_check "record-contract"  shell/record-contract
+    if must_run record-contract; then
+        # A cached pass from a different checkout brings no build into this one.
+        contract=()
+        if ! grep -Eq '^0 [0-9]+ web( \+ smoke)?$' "$results/checks"; then
+            contract+=(--build-web)
+        fi
+        if ((${#umbrella[@]})); then contract+=(--skip-build); fi
+        run_check "record-contract" shell/record-contract ${contract[@]+"${contract[@]}"}
+    fi
     finish_checks
     # Each Xcode build uses every core, so they take turns.
     swift_check "mac/Sjel"         bash mac/Sjel/build.sh --test-app

@@ -806,7 +806,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | [Hours](#hours) | In Calendar, Week Review | Calendar → Hours | Drawing times on a week is still a trial |
 | [Timeline](#timeline) | In Calendar | Calendar → Timeline | Four sources on one scale. The same page is a list on a phone |
-| Tasks | More Screens | Tasks → All Tasks | Create, steps, search and filters. Native only lists and ticks |
+| Tasks | More Screens or a synced task → Steps and Connections | Tasks → All Tasks or a synced task → Steps and Connections | Edit steps and connections in one place. The native list keeps quick edits and offline use |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
 | [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |
 | Explore | Library, Map → Graph | Sidebar → Graph | Graph in 2D and 3D, and path search |

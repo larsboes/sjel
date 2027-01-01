@@ -12,9 +12,12 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "record-contract"
-PASSED = "echo 'Test theWebAppAnswersAsTheStoreExpects() passed'"
+STORE = "echo 'Test theWebAppAnswersAsTheStoreExpects() passed'"
+PASSED = STORE + " && echo 'Test everyAnswerOfTheWebAppFitsItsReader() passed'"
 BUN = f"""#!{sys.executable}
 import http.server, json, os, pathlib, sys
+if sys.argv[1:] == ["--bun", "run", "build"]:
+    pathlib.Path("build/index.js").touch()
 if sys.argv[1] == "test/serve.ts":
     if pathlib.Path("broken").exists():
         sys.exit("no database")
@@ -45,7 +48,10 @@ class RecordContractTests(unittest.TestCase):
 
     def start(self, command):
         process = subprocess.Popen(
-            [self.script, "sh", "-c", command],
+            [
+                self.script,
+                *(["sh", "-c", command] if isinstance(command, str) else command),
+            ],
             cwd=self.root,
             env=os.environ | {"PATH": f"{self.root}/bin:{os.environ['PATH']}"},
             stdout=subprocess.PIPE,
@@ -91,6 +97,20 @@ class RecordContractTests(unittest.TestCase):
         code, output = self.run_contract(PASSED)
         self.assertEqual(code, 1)
         self.assertIn("no database", output)
+
+    def test_passing_only_the_store_cannot_hide_a_skipped_reader(self):
+        code, output = self.run_contract(STORE)
+        self.assertEqual(code, 1)
+        self.assertIn("everyAnswerOfTheWebAppFitsItsReader did not run", output)
+
+    def test_rebuild_web_here_and_reuse_the_swift_bundle(self):
+        (self.root / "web/build/index.js").unlink()
+        swift = self.root / "bin/swift"
+        swift.write_text(f'#!/bin/sh\necho "$@"\n{PASSED}\n')
+        swift.chmod(0o755)
+        code, output = self.run_contract(["--build-web", "--skip-build"])
+        self.assertEqual(code, 0, output)
+        self.assertIn("--filter RecordStoreServerTests --skip-build", output)
 
     def test_an_interrupted_run_stops_the_app(self):
         process = self.start("touch running; sleep 20")
