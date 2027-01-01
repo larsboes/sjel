@@ -13,7 +13,9 @@ public struct TasksPage: View {
     @State private var selection: Set<String>?
     @State private var sorting: Sorting?
     @State private var editing: SharedRecord?
+    @State private var details: PlanTask?
     @State private var planning: PlanTask?
+    let server: URL?
     let book: RecordBook
     let goals: [SharedRecord]
     /// The projects with their next steps. Without them the page knows only the names in the tasks.
@@ -31,7 +33,8 @@ public struct TasksPage: View {
     private struct Sorting: Identifiable { let id = UUID(), tasks: [PlanTask] }
 
     /// - Parameter note: writes a line that is no task into the vault.
-    public init(_ book: RecordBook, goals: [SharedRecord] = [], projects: RecordBook? = nil, hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
+    public init(_ book: RecordBook, goals: [SharedRecord] = [], projects: RecordBook? = nil, server: URL? = nil, hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
+        self.server = server
         (self.book, self.goals, projectBook, self.hour, _chosen, self.note, self.slots, self.extra) = (book, goals, projects, hour, chosen, note, slots, extra)
     }
 
@@ -79,6 +82,23 @@ public struct TasksPage: View {
             #endif
         }
         .sheet(item: $planning) { task in slots?(task) }
+        .sheet(item: $details, onDismiss: {
+            Task {
+                await book.refresh()
+                await projectBook?.refresh()
+            }
+        }) { task in
+            NavigationStack {
+                SjelWebScreen(server: server, record: SjelWebArea.tasks.path + [task.id])
+                    .navigationTitle("Steps and Connections")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Close") { details = nil } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 520, minHeight: 560)
+            #endif
+        }
         .sheet(item: $sorting) { TaskSortSheet(book, tasks: $0.tasks, goals: goals, hour: hour) }
         .task { await book.open() }
         .task { await projectBook?.open() }
@@ -226,10 +246,15 @@ public struct TasksPage: View {
         return Set(open + TaskLists.projects(book.records)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    func canShowDetails(_ task: PlanTask) -> Bool {
+        server != nil && !book.isOffline && book.waiting == 0 && !book.saving.contains(task.id)
+    }
+
     private func rows(_ tasks: [PlanTask], _ now: Date, names: Bool = true) -> some View {
         ForEach(tasks) { task in
             TaskRow(task: task, now: now, isSaving: book.saving.contains(task.id), canEdit: book.isEditable, namesProject: names && project == nil,
-                    isChosen: task.state.isClosed ? nil : selection.map { $0.contains(task.id) }, move: { move(task, $0) }, open: { open(task) })
+                    isChosen: task.state.isClosed ? nil : selection.map { $0.contains(task.id) }, move: { move(task, $0) }, open: { open(task) },
+                    detailsAction: selection == nil && !task.record.text.isEmpty && canShowDetails(task) ? { details = task } : nil)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if task.state.isActive { Button("Tomorrow", systemImage: "sunrise") { postpone(task, 1) }.tint(.accentColor) }
                 }
@@ -252,6 +277,9 @@ public struct TasksPage: View {
             }
             Divider()
             Button("Edit…", systemImage: "pencil") { editing = task.record }
+        }
+        if canShowDetails(task) {
+            Button("Steps and Connections", systemImage: "list.bullet.rectangle") { details = task }
         }
         if let link = task.link { Link(destination: link) { Label("Open Link", systemImage: "link") } }
     }
@@ -280,6 +308,7 @@ struct TaskRow: View {
     var isChosen: Bool?
     let move: (PlanTask.State) -> Void
     let open: () -> Void
+    let detailsAction: (() -> Void)?
 
     var body: some View {
         HStack(spacing: SjelSpacing.s) {
@@ -314,6 +343,14 @@ struct TaskRow: View {
             .accessibilityHint(isChosen == nil ? "Opens it" : "Selects it")
             .accessibilityAddTraits(isChosen == true ? .isSelected : [])
             .accessibilityIdentifier("sjel.tasks.open.\(task.title)")
+            if let detailsAction {
+                Button(action: detailsAction) {
+                    Image(systemName: "list.bullet.rectangle").frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(SjelPress())
+                .accessibilityLabel("Steps and connections for \(task.title)")
+                .help("Steps and Connections")
+            }
         }
         .opacity(isSaving ? 0.5 : 1)
     }

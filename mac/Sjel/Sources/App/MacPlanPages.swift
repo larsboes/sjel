@@ -31,7 +31,7 @@ struct MacTasksPage: View {
 
     var body: some View {
         @Bindable var books = books
-        TasksPage(books.tasks, goals: books.goals.records, projects: books.projects, hour: MacPlan.hour, chosen: $books.chosenTask, note: MacPlan.note,
+        TasksPage(books.tasks, goals: books.goals.records, projects: books.projects, server: SjelPaths.webApp, hour: MacPlan.hour, chosen: $books.chosenTask, note: MacPlan.note,
                   slots: { AnyView(SlotSheet($0, book: books.tasks, hours: books.hours, hour: MacPlan.hour).frame(minWidth: 460, minHeight: 520)) })
             .toolbar {
                 Button("Copy Reminders…", systemImage: "square.and.arrow.down") { books.copiesReminders = true }

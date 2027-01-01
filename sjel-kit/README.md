@@ -85,6 +85,8 @@ shell/build-slot shell/record-contract
   - **The reason of a Not counts:** "too far", "too expensive" or "no time" says nothing about the taste. The first two set a limit for later events. `Obstacle` lists the words.
 - **`TasksPage`** works as [the page of the web app](../web/README.md#tasks): **Later** by project, **Sort**, **Select** and the same quick changes (`PlanMove`, the same table as [moves.ts](../web/src/lib/tasks/moves.ts)).
   A project in the menu shows its next step above its tasks, and a new task goes into it. The hint about similar tasks comes from the web app and stays in the copy.
+  **Steps and Connections** in the task menu opens that task on the web without leaving the list. A row with notes also has a shortcut.
+  Closing it refreshes tasks and projects. While offline or waiting to sync, use the native editor.
 - **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
   A card in focus names the project of that step and its time in the calendar, or offers **Find Free Time**.
   `DeviceCalendar.plannedTasks` finds the time by the link that `SlotSheet` writes into the event.

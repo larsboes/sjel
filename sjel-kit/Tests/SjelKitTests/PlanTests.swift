@@ -8,6 +8,25 @@ import Testing
     private static func task(_ id: String, _ name: String, _ fields: [String: RecordValue] = [:]) -> SharedRecord { SharedRecord(id: id, name: name, revision: "1", fields: fields) }
     private func at(_ text: String) -> Date { PlanDate.moment(text, calendar)! }
 
+    @Test func taskDetailsNeedASyncedRecord() async throws {
+        let record = Self.task("1", "Water")
+        let task = try #require(PlanTask(record))
+        let server = SampleRecordServer(record), book = RecordBook(.tasks, store: server.store())
+        let page = TasksPage(book, server: URL(string: "https://sjel.example"), hour: 9, note: { _ in })
+        await book.open()
+        #expect(!TasksPage(book, hour: 9, note: { _ in }).canShowDetails(task))
+        #expect(page.canShowDetails(task))
+        server.set { $0.line = .down }
+        await book.refresh()
+        #expect(!page.canShowDetails(task))
+        await book.save(record, values: ["priority": "soon"], done: "Saved")
+        #expect(book.waiting == 1)
+        #expect(!page.canShowDetails(task))
+        server.set { $0.line = .up }
+        await book.refresh()
+        #expect(page.canShowDetails(task))
+    }
+
     @Test func theListsPutEachTaskInOnePlace() {
         let records = [
             Self.task("1", "Late", ["due": "2027-01-04"]), Self.task("2", "Working", ["status": "doing"]), Self.task("3", "In a week", ["due": "2027-01-12"]),

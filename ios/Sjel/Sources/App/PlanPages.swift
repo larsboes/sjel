@@ -11,7 +11,7 @@ struct PlanTasksPage: View {
 
     var body: some View {
         @Bindable var plan = plan
-        TasksPage(plan.tasks, goals: plan.goals.records, projects: plan.projects, hour: TodayClock.hour, chosen: $plan.chosenTask, note: { try vault.captureToInbox($0) },
+        TasksPage(plan.tasks, goals: plan.goals.records, projects: plan.projects, server: Vault.webApp, hour: TodayClock.hour, chosen: $plan.chosenTask, note: { try vault.captureToInbox($0) },
                   slots: { AnyView(SlotSheet($0, book: plan.tasks, hours: plan.hours, hour: TodayClock.hour)) }, extra: notes)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

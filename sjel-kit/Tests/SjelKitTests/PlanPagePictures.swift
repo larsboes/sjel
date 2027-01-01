@@ -12,7 +12,7 @@ import Testing
         return [
             task("Water the olive tree", ["due": day(-2), "minutes": 10, "project": "Home"]),
             task("Write the opening scene", ["status": "doing", "minutes": 90, "project": "Salt Coast film"]),
-            task("Call the harbour office", ["due": day(0), "remind_at": .text("\(PlanDate.text(day: now.addingTimeInterval(86_400)))T09:00")]),
+            SharedRecord(id: "call", name: "Call the harbour office", revision: "1", fields: ["due": day(0), "remind_at": .text("\(PlanDate.text(day: now.addingTimeInterval(86_400)))T09:00")], text: "- [ ] Ask about the tide"),
             task("Book the ferry", ["due": day(3), "project": "Trip"]), task("Sort the tide photos", ["priority": "soon"]),
             task("Oil the bench", ["project": "Home", "minutes": 30, "summary": "The dry side first, then the legs."]), task("Oil the garden bench", ["project": "Garden"]), task("Read about lenses", [:]),
             task("Paint the door", ["project": "Home"]), task("Order the seeds", ["project": "Garden", "due": day(40)]),
@@ -26,7 +26,7 @@ import Testing
         store.set { ($0.records, $0.similar) = (Self.records(), ["Oil the bench": ["Oil the garden bench"]]) }
         let book = RecordBook(.tasks, store: store.store())
         await book.open()
-        try await picture("tasks", scheme, size: CGSize(width: 420, height: 860)) { NavigationStack { TasksPage(book, hour: 9, note: { _ in }) } }
+        try await picture("tasks", scheme, size: CGSize(width: 420, height: 860)) { NavigationStack { TasksPage(book, server: URL(string: "https://sjel.example"), hour: 9, note: { _ in }) } }
         let projects = SampleRecordServer(SharedRecord(id: "home", name: "Home", revision: "1", fields: ["next": "Measure the shelf for the hall."]))
         let projectBook = RecordBook(.projects, store: projects.store())
         await projectBook.open()
