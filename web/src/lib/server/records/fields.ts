@@ -11,7 +11,7 @@ export const isNoteKind = (kind: RecordKind): kind is (typeof NOTE_KINDS)[number
 export const isKind = (value: string): value is RecordKind => (KINDS as readonly string[]).includes(value);
 
 /** Source details accompany a new capture. Editing a record cannot rewrite its history. */
-export const ON_CREATE: Partial<Record<RecordKind, string[]>> = { reading: ['source', 'feed_id', 'entry_id'] };
+export const ON_CREATE: Partial<Record<RecordKind, string[]>> = { reading: ['source', 'feed_id', 'entry_id', 'commit_url'] };
 
 export type FieldType =
 	/** One line, or several lines for `long`. */

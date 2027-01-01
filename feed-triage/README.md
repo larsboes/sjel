@@ -39,6 +39,9 @@ feed=YOUR_FEED_ID
 
 Only undecided entries with links qualify. The limit includes entries already in Reading. The preview reads Reading and writes nothing. The second command calculates the ranking again. It sends each new title, article URL, feed ID and entry ID. Your profile and the subscription URL stay local. An existing article gains a source and keeps its status. After an interruption, preview again and repeat the same command.
 
+For a GitHub commit feed, the preview checks additions against public commit diffs. The limit caps the number of diffs.
+Each match shows the repository and source commit. A retry uses the original feed and entry IDs.
+
 After reviewing the articles in Sjel, preview the votes that the local ranking can use.
 
 ```sh
@@ -57,6 +60,9 @@ Keep subscriptions in the private file `~/.config/sjel/subscriptions.opml`. Use 
   <outline text="Radar">
     <outline text="Tools" xmlUrl="https://tools.example.org/commits.atom"/>
   </outline>
+  <outline text="Projects">
+    <outline text="Projects to try" xmlUrl="https://github.com/example/list/commits/main.atom"/>
+  </outline>
   <outline text="Reading">
     <outline text="Articles" xmlUrl="https://news.example.org/rss.xml"/>
     <outline text="Archive" type="link" htmlUrl="https://news.example.org/archive"/>
@@ -67,6 +73,12 @@ Keep subscriptions in the private file `~/.config/sjel/subscriptions.opml`. Use 
 `Radar` feeds update the local cache for Inventory → Radar. It ranks tools against `Resources/Interests.md` in the vault.
 `Reading` feeds send new article links to Sjel. An outline with only a homepage stays available for manual visits.
 
+`Projects` keeps a public GitHub commit feed in Radar and sends new projects to Reading.
+Move the outline from Radar to Projects to enable delivery. Move it back to pause delivery.
+The commit title must start with “Add”. The public diff must add one matching repository.
+Maintenance, ambiguous entries and diffs over 1 MB stay in Radar. GitHub requests for diffs use no credentials and refuse redirects.
+Reading keeps the source commit. A short listing description can supply terms for comparison.
+
 ```sh
 feeds="$HOME/.config/sjel/subscriptions.opml"
 ./feed-triage/feed-triage sync --feeds "$feeds" --json
@@ -74,7 +86,7 @@ feeds="$HOME/.config/sjel/subscriptions.opml"
 shell/schedules/install.sh local.sjel.feed-triage
 ```
 
-The preview fetches feeds without saving anything. The first successful write for each Reading feed marks existing entries as seen.
+The preview fetches feeds without saving anything. The first successful write for each Reading or Projects feed marks existing entries as seen.
 Later runs queue new links and send up to ten per run. A repeated link keeps its existing review status.
 Removing a feed pauses its queue. Restoring the same URL resumes it.
 

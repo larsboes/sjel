@@ -16,6 +16,7 @@ Usage: web/record fields <kind>                          the fields that can cha
 `name=` and `text=` change the name and the text. An empty value removes a field. Commas separate the values of a list.
 A field that names another record takes its name or its ID.
 Reading takes url= and an optional reason=. With source=Feed, also give feed_id= and entry_id=.
+For a GitHub project from a feed, add commit_url= with the source commit.
 On the Mac, bookmark previews a link in an existing Library topic. --write saves the link without fetching it.
 SJEL_VAULT selects another vault. The Mac needs bun and the private vault-check tool to write.
 A picture field takes the path of a picture file. The app gets two smaller copies without position, camera or time.

@@ -59,6 +59,24 @@ test('new formatter surfaces a current tool by purpose, explains migration scope
 	for (const text of ['MIT', 'Apache-2.0', 'Rust', 'TypeScript', 'own/auto', 'archived']) expect(why).toContain(text);
 });
 
+test('a project tool can surface behind a named star and an installation, while a manual choice still wins', () => {
+	const all = inventory();
+	all.stack.technologies[0]!.use = 'Format source files';
+	all.stack.technologies[0]!.instead_of = [];
+	const { compare, options } = readingCatalog(all);
+	const link = save('https://github.com/new/extra', 'Extra', 'Try this formatter with Beta');
+	const result = compare(link);
+	expect(result.alternatives.map((a) => a.name)).toEqual(['Alpha/UI', 'Beta', 'example/beta']);
+	expect(result.trial).toContain('cost of switching');
+	expect(result.trial).toContain('Keep Alpha/UI');
+	expect(result.differences.join(' ')).toContain('own/auto');
+	const picked = compare(link, null, 'github:example/beta');
+	expect(picked.differences.join(' ')).toContain('No project or installation');
+	expect(picked.trial).not.toContain('Keep');
+	expect(options.find((o) => o.name === 'Beta')?.usage).toBe('Installed');
+	expect(options.find((o) => o.name === 'example/beta')?.usage).toBe('Starred');
+});
+
 test('a paper names two tools, and another capture or a blog path can supply the only clue', () => {
 	const all = inventory();
 	all.stack.technologies[1]!.name = 'Beta Store';

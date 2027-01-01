@@ -863,6 +863,8 @@ Open **Reading** in Search or from Tools. **Add links** accepts one address per 
 Unread manual saves come first. Search by title, reason, tool or area.
 **Compare** shows where a match runs, the evidence for it and a test to try.
 It uses the [inventory](#tools) and existing alternatives. A star alone does not establish use.
+Your selection, citations and listed alternatives take priority. For inferred matches, project use comes before installations and stars.
+Try the same task in a named project and weigh the cost of switching.
 Search the comparison picker for a different tool. **Not related** hides a suggestion.
 **Connect** links a tool or package in Explore. The tool's map page lists confirmed links and exact repository matches.
 Keep and Dismiss change only Reading. Add to Radar opens a draft on the Mac.
@@ -879,6 +881,7 @@ The original reason and review state survive a second share. Edit them with **Ti
 Use `web/record list reading --all --json` to get an ID.
 On the Mac, `web/record bookmark <id> --topic "Existing topic"` previews a Library bookmark.
 Add `--write` to create and check it. Existing source URLs are reused.
+For [project feeds](../feed-triage/README.md#daily-subscriptions), **Title and reason** links to the source commit for each new project.
 To preview one subscription and bring decisions back, see [feed triage](../feed-triage/README.md#send-one-subscription-to-reading).
 
 ## Tools

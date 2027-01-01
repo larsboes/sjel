@@ -28,7 +28,7 @@ const subject = (word: string) => word.replace(/^(format|lint|test|render|index|
 const jobs = new Set(['format', 'lint', 'render', 'deploy', 'monitor']);
 const words = (value: string) => new Set(plain(value).split(/[^\p{L}\p{N}]+/u)
 	.filter((word) => word.length > 2 && !common.has(word) && !/^\d+$/.test(word)).map(subject));
-const used = (match: ReadingMatch) => Boolean(match.projects.length || match.installed);
+const usage = (match: ReadingMatch) => match.projects.length ? 3 : match.installed ? 2 : match.starred ? 1 : 0;
 const unique = (values: string[]) => [...new Set(values)];
 
 function evaluate(record: Reading, metadata: ReadingMetadata | null, known: ReadingMatch | null, other?: ReadingMatch) {
@@ -43,14 +43,19 @@ function evaluate(record: Reading, metadata: ReadingMetadata | null, known: Read
 		differences.push(`${candidate} lists ${license}. ${other.name} lists ${other.license}. Review the licence before switching.`);
 	if (language && other.language && language !== other.language)
 		differences.push(`Primary languages differ (${language} and ${other.language}). Check support for your files separately.`);
-	if (metadata?.archived ?? known?.archived) differences.push(`${candidate} is archived. Check who maintains it before a trial.`);
+	const archived = metadata?.archived ?? known?.archived;
+	if (archived) differences.push(`${candidate} is archived. Check for a maintained version first.`);
 	if (other.projects.length)
 		differences.push(`${other.projects.length === 1 ? 'One project uses' : other.projects.length + ' projects use'} ${other.name}. Start with ${other.projects[0]}.`);
 	const task = words([record.name, record.fields.reason, metadata?.description, other.use].join(' '));
 	const check = task.has('format') || task.has('lint') ? 'Compare changed lines, diagnostics and runtime.' : 'Compare results, setup changes and runtime.';
-	const similar = other.evidence.some((line) => /alternative|Selected for comparison/i.test(line));
-	return { differences, trial: similar ? `Can ${candidate} replace ${other.name} on one small example? ${check}`
-		: `Do ${candidate} and ${other.name} solve the same problem? If so, try one example in both. ${check}` };
+	if (!other.projects.length) differences.push(other.installed
+		? `${other.name} is installed. No project use is recorded.`
+		: `No project or installation is recorded for ${other.name}.`);
+	const trial = other.projects.length
+		? `${check} Include the cost of switching. Keep ${other.name} unless ${candidate} solves a specific gap.`
+		: `Do ${candidate} and ${other.name} solve the same problem? If so, try one example in both. ${check}`;
+	return { differences, trial };
 }
 
 /** The map already folds package uses into their technology. Keep the same IDs for confirmed links. */
@@ -128,12 +133,14 @@ export function readingCatalog({ stack, stars }: Sources) {
 		const slug = key.startsWith('github:') ? plain(key.slice(7)) : '';
 		const exact = entries.get(byRepository.get(slug) ?? '');
 		const known = exact ? { ...exact, ...facts(slug), evidence: [`Repository matches ${repositories.get(slug)?.name ?? slug}`] } : null;
-		const candidates = new Map<ReadingMatch, { score: number; evidence: string[] }>();
+		const candidates = new Map<ReadingMatch, { score: number; priority: number; evidence: string[] }>();
 		function suggest(id: string, points: number, evidence: string) {
 			const item = entries.get(id);
 			if (!item || item === exact || (id !== chosen && ignored.has(id))) return;
-			const rank = candidates.get(item) ?? { score: 0, evidence: [] };
+			const rank = candidates.get(item) ?? { score: 0, priority: Math.max(usage(item), 1), evidence: [] };
 			if (rank.evidence.includes(evidence)) return;
+			// A choice, citation or listed alternative outranks any number of weak clues.
+			if (points >= 80) rank.priority = 4;
 			rank.score += points;
 			rank.evidence.push(evidence);
 			candidates.set(item, rank);
@@ -187,27 +194,30 @@ export function readingCatalog({ stack, stars }: Sources) {
 				related.set(id, shared);
 			}
 		}
+		// A name in a description can identify a star and still leave room for a tool used at work.
 		const direct = candidates.size > 0;
+		const project = [...candidates.keys()].some((item) => item.projects.length);
 		for (const [id, shared] of related) {
 			// A generic term like “actions” does not establish a common job. Prefer named tools.
-			if (!candidates.has(entries.get(id)!) && (direct || (shared.length < 2 && !jobs.has(shared[0]!)))) continue;
+			const item = entries.get(id)!;
+			if (!candidates.has(item) && (project || (direct && usage(item) < 2) || (shared.length < 2 && !jobs.has(shared[0]!)))) continue;
 			const score = shared.reduce((n, w) => n + Math.log2(1 + entries.size / terms.get(w)!.size), 0);
 			suggest(id, Math.min(score, 30), `Shared terms: ${shared.slice(0, 4).join(', ')}`);
 		}
-		for (const [item, rank] of candidates) {
-			if (used(item)) rank.score += 6;
+		for (const item of candidates.keys()) {
 			const overlap = item.projects.filter((p) => known?.projects.includes(p));
 			if (overlap.length) suggest(item.id, 5, `Used together in ${overlap.slice(0, 3).join(', ')}`);
 		}
-		const alternatives = [...candidates].sort(([a, x], [b, y]) => y.score - x.score || a.name.localeCompare(b.name))
+		const alternatives = [...candidates].sort(([a, x], [b, y]) =>
+			y.priority - x.priority || y.score - x.score || a.name.localeCompare(b.name))
 			.slice(0, 3).map(([m, rank]) => ({ ...m, evidence: rank.evidence }));
 		return {
 			known, alternatives, area: known?.area || alternatives[0]?.area || '', stackAt: stack?.generated ?? '', starsAt: stars?.generated ?? '',
 			...evaluate(record, metadata, known, alternatives[0])
 		};
 	}
-	const options = [...entries.values()].map(({ id, name, node, area, projects, installed }) =>
-		({ id, name, node, area, inUse: Boolean(projects.length || installed) }))
-		.sort((a, b) => Number(b.inUse) - Number(a.inUse) || a.name.localeCompare(b.name));
+	const options = [...entries.values()].sort((a, b) => usage(b) - usage(a) || a.name.localeCompare(b.name))
+		.map((item) => ({ id: item.id, name: item.name, node: item.node, area: item.area,
+			usage: ['', 'Starred', 'Installed', 'Used in projects'][usage(item)] }));
 	return { options, compare, byRepository };
 }
