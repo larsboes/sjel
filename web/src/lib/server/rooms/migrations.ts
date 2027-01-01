@@ -45,6 +45,20 @@ export const rooms: Area = {
 					primary key (flat, stamp),
 					foreign key (flat, stamp) references room_scans (flat, stamp)
 				) strict;`
+		},
+		{
+			name: 'which way furniture looks',
+			// RoomPlan does not say it. The Mac reads it from the LiDAR points: a piece and a step along its width and depth.
+			sql: `
+				create table room_fronts (
+					flat text not null,
+					stamp text not null,
+					content text not null check (json_valid(content)),
+					login text not null,
+					received_at text not null,
+					primary key (flat, stamp),
+					foreign key (flat, stamp) references room_scans (flat, stamp)
+				) strict;`
 		}
 	]
 };

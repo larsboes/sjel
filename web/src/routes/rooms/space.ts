@@ -12,6 +12,8 @@ export type Space = {
 	openings: Upright[];
 	/** How far above the floor a piece of the scan hangs, by its ID. Without an entry it stands on the floor. */
 	low: Record<string, number>;
+	/** The front of a piece as a step along its width and depth, by its ID. Without an entry, `frontOf` guesses it. */
+	fronts: Record<string, Point>;
 };
 
 /** A scan has no ceiling surface. Use the lowest wall top only when the walls agree. */
@@ -97,10 +99,8 @@ export function outward(wall: Segment, walls: Segment[]): Point | null {
 
 /** How far from furniture and walls somebody stands. */
 const ELBOW = 0.45;
-/** The place inside with the widest view of the furniture, and the way to look. Null when nothing is free. */
-export function standing(walls: Segment[], pieces: Piece[]): (Point & { way: Point }) | null {
-	if (!pieces.length) return null;
-	const middle = { x: mean(pieces.map((p) => p.x)), y: mean(pieces.map((p) => p.y)) };
+/** Every 20 cm inside, where somebody can stand. */
+export function freePlaces(walls: Segment[], pieces: Piece[]): Point[] {
 	const ends = walls.flatMap((s) => [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }]);
 	const [xs, ys] = [ends.map((p) => p.x), ends.map((p) => p.y)];
 	const free = (at: Point) =>
@@ -110,20 +110,29 @@ export function standing(walls: Segment[], pieces: Piece[]): (Point & { way: Poi
 			const { x, y } = rotate({ x: at.x - p.x, y: at.y - p.y }, -p.turn);
 			return Math.abs(x) > p.w / 2 + ELBOW || Math.abs(y) > p.d / 2 + ELBOW;
 		});
+	const places: Point[] = [];
+	for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2)
+		for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.2) if (free({ x, y })) places.push({ x, y });
+	return places;
+}
+export const middleOf = (pieces: Piece[]): Point => ({ x: mean(pieces.map((p) => p.x)), y: mean(pieces.map((p) => p.y)) });
+/** The place inside with the widest view of the furniture, and the way to look. Null when nothing is free. */
+export function standing(walls: Segment[], pieces: Piece[]): (Point & { way: Point }) | null {
+	if (!pieces.length) return null;
+	const middle = middleOf(pieces);
 	let best: (Point & { way: Point }) | null = null;
 	let farthest = 0;
-	for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2)
-		for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.2) {
-			const far = Math.hypot(middle.x - x, middle.y - y);
-			if (far <= farthest || !free({ x, y })) continue;
-			const way = { x: (middle.x - x) / far, y: (middle.y - y) / far };
-			if ((nearest({ x, y }, way, walls) ?? 0) < far) continue;
-			[best, farthest] = [{ x, y, way }, far];
-		}
+	for (const { x, y } of freePlaces(walls, pieces)) {
+		const far = Math.hypot(middle.x - x, middle.y - y);
+		if (far <= farthest) continue;
+		const way = { x: (middle.x - x) / far, y: (middle.y - y) / far };
+		if ((nearest({ x, y }, way, walls) ?? 0) < far) continue;
+		[best, farthest] = [{ x, y, way }, far];
+	}
 	return best;
 }
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
-function nearest(from: Point, way: Point, walls: Segment[]): number | null {
+export function nearest(from: Point, way: Point, walls: Segment[]): number | null {
 	const found = walls.map((s) => hit(from, way, s)).filter((t): t is number => t !== null);
 	return found.length ? Math.min(...found) : null;
 }

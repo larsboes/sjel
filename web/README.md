@@ -1155,10 +1155,13 @@ The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geo
 
 - **Same model as the Mac app:** the `.usdz` of a scan holds the walls and furniture as plain boxes. This page builds the same shapes at the same places from `plan`,
   so the file itself is not sent. [furniture.ts](src/routes/rooms/[flat]/[stamp]/furniture.ts) turns each box into furniture by its word and size.
-  The scan does not say which way a piece looks, so `frontOf` in [plan.ts](src/routes/rooms/plan.ts) guesses it from the walls and the tables.
+  The scan does not say which way a piece looks. For a sofa, `send-scans --write` compares the heights of the LiDAR points at both ends of its depth
+  and sends the side without the back to `PUT /api/rooms/fronts/<flat>/<stamp>` ([room_points.py](room_points.py)).
+  For the rest, `frontOf` in [plan.ts](src/routes/rooms/plan.ts) guesses it from the walls and the tables.
 - **Colour of an item or wish:** its body takes the first colour that its field Colour, Material or name gives, in this order.
   [tint.ts](src/routes/rooms/tint.ts) knows woods and colours in English and German. A wood counts before a plain colour, and a value such as `#6f4c36` counts before both.
   Without one, the piece has the colours of its kind. Furniture of the scan always does.
+- **Pictures:** [`render-room`](#pictures-of-a-layout) renders a layout on the Mac.
 - **Solid colours:** the scene leaves out transparency. Give it no colour from `--fill`.
 - **Splat:** `PUT /api/rooms/splats/<flat>/<stamp>?source=<SHA-256 of splat.ply>&start=<x,y,z,yaw,pitch>` takes a SOG file, version 2.
   [Spark](https://github.com/sparkjsdev/spark) (MIT) draws it and does not read version 3. The file is in `media/rooms`, so the backup has it.
@@ -1174,6 +1177,23 @@ The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geo
 - **Compare at this spot** checks a measured item or wish at the centre and angle of the selected piece. The dashed outline on Plan and the gaps
   in centimetres are a preview. The 75 cm walking reference and 90 cm minimum door clearance match the Mac. A gap measures from the middle of a side.
 - An unsaved plan stays in the browser until it is saved or discarded.
+
+### Pictures of a layout
+
+`web/render-room` renders a saved layout as still pictures with light and materials. It runs on the Mac, and no picture leaves it.
+
+```sh
+web/render-room                                  # the scans and their layouts
+web/render-room "<layout>" --before              # a layout, and the room as scanned from the same places
+web/render-room "<layout>" --view front --draft  # one view, small and quick
+```
+
+- **Views:** `front` and `behind` show the largest changed piece, `room` and `across` the whole room, and `above` the plan. A view without a free place to stand is left out ([views.ts](render/views.ts)).
+- **Result:** a new folder for each run in `~/Library/Application Support/Sjel/Renders`. An earlier picture stays.
+- **Way:** [model.ts](render/model.ts) writes the room with the furniture of the web page as glTF. [scene.py](render/scene.py) renders it with [Blender](https://pypi.org/project/bpy/) as a Python package (GPL-3.0).
+  The first run downloads 255 MB. It takes the [build slot](../shell/README.md#build-load).
+- **Colours:** an item or wish has its own colour. Other furniture has the middle colour of its LiDAR points, which is only a guess. `colours.json` in the folder of the capture replaces it for each part, as `web/render-room --help` shows.
+- **Invented:** the direction of the sun, the floor boards, and doors and handles of furniture. The shapes are plain, and small things are missing.
 
 ## Trains
 

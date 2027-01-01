@@ -11,7 +11,7 @@ import { rooms } from './migrations.js';
 import { ceilingHeight, headroom, holesOf, hull, outward, standing } from '../../../routes/rooms/space.js';
 import { Box3 } from 'three';
 import { bodyOf, kindOf } from '../../../routes/rooms/[flat]/[stamp]/furniture.js';
-import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readPlan, readRoom, storeScan, thingsToTry } from './store.js';
+import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readArranged, readPlan, readRoom, storeFronts, storeScan, thingsToTry } from './store.js';
 
 let db: Database;
 beforeEach(() => {
@@ -107,6 +107,33 @@ test('a sofa has its back to the wall, a chair looks at its table, and a visitor
 	expect(spot.x > 0 && spot.x < 4 && spot.y > 0 && spot.y < 3).toBe(true);
 	near(Math.hypot(spot.way.x, spot.way.y), 1);
 	expect(standing(walls, [{ ...sofa, w: 4, d: 3, x: 2, y: 1.5 }])).toBeNull();
+});
+
+test('a layout is read with its room for the pictures', () => {
+	storeScan(db, ME, scan());
+	const asScanned = readArranged(db, FLAT, STAMP, null);
+	expect([asScanned.layout, asScanned.pieces]).toEqual([null, asScanned.plan.pieces]);
+	const { id } = createLayout(db, ME, { flat: FLAT, stamp: STAMP, name: 'Free', content: { moved: [{ id: 'sofa-1', x: 1, y: 1, turn: 0, away: true }], added: [] } });
+	const arranged = readArranged(db, FLAT, STAMP, id);
+	expect(arranged.layout).toEqual({ id, name: 'Free', revision: 1 });
+	expect(arranged.pieces.find((p) => p.id === 'sofa-1')!.away).toBe(true);
+	expect(() => readArranged(db, FLAT, STAMP, 'other')).toThrow('layout does not exist');
+	expect(() => readArranged(db, FLAT, '2000-01-01', null)).toThrow('scan does not exist');
+});
+
+test('the front that the points show replaces the guess', () => {
+	storeScan(db, ME, scan());
+	expect(readRoom(db, FLAT, STAMP)!.space.fronts).toEqual({});
+	expect(storeFronts(db, ME, FLAT, STAMP, { 'sofa-1': { x: 0, y: -1 } })).toEqual({ stored: 1 });
+	expect(readRoom(db, FLAT, STAMP)!.space.fronts).toEqual({ 'sofa-1': { x: 0, y: -1 } });
+	for (const wrong of [{ other: { x: 0, y: 1 } }, { 'sofa-1': { x: 1, y: 1 } }, { 'sofa-1': { x: 0, y: 2 } }, { 'sofa-1': {} }])
+		expect(() => storeFronts(db, ME, FLAT, STAMP, wrong)).toThrow();
+	expect(() => storeFronts(db, ME, FLAT, '2000-01-01', {})).toThrow('does not exist');
+	expect(readRoom(db, FLAT, STAMP)!.space.fronts).toEqual({ 'sofa-1': { x: 0, y: -1 } });
+	storeFronts(db, ME, FLAT, STAMP, { 'table-1': { x: 1, y: 0 } });
+	storeFronts(db, ME, FLAT, STAMP, { 'sofa-1': { x: 0, y: 1 } });
+	expect(storeFronts(db, ME, FLAT, STAMP, {})).toEqual({ stored: 0 });
+	expect(readRoom(db, FLAT, STAMP)!.space.fronts).toEqual({ 'sofa-1': { x: 0, y: 1 }, 'table-1': { x: 1, y: 0 } });
 });
 
 test('furniture fills the box of the scan and hardly leaves it', () => {

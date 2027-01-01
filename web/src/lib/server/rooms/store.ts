@@ -4,7 +4,7 @@ import type { Space } from '../../../routes/rooms/space.js';
 import type { Thing } from '../../../routes/rooms/compare.js';
 import { tintOf } from '../../../routes/rooms/tint.js';
 import { RequestError } from '../body.js';
-import { filled, flag, integer, list, number, object, ShapeError, text, type Shape } from '../shape.js';
+import { filled, flag, integer, list, number, object, record, ShapeError, text, type Shape } from '../shape.js';
 import { splatOf } from './splats.js';
 import { parseScan, planOf, spaceOf } from './scan.js';
 
@@ -42,8 +42,45 @@ export function readPlan(db: Database, flat: string, stamp: string): Plan | null
 }
 export function readRoom(db: Database, flat: string, stamp: string): { plan: Plan; space: Space } | null {
 	const scan = readScan(db, flat, stamp);
-	return scan && { plan: planOf(scan), space: spaceOf(scan) };
+	return scan && { plan: planOf(scan), space: { ...spaceOf(scan), fronts: readFronts(db, flat, stamp) } };
 }
+
+const step: Shape<number> = (value, path) => {
+	if (value !== -1 && value !== 0 && value !== 1) throw new ShapeError(`${path} is not a step.`);
+	return value;
+};
+const fronts = record(object({ x: step, y: step }));
+
+function readFronts(db: Database, flat: string, stamp: string): Space['fronts'] {
+	const row = db.query<{ content: string }, [string, string]>('select content from room_fronts where flat = ? and stamp = ?').get(flat, stamp);
+	return row ? (JSON.parse(row.content) as Space['fronts']) : {};
+}
+
+/** A partial measurement updates only the pieces whose direction could be determined. */
+export function storeFronts(db: Database, login: string, flat: string, stamp: string, value: unknown): { stored: number } {
+	const found = check(fronts, value);
+	const plan = readPlan(db, flat, stamp) ?? refuse(404, 'This scan does not exist. Send the scan first.');
+	const known = new Set(plan.pieces.map((p) => p.id));
+	if (Object.entries(found).some(([id, { x, y }]) => !known.has(id) || Math.abs(x) + Math.abs(y) !== 1))
+		refuse(422, 'A front is not one side of a piece in the scan.');
+	const stored = Object.keys(found).length;
+	if (stored) db.query(
+		'insert into room_fronts values (?, ?, ?, ?, ?) on conflict(flat, stamp) do update set ' +
+		'content = json_patch(room_fronts.content, excluded.content), login = excluded.login, received_at = excluded.received_at'
+	).run(flat, stamp, JSON.stringify(found), login, new Date().toISOString());
+	return { stored };
+}
+
+/** One scan with the furniture of a layout or as scanned, for `web/render-room`. */
+export function readArranged(db: Database, flat: string, stamp: string, id: string | null) {
+	const room = readRoom(db, flat, stamp) ?? refuse(404, 'This scan does not exist.');
+	const layout = id === null ? null : (readLayout(db, room.plan, flat, stamp, id) ?? refuse(404, 'This layout does not exist.'));
+	const pieces = layout?.pieces ?? room.plan.pieces;
+	const used = new Set(pieces.map((p) => p.item));
+	const tints = Object.fromEntries(thingsToTry(db).filter((t) => t.tint && used.has(t.id)).map((t) => [t.id, t.tint]));
+	return { flat, stamp, layout: layout && { id: layout.id, name: layout.name, revision: layout.revision }, ...room, pieces, tints };
+}
+export type Arranged = ReturnType<typeof readArranged>;
 
 export type LayoutName = { id: string; name: string; updated: string };
 export function scanNames(db: Database) {

@@ -5,7 +5,9 @@
 	"entry": [
 		"src/lib/**/*.worker.ts",
 		// web/smoke, web/load-trips and shell/record-contract start these.
-		"test/*.{ts,js}"
+		"test/*.{ts,js}",
+		// web/render-room starts this.
+		"render/model.ts"
 	],
-	"project": ["src/**/*.{ts,js,svelte}", "test/**/*.{ts,js}"]
+	"project": ["src/**/*.{ts,js,svelte}", "test/**/*.{ts,js}", "render/*.ts"]
 }

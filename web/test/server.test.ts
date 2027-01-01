@@ -53,6 +53,7 @@ const AREA_WRITES = [
 	['PUT', '/api/gear/pictures/item-1'],
 	['PUT', '/api/rooms/scans'],
 	['PUT', '/api/rooms/splats/any/2026-01-31'],
+	['PUT', '/api/rooms/fronts/any/2026-01-31'],
 	['PUT', '/api/settings/map'],
 	['POST', '/api/projects/text'],
 	['POST', '/api/projects/next/settle'],
@@ -122,7 +123,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 		expect((await get('/api/records/reading', { headers: login })).status).toBe(403);
 		expect((await get('/api/reading/metadata', { headers: login })).status).toBe(403);
 		expect((await get('/reading', { headers: login })).status).toBe(403);
-		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/calendar/hours', '/api/calendar', '/api/calendar/hours', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/life/offline', '/api/life/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
+		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/calendar/hours', '/api/calendar', '/api/calendar/hours', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/life/offline', '/api/life/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/api/rooms/scans', '/api/rooms/scans/a/b', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
 		expect((await send('PUT', '/api/snapshots/stack', stack, headers)).status).toBe(403);

@@ -47,7 +47,8 @@ export const ABOUT: Record<string, Record<string, About>> = {
 	Rooms: {
 		room_scans: { title: 'Room scan', summary: 'What the phone measured. It never changes.' },
 		room_layouts: { title: 'Room layout', summary: 'Where the furniture of a scan would go.' },
-		room_splats: { title: 'Photoreal room', summary: 'Which trained splat a room shows. The file is beside the database.' }
+		room_splats: { title: 'Photoreal room', summary: 'Which trained splat a room shows. The file is beside the database.' },
+		room_fronts: { title: 'Furniture fronts', summary: 'Which way a sofa of a scan looks, from its LiDAR points.' }
 	},
 	Upkeep: {
 		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading'] } },

@@ -367,7 +367,7 @@ if [[ "$mode" == --quick ]] && ! in_list web "$focus" && ! in_list web/quick "$f
     :
 elif command -v bun >/dev/null 2>&1 && [[ -d "$dependencies/web/node_modules" ]]; then
     if [[ "$mode" == --quick || -n "$portable" ]]; then
-        run_check "web/quick" bash -c 'cd web && bun run check && bun test src'
+        run_check "web/quick" bash -c 'cd web && bun run check && bun test src render'
         run_check "web" bash -c 'cd web && bun run check && bun run test'
     elif command -v playwright-cli >/dev/null 2>&1; then
         # The tests make the build that the browser check opens. A browser does not start inside the sandbox of a check,

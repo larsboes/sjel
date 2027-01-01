@@ -1,4 +1,4 @@
-"""What `export-trips`, `export-life`, `move-trips`, `move-records`, `record` and `send-scans` share: the address of the app and its answers.
+"""What `export-trips`, `export-life`, `move-trips`, `move-records`, `record`, `render-room` and `send-scans` share: the address of the app and its answers.
 
 An error never holds content of a record.
 """

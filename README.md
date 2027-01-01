@@ -152,7 +152,7 @@ Private media, app state and machine reports stay outside Git. Secrets stay in t
 
 | Tool | What it does |
 |---|---|
-| [Room capture](room-capture/README.md) | Copies captures from the iPhone and trains a Gaussian splat of a room on the Mac |
+| [Room capture](room-capture/README.md) | Copies captures from the iPhone and trains a Gaussian splat of a room on the Mac. [`web/render-room`](web/README.md#pictures-of-a-layout) renders a planned layout |
 | [Finance](finance/README.md) | Checks bank exports, subscriptions and holdings, and compares contribution scenarios |
 | [Music](music/README.md) | Builds tagged songs and albums for a local Music library |
 | [Gatherings](gatherings/README.md) | A Karaoke library as a Cloudflare Worker, which keeps its data and secrets there |

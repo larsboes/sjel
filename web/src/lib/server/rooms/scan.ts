@@ -166,5 +166,5 @@ export function spaceOf(scan: Upload): Space {
 		if (above > STANDS) low[o.id] = above;
 	}
 	const ground = all.floors.filter((f) => f.polygonCorners.length >= 3).map((f) => f.polygonCorners.map((c) => onPlan(f.transform, c)));
-	return { floor, ground, walls, doors: upright(all.doors), windows: upright(all.windows), openings: upright(all.openings), low };
+	return { floor, ground, walls, doors: upright(all.doors), windows: upright(all.windows), openings: upright(all.openings), low, fronts: {} };
 }

@@ -7,7 +7,7 @@
 Usage: web/send-scans [<url>] [--flat <name> --stamp <stamp>] [--write]
 
 The command reads each plan and its measured furniture from Areas/Housing/<flat>/Scans/<stamp>.
-It sends a compressed copy of each trained splat.ply (room-capture/README.md).
+It sends a compressed copy of each trained splat.ply (room-capture/README.md), and which way each sofa looks.
 Photos and 3D models stay in the vault. Capture photos stay on this Mac.
 The app keeps existing plans. A new training or starting view replaces the compressed copy.
 Use --flat and --stamp together to select one scan. This requires both a plan and a trained splat.
@@ -34,12 +34,14 @@ from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from room_points import find_fronts, read_points  # noqa: E402
 from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 VAULT = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}(_\d{4})?")
 SCANS = "/api/rooms/scans"
 SPLATS = "/api/rooms/splats"
+FRONTS = "/api/rooms/fronts"
 CAPTURES = "~/Library/Application Support/Sjel/Captures"
 # The viewer of the web app reads version 2 of the format.
 COMPRESS = (
@@ -213,6 +215,18 @@ def upload_splat(url: str, splat: Path, flat: str, plan: dict | None, old: dict)
     return f"stored with {sent / 1e6:.1f} MB"
 
 
+def send_fronts(url: str, capture: Path, scan: dict, flat: str) -> str:
+    """Sends which way the sofas look, when the LiDAR points of the capture show it."""
+    try:
+        fronts = find_fronts(read_points(capture), scan)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return ""
+    if not fronts:
+        return ""
+    call(url, f"{FRONTS}/{quote(flat, safe='')}/{capture.name}", fronts, "PUT")
+    return f", {len(fronts)} sofa{'s' * (len(fronts) > 1)} turned by the points"
+
+
 def send_splats(url: str, vault: Path, captures: Path, write: bool) -> int:
     """Sends each splat that the app does not have, or has from an older training or with another start.
 
@@ -238,6 +252,8 @@ def send_splats(url: str, vault: Path, captures: Path, write: bool) -> int:
                     upload and upload["plan"],
                     known.get((flat, stamp), {}),
                 )
+                if upload:
+                    text += send_fronts(url, splat.parent, upload, flat)
             except Failed as error:
                 failed += 1
                 text += f". {error}"
@@ -300,6 +316,7 @@ def send_selected(
     scan["flat"] = old.get("flat", scan["flat"])
     call(url, SCANS, scan, "PUT")
     result = upload_splat(url, splat, scan["flat"], scan["plan"], old)
+    result += send_fronts(url, splat.parent, scan, scan["flat"])
     print(f"{stamp}: photoreal view, {result}")
     return 0
 

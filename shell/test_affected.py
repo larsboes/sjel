@@ -257,6 +257,8 @@ class Remembered(unittest.TestCase):
         scripts = {"web/scripts"}
         shared = app | scripts
         for path, want in {
+            "web/README.md": set(),
+            "web/src/README.md": shared,
             "web/src/routes/+page.svelte": app,
             "web/src/app.css": app,
             "web/static/icon.png": app,
@@ -264,6 +266,8 @@ class Remembered(unittest.TestCase):
             "web/test/server.test.ts": app,
             "web/film_index.py": scripts,
             "web/trips_api.py": scripts,
+            "web/room_points.py": scripts,
+            "web/render-room": scripts,
             "web/send-films": scripts,
             "web/test/test_new.py": scripts,
             "web/src/lib/server/shape.ts": shared,

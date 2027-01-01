@@ -26,6 +26,8 @@ function paint(name: Paint, color: string): THREE.MeshStandardMaterial {
 	if (!found) {
 		const metal = name === 'steel';
 		found = new THREE.MeshStandardMaterial({ color, roughness: metal || name === 'black' ? 0.35 : 0.8, metalness: metal ? 0.6 : 0 });
+		// `web/render-room` chooses wood, cloth or paint by this name.
+		found.name = name;
 		materials.set(key, found);
 	}
 	return found;

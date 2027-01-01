@@ -307,7 +307,7 @@ export class RoomScene {
 	private frontOf(piece: Piece): number {
 		let front = this.fronts.get(piece.id);
 		if (!front) {
-			front = piece.added ? { x: 0, y: 1 } : frontOf(piece, kindOf(piece.label), this.space.walls, this.pieces.filter((p) => kindOf(p.label) === 'table'));
+			front = this.space.fronts[piece.id] ?? (piece.added ? { x: 0, y: 1 } : frontOf(piece, kindOf(piece.label), this.space.walls, this.pieces.filter((p) => kindOf(p.label) === 'table')));
 			this.fronts.set(piece.id, front);
 		}
 		return Math.atan2(front.x, front.y);

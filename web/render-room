@@ -1,0 +1,271 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Render a saved layout of a room as still pictures, on this Mac only.
+
+Usage: web/render-room                         the scans and their layouts
+       web/render-room <layout> [--before]     a layout by its name or ID
+       web/render-room --stamp <stamp>         a room as scanned
+
+The web app gives the room and the layout. Blender renders them as the Python package `bpy`, which the first run
+downloads (255 MB). Views: front and behind (the largest changed piece), room, across and above. A view without a free
+place to stand is left out. Each run writes into a new folder, so no earlier picture is lost.
+
+Colours come from the item or wish, then from the LiDAR points of the capture. To set one yourself, write
+colours.json into the folder of the capture, for example {"Sofa0": {"cloth": "#3b3c3e"}, "room": {"floor": "#8a7d70"}}.
+--colours names another file. Furniture has plain shapes. The direction of the sun and the floor boards are invented.
+Use --flat or --stamp when two layouts share a name.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from datetime import datetime
+from math import cos, radians, sin
+from pathlib import Path
+from statistics import median
+from urllib.parse import quote
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from room_points import points_of, read_points  # noqa: E402
+from trips_api import Failed, base_url, call, choose_url  # noqa: E402
+
+SUPPORT = Path.home() / "Library/Application Support/Sjel"
+SCANS = "/api/rooms/scans"
+# Width of the picture and samples for each pixel.
+FULL, DRAFT = (1800, 200), (900, 48)
+COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+# Walls are mostly white. So their brightness in the points shows how dark the photos were.
+WHITE = 0.62
+BRIGHTEST = 0.8
+FEWEST = 60
+FLAT = 0.1
+
+
+def nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def choose(scans: list[dict], wanted: str | None, flat: str | None, stamp: str | None):
+    """The scan and the ID of the layout, or None for the room as scanned."""
+    scans = [
+        s
+        for s in scans
+        if (flat is None or nfc(s["flat"]) == nfc(flat))
+        and (stamp is None or s["stamp"] == stamp)
+    ]
+    if wanted is None:
+        found = [(s, None) for s in scans]
+    else:
+        found = [
+            (s, one["id"])
+            for s in scans
+            for one in s["layouts"]
+            if wanted == one["id"] or nfc(wanted).lower() == nfc(one["name"]).lower()
+        ]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise Failed("More than one room fits. Add --flat and --stamp.")
+    raise Failed("No room fits. Run the command without arguments to see the names.")
+
+
+def linear(value: float) -> float:
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def written(value: float) -> float:
+    return value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def measure(points: list, room: dict) -> dict[str, str]:
+    """The middle colour of each scanned piece, as bright as if the walls were white."""
+    space = room["space"]
+    top = max(wall["high"] for wall in space["walls"])
+    # Above most furniture and below the ceiling, the points are nearly all walls.
+    walls = [
+        sum(map(linear, p[3:])) / 3 for p in points if top - 0.7 < p[1] < top - 0.1
+    ]
+    gain = WHITE / max(0.05, median(walls)) if len(walls) >= FEWEST else 1
+    found = {}
+    for piece in room["plan"]["pieces"]:
+        # Around a hob or another flat thing, the points show what stands on it.
+        if piece["h"] < FLAT:
+            continue
+        turn = radians(piece["turn"])
+        base = space["floor"] + space["low"].get(piece["id"], 0)
+        place = [cos(turn), 0, sin(turn), 0, *[0] * 8]
+        place += [piece["x"], base + piece["h"] / 2, piece["y"], 1]
+        near = [p for *_, p in points_of(points, [piece[k] for k in "whd"], place)]
+        if len(near) < FEWEST:
+            continue
+        light = [median(linear(p[c]) for p in near) * gain for c in (3, 4, 5)]
+        share = min(1, BRIGHTEST / max(*light, 0.001))
+        found[piece["id"]] = "#" + "".join(
+            f"{round(written(v * share) * 255):02x}" for v in light
+        )
+    return found
+
+
+def read_colours(path: Path, needed: bool) -> dict[str, dict[str, str]]:
+    if not needed and not path.is_file():
+        return {}
+    try:
+        colours = json.loads(path.read_text())
+        values = [v for parts in colours.values() for v in parts.values()]
+    except (OSError, ValueError, AttributeError):
+        raise Failed(f"The colours cannot be read: {path}") from None
+    if not all(isinstance(v, str) and COLOUR.fullmatch(v) for v in values):
+        raise Failed(f"A colour is not written as #3b3c3e: {path}")
+    return colours
+
+
+def capture_of(flat: str, stamp: str) -> Path:
+    captures = Path(os.environ.get("SJEL_CAPTURES") or SUPPORT / "Captures")
+    folders = (captures.expanduser() / "Rooms").glob(f"*/{stamp}")
+    fits = [f for f in folders if nfc(f.parent.name) == nfc(flat)]
+    return fits[0] if fits else captures / "Rooms" / flat / stamp
+
+
+def safe(name: str) -> str:
+    return re.sub(r"[/\\:\x00-\x1f]+", "-", name).strip(". ") or "Layout"
+
+
+def new_folder(root: Path, room: dict) -> Path:
+    layout = room["layout"]["name"] if room["layout"] else "As scanned"
+    parent = root / safe(room["flat"]) / room["stamp"] / safe(layout)
+    parent.mkdir(parents=True, exist_ok=True)
+    name = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    for number in range(1, 100):
+        folder = parent / (name if number == 1 else f"{name}-{number}")
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            continue
+    raise Failed("No new folder could be made.")
+
+
+def run(command: list[str], **options: object) -> None:
+    try:
+        subprocess.run(command, check=True, cwd=HERE, **options)
+    except FileNotFoundError:
+        raise Failed(f"{command[0]} is not installed.") from None
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or "").strip().splitlines()
+        raise Failed(
+            detail[-1] if detail else f"{Path(command[0]).name} failed."
+        ) from None
+
+
+def render(order: dict, folder: Path, size: tuple[int, int]) -> list[Path]:
+    with tempfile.TemporaryDirectory(prefix="sjel-render-") as name:
+        work = Path(name)
+        (work / "order.json").write_text(json.dumps(order))
+        model = ["bun", "render/model.ts", str(work / "order.json"), str(work)]
+        run(model, stderr=subprocess.PIPE, text=True)
+        script = ["uv", "run", "--script", "render/scene.py"]
+        # The download must not hold the build slot.
+        run(["uv", "sync", "--quiet", "--script", "render/scene.py"])
+        slot = str(HERE.parent / "shell/build-slot")
+        log = work / "blender.log"
+        with log.open("w") as out:
+            try:
+                run(
+                    [slot, *script, str(work), str(folder), *map(str, size)],
+                    stdout=out,
+                )
+            except Failed:
+                sys.stderr.write("".join(log.read_text().splitlines(True)[-15:]))
+                raise Failed("Blender could not render the room.") from None
+        lines = log.read_text().splitlines()
+    done = [Path(x[8:]) for x in lines if x.startswith("picture ")]
+    if not done or not all(p.is_file() for p in done):
+        raise Failed("Blender ended without a picture.")
+    return done
+
+
+def show(scans: list[dict]) -> None:
+    for scan in scans:
+        print(f"{scan['flat']}  {scan['stamp']}")
+        for layout in scan["layouts"]:
+            print(f"    {layout['name']}  {layout['id']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("layout", nargs="?", help="name or ID of a layout")
+    parser.add_argument("--flat", help="the flat, as the list shows it")
+    parser.add_argument("--stamp", help="the date of the scan, as the list shows it")
+    parser.add_argument(
+        "--before",
+        action="store_true",
+        help="also render the room as scanned, from the same places",
+    )
+    parser.add_argument(
+        "--view",
+        action="append",
+        default=[],
+        help="only this view: front, behind, room, across or above. Repeat it for more",
+    )
+    parser.add_argument(
+        "--draft", action="store_true", help="small and quick, for a first look"
+    )
+    parser.add_argument("--colours", type=Path, help="a file with your own colours")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=SUPPORT / "Renders",
+        help="the folder for all renders",
+    )
+    parser.add_argument("--url", type=base_url, help="another web app")
+    args = parser.parse_args(argv)
+    try:
+        url = choose_url(args.url)
+        scans = call(url, SCANS)["scans"]
+        if args.layout is None and args.stamp is None and args.flat is None:
+            show(scans)
+            return 0
+        scan, layout = choose(scans, args.layout, args.flat, args.stamp)
+        path = f"{SCANS}/{quote(scan['flat'], safe='')}/{scan['stamp']}"
+        room = call(url, path + (f"?layout={quote(layout)}" if layout else ""))
+        if not room["space"]["walls"]:
+            raise Failed("This room has no usable walls.")
+        capture = capture_of(room["flat"], room["stamp"])
+        order = {
+            "room": room,
+            "before": args.before and layout is not None,
+            "views": args.view,
+            "measured": measure(read_points(capture), room),
+            "colours": read_colours(
+                args.colours or capture / "colours.json", args.colours is not None
+            ),
+        }
+        folder = new_folder(args.out.expanduser().resolve(), room)
+        try:
+            pictures = render(order, folder, DRAFT if args.draft else FULL)
+        finally:
+            if not any(folder.iterdir()):
+                folder.rmdir()
+        for picture in pictures:
+            print(picture)
+        return 0
+    except Failed as error:
+        print(error, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

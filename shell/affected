@@ -248,17 +248,17 @@ CHECKS = {
 # Both the fingerprint and the sandbox exclude these paths. Keep the expressions in
 # the subset understood by both Python and sandbox-exec. Unknown inputs count for both.
 # web/smoke runs load-trips and uses the samples, so neither is Python-only.
-WEB_PYTHON = (
-    r"web/(check-live|export-life|export-trips|move-(projects|records|trips)|pull-backup|record|"
-    r"push-snapshots|release|send-films|send-scans|unlock-node|film_index\.py|"
-    r"trips_api\.py|test/test[^/]*\.py)"
+WEB_OUTSIDE_APP = (
+    r"web/(README\.md|check-live|export-life|export-trips|move-(projects|records|trips)|pull-backup|record|"
+    r"push-snapshots|release|send-films|send-scans|render-room|render/scene\.py|unlock-node|film_index\.py|"
+    r"trips_api\.py|room_points\.py|test/test[^/]*\.py)"
 )
 EXCLUDE = {
-    "web": WEB_PYTHON,
-    "web/quick": WEB_PYTHON,
-    "web + smoke": WEB_PYTHON,
+    "web": WEB_OUTSIDE_APP,
+    "web/quick": WEB_OUTSIDE_APP,
+    "web + smoke": WEB_OUTSIDE_APP,
     # move-projects runs notes.ts, which uses the code in web/src/lib. No script reads a page.
-    "web/scripts": r"web/(src/(routes(/.*)?|.*\.(svelte|css|test\.ts))|static(/.*)?|"
+    "web/scripts": r"web/(README\.md|src/(routes(/.*)?|.*\.(svelte|css|test\.ts))|static(/.*)?|"
     r"test/[^/]+(-browser\.js|\.test\.ts))",
 }
 # These start a sandbox themselves, which macOS does not allow inside another one. Only a complete run shows a gap in

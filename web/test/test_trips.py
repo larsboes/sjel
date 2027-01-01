@@ -1106,6 +1106,59 @@ class ScanTests(unittest.TestCase):
             self.assertIn("422", self.error)
             compress.assert_not_called()
 
+    def points(self, folder, back):
+        """A sofa of 2 by 1 m at x 3, z 4, turned by a quarter, with its back at one end of its depth."""
+        rows = []
+        for i in range(400):
+            across, along = (i % 20) / 10 - 0.95, (i // 20) / 20 - 0.475
+            height = 0.8 if along * back > 0.3 else 0.4
+            # The depth of a piece that is turned by 90 degrees runs along -x.
+            rows.append((3 - along, height, 4 + across, 200, 100, 50))
+        head = "ply\nformat binary_little_endian 1.0\nelement vertex 400\n"
+        head += "".join(f"property float {n}\n" for n in "xyz")
+        head += "".join(f"property uchar {n}\n" for n in ("red", "green", "blue"))
+        (folder / "points.ply").write_bytes(
+            f"{head}end_header\n".encode()
+            + b"".join(struct.pack("<fffBBB", *row) for row in rows)
+        )
+        one = [float(i % 5 == 0) for i in range(16)]
+        (folder / "capture.json").write_text(json.dumps({"room_from_capture": one}))
+
+    def test_the_points_tell_which_way_a_sofa_looks(self):
+        flat, stamp = "Invented flat", "2030-01-01"
+        turned = [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 3, 0.4, 4, 1]
+        pieces = [
+            {"id": n, "category": n, "source_id": "S", "dimensions_m": [2, 0.8, 1]}
+            for n in ("sofa", "table")
+        ]
+        self.scan(
+            stamp,
+            objects={"objects": pieces},
+            room={
+                "walls": [{}],
+                "objects": [{"identifier": "S", "transform": turned}],
+            },
+        )
+        splat = self.splat(flat, stamp)
+        args = ("--flat", flat, "--stamp", stamp, "--write")
+        for back, front in ((-1, 1), (1, -1)):
+            self.points(splat.parent, back)
+            self.sent.clear()
+            with mock.patch.object(self.scans, "compress", return_value=b"tiny"):
+                code, text = self.run_main(*args)
+            self.assertEqual(code, 0)
+            self.assertIn("1 sofa turned", text)
+            path = f"/api/rooms/fronts/{quote(flat)}/{stamp}"
+            self.assertEqual(
+                self.sent[-1], ("PUT", path, {"sofa": {"x": 0, "y": front}})
+            )
+        # A broken file says nothing about the sofa and stops nothing.
+        (splat.parent / "points.ply").write_bytes(b"ply\nend_header\n")
+        self.sent.clear()
+        with mock.patch.object(self.scans, "compress", return_value=b"tiny"):
+            self.assertEqual(self.run_main(*args)[0], 0)
+        self.assertNotIn("fronts", str(self.sent))
+
     def test_empty_scan_does_not_block_a_structure_with_walls_in_rooms(self):
         objects = {"objects": []}
         self.scan("2030-01-01", objects=objects, room={"walls": [], "floors": []})

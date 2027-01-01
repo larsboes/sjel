@@ -12,7 +12,7 @@
 		"build": "NODE_ENV=production bun --bun vite build",
 		"unused": "knip --no-progress",
 		"check": "bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p src/service-worker && bun run unused",
-		"test": "bun test src test"
+		"test": "bun test src test render"
 	},
 	"devDependencies": {
 		"@sparkjsdev/spark": "^2.5.0",
