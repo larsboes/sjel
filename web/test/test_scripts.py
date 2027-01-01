@@ -408,7 +408,14 @@ class PushTests(unittest.TestCase):
 
             def do_GET(self):
                 body = json.dumps(
-                    {"schema": 1, "answers": waiting, "steps": steps, "texts": texts}
+                    {"requests": []}
+                    if self.path == "/api/reading/metadata"
+                    else {
+                        "schema": 1,
+                        "answers": waiting,
+                        "steps": steps,
+                        "texts": texts,
+                    }
                 ).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
@@ -423,6 +430,48 @@ class PushTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def test_reading_only_requests_the_public_repository_by_name(self):
+        key = "github:example/alpha"
+        with mock.patch.object(self.push.urllib.request, "build_opener") as build:
+            for bad in [
+                "github:example/..",
+                key + "?token=a",
+                key + "/file",
+                "url:https://example.org",
+            ]:
+                self.assertIsNone(self.push.repository_details(bad))
+            build.assert_not_called()
+            opened = build.return_value.open
+            read = opened.return_value.__enter__.return_value.read
+            data = {
+                "full_name": "Example/Alpha",
+                "private": False,
+                "archived": False,
+                "language": "Rust",
+            }
+            read.return_value = json.dumps(data).encode()
+            self.assertEqual(self.push.repository_details(key)["language"], "Rust")
+            build.assert_called_once_with(self.push.NoRedirect)
+            self.assertEqual(
+                opened.call_args.args[0].full_url,
+                "https://api.github.com/repos/example/alpha",
+            )
+            read.assert_called_once_with(256 * 1024)
+            for change in [{"private": True}, {"full_name": "example/beta"}]:
+                read.return_value = json.dumps(data | change).encode()
+                self.assertIsNone(self.push.repository_details(key))
+            opened.side_effect = TimeoutError()
+            item = {"key": key, "request": "requested"}
+            with mock.patch.object(
+                self.push,
+                "ask",
+                side_effect=[(json.dumps({"requests": [item]}), ""), (b"", "")],
+            ) as ask:
+                self.assertEqual(self.push.main([self.url, "--reading"]), 0)
+                self.assertEqual(
+                    json.loads(ask.call_args.args[2]), item | {"info": None}
+                )
 
     def test_the_file_is_sent_unchanged_with_the_write_header(self):
         self.assertEqual(self.push.push(self.url, "stack", self.file), "")

@@ -45,6 +45,12 @@ test('repository and paper identity preserves the submitted URL and keeps subpag
 	expect(key('https://blog.example/?q=a%20b')).toBe(key('https://blog.example/?q=a+b&utm_source=news'));
 });
 
+test('a native URL without a title has a short label and keeps the original address', () => {
+	const address = url + '?utm_source=extra';
+	createRecord(db, 'reading', login, { ...saved, name: address, values: { url: address } });
+	expect(current()).toMatchObject({ name: 'sample/ink', fields: { url: address } });
+});
+
 test('both preview and write refuse credentials, signatures and local destinations', () => {
 	for (const link of ['not a link', 'file:///a', 'http://localhost/a', 'http://[::1]', 'http://127.1/', 'https://one.internal/', 'https://a:b@host.example', url + '?X-Amz-Signature=x', url + '#access_token=x']) {
 		expect(readingLink(link)).toBeNull();

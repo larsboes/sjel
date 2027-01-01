@@ -277,6 +277,19 @@
 					</dl>
 				{/if}
 			</div>
+			{#if data.reading.length}
+				<section class="panel">
+					<h3>Reading</h3>
+					<ul class="problems" role="list">
+						{#each data.reading as item (item.id)}
+							<li>
+								<a href={'/reading?at=' + encodeURIComponent(item.id)}>{item.name}</a>
+								<span class="muted small">{item.exact ? 'Same repository' : 'Connected · ' + item.kind}</span>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			{#if focus.decisions.length}
 				<section class="panel">
 					<h3>{counted(focus.decisions.length, 'open decision')}</h3>
@@ -346,7 +359,7 @@
 				</div>
 			{/if}
 		{/each}
-		{#if !focus.groups.length}<p class="muted">Nothing is connected to it.</p>{/if}
+		{#if !focus.groups.length && !data.reading.length}<p class="muted">Nothing is connected to it.</p>{/if}
 	</div>
 {:else if data.overview.regions.length}
 	<div class={['stage', { drawn: data.drawing }]}>

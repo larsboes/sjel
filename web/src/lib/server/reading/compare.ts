@@ -25,6 +25,7 @@ const common = new Set(`about all alternative and app are based best better buil
 	github has how into its just language library like mac made more new now one open package project read repository simple software source than
 	that the their this tool tools use using web what when which with without written you your`.split(/\s+/));
 const subject = (word: string) => word.replace(/^(format|lint|test|render|index|search|edit|deploy|monitor)(?:t?ers?|t?ing|ors?|ment|s)?$/, '$1');
+const jobs = new Set(['format', 'lint', 'render', 'deploy', 'monitor']);
 const words = (value: string) => new Set(plain(value).split(/[^\p{L}\p{N}]+/u)
 	.filter((word) => word.length > 2 && !common.has(word) && !/^\d+$/.test(word)).map(subject));
 const used = (match: ReadingMatch) => Boolean(match.projects.length || match.installed);
@@ -47,7 +48,9 @@ function evaluate(record: Reading, metadata: ReadingMetadata | null, known: Read
 		differences.push(`${other.projects.length === 1 ? 'One project uses' : other.projects.length + ' projects use'} ${other.name}. Start with ${other.projects[0]}.`);
 	const task = words([record.name, record.fields.reason, metadata?.description, other.use].join(' '));
 	const check = task.has('format') || task.has('lint') ? 'Compare changed lines, diagnostics and runtime.' : 'Compare results, setup changes and runtime.';
-	return { differences, trial: `Can ${candidate} replace ${other.name} on one small example? ${check}` };
+	const similar = other.evidence.some((line) => /alternative|Selected for comparison/i.test(line));
+	return { differences, trial: similar ? `Can ${candidate} replace ${other.name} on one small example? ${check}`
+		: `Do ${candidate} and ${other.name} solve the same problem? If so, try one example in both. ${check}` };
 }
 
 /** The map already folds package uses into their technology. Keep the same IDs for confirmed links. */
@@ -184,7 +187,10 @@ export function readingCatalog({ stack, stars }: Sources) {
 				related.set(id, shared);
 			}
 		}
+		const direct = candidates.size > 0;
 		for (const [id, shared] of related) {
+			// A generic term like “actions” does not establish a common job. Prefer named tools.
+			if (!candidates.has(entries.get(id)!) && (direct || (shared.length < 2 && !jobs.has(shared[0]!)))) continue;
 			const score = shared.reduce((n, w) => n + Math.log2(1 + entries.size / terms.get(w)!.size), 0);
 			suggest(id, Math.min(score, 30), `Shared terms: ${shared.slice(0, 4).join(', ')}`);
 		}
@@ -200,6 +206,8 @@ export function readingCatalog({ stack, stars }: Sources) {
 			...evaluate(record, metadata, known, alternatives[0])
 		};
 	}
-	const options = [...entries.values()].map(({ id, name, node }) => ({ id, name, node })).sort((a, b) => a.name.localeCompare(b.name));
-	return { options, compare };
+	const options = [...entries.values()].map(({ id, name, node, area, projects, installed }) =>
+		({ id, name, node, area, inUse: Boolean(projects.length || installed) }))
+		.sort((a, b) => Number(b.inUse) - Number(a.inUse) || a.name.localeCompare(b.name));
+	return { options, compare, byRepository };
 }

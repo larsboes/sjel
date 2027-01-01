@@ -8,6 +8,7 @@ import { openProjects } from './projects/all.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
 import { recordRows } from './records/pages.js';
+import { readingRows } from './records/reading.js';
 import { latestSplat } from './rooms/splats.js';
 import { currentTrip, listTrips } from './trips/service.js';
 
@@ -31,6 +32,7 @@ function actions(db: Database): Entry[] {
 		}] : []),
 		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
 		make('New task', '/tasks#new'),
+		make('Save a link to Reading', '/reading#new'),
 		make('New event', '/events#new'),
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
 	];
@@ -45,6 +47,9 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 	const places = new Places(items);
 	return [
 		...actions(db),
+		...readingRows(db).filter((r) => r.fields.status !== 'dismissed').map(({ id, name, fields }): Entry => ({
+			kind: 'reading', title: name, detail: new URL(fields.url).hostname, href: '/reading?at=' + encodeURIComponent(id)
+		})),
 		...listTrips(db)
 			.filter((trip) => !trip.newer)
 			.map((trip): Entry => ({ kind: 'trip', title: trip.title, detail: formatRange(trip.start, trip.end), href: `/trips/${encodeURIComponent(trip.id)}` })),

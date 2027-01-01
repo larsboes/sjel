@@ -27,7 +27,7 @@ export class Links {
 	/** The data of the page is older than a change that was saved here. */
 	#changed = false;
 
-	constructor(page: () => Linked) {
+	constructor(page: () => Linked, private inventory?: { edits: () => Edit[]; refresh: () => Promise<void> }) {
 		this.#page = page;
 	}
 	get data(): Linked {
@@ -72,7 +72,8 @@ export class Links {
 		await this.#load(people && this.people);
 	}
 	connect(from: string, to: string, relation: Relation, active = true) {
-		const old = this.data.edits.find((edit) => edit.from === from && edit.to === to && edit.relation === relation);
+		const edits = relation === 'about' && this.inventory ? this.inventory.edits() : this.data.edits;
+		const old = edits.find((edit) => edit.from === from && edit.to === to && edit.relation === relation);
 		return this.#save({ from, to, relation, active, revision: old?.revision ?? 0 });
 	}
 	#save = (edit: Edit) =>
@@ -85,7 +86,8 @@ export class Links {
 					back: () => this.#save({ ...edit, active: !edit.active, revision: answer.done.revision }),
 					private: people
 				};
-			await this.#saved(people);
+			if (edit.relation === 'about' && this.inventory) await this.inventory.refresh();
+			else await this.#saved(people);
 			if ('problem' in answer) throw new Error(answer.problem);
 		});
 

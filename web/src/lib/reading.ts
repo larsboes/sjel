@@ -1,6 +1,12 @@
 /** The paste preview and the server identify a link the same way. Keep its original address for opening. */
 export type ReadingLink = { url: string; key: string; kind: 'tool' | 'paper' | 'article' };
 
+/** When the sender has no title, leave queries and trackers out of the list and the graph. */
+export function readingTitle({ url, key }: ReadingLink) {
+	const address = new URL(url);
+	return key.startsWith('url:') ? (address.hostname + address.pathname).slice(0, 150) : key.replace(/^github:/, '');
+}
+
 const privateParam = /(?:^|[-_])(?:key|apikey|token|password|credential|signature|sig|auth|secret|jwt)$/i;
 const tracking = /^(?:utm_.+|fbclid|gclid|msclkid|mc_cid|mc_eid)$/i;
 const arxiv = /^(?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?$/i;

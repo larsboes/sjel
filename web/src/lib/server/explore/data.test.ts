@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Database } from 'bun:sqlite';
-import { bundle } from '../../../../test/fixtures.js';
+import { bundle, stack, stars } from '../../../../test/fixtures.js';
 import { migrate, openDatabase } from '../database.js';
 import { importBundle, parseBundle } from '../records/import.js';
 import { records } from '../records/migrations.js';
@@ -11,8 +11,8 @@ import { trips } from '../trips/migrations.js';
 import { rooms } from '../rooms/migrations.js';
 import { SnapshotStore } from '../overview/snapshots.js';
 import { journey } from '#lib/explore/journey.js';
-import { createRecord } from '../records/edit.js';
-import { life } from './data.js';
+import { createRecord, undoChange } from '../records/edit.js';
+import { life, technology } from './data.js';
 import { changeLink } from './changes.js';
 
 let db: Database, folder: string, store: SnapshotStore;
@@ -30,6 +30,26 @@ beforeEach(() => {
 afterEach(() => {
 	db.close();
 	rmSync(folder, { recursive: true });
+});
+
+test('Reading links require confirmation and retain rejection and removal revisions on the Technology map', () => {
+	store.put('stack', Buffer.from(JSON.stringify(stack)));
+	store.put('stars', Buffer.from(JSON.stringify(stars)));
+	const id = crypto.randomUUID();
+	const created = createRecord(db, 'reading', 'demo', { id, name: 'Intro', text: '', values: { url: 'https://example.org/post' } });
+	const graph = () => technology(store, { db });
+	const edit = { from: 'reading:' + id, to: 'technology:Alpha/UI', relation: 'about', active: false, revision: 0 };
+	const links = () => graph().links.filter((e) => e.from === edit.from);
+	const hidden = changeLink(db, graph(), 'demo', edit);
+	expect(links()).toHaveLength(0);
+	const saved = changeLink(db, graph(), 'demo', { ...edit, ...hidden, active: true });
+	expect(undoChange(db, 'demo', created.batch).kept).toBe(1);
+	expect(links()).toHaveLength(1);
+	expect(graph().edits).toContainEqual({ ...edit, ...saved, active: true });
+	expect(() => changeLink(db, graph(), 'demo', edit)).toThrow('changed');
+	changeLink(db, graph(), 'demo', { ...edit, ...saved });
+	expect(links()).toHaveLength(0);
+	expect(undoChange(db, 'demo', created.batch).undone).toBe(1);
 });
 
 test('Explore connects only open targets and never copies amounts', () => {

@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
+import { decisions } from '../explore/changes.js';
+import { readingTitle } from '#lib/reading.js';
 import { asText, linkTarget, webAddress, type Fields } from '../gear/items.js';
 import { FIELDS, isNoteKind, MOST_IN_FOCUS, type Field, type RecordKind } from './fields.js';
 import { isPictureId } from '../life/pictures.js';
@@ -386,6 +388,7 @@ export function createRecord(db: Database, kind: RecordKind, login: string, { id
 
 function saveReading(db: Database, login: string, blank: Row, values: Record<string, unknown>) {
 	const { item, link, editable } = readingCapture(blank.name, blank.id, values, blank.imported_at);
+	if (blank.name === link.url.slice(0, LONGEST_NAME)) blank.name = item.name = readingTitle(link);
 	const initial = JSON.parse(apply(db, 'reading', blank, editable).fields);
 	item.reason = initial.reason ?? '';
 	const before = db.query<Row, [string]>("select * from reading where fields ->> 'key' = ?").get(link.key);
@@ -441,6 +444,8 @@ export function saveHours(db: Database, login: string, edits: HoursEdit[]): { ba
 
 /** What still needs the record, as the end of a sentence, or null. */
 function usedBy(db: Database, kind: RecordKind, row: Row): string | null {
+	if (kind === 'reading' && decisions(db, false).some((e) => e.active && e.from === 'reading:' + row.id))
+		return 'This link has confirmed connections in Explore';
 	if (kind === 'items') {
 		if (db.query('select 1 from trip_packing where item_id = ?').get(row.id)) return 'It is on the packing list of a trip';
 		const { held, unclear } = itemsOn(db, row);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto, replaceState } from '$app/navigation';
+	import { goto, refreshAll, replaceState } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types.js';
 	import { Links } from '#lib/explore/edits.svelte.js';
@@ -18,21 +18,28 @@
 	import { journey } from '#lib/explore/journey.js';
 	import { join, SCOPES, type Scope } from '#lib/explore/ontology.js';
 	import { SOURCES, type Relation } from '#lib/explore/relations.js';
-	import type { ExploreData, ExploreNode } from '#lib/explore/types.js';
+	import type { ExploreNode } from '#lib/explore/types.js';
 
 	let { data }: { data: PageData } = $props();
-	const records = new Links(() => data.dataset);
+	const records = new Links(() => data.dataset, {
+		edits: () => (whole ?? data.technology).edits,
+		refresh: async () => {
+			await refreshAll();
+			if (whole) await load();
+		}
+	});
 	let scope = $state<Scope>(untrack(() => data.scope));
 	const tools = $derived(scope === 'Technology');
 	let by = $state<Arrangement>(untrack(() => data.by));
 	/** What the control shows while the packages load. */
 	let wanted = $state<Arrangement>(untrack(() => data.by));
 	/** The inventory with every package. The page has it for the technology view, and loads it when somebody needs it. */
-	let whole = $state.raw<ExploreData | undefined>(untrack(() => (data.by === 'kind' ? undefined : data.technology)));
+	let whole = $state.raw<PageData['technology'] | undefined>(untrack(() => (data.by === 'kind' ? undefined : data.technology)));
 	/** The graph shows the packages without a finding too. */
 	let every = $state(untrack(() => data.by !== 'kind'));
 	const few = $derived(
-		data.by === 'kind' ? data.technology : { ...data.technology, nodes: data.technology.nodes.filter((n) => n.kind !== 'package' || n.findings || n.id === data.at) }
+		data.by === 'kind' ? data.technology : { ...data.technology, nodes: data.technology.nodes.filter((n) =>
+			n.kind !== 'package' || n.findings || n.id === data.at || data.technology.edits.some((e) => e.active && e.to === n.id)) }
 	);
 	const inventory = $derived((every && whole) || few);
 	/** The kinds that wait in the filter at the start. */
@@ -144,7 +151,7 @@
 	async function load() {
 		const response = await fetch('/api/explore?technology=all', { cache: 'no-store' });
 		if (!response.ok) throw new Error('Cannot load the packages. Check the connection and try again.');
-		whole = (await response.json()) as ExploreData;
+		whole = (await response.json()) as PageData['technology'];
 		missed = false;
 	}
 	/** The graph can leave out packages, but an answer about a tool needs all of them. */

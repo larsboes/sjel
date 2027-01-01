@@ -12,10 +12,11 @@
 	let { areas }: { areas: Area[] } = $props();
 	const uid = $props.id();
 	const PATH = '/api/search';
-	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects' };
+	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
 	const ICONS: Record<Kind, string> = {
 		action: 'M13 3.500 5.500 13.500H12l-1 7 7.500-10H12Z',
 		page: 'M6 3.500h8l4 4v13H6ZM14 3.500v4h4',
+		reading: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
 		trip: 'M9 7V4.500h6V7M4 7h16v12.500H4ZM8.500 7v12.500M15.500 7v12.500',
 		place: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
 		event: 'M4 7.500h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4Z',

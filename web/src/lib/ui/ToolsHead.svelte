@@ -15,6 +15,7 @@
 		{ href: '/map', label: 'Map' },
 		{ href: '/tools', label: 'Technologies' },
 		{ href: '/tools/repositories', label: 'Repositories' },
+		{ href: '/reading', label: 'Reading' },
 		{ href: '/tools/packages', label: 'Packages' },
 		{ href: '/security', label: 'Security' }
 	];

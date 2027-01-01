@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -540,6 +541,57 @@ def ask(address: str, method: str, body: bytes | None = None) -> tuple[bytes, st
         return b"", f"cannot reach {address}: {getattr(exc, 'reason', exc)}"
 
 
+def repository_details(key: str) -> dict | None:
+    """Public GitHub metadata only. Never open a submitted address or follow a redirect."""
+    if not re.fullmatch(r"github:[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}", key):
+        return None
+    repo = key.removeprefix("github:")
+    if repo.split("/")[1] in (".", ".."):
+        return None
+    request = urllib.request.Request(
+        "https://api.github.com/repos/" + repo, headers={"User-Agent": "Sjel-Reading"}
+    )
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=6) as page:
+            data = json.loads(page.read(256 * 1024))
+        if (
+            data.get("private") is not False
+            or data["full_name"].lower() != repo.lower()
+        ):
+            return None
+        return {
+            "description": (data.get("description") or "")[:1000],
+            "language": data.get("language") or "",
+            "topics": (data.get("topics") or [])[:25],
+            "license": (data.get("license") or {}).get("spdx_id") or "",
+            "pushed_at": data.get("pushed_at") or "",
+            "archived": data["archived"],
+        }
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def push_reading(url: str) -> str:
+    endpoint = url + "/api/reading/metadata"
+    response, error = ask(endpoint, "GET")
+    if error:
+        return "" if error.startswith("the app answered 404:") else error
+    try:
+        for item in json.loads(response)["requests"][:5]:
+            key = item["key"]
+            result = {
+                "key": key,
+                "request": item["request"],
+                "info": repository_details(key),
+            }
+            _, error = ask(endpoint, "PUT", json.dumps(result).encode())
+            if error:
+                return error
+    except (ValueError, KeyError, TypeError):
+        return "Cannot read the requests for repository details."
+    return ""
+
+
 def apply_answer(given: dict[str, str]) -> dict[str, str] | None:
     """Applies one answer of the owner. Returns what the app must know, or None to try again next time."""
     command = ["uv", "run", "--directory", str(SECURITY), "remediate.py", "answer"]
@@ -599,6 +651,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("url", type=base_url, nargs="?")
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument(
+        "--reading",
+        action="store_true",
+        help="Only process public GitHub lookups requested in Reading.",
+    )
+    parser.add_argument(
         "--tasks-from",
         type=Path,
         help="Also send open project task paths, priorities, status and due dates from this vault.",
@@ -626,11 +683,18 @@ def main(argv: list[str] | None = None) -> int:
     films = (
         args.refresh and not args.url and URL_FILE.with_name("film-on-web").is_file()
     )
+    reading = args.reading or (args.refresh and not args.url)
     if not args.url:
         try:
             args.url = base_url(URL_FILE.read_text().strip())
         except (OSError, argparse.ArgumentTypeError) as exc:
             parser.error(f"give an address, or write it to {URL_FILE}: {exc}")
+    if reading:
+        lookup_error = push_reading(args.url)
+        if lookup_error:
+            print(f"reading: {lookup_error}", file=sys.stderr)
+        if args.reading:
+            return int(bool(lookup_error))
     settled, error = apply_answers(args.url)
     failed = bool(error or capture_error)
     if error:

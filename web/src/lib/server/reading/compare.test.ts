@@ -27,6 +27,12 @@ test('repository identity folds package uses into one map technology and follows
 	expect(match.starsAt).toBe(stars.generated);
 });
 
+test('one incidental word cannot turn an unrelated tool into an alternative', () => {
+	const catalog = readingCatalog(inventory());
+	expect(catalog.compare(save('https://example.org/pages')).alternatives).toEqual([]);
+	expect(catalog.compare(save('https://example.org/pages', 'Delta')).alternatives.some((a) => a.name === 'Alpha/UI')).toBe(false);
+});
+
 test('a starred repository and an installed tool of the same name are distinct', () => {
 	const { compare } = readingCatalog(inventory());
 	const { known } = compare(save('https://github.com/example/beta'));

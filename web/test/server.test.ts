@@ -43,6 +43,8 @@ const AREA_WRITES = [
 	['DELETE', '/api/records/people/person-1'],
 	['POST', '/api/records/people'],
 	['POST', '/api/records/reading'],
+	['POST', '/api/reading/metadata'],
+	['PUT', '/api/reading/metadata'],
 	['POST', '/api/records/people/owner'],
 	['PATCH', '/api/records/items'],
 	['POST', '/api/records/undo'],
@@ -118,6 +120,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 		expect((await get('/api/finance/scenarios', { headers: login })).status).toBe(403);
 		expect((await get('/api/life/week', { headers: login })).status).toBe(403);
 		expect((await get('/api/records/reading', { headers: login })).status).toBe(403);
+		expect((await get('/api/reading/metadata', { headers: login })).status).toBe(403);
 		expect((await get('/reading', { headers: login })).status).toBe(403);
 		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/calendar/hours', '/api/calendar', '/api/calendar/hours', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/life/offline', '/api/life/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);

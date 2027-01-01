@@ -31,7 +31,9 @@ export function changeLink(db: Database, data: ExploreData, login: string, chang
 			'select revision, active from explore_changes where source = ? and target = ? and relation = ? order by revision desc limit 1'
 		)
 		.get(from, to, relation);
-	if ((before?.revision ?? 0) !== revision || Boolean(before?.active) === active)
+	// A first "not related" in Reading rejects a suggestion without adding an edge.
+	const rejection = relation === 'about' && !before && !active;
+	if ((before?.revision ?? 0) !== revision || (!rejection && Boolean(before?.active) === active))
 		throw new RequestError(409, 'This link has changed. Reload to see it.');
 	const result = db
 		.query('insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,?,?,?)')

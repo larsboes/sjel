@@ -17,7 +17,7 @@ export const load: PageServerLoad = ({ url, cookies }) => {
 	// `?by=area` or `?by=folder` is the technology view: every tool, arranged by its area or by the folders of the projects.
 	const by = ARRANGEMENTS.find((one) => one !== 'kind' && one === url.searchParams.get('by')) ?? 'kind';
 	const dataset = life(db, snapshots);
-	const inventory = technology(snapshots, { every: by !== 'kind', keep: asked });
+	const inventory = technology(snapshots, { every: by !== 'kind', keep: asked, db });
 	const both = bridge(dataset, inventory, snapshots);
 	const at = both.same[asked] ?? asked;
 	const has = (nodes: { id: string }[]) => nodes.some((n) => n.id === at);

@@ -806,6 +806,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | Calendar | More Screens | Calendar → Week | Week grid. Native shows only today, and duplicates on the Mac |
 | [Hours](#hours) | In Calendar, Week Review | Calendar → Hours | Drawing times on a week is still a trial |
 | [Timeline](#timeline) | In Calendar | Calendar → Timeline | Four sources on one scale. The same page is a list on a phone |
+| [Reading](#reading) | More Screens → Workshop | Screens → Workshop | Compare the same inventory and follow links into the technology graph. Capture and offline retries stay native. |
 | Tasks | More Screens or a synced task → Steps and Connections | Tasks → All Tasks or a synced task → Steps and Connections | Edit steps and connections in one place. The native list keeps quick edits and offline use |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
 | [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |
@@ -853,6 +854,33 @@ A screen for exploring can be a web page inside the Swift apps. It is one HTML f
 - **Break the contract:** raise the number in `<meta name="sjel-screen">`. Apps that do not know it then keep their copy, or show the native map without one.
 - Write labels with `textContent`, never as markup. They come from packages of other people.
 
+## Reading
+
+Share a link to Sjel on the iPhone. On the Mac, paste a link into ⌘K and press Return.
+The [Mac shortcut](../mac/Sjel/README.md) also accepts a shared URL.
+Open **Reading** in Search or from Tools. **Add links** accepts one address per line and previews a batch.
+
+Unread manual saves come first. Search by title, reason, tool or area.
+**Compare** shows where a match runs, the evidence for it and a test to try.
+It uses the [inventory](#tools) and existing alternatives. A star alone does not establish use.
+Search the comparison picker for a different tool. **Not related** hides a suggestion.
+**Connect** links a tool or package in Explore. The tool's map page lists confirmed links and exact repository matches.
+Keep and Dismiss change only Reading. Add to Radar opens a draft on the Mac.
+
+Saving does not fetch the link. **Get GitHub details** queues a public repository lookup for the next Mac snapshot refresh.
+Run `web/push-snapshots --reading` for just those requests. The Mac asks GitHub anonymously for the owner and repository.
+It skips known private repositories and refuses redirects. If the lookup fails, retry from the saved link.
+
+Each [record](#records) keeps the submitted URLs and reasons. A repeated capture UUID is safe to retry.
+GitHub repository names, DOI and arXiv identifiers match across variants. Articles keep meaningful query parameters and fragments.
+The original reason and review state survive a second share. Edit them with **Title and reason**.
+**Export links** downloads the records. The database backup also holds graph decisions and undo history.
+
+Use `web/record list reading --all --json` to get an ID.
+On the Mac, `web/record bookmark <id> --topic "Existing topic"` previews a Library bookmark.
+Add `--write` to create and check it. Existing source URLs are reused.
+To preview one subscription and bring decisions back, see [feed triage](../feed-triage/README.md#send-one-subscription-to-reading).
+
 ## Tools
 
 `/tools` lists the technologies, packages and repositories of `stack` and `stars`. A package has its own page: what to do about it,
@@ -863,7 +891,7 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places, people, tasks, goals, pins, events, outfits, projects and hours have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals, pins, events, outfits, projects, hours and reading links have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
 A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
 The Swift apps get the same table: after a change, run `bun src/lib/server/records/swift.ts`. A test compares both.

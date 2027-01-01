@@ -18,6 +18,7 @@ import { geography, type TripText } from './geography.js';
 import { proposals } from './proposals.js';
 import { templateRecords } from './templates.js';
 import { decisions } from './changes.js';
+import { readingRows } from '../records/reading.js';
 import { actionState } from '../records/actions.js';
 import type { RecordKind } from '../records/fields.js';
 
@@ -38,7 +39,7 @@ function pointOf(row: Row): { lat?: number; lon?: number } {
  * Same technology inventory as /map. Keep the existing detail page as the authority for version findings.
  * Without `every`, only packages with a finding are in it, and the one that `keep` names. There are hundreds of others.
  */
-export function technology(snapshots: SnapshotStore, { every = false, keep = '' } = {}) {
+export function technology(snapshots: SnapshotStore, { every = false, keep = '', db }: { every?: boolean; keep?: string; db?: Database } = {}) {
 	const sources = loadAll(snapshots);
 	const inventory = graph(sources);
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
@@ -57,8 +58,22 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '' 
 	// They read the whole inventory, so that a package without a finding is not called unknown.
 	const list = snapshots.get('templates');
 	const templates = list.state === 'ok' ? templateRecords(list.data, { nodes: all, links: everyLink }, sources.stars?.groups) : { nodes: [], links: [] };
-	const nodes = new Map([...all, ...templates.nodes].filter((n) => every || n.kind !== 'package' || n.findings || n.id === keep).map((n) => [n.id, n]));
+	const reading = db ? readingRows(db).filter((r) => r.fields.status !== 'dismissed') : [];
+	const visible = new Set(reading.map((r) => 'reading:' + r.id));
+	const edits = db ? decisions(db, false).filter((e) => e.relation === 'about' && visible.has(e.from)) : [];
+	const confirmed = edits.filter((e) => e.active);
+	const attached = new Set(confirmed.map((e) => e.to));
+	const nodes = new Map([...all, ...templates.nodes].filter((n) => every || n.kind !== 'package' || n.findings || n.id === keep || attached.has(n.id)).map((n) => [n.id, n]));
 	const links = [...everyLink, ...templates.links].filter((l) => nodes.has(l.from) && nodes.has(l.to));
+	for (const { id, fields, name } of reading) {
+		const key = 'reading:' + id;
+		// Never copy query strings, reasons or capture history to the graph.
+		const host = new URL(fields.url).hostname;
+		nodes.set(key, { id: key, kind: 'reading', label: /^https?:/i.test(name) ? host : name, detail: join(fields.kind, host), href: '/reading?at=' + url(id), status: fields.status });
+	}
+	for (const { from, to } of confirmed) {
+		if (nodes.has(to)) links.push({ from, to, relation: 'about', source: 'Confirmed', label: 'Related tool' });
+	}
 	// One advisory is one record, however many places it was found in.
 	for (const t of sources.stack?.technologies ?? []) {
 		const technology = nodeId('technology', t.name);
@@ -83,6 +98,7 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '' 
 		saved_at: Date.now(),
 		nodes: [...nodes.values()],
 		links,
+		edits: edits.filter((e) => nodes.has(e.to)),
 		// Without a list there are no templates, and that is no problem.
 		ages: [
 			...[sources.freshness('stack'), sources.freshness('stars'), sources.freshness('decisions')].filter((a) => a.state !== 'ok').map(({ label, state }) => ({ label, state })),

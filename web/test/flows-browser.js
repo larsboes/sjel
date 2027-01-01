@@ -29,6 +29,46 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		if (found !== expected) throw new Error(`${what}: ${JSON.stringify(found)} instead of ${JSON.stringify(expected)}`);
 	};
 	const flows = {
+		async 'save links to Reading, compare a tool and undo a graph edit'(tab) {
+			const button = (name) => tab.getByRole('button', { name, exact: true });
+			const row = tab.locator('main li').filter({ hasText: 'example/alpha' });
+			await tab.goto(origin + '/reading', { waitUntil: 'networkidle' });
+			if (await button('Add links').isVisible()) await button('Add links').click();
+			await tab.getByLabel('Paste links, one per line').fill('https://arxiv.org/abs/2502.12345\nhttps://github.com/Example/ALPHA.git');
+			await button('Save 2 links').click();
+			await row.getByText('Repository matches example/alpha', { exact: false }).waitFor();
+			await row.getByText('Alpha/UI lists Beta', { exact: false }).waitFor();
+			await row.getByText('2 security findings').waitFor();
+			await button('Connect to Alpha/UI').click();
+			await button('Disconnect').waitFor();
+			await tab.getByRole('link', { name: 'Show in graph' }).click();
+			await button('Remove link to Alpha/UI').click();
+			await tab.getByText('Link removed', { exact: true }).waitFor();
+			await button('Undo').click();
+			await button('Remove link to Alpha/UI').waitFor();
+			await tab.goto(origin + '/map?at=technology%3AAlpha%2FUI', { waitUntil: 'networkidle' });
+			await tab.getByText('Same repository').waitFor();
+			await tab.getByRole('link', { name: 'example/alpha', exact: true }).click();
+			await button('Disconnect').waitFor();
+			await tab.getByText('Title and reason', { exact: false }).click();
+			const reason = tab.getByRole('textbox', { name: 'Reason', exact: true });
+			await reason.fill('Compare on a small example');
+			await tab.evaluate(() => document.dispatchEvent(new Event('sjel-reading-saved')));
+			await button('Update link').click();
+			await row.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
+			await tab.goto(origin + '/reading', { waitUntil: 'networkidle' });
+			await row.getByText('Compare on a small example').waitFor();
+			await row.getByText('Connected · Alpha/UI', { exact: false }).waitFor();
+			await row.getByRole('button', { name: 'Dismiss' }).click();
+			await row.waitFor({ state: 'hidden' });
+			await button('Undo').click();
+			await row.waitFor();
+			await button('Add links').click();
+			await tab.getByLabel('Paste links, one per line').fill('https://github.com/example/alpha/');
+			await button('Save again').click();
+			await tab.getByText('1 already in Reading', { exact: false }).waitFor();
+			is('One repository', await row.count(), 1);
+		},
 		async 'draw work hours, copy them, change one date and take it back'(tab) {
 			const day = (name) => tab.locator('main li', { has: tab.getByRole('button', { name, exact: true }) });
 			const line = (name) => day(name).locator('p').first().innerText();

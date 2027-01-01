@@ -123,6 +123,8 @@ const stars = object({
 			description: text,
 			language: text,
 			topics: list(text),
+			license: optional(text, ''),
+			pushed: optional(text, ''),
 			stars: integer,
 			archived: flag,
 			private: flag,
