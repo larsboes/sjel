@@ -48,7 +48,7 @@ struct FinanceInbox: Decodable, Equatable, Sendable {
             case .imported: "Imported"
             case .known: "Already in Sjel"
             case .needs: "Needs an answer"
-            case .filed: "Filed in the vault"
+            case .filed: "Filed in Documents"
             case .ready, .file: "Ready"
             case .failed: "Not imported"
             case .unknown: "Not recognized"
@@ -140,7 +140,7 @@ struct FinanceIntake: Equatable, Sendable {
         let imported = done.filter { $0.state == .imported }, filed = done.count - imported.count
         var parts: [String] = []
         if !imported.isEmpty { parts.append("Imported \(sjelCount(imported.reduce(0) { $0 + $1.newCount }, "new payment")) from \(sjelCount(imported.count, "file")).") }
-        if filed > 0 { parts.append("Filed \(sjelCount(filed, "document")) in the vault.") }
+        if filed > 0 { parts.append("Filed \(sjelCount(filed, "document")) in Documents.") }
         return parts.joined(separator: " ")
     }
 }
