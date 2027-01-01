@@ -376,6 +376,14 @@ exec "$@"''',
         self.assertEqual(remote().returncode, 7)
         sent = self.calls.read_text()
         self.assertIn(f"bash -s -- {git('rev-parse', 'HEAD')} --portable-python", sent)
+        args.append("--agent-shell")
+        self.assertEqual(remote().returncode, 7)
+        sent = self.calls.read_text()
+        self.assertIn('cd "$HOME/Developer/sjel" && exec agent shell -s --', sent)
+        args[-1] = "unknown"
+        self.assertEqual(remote().returncode, 2)
+        self.assertEqual(self.calls.read_text(), sent)
+        args.pop()
         (self.root / "rail/rail.py").write_text("local")
         self.assertEqual(remote().returncode, 1)
         args[3] = "-oProxyCommand=example"
