@@ -9,17 +9,15 @@
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
-  <!-- Through /bin/sh, which has Full Disk Access: python3 alone may not read the iCloud vault. -->
   <key>ProgramArguments</key>
   <array>
-    <string>/bin/sh</string>
-    <string>-c</string>
-    <string>exec /usr/bin/python3 -I "$@"</string>
-    <string>local.sjel.feed-triage</string>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
     <string>{{REPO}}/feed-triage/feed-triage</string>
-    <string>fetch</string>
+    <string>sync</string>
     <string>--feeds</string>
-    <string>{{VAULT}}/Areas/Digital/Security/Tooling-Feeds.md</string>
+    <string>{{HOME}}/.config/sjel/subscriptions.opml</string>
+    <string>--write</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>

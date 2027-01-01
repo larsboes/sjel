@@ -86,6 +86,7 @@ Each kind has one home:
 | Places and people | The [web app](web/README.md#records) | The old notes, which nothing updates |
 | Trips: plans, packing lists and costs | The [web app](web/README.md#trips) | The old trip notes, tickets, documents and the journal |
 | Tasks with steps or a date | The [web app](web/README.md#tasks) | |
+| Links to read and publications to follow | [Reading](web/README.md#reading) and the [private subscription file](feed-triage/README.md#daily-subscriptions) | Knowledge, saved articles, papers and books |
 | Ledger and finance settings | `~/Library/Application Support/Sjel/Finance`, as CSV and TOML ([Finance](finance/README.md)) | Statements, decisions and the note `Ledger.md` |
 | Projects and plans | A private repository, shown by the [web app](web/README.md#projects) | |
 | Content of the [atlas](web/README.md#atlas) | The private repository | |
