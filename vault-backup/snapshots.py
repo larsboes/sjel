@@ -44,6 +44,8 @@ INVITATIONS = Path.home() / "Library/Application Support/Invitations"
 PRIVATE_REPOSITORY = Path.home() / "Developer/sjel-private"
 # Full copies of retired repositories. For some of them this is the last copy.
 OLD_REPOSITORIES = Path.home() / "Library/Application Support/Sjel/Backups"
+# Original documents that left the vault. A file sync is no backup, because it also syncs a deletion.
+DOCUMENTS = Path.home() / "Documents"
 # Values that Git does not track (shell/README.md, "Private values").
 PRIVATE_VALUES = CONFIG.parent
 SSH_OPTIONS = ["-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15"]
@@ -135,6 +137,7 @@ def homelab(source, action, as_json):
                     INVITATIONS,
                     PRIVATE_REPOSITORY,
                     OLD_REPOSITORIES,
+                    DOCUMENTS,
                 )
                 if folder.is_dir()
             ),

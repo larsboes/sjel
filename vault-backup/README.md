@@ -8,6 +8,7 @@ It also includes the settings and the data copy of the [invitation app](https://
 `~/Library/Application Support/Invitations` when that folder exists.
 It includes `~/Developer/sjel-private` with its Git history, and the copies of retired repositories in
 `~/Library/Application Support/Sjel/Backups`, when these folders exist.
+It includes `~/Documents`, the home of original documents outside the vault. A file sync is no backup, because it also syncs a deletion.
 It fails when the finance folder holds no ledger. The local snapshots below hold only the vault.
 Only the owner or launchd runs the live backup. Restic encrypts data on the Mac before
 sending it over SFTP to the homelab USB disk. The job fails if the disk is unavailable.

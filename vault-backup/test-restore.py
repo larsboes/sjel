@@ -62,6 +62,7 @@ class RestoreTests(unittest.TestCase):
             patch("snapshots.INVITATIONS", self.root / "invitations"),
             patch("snapshots.PRIVATE_REPOSITORY", self.root / "private"),
             patch("snapshots.OLD_REPOSITORIES", self.root / "old"),
+            patch("snapshots.DOCUMENTS", self.root / "documents"),
             patch("snapshots.subprocess.run") as run,
             patch("snapshots.restic") as restic,
         ):
@@ -113,6 +114,9 @@ class RestoreTests(unittest.TestCase):
                 restic.call_args.args[-2:],
                 (str(snapshots.PRIVATE_REPOSITORY), str(snapshots.OLD_REPOSITORIES)),
             )
+            snapshots.DOCUMENTS.mkdir()
+            snapshots.homelab(self.source, "backup", False)
+            self.assertEqual(restic.call_args.args[-1], str(snapshots.DOCUMENTS))
             restic.reset_mock()
             for broken in (
                 "{}",
