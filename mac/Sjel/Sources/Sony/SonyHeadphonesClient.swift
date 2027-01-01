@@ -31,6 +31,7 @@ final class SonyHeadphonesController: NSObject, IOBluetoothRFCOMMChannelDelegate
     var devices: [PairedBluetoothHeadphone] = []
     var selectedDeviceAddress: String?
     var autoSyncWithSoundscape = true
+    let sound: HeadphoneSound
     private(set) var statusText = "Select paired Sony headphones to connect."
     private(set) var confirmed: SonyNoiseSettings?
     var isRFCOMMConnected: Bool { confirmed != nil }
@@ -81,6 +82,7 @@ final class SonyHeadphonesController: NSObject, IOBluetoothRFCOMMChannelDelegate
 
     /// Tests pass false: macOS ends a process that opens Bluetooth without a usage description.
     init(watchesBluetooth: Bool) {
+        sound = HeadphoneSound(watches: watchesBluetooth)
         super.init()
         guard watchesBluetooth else { return }
         refreshDevices()

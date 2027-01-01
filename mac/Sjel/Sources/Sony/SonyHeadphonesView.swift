@@ -13,6 +13,7 @@ struct SonyHeadphonesView: View {
         ScrollView {
             VStack(spacing: 18) {
                 deviceHeroCard
+                HeadphoneSoundCard(sound: controller.sound)
                 noiseControlCards
                 if controller.isRFCOMMConnected && controller.ancMode == .ambient {
                     ambientTuningCard
@@ -23,6 +24,7 @@ struct SonyHeadphonesView: View {
             .frame(maxWidth: 680)
         }
         .frame(maxWidth: .infinity)
+        .task(id: controller.sound.audio.headphones?.id) { await controller.sound.followLink() }
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: controller.ancMode)
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: controller.isRFCOMMConnected)
     }
