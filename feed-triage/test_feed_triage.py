@@ -231,6 +231,35 @@ DIFF = f"+- [Ink Pad]({REPO}) by [owner](https://github.com/example)\n"
 
 
 class ProjectTests(unittest.TestCase):
+    def test_scoped_features_and_repository_names_in_commit_titles(self):
+        examples = {
+            "feat(apps): add Ink Pad to Productivity (#7)": "Ink Pad",
+            "feat: add example/ink-pad under Design": "example/ink-pad",
+            "Add Ink Pad under Tools": "Ink Pad",
+            "chore: add Ink Pad to the index": "",
+        }
+        for title, expected in examples.items():
+            item = ft.FeedItem("abc", title, COMMIT, "", "", "Tools", PROJECT_FEED)
+            self.assertEqual(ft.project_title(item), expected)
+        self.assertEqual(ft.added_repository(DIFF, "another/ink-pad"), "")
+        self.assertEqual(ft.added_repository(DIFF, "example/ink-pad"), REPO)
+        moved = f"-* [Ink Pad]({REPO}) under drawing\n+* [Ink Pad]({REPO}) under art"
+        self.assertEqual(ft.added_repository(moved, "Ink Pad"), "")
+
+    def test_json_listing_needs_no_licence_or_markdown(self):
+        body = f'+  "repo_url" : "{REPO}",\n+  "short_description" : "Draw a sketch",'
+        with patch.object(ft.urllib.request, "build_opener") as client:
+            response = client.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = body.encode()
+            self.assertEqual(
+                ft.project_entry(COMMIT, "Ink Pad"),
+                {"link": REPO, "reason": "Listing · Draw a sketch"},
+            )
+            response.read.return_value = body.replace(
+                ",\n", ",\n+  },\n+  {\n"
+            ).encode()
+            self.assertEqual(ft.project_entry(COMMIT, "Ink Pad"), {"link": REPO})
+
     def test_listing_supplies_a_task_for_comparison_without_sending_the_commit_text(
         self,
     ):

@@ -1336,10 +1336,14 @@ def project_title(item: FeedItem) -> str:
         rf"https://github\.com/{re.escape(feed[1])}/commit/[0-9a-f]{{40}}", item.link
     ):
         return ""
-    addition = re.match(r"add (?:resource:\s*)?(.+)", item.title, re.I)
+    addition = re.match(
+        r"(?:feat(?:\([\w.-]+\))?:\s*)?add (?:resource:\s*)?(.+)", item.title, re.I
+    )
     if not addition:
         return ""
-    return re.split(r"\s+(?:to |for |in |[(-]|– )", addition[1], maxsplit=1)[0].strip()
+    return re.split(
+        r"\s+(?:(?:to|for|in|under) |[(-]|– )", addition[1], maxsplit=1, flags=re.I
+    )[0].strip()
 
 
 def project_entry(commit_url: str, title: str) -> dict[str, str]:
@@ -1365,16 +1369,27 @@ def project_entry(commit_url: str, title: str) -> dict[str, str]:
     # Give the comparison a purpose even when the owner never requests GitHub metadata.
     result = {"link": link}
     readme = False
+    listing = False
     for line in patch.splitlines():
         if line.startswith("+++ "):
             readme = line.lower() == "+++ b/readme.md"
+        if line.startswith(("+++", "@@")) or line[1:].strip().startswith(("{", "}")):
+            listing = False
+        if not line.startswith("+"):
+            continue
+        if re.match(r'^\+\s*"repo_url"\s*:', line):
+            listing = f'"{link}"' in line
+        if listing and re.match(r'^\+\s*"short_description"\s*:', line):
+            description = line.partition(":")[2].strip(' ",')
         elif readme and line.startswith(("+* [", "+- [")) and link + ")" in line:
             tail = line.partition(")")[2]
-            description = re.sub(r"^ by \[.*?\]\(.*?\)", "", tail).lstrip(" -–")
-            text = re.split(r"[\[<!]|\bhttps?://", description)[0].strip()
-            if text:
-                result["reason"] = "Listing · " + text[:220]
-                break
+            description = tail.partition(" - ")[2] or tail.lstrip(" -–")
+        else:
+            continue
+        text = re.split(r"[\[<!]|\bhttps?://", description)[0].strip()
+        if text:
+            result["reason"] = "Listing · " + text[:220]
+            break
     return result
 
 
@@ -1398,6 +1413,8 @@ def added_repository(diff: str, title: str) -> str:
             for repo in REPO_LINK.findall(line):
                 repo = repo.removesuffix(".git")
                 if repo.split("/")[1] in ("", ".", ".."):
+                    continue
+                if "/" in title and title.lower() != repo.lower():
                     continue
                 if key(repo.split("/")[1]) == key(title.split("/")[-1]) or re.search(
                     rf"\[{re.escape(title)}\]\(https://github\.com/{re.escape(repo)}/?\)",

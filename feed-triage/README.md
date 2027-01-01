@@ -75,7 +75,7 @@ Keep subscriptions in the private file `~/.config/sjel/subscriptions.opml`. Use 
 
 `Projects` keeps a public GitHub commit feed in Radar and sends new projects to Reading.
 Move the outline from Radar to Projects to enable delivery. Move it back to pause delivery.
-The commit title must start with “Add”. The public diff must add one matching repository.
+The commit title must start with “Add”, optionally after `feat:` or `feat(scope):`. The public diff must add one matching repository.
 Maintenance, ambiguous entries and diffs over 1 MB stay in Radar. GitHub requests for diffs use no credentials and refuse redirects.
 Reading keeps the source commit. A short listing description can supply terms for comparison.
 
