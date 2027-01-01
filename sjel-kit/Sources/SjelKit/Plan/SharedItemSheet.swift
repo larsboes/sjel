@@ -211,6 +211,63 @@ public struct SharedItemSheet: View {
     }
 }
 
+/// The share sheet is gone when the server refuses an offline save. Keep the decision here.
+public struct ReadingRefusals: View {
+    let queue: SharedItemQueue
+    let store: RecordStore
+    @State private var refusal: SharedItemQueue.Refusal?
+    @State private var problem: String?
+    @State private var sending = false
+    @State private var confirming = false
+
+    public init(queue: SharedItemQueue = SharedItemQueue(), store: RecordStore) {
+        self.queue = queue
+        self.store = store
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: SjelSpacing.s) {
+            if let refusal {
+                Label("Couldn’t save \(refusal.item.name)", systemImage: "exclamationmark.triangle").font(.headline).lineLimit(2)
+                Text(problem ?? refusal.message).font(.subheadline)
+                HStack {
+                    Button("Try Again") { retry(refusal) }
+                    Button("Discard", role: .destructive) { confirming = true }
+                        .confirmationDialog("Discard this local copy?", isPresented: $confirming) {
+                            Button("Discard", role: .destructive) { discard(refusal) }
+                        }
+                }
+                .disabled(sending)
+            }
+        }
+        .padding(refusal == nil ? 0 : SjelSpacing.m)
+        .onAppear { refusal = queue.refusals().first }
+        .onReceive(NotificationCenter.default.publisher(for: SharedItemQueue.readingRefused)) { _ in
+            if refusal == nil { refusal = queue.refusals().first }
+        }
+    }
+
+    private func retry(_ refusal: SharedItemQueue.Refusal) {
+        sending = true
+        Task {
+            defer { sending = false }
+            do {
+                if try await queue.send(refusal.item, to: store, keepsOutbox: true) == .waiting {
+                    problem = "Still offline. Try again when connected."
+                } else { discard(refusal) }
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    private func discard(_ refusal: SharedItemQueue.Refusal) {
+        do {
+            try queue.discard(refusal)
+            self.refusal = queue.refusals().first
+            problem = nil
+        } catch { problem = error.localizedDescription }
+    }
+}
+
 private extension SharedPicture {
     var preview: Image? {
         #if os(macOS)

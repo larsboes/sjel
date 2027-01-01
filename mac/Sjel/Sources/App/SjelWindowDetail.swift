@@ -91,6 +91,11 @@ extension SjelWindow {
         case .week, .timeline, .hours, .tasks, .projects, .reading, .investments, .board, .people, .planner, .graph, .places, .roomsWeb, .wishlist, .atlas, .techMap:
             if let area = tool?.webArea {
                 webScreen(area).navigationTitle(area.title)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if area == .reading, let queue = SjelPaths.sharedItems, let store = SjelPaths.records {
+                            ReadingRefusals(queue: queue, store: store)
+                        }
+                    }
             }
         case .finance:
             FinanceView().navigationTitle("Finance")

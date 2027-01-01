@@ -2,6 +2,11 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 @testable import SjelKit
 
 @Suite struct SharedItemTests {
@@ -14,7 +19,12 @@ import Testing
         let item = SharedItem(kind: .reading, text: "", link: link, values: ["venue": "Pier"], reason: "  Compare two tools.  ")
         #expect(item.name == link.absoluteString)
         #expect(SharedItem(kind: .reading, text: "C# | Tools\n today", link: link).name == "C# | Tools today")
-        #expect(item.values == ["url": .text(link.absoluteString), "reason": "Compare two tools.", "source": "Mac"])
+        #if os(macOS)
+        let source: RecordValue = "Mac"
+        #else
+        let source: RecordValue = "iPhone"
+        #endif
+        #expect(item.values == ["url": .text(link.absoluteString), "reason": "Compare two tools.", "source": source])
         try queue.keep(item)
         let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: queue.folder) { _ in throw URLError(.notConnectedToInternet) }
         #expect(try await queue.send(item, to: store, keepsOutbox: true) == .waiting)
@@ -31,6 +41,55 @@ import Testing
         }
         #expect(try await queue.send(retry, to: online, keepsOutbox: true) == .known("First title"))
         #expect(queue.items().isEmpty)
+    }
+
+    @Test func aLinkInTextTakesPrecedenceOverItsPreview() {
+        let title = NSAttributedString(string: "Tides")
+        let shared = SharedItem.sharedText([title, NSAttributedString(string: link.absoluteString)], link: nil)
+        #expect(shared.link == link && shared.text == "Tides")
+        let words = NSAttributedString(string: "Tides \(link.absoluteString)")
+        #expect(SharedItem.sharedText([words], link: nil).text == "Tides")
+        let target = URL(string: "https://example.com/other")!
+        #expect(SharedItem.sharedText([words], link: target).link == target)
+        #expect(SharedItem.sharedText([title], link: nil).link == nil)
+        #if os(macOS) || os(iOS)
+        let rich = NSAttributedString(string: "Tides", attributes: [.link: link])
+        #expect(SharedItem.sharedText([rich], link: nil).link == link)
+        #endif
+    }
+
+    @Test func firstSaveKeepsItsPlaceAndARefusalDoesNotBlockOtherLinks() async throws {
+        let queue = queue()
+        defer { try? FileManager.default.removeItem(at: queue.folder) }
+        let first = SharedItem(id: UUID(uuidString: "ffffff00-0000-4000-8000-000000000001")!, kind: .reading, text: "First", link: link)
+        let second = SharedItem(id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!, kind: .reading, text: "Second", link: link)
+        let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: queue.folder) { request in
+            let body = try JSONDecoder().decode([String: RecordValue].self, from: try #require(request.httpBody))
+            let reject = body["name"] == "First"
+            let answer = reject ? #"{"error":"Choose a different title."}"# : #"{"known":false,"name":"Second"}"#
+            return (Data(answer.utf8), HTTPURLResponse(url: request.url!, statusCode: reject ? 422 : 200, httpVersion: nil, headerFields: nil)!)
+        }
+        try queue.keep(first)
+        await #expect(throws: RecordStore.Failure.refused("Choose a different title.")) {
+            try await queue.send(first, to: store, keepsOutbox: false)
+        }
+        #expect(queue.items().isEmpty && queue.refusals().isEmpty)
+
+        try queue.keep(first)
+        try queue.keep(second)
+        let file = queue.folder.appending(path: first.id.uuidString + ".json")
+        let other = queue.folder.appending(path: second.id.uuidString + ".json")
+        let sameTime = Date(timeIntervalSince1970: 1_700_000_000)
+        for path in [file, other] { try FileManager.default.setAttributes([.creationDate: sameTime], ofItemAtPath: path.path) }
+        #expect(queue.items() == [second, first])
+        try FileManager.default.setAttributes([.creationDate: sameTime.addingTimeInterval(-3600)], ofItemAtPath: file.path)
+        #expect(queue.items() == [first, second])
+        #expect(await queue.sendAll(to: store).isEmpty)
+        #expect(queue.items().isEmpty)
+        let refused = try #require(queue.refusals().first)
+        #expect(refused.item == first && refused.message == "Choose a different title.")
+        try queue.discard(refused)
+        #expect(queue.refusals().isEmpty)
     }
 
     @Test func privateLinksStayOutOfTheReadingQueue() {

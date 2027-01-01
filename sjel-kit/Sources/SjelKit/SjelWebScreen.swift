@@ -84,6 +84,11 @@ private struct SjelWebPage: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, case .problem = model.state { attempt += 1 }
+                // The iPhone share extension saves in another process.
+                if phase == .active, model.state == .shown { Task { await model.notifyReading() } }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: SharedItemQueue.readingSaved)) { _ in
+                Task { await model.notifyReading() }
             }
             .onDisappear { model.remember() }
             .toolbar {
@@ -247,6 +252,12 @@ private struct SjelWebPage: View {
     /// The menu of the web app changes the address without a load, so no navigation decision reports it.
     private var shownPage: URL? {
         page.url.flatMap { Self.way(to: $0, from: server, tapped: false) == .page ? $0 : nil }
+    }
+
+    /// Ask Reading for fresh records without reloading the page and losing a draft.
+    func notifyReading() async {
+        guard let shownPage, SjelWebArea.of(shownPage.pathComponents.filter { $0 != "/" }) == .reading else { return }
+        _ = try? await page.callJavaScript("document.dispatchEvent(new Event('sjel-reading-saved'))")
     }
 
     /// A link can lead to another area. Its page belongs to that one, so this area keeps the page that it had.

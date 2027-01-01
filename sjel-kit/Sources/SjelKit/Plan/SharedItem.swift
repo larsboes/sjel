@@ -1,4 +1,9 @@
 import Foundation
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// Something that another app shared, on its way to the web app.
 public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
@@ -29,6 +34,23 @@ public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
     public let kind: Kind
     public let name: String
     public let values: [String: RecordValue]
+
+    /// Keep a link shared as words or as a hyperlink, even if the app also sent its preview image.
+    public static func sharedText(_ words: [NSAttributedString], link: URL?) -> (text: String, link: URL?) {
+        var link = link
+        let text = words.map(\.string).first { !$0.isEmpty } ?? ""
+        for line in words where link == nil {
+            #if os(iOS) || os(macOS)
+            line.enumerateAttribute(.link, in: NSRange(location: 0, length: line.length)) { value, _, stop in
+                let url = value as? URL ?? (value as? String).flatMap { URL(string: $0) }
+                if let url, ["http", "https"].contains(url.scheme?.lowercased()) { link = url; stop.pointee = true }
+            }
+            #endif
+            if link == nil { link = PlanCapture(line.string).link }
+        }
+        let title = link.map { text.replacing($0.absoluteString, with: "") } ?? text
+        return (title.trimmingCharacters(in: .whitespacesAndNewlines), link)
+    }
 
     /// Keep private links and common credentials off the queue. The server validates each submission again.
     public static func canRead(_ url: URL) -> Bool {
@@ -93,6 +115,14 @@ public struct SharedItem: Codable, Identifiable, Equatable, Sendable {
 /// The shared things that are not in the web app yet, one file each. The share sheet and the app both read them.
 /// The share sheet saves here first, because iOS can end it at any moment.
 public struct SharedItemQueue: Sendable {
+    struct Refusal: Codable, Sendable {
+        let item: SharedItem
+        let message: String
+    }
+
+    static let readingSaved = Notification.Name("sjel.reading.saved")
+    static let readingRefused = Notification.Name("sjel.reading.refused")
+
     public enum Outcome: Equatable, Sendable {
         case saved, waiting
         /// The name of the record that has the same link.
@@ -125,24 +155,46 @@ public struct SharedItemQueue: Sendable {
 
     private func remove(_ item: SharedItem) { for end in [".json", Self.large, Self.small] { try? FileManager.default.removeItem(at: file(item, end)) } }
 
-    /// Without a file of a newer version, which stays for that version.
-    public func items() -> [SharedItem] {
-        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
-            .compactMap { try? JSONDecoder().decode(SharedItem.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
+    /// Send the first share first. Its title and reason become the originals for a repeated link.
+    private func copies<Value: Decodable>(_ type: Value.Type, extension suffix: String) -> [Value] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        var matches: [(created: Date, url: URL)] = []
+        for file in files where file.pathExtension == suffix {
+            let created = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate
+            matches.append((created ?? .distantPast, file))
+        }
+        matches.sort {
+            if $0.created == $1.created { return $0.url.lastPathComponent < $1.url.lastPathComponent }
+            return $0.created < $1.created
+        }
+        return matches.compactMap { try? JSONDecoder().decode(type, from: Data(contentsOf: $0.url)) }
     }
 
-    /// Sends one item. Its file goes only when the record is safe.
+    public func items() -> [SharedItem] { copies(SharedItem.self, extension: "json") }
+    func refusals() -> [Refusal] { copies(Refusal.self, extension: "refused") }
+    func discard(_ refusal: Refusal) throws { try FileManager.default.removeItem(at: file(refusal.item, ".refused")) }
+
+    /// Sends one item. A refusal goes back to the editor, or waits for review in Reading after an offline save.
     /// - Parameter keepsOutbox: the store stays after this call and sends later what waits. The store of the share sheet does not.
     @discardableResult
-    public func send(_ item: SharedItem, to store: RecordStore, keepsOutbox: Bool) async throws -> Outcome {
+    public func send(_ item: SharedItem, to store: RecordStore, keepsOutbox: Bool, replay: Bool = false) async throws -> Outcome {
         // The server joins equivalent URLs and keeps each reason. The queue owns retries, even on a new device without a copy.
         if item.kind == .reading {
             do {
                 let known = try await store.saveReading(item)
                 remove(item)
+                await MainActor.run { NotificationCenter.default.post(name: Self.readingSaved, object: nil) }
                 return known.map(Outcome.known) ?? .saved
             } catch RecordStore.Failure.unreachable { return .waiting }
+            catch RecordStore.Failure.refused(let message) {
+                if replay {
+                    let data = try JSONEncoder().encode(Refusal(item: item, message: message))
+                    try data.write(to: file(item, ".refused"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    await MainActor.run { NotificationCenter.default.post(name: Self.readingRefused, object: nil) }
+                }
+                remove(item)
+                throw RecordStore.Failure.refused(message)
+            }
         }
         let kind = item.kind.records
         do { try await store.refresh(kind) } catch RecordStore.Failure.unreachable {
@@ -173,7 +225,9 @@ public struct SharedItemQueue: Sendable {
     public func sendAll(to store: RecordStore) async -> [String] {
         var problems: [String] = []
         for item in items() {
-            do { try await send(item, to: store, keepsOutbox: true) } catch { problems.append("\(item.name): \(error.localizedDescription)") }
+            do { try await send(item, to: store, keepsOutbox: true, replay: true) }
+            catch RecordStore.Failure.refused where item.kind == .reading { continue }
+            catch { problems.append("\(item.name): \(error.localizedDescription)") }
         }
         return problems
     }

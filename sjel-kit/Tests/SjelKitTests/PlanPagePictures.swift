@@ -25,6 +25,16 @@ import Testing
         try await picture("reading", scheme, size: CGSize(width: 560, height: 360)) {
             SharedItemSheet(text: "", link: URL(string: "https://github.com/example/format"), hour: 10, save: { _, _ in .saved }, close: {})
         }
+        let queue = SharedItemQueue(folder: .temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: queue.folder) }
+        let store = RecordStore(server: URL(string: "https://sjel.example")!, folder: queue.folder) { request in
+            (Data(#"{"error":"Choose a different title."}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 422, httpVersion: nil, headerFields: nil)!)
+        }
+        try queue.keep(SharedItem(kind: .reading, text: "A faster formatter", link: URL(string: "https://github.com/example/format")))
+        _ = await queue.sendAll(to: store)
+        try await picture("reading-refused", scheme, size: CGSize(width: 400, height: 180)) {
+            ReadingRefusals(queue: queue, store: store).frame(maxWidth: .infinity, maxHeight: .infinity).background(SjelSurface.canvas)
+        }
     }
 
     @Test(arguments: [ColorScheme.light, .dark]) func tasks(_ scheme: ColorScheme) async throws {

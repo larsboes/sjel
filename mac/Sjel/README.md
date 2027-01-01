@@ -97,7 +97,7 @@ Returning to a page can show its last result while Sjel refreshes it.
 as on the iPhone ([rules](../../sjel-kit/Sources/SjelKit/VaultCapture.swift)). Neither opens a
 window. Typing text in ⌘K offers the same capture.
 
-**Reading** opens from ⌘K or **Settings → Screens → Workshop**. Paste one public web link into ⌘K and press Return. Add a reason if useful and choose **Save**. Without a connection, open Sjel again when connected to send the link.
+**Reading** opens from ⌘K or **Settings → Screens → Workshop**. Paste one public web link into ⌘K and press Return. Add a reason if useful and choose **Save**. After an offline save, reopen Sjel when connected to send the link. If the server refuses it, open **Reading** to retry or discard the local copy.
 
 For the Share menu, create a shortcut that receives URLs and passes its input to **Save to Reading**. The optional **Reason** can be **Ask Each Time**. A GitHub repository in Reading can open **Add to Radar** on the Mac. Review the draft before saving it.
 

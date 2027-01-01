@@ -137,5 +137,8 @@ struct WebAreaPage: View {
 
     var body: some View {
         SjelWebScreen(server: Vault.webApp, area: area).navigationTitle(area.title).toolbarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if area == .reading, let store = Vault.records { ReadingRefusals(store: store) }
+            }
     }
 }

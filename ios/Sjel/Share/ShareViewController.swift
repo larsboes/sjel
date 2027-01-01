@@ -33,21 +33,22 @@ final class ShareViewController: UIViewController {
     /// The first link and the words that came with it, or the pictures. A link can also come as text.
     private func shared() async -> (String, URL?, [SharedPicture]) {
         let items = (extensionContext?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }, parts = items.flatMap { $0.attachments ?? [] }
-        var link: URL?, text = items.compactMap { $0.attributedContentText?.string }.first { !$0.isEmpty } ?? ""
+        var link: URL?, words = items.compactMap(\.attributedContentText)
         // A shared page can include a preview image. Keep the link in that case.
         for part in parts where link == nil {
             if let url = await load(URL.self, from: part), ["http", "https"].contains(url.scheme?.lowercased()) { link = url }
         }
-        if link == nil {
+        for part in parts where link == nil || words.isEmpty {
+            if let text = await load(String.self, from: part), !text.isEmpty { words.append(NSAttributedString(string: text)) }
+        }
+        let shared = SharedItem.sharedText(words, link: link)
+        if shared.link == nil {
             var pictures: [SharedPicture] = []
             // One after the other, because an extension gets little memory.
             for part in parts { if let picture = await picture(part) { pictures.append(picture) } }
             if !pictures.isEmpty { return ("", nil, pictures) }
         }
-        for part in parts where text.isEmpty { text = await load(String.self, from: part) ?? "" }
-        if link == nil { link = PlanCapture(text).link }
-        if let link { text = text.replacing(link.absoluteString, with: "") }
-        return (text.trimmingCharacters(in: .whitespacesAndNewlines), link, [])
+        return (shared.text, shared.link, [])
     }
 
     /// The file goes when the closure ends, so the copies are made in it.
@@ -71,12 +72,15 @@ final class ShareViewController: UIViewController {
         let folder = URL.temporaryDirectory.appending(path: "records-\(item.id.uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = RecordStore(server: server, folder: folder)
-        return await withTaskGroup(of: SharedItemQueue.Outcome.self) { group in
-            // The item is safe on the iPhone, so the app tells the owner about a refusal.
-            group.addTask { (try? await queue.send(item, to: store, keepsOutbox: false)) ?? .waiting }
+        return try await withThrowingTaskGroup(of: SharedItemQueue.Outcome.self) { group in
+            group.addTask { try await queue.send(item, to: store, keepsOutbox: false) }
             group.addTask { try? await Task.sleep(for: picture == nil ? patience : picturePatience); return .waiting }
             defer { group.cancelAll() }
-            return await group.next() ?? .waiting
+            let first = try await group.next() ?? .waiting
+            guard first == .waiting else { return first }
+            // A definite answer may have arrived just as the timer expired.
+            group.cancelAll()
+            return try await group.next() ?? .waiting
         }
     }
 }

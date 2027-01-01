@@ -22,6 +22,17 @@ import WebKit
         #expect(SjelWebModel.Problem(status: 404) == .status(404))
     }
 
+    @Test func aNewShareNotifiesOnlyAnOpenReadingPage() async throws {
+        for area in [SjelWebArea.reading, .projects] {
+            let model = SjelWebModel(server: Self.server, start: .area(area))
+            let html = "<!doctype html><script>document.addEventListener('sjel-reading-saved', () => document.title = 'saved')</script>"
+            for try await event in model.page.load(simulatedRequest: URLRequest(url: model.wanted), responseHTML: html) where event == .finished { break }
+            await model.notifyReading()
+            let title = try await model.page.callJavaScript("return document.title") as? String
+            #expect(title == (area == .reading ? "saved" : ""))
+        }
+    }
+
     /// The view goes when the owner opens another part of the app. The next one starts where it was.
     @Test func opensThePageThatWasOpenLast() async throws {
         let server = try #require(URL(string: "https://last.example"))

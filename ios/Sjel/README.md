@@ -390,6 +390,7 @@ and does not bundle those projects.
 **Sjel** stands in the share sheet of each app that shares a link, text or pictures. If it is missing, turn it on under **More**.
 
 - Share a link and tap **Save** for **Reading**. Add a title or a reason if useful. Find **Reading** in Search or **Library → More Screens → Workshop**.
+- Sjel keeps a link sent as text even when the app adds a preview picture. If the server refuses an offline save, open **Reading** to retry or discard the local copy.
 - Choose **Event** to read event details on the iPhone and mark **Go**, **Maybe** or **Not**. A link can also become a **Task**, an **Idea** or a **Board** pin. Plain text starts as a **Task**.
 - Up to ten pictures go to the board at once, with one line that says why. Sjel sends smaller copies without the place and the time.
   The originals stay in Photos.
