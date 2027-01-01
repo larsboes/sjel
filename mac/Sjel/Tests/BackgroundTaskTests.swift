@@ -16,7 +16,14 @@ struct BackgroundTaskTests {
         #expect(try task("running", pid: "null").phase(alive: { _ in false }) == .running)
         #expect(try task("running").phase(alive: { _ in false }) == .attention("Ended early. Resume it."))
         #expect(try task("failed", message: "No space left").phase() == .attention("No space left"))
-        #expect(try task("stopped", message: "Stopped.").phase() == .attention("Stopped."))
+    }
+
+    @Test static func aStoppedTaskLeavesAfterADayAndAFailedOneWaits() throws {
+        let later = Date(timeIntervalSince1970: 1000 + 25 * 3600)
+        let stopped = try task("stopped", message: "Stopped.", finished: "1000")
+        #expect(stopped.phase(now: Date(timeIntervalSince1970: 1000 + 3600)) == .attention("Stopped."))
+        #expect(stopped.phase(now: later) == nil)
+        #expect(try task("failed", message: "No space left", finished: "1000").phase(now: later) == .attention("No space left"))
     }
 
     @Test static func aFinishedTaskStaysForADay() throws {

@@ -125,8 +125,8 @@ why. If you watch the batch finish, Today briefly shows **Batch complete**, then
 Opening Today reads the worker's local state file without starting the CLI.
 
 **Background tasks** lists the commands that [`shell/background`](../../shell/README.md#background-tasks) runs, with their
-progress. A failed or stopped task shows the reason. A finished task stays for 24 hours. The card only shows them:
-stop or resume a task with the command.
+progress. A failed or stopped task shows the reason, with **Resume** and **Dismiss**. A finished or stopped task leaves after 24 hours.
+A failed one stays until you dismiss it, which also deletes its log. Stop a running task with the command.
 
 The event card shows the next appointment of today. For a physical destination, **When to leave**
 requests the travel estimate. It does not run when you open Today. The other events of today and

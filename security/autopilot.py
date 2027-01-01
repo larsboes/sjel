@@ -1673,7 +1673,7 @@ def _feature_events(repos: list[dict]) -> list[dict]:
             event(
                 f"github-off:{hashlib.sha256(chr(10).join(off).encode()).hexdigest()[:12]}",
                 "watch",
-                "action",
+                "info",
                 f"GitHub security features are off in {counted(len(off), 'repository', 'repositories')}",
                 "\n".join(off)
                 + "\nTurn them on in the settings of the repository, under Advanced Security.",
@@ -1748,11 +1748,15 @@ def run_github(
             ):
                 continue
             seen.add(key)
+            # A minor alert without a fix asks for nothing yet. The fix gets its own key, so it counts as new.
+            waits = not a["fix"] and a["severity"] in MINOR_SEVERITIES
+            waits = waits and not a["urgent"]
             events.append(
                 event(
-                    f"github-alert:{repo['slug']}:{a['package']}:{a['vuln']}",
+                    f"github-alert:{repo['slug']}:{a['package']}:{a['vuln']}"
+                    + (":waits" if waits else ""),
                     "watch",
-                    "urgent" if a["urgent"] else "action",
+                    "urgent" if a["urgent"] else "info" if waits else "action",
                     f"{name}: Dependabot {a['severity']} alert for {a['package']}",
                     f"{a['vuln']} in {a['manifest']}, "
                     + (f"fixed in {a['fix']}. " if a["fix"] else "no fix yet. ")
@@ -3500,6 +3504,68 @@ def recheck_watch(out_dir: Path) -> dict[str, Any]:
         return write_output(state, out_dir)
 
 
+PULL_KEY_PARTS = 4  # github-pull:<slug>:<number>:<head>, without the state that only a full run knows
+
+
+def _pull_key(key: str) -> str:
+    return ":".join(key.split(":")[:PULL_KEY_PARTS])
+
+
+def _repo_of_branch_notice(e: dict[str, Any]) -> Path:
+    path = Path(e["project"])
+    return path if path.is_absolute() else HOME / "Developer" / path
+
+
+def settled_keys(
+    events: list[dict], repos: list[dict], overview: dict[str, Any]
+) -> set[str]:
+    """Keys of open notices that no longer hold, such as a merged branch or a fixed alert.
+
+    A light read cannot tell what the autopilot handles itself. So it only closes notices and never adds one.
+    """
+    checked: set[str] = set()
+    now = run_github(repos, overview, checked=checked) if repos else []
+    now += run_scheduled_checks(overview, offline=False, checked=checked)
+    open_keys = {e["key"] for e in now}
+    open_pulls = {_pull_key(k) for k in open_keys if k.startswith("github-pull:")}
+    settled = set()
+    for e in events:
+        key = e["key"]
+        if key.startswith("auto-branch:"):
+            repo = _repo_of_branch_notice(e)
+            if repo.is_dir():
+                _fetch_origin(repo)
+                if deps_branch_event(repo) is None:
+                    settled.add(key)
+        elif key.startswith("github-pull:"):
+            if "github-pull:" in checked and _pull_key(key) not in open_pulls:
+                settled.add(key)
+        elif key.startswith(tuple(checked)) and key not in open_keys:
+            settled.add(key)
+    return settled
+
+
+def settle(out_dir: Path) -> set[str]:
+    """Close the notices that were resolved since the last full run. It changes no project."""
+    events = load_state().get("events", [])
+    if not any(e["severity"] != "info" for e in events):
+        return set()
+    try:
+        repos = github_alerts.refresh(out_dir)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return set()  # Without an answer nothing is known to be resolved.
+    overview = build_projects_overview(check_updates=False, security_dir=out_dir)
+    settled = settled_keys(events, repos, overview)
+    if not settled:
+        return settled
+    with edit_state() as state:
+        state["events"] = [e for e in state["events"] if e["key"] not in settled]
+        for key in settled:
+            state.get("reported", {}).pop(key, None)
+        write_output(state, out_dir)
+    return settled
+
+
 def set_notices(scope: str, notices: list[dict[str, str]], out_dir: Path) -> list[dict]:
     """Make `notices` the only ones of `scope` in Needs You. Return the new ones.
 
@@ -3834,6 +3900,8 @@ def main() -> None:
             reason = should_run_now(load_state(), dt.datetime.now(), power_state())
             if reason:
                 print(f"{_now()} not due: {reason}")
+                for key in sorted(settle(args.out)):
+                    print(f"{_now()} resolved: {key}")
                 return
         result = run(
             apply=not args.dry_run,

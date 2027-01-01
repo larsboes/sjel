@@ -200,8 +200,8 @@ class TestSecondDetector(GitHubCase):
                 self.assertEqual(len(events), waiting)
 
     def test_a_minor_alert_asks_only_without_a_checkout(self):
-        self.repository("app", alert(severity="MODERATE", fix=""))
-        self.assertEqual(len(self.events(names=())), 1)
+        self.repository("app", alert(severity="MODERATE"))
+        self.assertEqual([e["severity"] for e in self.events(names=())], ["action"])
         self.checkout("app")
         self.assertEqual(self.events(), [])
 
@@ -224,6 +224,16 @@ class TestSecondDetector(GitHubCase):
         self.checkout("app")
         self.repository("app", alert(fix=""))
         self.assertIn("no fix yet", self.events()[0]["detail"])
+
+    def test_a_minor_alert_without_a_fix_waits_and_its_fix_counts_as_new(self):
+        self.repository("app", alert(severity="MODERATE", fix=""))
+        waiting = self.events(names=())
+        self.assertEqual([e["severity"] for e in waiting], ["info"])
+        self.nodes.clear()
+        self.repository("app", alert(severity="MODERATE"))
+        fixed = self.events(names=())
+        self.assertEqual([e["severity"] for e in fixed], ["action"])
+        self.assertNotEqual(waiting[0]["key"], fixed[0]["key"])
 
     def test_without_an_answer_the_last_file_stays(self):
         self.repository("app", alert())
@@ -268,6 +278,63 @@ class TestGoneRepository(GitHubCase):
         checked: set[str] = set()
         autopilot.run_github([], {"projects": []}, checked=checked)
         self.assertEqual(checked, set())
+
+
+class TestSettle(GitHubCase):
+    """Notices close between two full runs, and a light read never adds one."""
+
+    def settled(self, *keys: str, project: str = "") -> set[str]:
+        events = [
+            autopilot.event(k, "watch", "action", k, project=project) for k in keys
+        ]
+        overview = {"projects": [{"name": "app", "policy": "auto", "path": ""}]}
+        return autopilot.settled_keys(events, self.refresh(), overview)
+
+    def test_a_fixed_alert_closes_and_an_open_one_stays(self) -> None:
+        self.repository("app", alert(), alert(2, state="FIXED", package="old"))
+        self.assertEqual(
+            self.settled(
+                "github-alert:me/app:Dom_Utils:CVE-1", "github-alert:me/app:old:CVE-1"
+            ),
+            {"github-alert:me/app:old:CVE-1"},
+        )
+
+    def test_a_pull_request_stays_while_it_is_open_whatever_its_checks_say(
+        self,
+    ) -> None:
+        self.repository("app", pulls=(pull(5, "PENDING"),))
+        head = "a" * 12
+        self.assertEqual(
+            self.settled(
+                f"github-pull:me/app:5:{head}:is ready to merge",
+                f"github-pull:me/app:4:{head}:is ready to merge",
+            ),
+            {f"github-pull:me/app:4:{head}:is ready to merge"},
+        )
+
+    def test_a_branch_notice_closes_after_the_merge(self) -> None:
+        self.repository("app")
+        repo = self.checkout("app")
+
+        def git(*args: str) -> None:
+            identity = ("-c", "user.name=x", "-c", "user.email=x@example.com")
+            subprocess.run(["git", "-C", str(repo), *identity, *args], check=True)
+
+        git("remote", "remove", "origin")
+        git("checkout", "-q", "-b", "main")
+        git("commit", "-q", "--allow-empty", "-m", "start")
+        git("checkout", "-q", "-b", autopilot.DEPS_BRANCH)
+        git("commit", "-q", "--allow-empty", "-m", "update")
+        git("checkout", "-q", "main")
+        notice = "auto-branch:app:abc"
+        self.assertEqual(self.settled(notice, project=str(repo)), set())
+        git("merge", "-q", "--ff-only", autopilot.DEPS_BRANCH)
+        self.assertEqual(self.settled(notice, project=str(repo)), {notice})
+
+    def test_other_notices_and_no_answer_change_nothing(self) -> None:
+        self.assertEqual(
+            self.settled("eol:python:3.9", "github-alert:me/app:dom:CVE-1"), set()
+        )
 
 
 class TestFeatures(GitHubCase):

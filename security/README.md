@@ -262,6 +262,10 @@ least 20 hours after the last run, and on AC power or above 50 % battery. A run 
 a low battery happens at the next chance. It runs a full scan, then treats each project
 according to its group and update policy.
 
+The other hourly starts only run `settle`. It reads GitHub and the local branches again and closes each notice that no longer holds:
+a merged branch, a fixed or accepted alert, a closed pull request, a scheduled run that passes again. It takes a few seconds,
+changes no project and never adds a notice. Without an answer from GitHub, every notice stays.
+
 Another job can put its own notices there with `autopilot.py notice --scope <name>` and a JSON list of `key`, `title` and `detail`.
 Each call replaces the notices of that scope. [`shell/auto-push`](../shell/README.md#automatic-push) uses it.
 
@@ -340,6 +344,7 @@ so; remove it with `git -C <repo> worktree remove --force <worktree>` and the ne
 your own GitHub account with one `gh` query, also those without a checkout on this Mac:
 
 - **Alerts without a checkout** show in Needs You. `security/decide accept` works for them too.
+  A minor one without a fix does not count until the fix is there. Security features that are off on GitHub do not count either. Both stay in `autopilot.md`.
 - **Alerts that the scan missed** in a checkout go to `github-alerts.json` beside `findings.csv`. The overview reads
   them like findings of the scan, so the policy, the project check and the risk tiers apply. An alert is left out if the lockfile here is
   already fixed. Needs You shows a critical or high one that the autopilot cannot fix.
