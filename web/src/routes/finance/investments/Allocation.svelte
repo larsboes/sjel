@@ -13,11 +13,8 @@
 	const matches = $derived(!problem && value !== null && value === toNumber(report.securities_eur));
 </script>
 
-<section class="panel block" aria-labelledby="allocation-title">
-	<div class="row">
-		<h2 id="allocation-title">Portfolio mix</h2>
-		<span class="small muted">Calculated {formatDay(report.as_of)}</span>
-	</div>
+<div class="block">
+	<p class="small muted">Calculated {formatDay(report.as_of)}</p>
 	{#if !matches}
 		<p>{problem || 'The allocation and portfolio totals differ.'} Refresh the broker and Finance snapshots on the Mac.</p>
 	{:else}
@@ -58,7 +55,7 @@
 			{/if}
 		</p>
 	{/if}
-</section>
+</div>
 
 <style>
 	ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.25rem 2rem; }

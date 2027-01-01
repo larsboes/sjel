@@ -2,24 +2,40 @@
 	import { onMount, tick } from 'svelte';
 	import { formatEur, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
 	import { emptyDraft, policyToml, weightSum, type Draft } from '#lib/policy.js';
-	import type { FinanceRisk } from '#lib/server/overview/finance.js';
+	import type { FinanceRisk, FinanceSnapshot } from '#lib/server/overview/finance.js';
+	import { QUESTIONS } from './path.js';
 
 	let {
 		risk,
+		mix,
 		custodians,
-		reserve
-	}: { risk: FinanceRisk | null; custodians: string[]; reserve: number | null } = $props();
+		reserve,
+		answered = $bindable(),
+		step = $bindable()
+	}: {
+		risk: FinanceRisk | null;
+		/** The classes that the securities already have. */
+		mix: NonNullable<FinanceSnapshot['allocation']>['classes'];
+		custodians: string[];
+		reserve: number | null;
+		/** How many questions have an answer. */
+		answered: number;
+		/** 0 is closed. One more than the questions is the finished file. */
+		step: number;
+	} = $props();
 
 	/** Only for this tab, because the draft names goals and amounts. */
 	const STORE = 'investment-plan';
-	const STEPS = ['Loss', 'Goals', 'Monthly money', 'Where and until when'];
 	const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 	const tomorrow = later(1);
-	const blank = () => emptyDraft(custodians, reserve, later(365));
+	/** The plan needs the names that the securities have on the Mac. The weights stay open, because they are the decision. */
+	function blank(): Draft {
+		const draft = emptyDraft(custodians, reserve, later(365));
+		return mix.length ? { ...draft, targets: mix.map(({ name }) => ({ name, weight: null })) } : draft;
+	}
+	const held = (name: string) => mix.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())?.actual_pct;
 
 	let draft = $state<Draft>(blank());
-	/** 0 is closed. One more than the steps is the finished file. */
-	let step = $state(0);
 	let copied = $state('');
 	let heading = $state<HTMLElement>();
 
@@ -38,17 +54,20 @@
 
 	onMount(() => {
 		try {
-			const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null') as { draft: Draft; step: number } | null;
-			if (saved) ({ draft, step } = saved);
+			const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null') as { draft: Draft; step: number; answered?: number } | null;
+			if (saved) {
+				({ draft, step } = saved);
+				answered = saved.answered ?? Math.max(0, step - 1);
+			}
 		} catch {
 			sessionStorage.removeItem(STORE);
 		}
 	});
 	$effect(() => {
-		if (step) sessionStorage.setItem(STORE, JSON.stringify({ draft, step }));
+		if (step || answered) sessionStorage.setItem(STORE, JSON.stringify({ draft, step, answered }));
 	});
 
-	async function go(to: number) {
+	export async function go(to: number) {
 		step = to;
 		copied = '';
 		await tick();
@@ -57,12 +76,14 @@
 	function next(event: SubmitEvent) {
 		event.preventDefault();
 		if (step === 3 && splitProblem) return;
+		answered = Math.max(answered, step);
 		void go(step + 1);
 	}
 	function discard() {
 		sessionStorage.removeItem(STORE);
 		draft = blank();
 		step = 0;
+		answered = 0;
 	}
 	async function copy() {
 		try {
@@ -92,12 +113,9 @@
 	</div>
 {/snippet}
 
-{#if !step}
-	<p class="muted">Order amounts stay hidden until you decide what you could lose, what the money is for and how to split it.</p>
-	<div><button type="button" class="button primary" onclick={() => go(1)}>Make a plan in {STEPS.length} steps</button></div>
-{:else if step <= STEPS.length}
+{#if step && step <= QUESTIONS.length}
 	<form class="setup" aria-labelledby="plan-step" onsubmit={next}>
-		<h3 id="plan-step" tabindex="-1" bind:this={heading}><span class="muted">{step} of {STEPS.length}</span> {STEPS[step - 1]}</h3>
+		<h3 id="plan-step" tabindex="-1" bind:this={heading}><span class="muted">{step} of {QUESTIONS.length}</span> {QUESTIONS[step - 1]!.title}</h3>
 		{#if step === 1}
 			{@render money('loss', 'How many euros could you lose without having to sell?', draft.loss, (v) => (draft.loss = v), 1)}
 			{#if share !== null}<p>That is {share}% of your securities today.</p>{/if}
@@ -157,6 +175,7 @@
 						<input class="input" name="weight-{i}" aria-label="Percent of part {i + 1}" type="number" inputmode="decimal" min="0" max="100" step="0.01" required bind:value={target.weight} />
 						<span aria-hidden="true">%</span>
 						<button type="button" class="button icon" aria-label="Remove part {i + 1}" disabled={draft.targets.length < 2} onclick={() => draft.targets.splice(i, 1)}>×</button>
+						{#if held(target.name)}<small class="muted small">{formatPct(held(target.name))} today</small>{/if}
 					</div>
 				{/each}
 				<div><button type="button" class="button quiet" onclick={() => draft.targets.push({ name: '', weight: null })}>Add a part</button></div>
@@ -179,24 +198,24 @@
 			</div>
 		{/if}
 		<div class="actions">
-			<button type="submit" class="button primary">{step < STEPS.length ? 'Next' : 'Show my plan'}</button>
+			<button type="submit" class="button primary">{step < QUESTIONS.length ? 'Next' : 'Show my plan'}</button>
 			{#if step > 1}<button type="button" class="button" onclick={() => go(step - 1)}>Back</button>{/if}
-			<button type="button" class="button quiet" onclick={discard}>Discard</button>
+			<button type="button" class="button quiet" onclick={() => (step = 0)}>Later</button>
 		</div>
 	</form>
-{:else}
+{:else if step}
 	<div class="setup">
 		<h3 tabindex="-1" bind:this={heading}>Your draft</h3>
 		<p>You accept a loss of <strong>{formatEur(draft.loss)}</strong>. The draft is not saved until you do this on the Mac:</p>
 		<ol>
-			<li>Put the file into <code>~/Library/Application Support/Sjel/Finance</code> as <code>policy.toml</code>.</li>
+			<li>Put the file into <code>~/Library/Application Support/Sjel/Finance</code> as <code>policy.toml</code>. Keep a copy of a file that is already there.</li>
 			<li>Run <code>finance/finance policy-check</code>. This page shows the plan after the next upload.</li>
 		</ol>
 		<pre>{file}</pre>
 		<div class="actions">
 			<a class="button primary" href="data:application/toml;charset=utf-8,{encodeURIComponent(file)}" download="policy.toml">Download</a>
 			<button type="button" class="button" onclick={copy}>Copy</button>
-			<button type="button" class="button" onclick={() => go(STEPS.length)}>Back</button>
+			<button type="button" class="button" onclick={() => go(QUESTIONS.length)}>Back</button>
 			<button type="button" class="button quiet" onclick={discard}>Discard</button>
 		</div>
 		<p role="status" class="small">{copied}</p>
@@ -204,9 +223,10 @@
 {/if}
 
 <style>
+	/* A column, not a grid. The page says why. */
 	.setup {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex-direction: column;
 		gap: 1rem;
 		max-width: 38rem;
 	}
@@ -223,8 +243,8 @@
 		display: none;
 	}
 	fieldset {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex-direction: column;
 		gap: 0.75rem;
 		min-width: 0;
 		margin: 0;
@@ -246,6 +266,10 @@
 		grid-template-columns: minmax(0, 1fr) 5.5rem auto var(--target);
 		align-items: center;
 		gap: 0.5rem;
+	}
+	.part small {
+		grid-column: 1 / -1;
+		margin-top: -0.25rem;
 	}
 	.part.one {
 		grid-template-columns: minmax(0, 1fr) var(--target);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatDay, formatEur, formatMonth, formatWholeEur } from '#lib/finance-format.js';
+	import { formatDay, formatEur, formatMonth } from '#lib/finance-format.js';
 	import { differences, overlap } from '#lib/life/comparison.js';
 	import { ZONE } from '#lib/overview-time.js';
 	import { monthName, type Choices } from '#lib/life/scenario.js';
@@ -9,6 +9,7 @@
 
 	import type { ValueDay } from '#lib/server/finance/history.js';
 	import Observations from './Observations.svelte';
+	import Plot, { type Scale } from './Plot.svelte';
 
 	import type { BrokerReturns } from '#lib/server/overview/finance.js';
 	let { plan, saved, choices, reuse, history, report }: {
@@ -34,9 +35,9 @@
 	const month = (m: number) => formatMonth(monthName(m));
 	const date = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, dateStyle: 'medium', timeStyle: 'medium' });
 	const label = (s: SavedScenario) => s.name + ' · ' + date.format(new Date(s.savedAt));
-	const line = (values: number[], peak: number) => values.map((value, i) =>
-		(i ? 'L' : 'M') + (600 * i / Math.max(1, values.length - 1)).toFixed(2) + ',' + (160 * (1 - value / peak)).toFixed(2)
-	).join('');
+	const at = $derived(chart ? chart.first.map((_, i) => Date.parse(monthName(chart.start + i))) : []);
+	/** `values` are cents. */
+	const line = ({ x, y }: Scale, values: number[]) => values.map((value, i) => `${i ? 'L' : 'M'}${x(at[i]!).toFixed(1)},${y(value / 100).toFixed(1)}`).join('');
 	let name = $state('');
 	let note = $state('');
 	let busy = $state(false);
@@ -145,24 +146,22 @@
 			{/if}
 		</div>
 		{#if chart}
-			{const at = $derived(month(chart.start + cursor))}
+			{const now = $derived(month(chart.start + cursor))}
 			{const left = $derived(chart.first[cursor]!)}
 			{const right = $derived(chart.second[cursor])}
 			<div class="block">
 				<p class="number" role="status">
-					<b>{at}</b> · A {formatEur(left / 100)}
+					<b>{now}</b> · A {formatEur(left / 100)}
 					{#if right !== undefined} · B {formatEur(right / 100)} · A minus B <b>{formatEur((left - right) / 100, true)}</b>{/if}
 				</p>
 				{#if chart.end > chart.start}
-					{const x = $derived(600 * cursor / (chart.end - chart.start))}
-					<p class="muted small">{formatWholeEur(chart.peak / 100)} · A solid{b ? ' · B dashed' : ''}</p>
-					<svg viewBox="0 -3 600 166" preserveAspectRatio="none" aria-hidden="true">
-						<path d={line(chart.first, chart.peak)} />
-						{#if b}<path class="second" d={line(chart.second, chart.peak)} />{/if}
-						<line x1={x} x2={x} y1="0" y2="160" />
-					</svg>
-					<input type="range" min="0" max={chart.end - chart.start} bind:value={cursor} aria-label="Comparison month" aria-valuetext={at} />
-					<div class="ends small muted"><span>{month(chart.start)}</span><span>{month(chart.end)}</span></div>
+					<Plot bind:index={cursor} {at} low={0} high={chart.peak / 100} value={left / 100} label="Comparison month" says={`${now} · ${formatEur(left / 100)}`}>
+						{#snippet children(scale)}
+							{#if b}<path class="second" d={line(scale, chart.second)} />{/if}
+							<path d={line(scale, chart.first)} />
+						{/snippet}
+					</Plot>
+					{#if b}<p class="muted small">A solid · B dashed</p>{/if}
 				{/if}
 			</div>
 		{:else}
@@ -207,12 +206,8 @@
 	.entry { border-inline-start: 3px solid var(--accent); padding-inline-start: 0.875rem; }
 	.entry + .entry { border-color: var(--muted); border-inline-start-style: dashed; }
 	summary { cursor: pointer; line-height: 3rem; }
-	svg { display: block; inline-size: 100%; block-size: clamp(8rem, 19vw, 14rem); }
-	path, line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+	path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 	path.second { stroke: var(--muted); stroke-dasharray: 6 4; }
-	line { stroke: currentColor; stroke-width: 1; }
-	input[type='range'] { inline-size: 100%; block-size: 3rem; margin: 0; accent-color: var(--accent); }
-	.ends { display: flex; justify-content: space-between; }
 	@media (width >= 65rem) {
 		.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }

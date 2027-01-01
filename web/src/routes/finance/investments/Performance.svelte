@@ -31,11 +31,7 @@
 	</dl>
 {/snippet}
 
-<section class="panel block" aria-labelledby="performance-title">
-	<h2 id="performance-title">Funding and performance</h2>
-	{#if report.rejected_days.length}
-		<p class="small">Skipped {report.rejected_days.length} broker readings, most recently {formatDay(report.rejected_days.at(-1))}. Check the export, cash, positions and pending orders on the Mac.</p>
-	{/if}
+<div class="block">
 	{#if end}
 		<p>Scalable · Securities and broker cash · {formatDay(end.day)}</p>
 		{#if !report.ready}<p class="small muted">Historical figures only. Refresh the broker export before starting a linked plan.</p>{/if}
@@ -116,7 +112,7 @@
 	{:else}
 		<p class="small muted">No broker bookings available.</p>
 	{/each}
-</section>
+</div>
 
 <style>
 	dl, .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: 0.85rem; margin-block: 0.75rem; }
