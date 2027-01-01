@@ -11,15 +11,24 @@
 		/** What the Mac has not written yet. */
 		waiting: { next: string; problem: string | null } | null;
 		/** Saves the step and loads the page again. It returns what went wrong. `null` takes a waiting step back. */
+		/** The open tasks of the project. One of them can be the next step. */
+		tasks: string[];
+		/** Makes a task of the step. */
+		onmake: (name: string) => void;
 		onsave: (next: string | null) => Promise<string>;
 	};
-	let { was, spans, waiting, onsave }: Props = $props();
+	let { was, spans, waiting, tasks, onmake, onsave }: Props = $props();
+	const SHOWN = 6;
 	let editing = $state(false);
 	let text = $state('');
 	let message = $state('');
 	let busy = $state(false);
 	let field = $state<HTMLTextAreaElement>();
 	let button = $state<HTMLButtonElement>();
+
+	/** The step as the name of a task, which has no signs of a link. */
+	const name = $derived(spans.map((span) => span.text).join('').replace(/[[\]|#^\s]+/g, ' ').trim().replace(/\.$/, '').slice(0, 200));
+	const isTask = $derived(tasks.some((task) => task.toLowerCase() === name.toLowerCase()));
 
 	async function edit() {
 		text = waiting?.next ?? was;
@@ -44,7 +53,12 @@
 <section class="block">
 	<div class="page-head">
 		<h2 id="next-step">Next step</h2>
-		{#if !editing}<button bind:this={button} type="button" class="button" aria-describedby="next-step" onclick={edit}>Edit</button>{/if}
+		{#if !editing}
+			<div class="actions">
+				{#if name && !isTask}<button type="button" class="button quiet" onclick={() => onmake(name)}>Make a task</button>{/if}
+				<button bind:this={button} type="button" class="button" aria-describedby="next-step" onclick={edit}>Edit</button>
+			</div>
+		{/if}
 	</div>
 	{#if editing}
 		<form
@@ -54,6 +68,11 @@
 			}}
 		>
 			<textarea class="input" bind:this={field} bind:value={text} rows="3" maxlength="500" aria-labelledby="next-step"></textarea>
+			{#if tasks.length}
+				<ul class="tasks" aria-label="Tasks of the project" role="list">
+					{#each tasks.slice(0, SHOWN) as task (task)}<li><button type="button" class="chip" disabled={busy} onclick={() => save(task)}>{task}</button></li>{/each}
+				</ul>
+			{/if}
 			<p class="actions">
 				<button class="button primary" disabled={busy}>Save</button>
 				<button type="button" class="button" disabled={busy} onclick={close}>Cancel</button>
@@ -81,7 +100,22 @@
 		field-sizing: content;
 		min-height: 4lh;
 	}
-	.actions {
+	.tasks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		margin-top: 0.375rem;
+	}
+	.tasks li {
+		min-width: 0;
+	}
+	.tasks .chip {
+		max-width: 100%;
+		border: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	form .actions {
 		display: flex;
 		gap: 0.5rem;
 		margin-top: 0.5rem;

@@ -493,6 +493,7 @@ A trip revision is an integer. A record revision is an opaque string. Do not com
 ## Projects
 
 `/projects` leads with the next step of the most important project. Below it stand the open projects, the ones with a next step first. **Closed** lists the done and dropped ones that are records. The repositories of the snapshots are below them.
+**Sort** asks about one active record after the other: its priority, or Waiting, Later, Done or Drop. A group shows its first six projects, and the rest opens in place.
 With client work, a row of links leads to the page of each [client](#clients).
 
 **Project notes:** each line of `~/.config/sjel/project-folders` on the Mac is `<name> = <folder>`. [notes.ts](notes.ts) reads the Markdown notes there with
@@ -514,6 +515,7 @@ A note whose record does not exist counts as a note without `record`. **New proj
 - **One project:** `/projects/plan/<ID of the record>` or `/projects/plan/<name>/<path>` has the next step, the text and the open tasks: the notes in the `Tasks` folder beside it, and the [tasks of the app](#tasks) that name the project.
   With a [repository](#repositories-of-a-project), it also has the numbers, the open findings, the tools by area, the templates with what is different, and the repositories.
 - **Links:** one to another open project stays in the app, one to another note opens Obsidian. Other addresses than `https` stay text, and no HTML of a note reaches the page.
+- **Next step and tasks:** **Make a task** adds a task with the words of the step, under **Next**. The step stays. **Edit** offers the open tasks of the project, and one tap makes one the next step.
 - **A record** saves its next step and **Edit** at once, with an undo. A new name goes into the tasks that name the project, unless two projects had the old name.
 - **A note without a record** uses the [hourly sync](#next-steps) for the next step.
 - **The text of a note** always uses that sync. The note on the Mac stays its source.
@@ -930,6 +932,13 @@ curl http://127.0.0.1:5198/api/actions/finish -H 'X-Sjel: 1' -H 'Content-Type: a
 `/tasks` shows every open task under **Now**, **Next** or **Later**, with a search and a menu of projects. A task is a [record](#records) that the app owns.
 It is the only task list. Small errands belong here too.
 
+- **Later** shows its projects, and one is open at a time. A search or a project in the menu shows the tasks at once.
+- **Sort** beside **Later** asks about one task without a day after the other. Each answer is one tap or a key from 1 to 9, is saved at once and has an undo (`u`, ⌘Z).
+  A task that stays under **Later** does not come up again on this device for `ASK_AGAIN` days ([sorted.ts](src/lib/records/sorted.ts)).
+- **Change:** the three dots of a row, or **Select** for several, open the same [quick changes](src/lib/tasks/ChangeTasks.svelte): list, state, day and project. Several tasks change together, with one undo.
+  A move to **Next** or **Later** takes a day away that would keep the task in an earlier list ([moves.ts](src/lib/tasks/moves.ts)).
+- **Similar:** the sorting and the page of a task name open tasks that may be about the same thing ([similar.ts](src/lib/server/overview/similar.ts)). It is only a hint.
+  `GET /api/records/tasks` has the same answer as `similar`, for the native apps.
 - **Now** holds what is started, due by today or has the priority `now`. **Next** holds the priority `soon` and what is due in the next seven days.
   Each group has the order of [Home](#home).
 - **Goal:** a step of a [goal](#goals-and-the-board) shows the name and the picture of the goal.

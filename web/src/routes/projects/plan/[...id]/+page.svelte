@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import RecordForm from '#lib/records/RecordForm.svelte';
-	import Undo from '#lib/records/Undo.svelte';
+	import Notice from '#lib/life/Notice.svelte';
+	import { Saved } from '#lib/life/saved.svelte.js';
+	import ChangeTasks from '#lib/tasks/ChangeTasks.svelte';
+	import type { TaskRow } from '#lib/server/overview/tasks.js';
 	import { send } from '#lib/records/send.js';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import NoteText from '#lib/note/NoteText.svelte';
@@ -22,8 +25,9 @@
 	const { stored, work } = $derived(data);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
 	let edit = $state<ReturnType<typeof RecordForm>>();
-	let message = $state('');
-	let batch = $state('');
+	const notice = new Saved();
+	let changing = $state.raw<TaskRow[]>([]);
+	const suggested = $derived(data.form.find(({ name }) => name === 'project') as { suggest?: string[] } | undefined);
 
 	/** The step of a record is saved at once. The one of a note waits for the Mac. */
 	async function saveStep(next: string | null): Promise<string> {
@@ -31,16 +35,17 @@
 			? await send<{ batch: string }>('PATCH', `/api/records/projects/${stored.id}`, { revision: stored.revision, values: { next } })
 			: await send<{ batch?: string }>('POST', '/api/projects/next', { note: data.step.note, was: data.step.was, next });
 		if ('problem' in answer) return answer.problem;
-		if (stored) [message, batch] = answer.done.batch ? ['Saved.', answer.done.batch] : ['Nothing was different.', ''];
+		if (stored) [notice.message, notice.batch] = answer.done.batch ? ['Saved.', answer.done.batch] : ['Nothing was different.', ''];
 		await refreshAll();
 		return '';
 	}
 	async function saved(result: { batch: string; name: string; deleted: boolean }) {
 		if (result.deleted) return goto('/projects', { state: { deleted: { name: result.name, batch: result.batch } } });
-		message = result.batch ? 'Saved.' : 'Nothing was different.';
-		batch = result.batch;
+		[notice.message, notice.batch] = [result.batch ? 'Saved.' : 'Nothing was different.', result.batch];
 		await refreshAll();
 	}
+	/** It is next, so the task stands under **Next**. */
+	const makeTask = (name: string) => notice.add('tasks', { id: crypto.randomUUID(), name, values: { project: plan.name, priority: 'soon' } }, `Added “${name}”.`);
 </script>
 
 <svelte:head><title>{plan.name} · Projects · Sjel</title></svelte:head>
@@ -64,19 +69,21 @@
 	{/if}
 	{#if data.age && data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
 	{#if work?.ages.length}<DataAges of={work.ages} />{/if}
-	<Undo bind:message bind:batch />
 </div>
 
-{#key data.step.note}<NextStep was={data.step.was} waiting={data.step.waiting} spans={plan.next} onsave={saveStep} />{/key}
+{#key data.step.note}<NextStep was={data.step.was} waiting={data.step.waiting} spans={plan.next} tasks={plan.tasks.map(({ title }) => title)} onmake={makeTask} onsave={saveStep} />{/key}
 
 {#if work}<Overview tasks={plan.tasks.length} overdue={plan.tasks.filter(({ overdue }) => overdue).length} workshop={work} />{/if}
+
+{#if changing.length}<ChangeTasks tasks={changing} projects={suggested?.suggest ?? []} saved={notice} onclose={() => (changing = [])} />{/if}
+<Notice saved={notice} />
 
 <section class="block" id="tasks">
 	<div class="page-head">
 		<h2>Tasks <span class="count">{plan.tasks.length}</span></h2>
 		<button type="button" class="button" onclick={() => sheet?.open()}>New task</button>
 	</div>
-	<TaskRows tasks={plan.tasks} projects={false} empty="No open tasks." />
+	<TaskRows tasks={plan.tasks} projects={false} empty="No open tasks." saved={notice} onchange={(task) => (changing = [task])} />
 </section>
 
 {#if plan.inside.length}

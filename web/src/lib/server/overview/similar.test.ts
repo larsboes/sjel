@@ -1,0 +1,26 @@
+import { expect, test } from 'bun:test';
+import { similarTasks } from './similar.js';
+
+const find = (...names: (string | [string, string])[]) => {
+	const records = names.map((one, n) => ({ id: String(n), name: typeof one === 'string' ? one : one[0], revision: '', text: '', fields: typeof one === 'string' ? {} : { status: one[1] } }));
+	return similarTasks(records);
+};
+
+test('names with the same topic are similar, whatever the verb, the year or the ending', () => {
+	expect(find('File the 2029 lantern return', 'Prepare the 2030 lantern return', 'Water the fern')).toEqual({ 0: ['1'], 1: ['0'] });
+	expect(find('Buy brake pads', 'Replace the brake pads')).toEqual({ 0: ['1'], 1: ['0'] });
+	expect(find('Fotokiste ordnen', 'Die Fotokisten ordnen')).toEqual({ 0: ['1'], 1: ['0'] });
+});
+
+test('a shared verb or one shared word of many is not enough', () => {
+	expect(find('Read about lenses', 'Read about glazes')).toEqual({});
+	expect(find('Call the harbour office', 'Paint the harbour boat shed door')).toEqual({});
+	expect(find('Buy', 'Buy')).toEqual({});
+});
+
+test('a word of many tasks says little, and finished tasks do not count', () => {
+	const many = Array.from({ length: 12 }, (_, n) => `Lumen ${['oar', 'sail', 'rope', 'hull', 'mast', 'keel', 'deck', 'helm', 'bow', 'stern', 'tiller', 'jib'][n]}`);
+	expect(find(...many)).toEqual({});
+	expect(find('Oil the bench', ['Oil the bench', 'done'], ['Oil the bench', 'idea'])).toEqual({ 0: ['2'], 2: ['0'] });
+	expect(find('Oil the bench', 'Oil the bench', 'Oil the bench', 'Oil the bench', 'Oil the bench')[0]).toHaveLength(3);
+});

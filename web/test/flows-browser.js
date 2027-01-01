@@ -375,17 +375,97 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			is('second step', await tab.getByRole('checkbox', { name: 'Second step' }).isChecked(), true);
 			is('first step', await tab.getByRole('checkbox', { name: 'First step' }).isChecked(), false);
-			await tab.goto(`${origin}/tasks`);
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			await tab.locator('summary', { hasText: 'Demo' }).click();
 			const tick = tab.getByRole('checkbox', { name: 'Finish Invented errand' });
 			await tick.click();
 			await tab.getByText('Done: “Invented errand”.').waitFor();
 			await tick.waitFor({ state: 'hidden' });
 			await tab.getByRole('button', { name: 'Undo' }).click();
 			await tick.waitFor();
-			await tab.reload();
+			await tab.reload({ waitUntil: 'networkidle' });
+			await tab.locator('summary', { hasText: 'Demo' }).click();
 			is('open again', await tick.isChecked(), false);
 			await tab.goto(origin);
 			await tab.getByRole('link', { name: 'Send the invented tax form' }).waitFor();
+		},
+		async 'sort the later tasks, with a key and with undo'(tab) {
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			const sheet = tab.getByRole('dialog', { name: 'Later' });
+			const open = async () => {
+				await tab.getByRole('button', { name: 'Sort' }).click();
+				await sheet.waitFor();
+			};
+			const title = () => sheet.getByRole('heading', { level: 3 }).innerText();
+			await open();
+			const first = await title();
+			await sheet.getByRole('button', { name: 'Next' }).click();
+			const second = await title();
+			is('the next card', second !== first, true);
+			await sheet.getByRole('button', { name: 'Undo' }).click();
+			await sheet.getByRole('heading', { level: 3, name: first }).waitFor();
+			await tab.keyboard.press('1');
+			await sheet.getByRole('heading', { level: 3, name: second }).waitFor();
+			await sheet.getByRole('button', { name: 'Later' }).click();
+			await sheet.getByRole('button', { name: 'Close' }).click();
+			await tab.getByRole('region', { name: 'Now' }).getByRole('link', { name: first }).waitFor();
+			await tab.reload({ waitUntil: 'networkidle' });
+			await tab.getByRole('region', { name: 'Now' }).getByRole('link', { name: first }).waitFor();
+			// What stays under Later does not come up again. With nothing left, a new round has all of them.
+			await tab.evaluate(() => localStorage.clear());
+			await open();
+			is('it stayed under Later', await title(), second);
+		},
+		async 'choose several tasks and change them together, with one undo'(tab) {
+			// Its own project, because other flows change the ones of the demo at the same time.
+			const boat = 'abababab-0000-4000-8000-000000000000';
+			await tab.request.post(`${origin}/api/records/projects`, { headers: { 'X-Sjel': '1', Origin: origin }, data: { id: boat, name: 'Paper boat', values: { next: 'Fold the hull.' } } });
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'Select', exact: true }).click();
+			for (const name of ['Renew the library card', 'Return the borrowed tent']) await tab.getByRole('checkbox', { name: `Choose ${name}` }).check();
+			await tab.getByText('2 selected').waitFor();
+			await tab.getByRole('button', { name: 'Change', exact: true }).click();
+			const sheet = tab.getByRole('dialog', { name: '2 tasks' });
+			is('the same project', await sheet.getByLabel('Project').inputValue(), 'Demo');
+			await sheet.getByRole('button', { name: 'Later' }).click();
+			await tab.getByText('Later: 2 tasks.').waitFor();
+			const next = tab.getByRole('region', { name: 'Next' });
+			await next.getByRole('link', { name: 'Renew the library card' }).waitFor({ state: 'hidden' });
+			await tab.getByRole('button', { name: 'Undo' }).click();
+			await next.getByRole('link', { name: 'Renew the library card' }).waitFor();
+			is('both are back', await next.getByRole('link', { name: 'Return the borrowed tent' }).count(), 1);
+			await tab.getByRole('button', { name: 'Change Return the borrowed tent' }).click();
+			await tab.getByRole('dialog').getByLabel('Project').fill('Paper boat');
+			await tab.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+			await tab.getByText('Paper boat: “Return the borrowed tent”.').waitFor();
+			await tab.goto(`${origin}/projects/plan/${boat}`, { waitUntil: 'networkidle' });
+			await tab.getByRole('link', { name: 'Return the borrowed tent' }).waitFor();
+			// The next step as a task, and a task as the next step.
+			await tab.getByRole('button', { name: 'Make a task' }).click();
+			await tab.getByRole('checkbox', { name: 'Finish Fold the hull' }).waitFor();
+			is('only once', await tab.getByRole('button', { name: 'Make a task' }).count(), 0);
+			const step = tab.locator('section', { has: tab.getByRole('heading', { name: 'Next step' }) });
+			await step.getByRole('button', { name: 'Edit' }).click();
+			await step.getByRole('button', { name: 'Return the borrowed tent' }).click();
+			await step.getByRole('button', { name: 'Edit' }).waitFor();
+			is('the chosen step', await step.locator('.panel').innerText(), 'Return the borrowed tent');
+		},
+		async 'sort the projects, and take one answer back'(tab) {
+			await tab.goto(`${origin}/projects`, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'Sort' }).click();
+			const sheet = tab.getByRole('dialog', { name: 'Projects' });
+			// Other flows change the other projects at the same time.
+			const first = 'Repair the old radio';
+			const title = sheet.getByRole('heading', { level: 3 });
+			while ((await title.innerText()) !== first) await tab.keyboard.press('8');
+			await sheet.getByRole('button', { name: 'Drop' }).click();
+			await sheet.getByRole('heading', { level: 3, name: first }).waitFor({ state: 'hidden' });
+			await sheet.getByRole('button', { name: 'Undo' }).click();
+			await sheet.getByRole('heading', { level: 3, name: first }).waitFor();
+			await sheet.getByRole('button', { name: 'Drop' }).click();
+			await sheet.getByRole('button', { name: 'Close' }).click();
+			await tab.locator('summary', { hasText: 'Closed' }).click();
+			await tab.locator('details[open]').getByRole('link', { name: first }).waitFor();
 		},
 		async 'change the next step of a project and take it back'(tab) {
 			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);

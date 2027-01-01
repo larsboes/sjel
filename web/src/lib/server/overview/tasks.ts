@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { addDays, isDate, localTime } from '#lib/trips/time.js';
 import { ZONE } from '#lib/overview-time.js';
-import { readAllShared } from '../records/store.js';
+import { readAllShared, type SharedRecord } from '../records/store.js';
 import { flag, integer, nullable, object, ShapeError, text } from '../shape.js';
 
 /** An open task, from a note of the vault or from the app. */
@@ -59,6 +59,12 @@ export const recordTasks = (db: Database, origin = ''): OpenTask[] =>
 		}];
 	});
 
+/** What a task says beside its name, for the owner who sorts: the summary, else the start of its text. */
+export function taskWords(records: SharedRecord[]): Record<string, string> {
+	const words = ({ fields, text }: SharedRecord) => (typeof fields.summary === 'string' && fields.summary) || text.trim().slice(0, 400);
+	return Object.fromEntries(records.map((record) => [record.id, words(record)] as const).filter(([, said]) => said));
+}
+
 /** Written down and not decided. Home, Today and the counts leave them out. */
 export const ideas = (db: Database) =>
 	readAllShared(db, 'tasks').flatMap(({ id, name, revision, fields }) =>
@@ -88,6 +94,8 @@ export function priorities(rows: OpenTask[], now: number) {
 			project,
 			href,
 			due: due === today ? 'Today' : due,
+			/** The same day as a date. */
+			day: due,
 			overdue: overdue(due),
 			doing,
 			record

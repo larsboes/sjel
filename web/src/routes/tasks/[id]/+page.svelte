@@ -56,6 +56,7 @@
 		{#if value('minutes')}<span>{value('minutes')} min</span>{/if}
 	</p>
 	{#if value('summary')}<p class="words">{value('summary')}</p>{/if}
+	{#if data.similar.length}<p>Similar: {#each data.similar as one, i (one.href)}{i ? ', ' : ''}<a href={one.href}>{one.title}</a>{/each}</p>{/if}
 	<p class="actions">
 		{#if closed}
 			<button type="button" class="button" disabled={busy} onclick={() => move('open', 'Open again.')}>Open again</button>

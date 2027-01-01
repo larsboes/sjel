@@ -1,6 +1,7 @@
 import { getApp } from '#lib/server/app.js';
 import { answer, parseJson, readJsonBytes } from '#lib/server/body.js';
 import { canEdit, changeRecords, createRecord } from '#lib/server/records/edit.js';
+import { similarTasks } from '#lib/server/overview/similar.js';
 import { isKind } from '#lib/server/records/fields.js';
 import { MAX_EDIT_BYTES, parseEdits, parseKind, parseNew } from '#lib/server/records/requests.js';
 import { FORMAT, readAllShared, stateOf } from '#lib/server/records/store.js';
@@ -12,7 +13,8 @@ export const GET: RequestHandler = ({ params: { kind }, request }) => {
 	const { db } = getApp();
 	const headers = { ETag: stateOf(db, kind) };
 	if (request.headers.get('If-None-Match') === headers.ETag) return new Response(null, { status: 304, headers });
-	return Response.json({ schema: FORMAT, kind, editable: canEdit(db, kind), records: readAllShared(db, kind) }, { headers });
+	const records = readAllShared(db, kind);
+	return Response.json({ schema: FORMAT, kind, editable: canEdit(db, kind), records, ...(kind === 'tasks' ? { similar: similarTasks(records) } : {}) }, { headers });
 };
 
 export const POST: RequestHandler = ({ params, request, locals }) =>
