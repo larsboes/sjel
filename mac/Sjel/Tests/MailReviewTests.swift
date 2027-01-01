@@ -186,6 +186,11 @@ import Testing
         await review.choose(.task)
         #expect(review.forms[mail.id]?.result == .task && review.saved.isEmpty, "the first press only shows the form")
         review.forms[mail.id]?.draft?.name = "Ask Mara about [tickets]"
+        review.step(by: 1)
+        #expect(review.selected != mail)
+        review.step(by: -1)
+        #expect(review.selected == mail && review.forms[mail.id]?.draft?.name == "Ask Mara about [tickets]")
+        #expect(review.saved.isEmpty && made.desk.moves.isEmpty)
         review.forms[mail.id]?.result = .event
         await review.choose(.task)
         await review.choose(.task)

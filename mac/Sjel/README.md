@@ -397,10 +397,13 @@ prepares the list with fixed rules, and you confirm each action.
    Neither choice grants lasting permission. If an action fails, the error names the last step you can undo.
    After **Load Again**, undoing an archive checks the restored mail for existing records before offering to save it.
 
+Letters and arrows control Mail when the message list has focus. In a field, they edit the text.
+
 | Key | Action |
 | --- | --- |
+| Escape | Return to the message list and keep the draft |
 | J, K or the arrow keys | Select the next or previous mail |
-| T, E | Show the form for a task or an event. Press it again to save |
+| T, E | Open the task or event form. If that form is already open, save it |
 | ⌘Return | The main button: save, then archive |
 | A | Archive |
 | ⇧K | Keep |
@@ -903,7 +906,7 @@ What changed since the scan, runs now or has no other copy left stays where it i
 ## Agents
 
 **AI Agents** (under **System**) shows whether Claude Code, Pi and Antigravity are wired as
-`agents/README.md` in `~/Developer/sjel-private` describes. It runs `agents/check-setup --json` there and
+`agents/README.md` in the private overlay describes. It runs `agents/check-setup --json` there and
 lists problems first. When an agent's user prompt differs from the source in
 `agents/overlay/prompt/`, **What Apply changes** shows the diff and the
 primary button applies it to exactly those agents. **Edit** opens the prompt source or the

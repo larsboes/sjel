@@ -89,14 +89,10 @@ struct MailReviewView: View {
             if let mail = review.selected {
                 MailDetail(review: review, mail: mail, hour: hour, tripPage: tripPage, openPlanner: openPlanner) { listFocused = true }
                     .id(mail.id)
+                    .onExitCommand { listFocused = true }
             } else {
                 ContentUnavailableView("Choose a Mail", systemImage: "envelope").frame(maxWidth: .infinity)
             }
-        }
-        .onKeyPress(.downArrow) { move(1) }
-        .onKeyPress(.upArrow) { move(-1) }
-        .onKeyPress(characters: .init(charactersIn: "jkKaAtTeE"), phases: .down) { press in
-            press.modifiers.isDisjoint(with: [.command, .control, .option]) ? handle(press.characters) : .ignored
         }
     }
 
@@ -137,8 +133,15 @@ struct MailReviewView: View {
         .focused($listFocused)
         .focusEffectDisabled()
         .onAppear { listFocused = true }
+        // The detail fields must receive letters and arrows as editing keys.
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.upArrow) { move(-1) }
+        .onKeyPress(characters: .init(charactersIn: "jkKaAtTeE"), phases: .down) { press in
+            press.modifiers.isDisjoint(with: [.command, .control, .option]) ? handle(press.characters) : .ignored
+        }
         .accessibilityLabel("Mails to review")
-        .accessibilityHint("J and K or the arrow keys select a mail. T, E and A save a task, save an event and archive. Shift K keeps the mail.")
+        .help("J and K move between messages. Escape returns here from a field.")
+        .accessibilityHint("J and K or the arrow keys select a mail. T and E open a task or event form, or save the open form. A archives. Shift K keeps the mail.")
     }
 
     @ViewBuilder private var bar: some View {
@@ -323,6 +326,7 @@ private struct MailDetail: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Save this mail as")
+            .help("In the list, press T for a task or E for an event. Press the same key to save the open form.")
         }
     }
 
