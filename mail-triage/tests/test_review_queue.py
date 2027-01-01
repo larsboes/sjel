@@ -314,6 +314,58 @@ class GmailTests(TestCase):
         self.addCleanup(replaced.stop)
         return calls
 
+    def test_connection_checks_only_one_id_after_an_explicit_request(self):
+        calls = self.answer({"search_threads": {"threads": [{"id": "private"}]}})
+        status = gmail.subprocess.CompletedProcess(
+            [], 0, "Signed in as mail@example.org", "irrelevant detail"
+        )
+        with patch.object(gmail, "workspace", return_value=status) as workspace:
+            self.assertEqual(
+                gmail.connection(False),
+                {"state": "unchecked", "account": "mail@example.org"},
+            )
+            workspace.assert_called_once_with(["auth", "status"])
+            self.assertFalse(calls)
+            self.assertEqual(
+                gmail.connection(True),
+                {"state": "connected", "account": "mail@example.org"},
+            )
+            self.assertEqual(
+                calls,
+                [
+                    [
+                        "search_threads",
+                        "--query",
+                        "in:inbox",
+                        "--pageSize",
+                        "1",
+                        "--view",
+                        "THREAD_VIEW_IDS_ONLY",
+                    ]
+                ],
+            )
+            status.stdout = "No logged in user found."
+            self.assertEqual(
+                gmail.connection(True), {"state": "access", "account": None}
+            )
+            self.assertEqual(len(calls), 1)
+
+    def test_check_does_not_confuse_bad_answers_with_empty_inboxes(self):
+        status = gmail.subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(gmail, "workspace", return_value=status):
+            for answer, state in (
+                ({}, "connected"),
+                ({"threads": [None]}, "failed"),
+                ({"unexpected": []}, "failed"),
+                (gmail.GmailError("access", "private"), "access"),
+                (gmail.GmailError("offline", "private"), "offline"),
+            ):
+                with self.subTest(state=state):
+                    self.answer({"search_threads": answer})
+                    self.assertEqual(
+                        gmail.connection(True), {"state": state, "account": None}
+                    )
+
     def test_reads_the_inbox_as_plain_text(self):
         calls = self.answer(
             {
@@ -435,8 +487,11 @@ class GmailTests(TestCase):
 
     def test_names_the_kind_of_a_failed_call(self):
         done = gmail.subprocess.CompletedProcess
+        with patch.object(gmail, "workspace", return_value=done([], 0, "", "")):
+            self.assertEqual(gmail.connection(True)["state"], "failed")
         for stderr, kind in (
             ("Error: invalid_grant, run auth login", "access"),
+            ("Error: no valid cached token found\nprivate detail", "access"),
             ("dial tcp: no such host", "offline"),
             ("unknown flag --view", "failed"),
         ):
@@ -450,6 +505,7 @@ class GmailTests(TestCase):
             ):
                 gmail.run(["search_threads"])
             self.assertEqual(caught.exception.kind, kind)
+            self.assertNotIn("private detail", str(caught.exception))
         with patch.object(gmail.shutil, "which", return_value=None):
             with self.assertRaises(gmail.GmailError) as caught:
                 gmail.run([])

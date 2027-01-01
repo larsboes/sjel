@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+import Synchronization
 @testable import Sjel
 
 @MainActor @Suite("Keys in the settings")
@@ -48,10 +49,88 @@ struct KeysSettingsTests {
         """#.utf8)
         let model = KeysModel { _, _ in .init(exitCode: 0, stdout: list, stderr: Data()) }
         await model.load()
+        let settings = ConnectionSettings(tool: MailTool { _ in .success(Data(#"{"state":"access","account":"mail@example.org"}"#.utf8)) },
+                                          server: URL(string: "https://sjel.example"))
+        await settings.readAccount(check: false)
         for scheme in [ColorScheme.light, .dark] {
-            let image = try #require(TodaySnapshotTests.render(KeysSettingsView(model: model).frame(height: 640), width: 620, scheme: scheme))
+            let image = try #require(TodaySnapshotTests.render(KeysSettingsView(model: model, settings: settings).form.frame(height: 640), width: 620, scheme: scheme))
             #expect(TodaySnapshotTests.colors(in: image) > 20)
             try TodaySnapshotTests.save(image, as: "settings-keys-\(scheme == .dark ? "dark" : "light")")
         }
+        guard TodaySnapshotTests.keepsImages else { return }
+        let empty = KeysModel { _, _ in .init(exitCode: 0, stdout: Data("[]".utf8), stderr: Data()) }
+        await empty.load()
+        for state in ["connected", "offline", "missing"] {
+            let sample = ConnectionSettings(tool: MailTool { _ in
+                .success(Data(#"{"state":"\#(state)","account":null}"#.utf8))
+            }, server: nil)
+            await sample.readAccount(check: true)
+            let view = KeysSettingsView(model: empty, settings: sample).form.frame(height: 640).dynamicTypeSize(.accessibility5)
+            let image = try #require(TodaySnapshotTests.render(view, width: 620, scheme: .dark))
+            try TodaySnapshotTests.save(image, as: "settings-\(state)")
+        }
+    }
+
+    @Test("Only a check reads Gmail. Login asks for exactly the commands used by Mail.")
+    func reconnect() async {
+        let calls = Mutex<[[String]]>([])
+        let settings = ConnectionSettings(tool: MailTool { arguments in
+            calls.withLock { $0.append(arguments) }
+            return .success(Data((arguments.contains("--check")
+                ? #"{"state":"connected","account":"mail@example.org"}"#
+                : #"{"state":"access","account":null}"#).utf8))
+        }, server: nil, launch: { arguments in calls.withLock { $0.append(arguments) } })
+        await settings.readAccount(check: false)
+        #expect(settings.gmail == .access)
+        await settings.reconnect()
+        await settings.reconnect()
+        #expect(settings.gmail == .waiting)
+        await settings.readAccount(check: true)
+        #expect(settings.gmail == .connected && settings.account == "mail@example.org")
+        #expect(calls.withLock { $0 } == [
+            ["connection"],
+            ["gwscli", "auth", "login", "gmail search_threads", "gmail get_thread",
+             "gmail update_message_labels", "gmail trash_message", "gmail untrash_message"],
+            ["connection", "--check"],
+        ])
+    }
+
+    @Test("A missing pane, failed status or unknown answer never proves access")
+    func failure() async {
+        let settings = ConnectionSettings(tool: MailTool { _ in .success(Data("{}".utf8)) }, server: nil,
+                                          launch: { _ in throw RexPane.Failure(errorDescription: "private") })
+        await settings.reconnect()
+        #expect(settings.gmail == .unavailable && !settings.gmail.summary.contains("private"))
+        await settings.readAccount(check: true)
+        #expect(settings.gmail == .failed)
+        settings.needsLogin()
+        #expect(settings.gmail == .access)
+    }
+
+    @Test("Mail can lose its grant while the local account is still present")
+    func denied() async {
+        let settings = ConnectionSettings(tool: MailTool { _ in
+            .success(Data(#"{"state":"unchecked","account":"mail@example.org"}"#.utf8))
+        }, server: nil)
+        settings.needsLogin()
+        await settings.readAccount(check: false)
+        #expect(settings.gmail == .access && settings.account == "mail@example.org")
+    }
+
+    @Test("A server must answer the health check, not a sign-in page")
+    func web() async {
+        let settings = ConnectionSettings(server: URL(string: "https://sample@sjel.example/base?test=1#detail"))
+        #expect(settings.webSettings?.absoluteString == "https://sjel.example/base/settings")
+        #expect(ConnectionSettings(server: URL(string: "file:///test")).webSettings == nil)
+        for (code, text, state) in [(200, #"{"status":"ok"}"#, ConnectionSettings.State.connected),
+                                    (200, "<html/>", .failed), (403, "", .access)] {
+            await settings.checkWeb { request in
+                #expect(request.url?.absoluteString == "https://sjel.example/base/healthz" && request.httpMethod == "GET")
+                return (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
+            }
+            #expect(settings.web == state)
+        }
+        await settings.checkWeb { _ in throw URLError(.notConnectedToInternet) }
+        #expect(settings.web == .offline)
     }
 }

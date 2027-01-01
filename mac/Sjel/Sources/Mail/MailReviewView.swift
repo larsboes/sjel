@@ -12,6 +12,7 @@ struct MacMailPage: View {
 
 /// The mails that `mail-triage` prepared on the left, and one mail with its result on the right. Nothing happens in Gmail without a click.
 struct MailReviewView: View {
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var listFocused: Bool
@@ -60,8 +61,14 @@ struct MailReviewView: View {
     @ViewBuilder private func failure(_ problem: MailProblem) -> some View {
         switch problem {
         case .offline: MailStart(symbol: "wifi.slash", title: "Gmail Does Not Answer", text: "Check the connection. Nothing was changed.", button: "Try Again", action: load)
-        case .access(let text):
-            MailStart(symbol: "lock", title: "No Access to Gmail", text: "Run gwscli auth login in a terminal, then try again.", detail: text, button: "Try Again", action: load)
+        case .access:
+            if ConnectionSettings.shared.gmail == .connected {
+                MailStart(symbol: "envelope", title: "Gmail Connected", text: "Load the inbox when you’re ready.", button: "Load Mail", action: load)
+            } else {
+                MailStart(symbol: "lock", title: "Reconnect Gmail", text: "Check your Google account in Settings → Connections.", button: "Open Connections") {
+                    ConnectionSettings.shared.open(.connections, using: openSettings)
+                }
+            }
         case .missing(let text): MailStart(symbol: "shippingbox", title: "A Tool Is Missing", text: text, button: "Try Again", action: load)
         case .failed(let text): MailStart(symbol: "exclamationmark.triangle", title: "The Inbox Did Not Load", text: "Nothing was changed.", detail: text, button: "Try Again", action: load)
         }
@@ -144,7 +151,12 @@ struct MailReviewView: View {
 
     // MARK: Actions
 
-    private func load() { Task { await review.load() } }
+    private func load() {
+        Task {
+            await review.load()
+            if case .failed(.access) = review.phase { ConnectionSettings.shared.needsLogin() }
+        }
+    }
 
     private func move(_ offset: Int) -> KeyPress.Result {
         review.step(by: offset)
@@ -189,10 +201,15 @@ private struct MailStart: View {
             VStack(spacing: SjelSpacing.s) {
                 Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Text(text).foregroundStyle(SjelText.secondary)
-                if let detail { Text(detail).font(.callout.monospaced()).foregroundStyle(SjelText.secondary).textSelection(.enabled) }
+                if let detail {
+                    DisclosureGroup("Diagnostics") {
+                        Text(detail).font(.callout.monospaced()).foregroundStyle(SjelText.secondary).textSelection(.enabled)
+                    }
+                }
             }
             .multilineTextAlignment(.center)
-            Button(button, action: action).buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+            Button(action: action) { Text(button).foregroundStyle(.primary) }
+                .buttonStyle(.glass).controlSize(.large).keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("sjel.mail.load")
         }
         .padding(SjelSpacing.xl)

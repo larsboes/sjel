@@ -37,10 +37,16 @@ Rules that apply to every sender stay in [`rules.py`](src/mail_triage/rules.py).
 The [Mail page of the Mac](../mac/Sjel/README.md#mail) shows this queue. The owner confirms each action there.
 
 ```sh
+uv run --locked --project mail-triage mail-triage connection
+uv run --locked --project mail-triage mail-triage connection --check
 uv run --locked --project mail-triage mail-triage queue --from-gmail 20
 uv run --locked --project mail-triage mail-triage queue --as-of 2026-12-29 < messages.json
 uv run --locked --project mail-triage mail-triage apply archive --thread ID --message ID
 ```
+
+`connection` reports the account when `gwscli auth status` identifies one. It leaves access unchecked until you pass `--check`.
+The check requests one inbox thread ID, discards it and loads no messages. An empty inbox also proves read access.
+Use the JSON `state` field to check the result. Only `connected` confirms a read. No check proves write access.
 
 `queue` prints one row for each thread with a message in the inbox: sender, subject, date, Gmail link, proposal, reason, a short
 plain-text preview and a suggested result. It reads the [sender rules](#sender-rules) and the fixed rules in
@@ -57,9 +63,9 @@ plain-text preview and a suggested result. It reads the [sender rules](#sender-r
 `apply` takes `archive`, `trash` and their ways back, `inbox` and `untrash`. It reads the live labels first and moves only messages that are
 still in the inbox. It prints which messages moved. Nothing deletes a message for good, and nothing sends one.
 
-`gwscli` is the only way to Gmail, and [`gmail.run`](src/mail_triage/gmail.py) is the only call to it. The tests replace that function.
+[`gmail.run`](src/mail_triage/gmail.py) calls Gmail through `gwscli`. The tests replace that function.
 The answers of `gwscli` have no fixed format. An unknown one stops with an error and never looks like an empty inbox.
-Its error ends with code 3 and `{"error": {"kind": …}}`: `missing`, `access`, `offline` or `failed`.
+Errors in `queue` and `apply` use exit code 3 and `{"error": {"kind": …}}` for `missing`, `access`, `offline` or `failed`.
 
 The Mac tests read [`tests/sample-queue.json`](tests/sample-queue.json). After a change of the rules or the format, write it again:
 

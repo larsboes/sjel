@@ -6,6 +6,7 @@ import RoomsKit
 import SjelKit
 
 struct TodayDashboardView: View {
+    @Environment(\.openSettings) private var openSettings
     @Bindable var soundscape: SoundscapePlayer
     /// Its history is the night log, merged across devices by `SjelSync`.
     let sleep: SleepCycleController
@@ -463,7 +464,7 @@ struct TodayDashboardView: View {
                 if let detail = moment.detail { Text(detail).foregroundStyle(SjelText.secondary) }
                 Spacer()
                 if moment.kind == .access {
-                    SettingsLink { Text("Allow Access…") }.buttonStyle(.sjelLink)
+                    Button("Allow Access…") { ConnectionSettings.shared.open(.general, using: openSettings) }.buttonStyle(.sjelLink)
                 } else if moment.route == .calendar {
                     Button("Calendar") { onSelectTool(.calendarReview) }.buttonStyle(.sjelLink)
                 }

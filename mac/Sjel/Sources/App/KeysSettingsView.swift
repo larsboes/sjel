@@ -58,14 +58,21 @@ final class KeysModel {
 
 struct KeysSettingsView: View {
     @State private var model: KeysModel
+    private let settings: ConnectionSettings
     @State private var editing: SavedKey?
     @State private var removing: SavedKey?
 
-    init(model: KeysModel = KeysModel()) { _model = State(initialValue: model) }
+    init(model: KeysModel = KeysModel(), settings: ConnectionSettings = .shared) {
+        _model = State(initialValue: model)
+        self.settings = settings
+    }
 
     var body: some View {
-        Form { content }
-            .formStyle(.grouped)
+        form
+            .task { await settings.readAccount(check: settings.gmail == .waiting) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                if settings.gmail == .waiting { Task { await settings.readAccount(check: true) } }
+            }
             .task { if model.keys == nil { await model.load() } }
             .sheet(item: $editing) { KeyEditor(key: $0, model: model) }
             .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -76,10 +83,19 @@ struct KeysSettingsView: View {
             }
     }
 
-    @ViewBuilder var content: some View {
+    var form: some View {
+        Form {
+            ConnectionSection(settings: settings)
+            content
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder private var content: some View {
         let keys = model.keys ?? []
         if let problem = model.problem { Section { Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.orange) } }
-        Section("Used by Sjel") { ForEach(keys.filter { !$0.isVariable }, content: row) }
+        let services = keys.filter { !$0.isVariable }
+        if !services.isEmpty { Section("Keys used by Sjel") { ForEach(services, content: row) } }
         Section {
             ForEach(keys.filter(\.isVariable), content: row)
             Button("Add Key…", systemImage: "plus") { editing = SavedKey(id: "", title: "New key", isVariable: true) }
