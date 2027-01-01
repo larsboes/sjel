@@ -58,12 +58,12 @@ class NetWorth(unittest.TestCase):
         )
         self.write_held(f"Fund,{C},300,250,EUR", f"Knockout,{B},200,,EUR")
 
-    def write_ledger(self, *rows):
+    def write_ledger(self, *rows, year="2026"):
         lines = [",".join(LEDGER_CSV_COLUMNS)]
         for number, (day, name, amount, currency) in enumerate(rows):
             lines.append(f"{day},Row,{name},{amount},{currency},income:x,id-{number}")
         text = "\n".join(lines) + "\n"
-        (self.ledger / "2026.csv").write_text(text, encoding="utf-8")
+        (self.ledger / f"{year}.csv").write_text(text, encoding="utf-8")
 
     def write_held(self, *rows):
         text = "\n".join(["name,isin,market_value,cost_basis,currency", *rows])
@@ -304,7 +304,11 @@ class NetWorth(unittest.TestCase):
             COMPANIES,
         ]
         self.accounts.write_text("\n".join(parts), encoding="utf-8")
-        self.write_ledger((today, "assets:bank:example", "10.00", "EUR"))
+        # Each year has its own file.
+        (self.ledger / "2026.csv").unlink()
+        self.write_ledger(
+            (today, "assets:bank:example", "10.00", "EUR"), year=today[:4]
+        )
 
     def test_default_output_has_no_position_or_company_names(self):
         self.write_dated_today()
