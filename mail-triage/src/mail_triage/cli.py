@@ -241,9 +241,34 @@ def preview(
     return result
 
 
+def gmail_token(args, parser):
+    if not args.gmail_token_stdin:
+        return None
+    if not (
+        (args.command == "connection" and args.check)
+        or (args.command == "queue" and args.from_gmail is not None)
+        or args.command == "apply"
+    ):
+        parser.error(
+            "Use --gmail-token-stdin with connection --check, queue --from-gmail or apply."
+        )
+    if sys.stdin.isatty():
+        parser.error("Pass the access token through a pipe.")
+    limit = 8192
+    token = sys.stdin.buffer.read(limit + 2).removesuffix(b"\n")
+    if len(token) > limit or not re.fullmatch(rb"[A-Za-z0-9._~+/-]+=*", token):
+        raise gmail.GmailError("access", "Supply one Gmail access token.")
+    return token.decode("ascii")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+    parser.add_argument(
+        "--gmail-token-stdin",
+        action="store_true",
+        help="Read one short-lived Gmail access token from a pipe",
+    )
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser(
         "record", help="Read reviewed Gmail summaries with a decision field"
@@ -342,19 +367,20 @@ def main():
     )
     args = parser.parse_args()
     try:
+        token = gmail_token(args, parser)
         if args.command == "connection":
-            result = gmail.connection(args.check)
+            result = gmail.connection(args.check, token=token)
         elif args.command == "queue":
             # The missing rules must show before anything is read from Gmail.
             load_sender_rules(rules.CONFIG)
             messages = (
                 read_messages()
                 if args.from_gmail is None
-                else gmail.inbox(args.from_gmail)
+                else gmail.inbox(args.from_gmail, token=token)
             )
             result = review_queue.build(messages, args.as_of)
         elif args.command == "apply":
-            result = gmail.apply(args.action, args.thread, args.messages)
+            result = gmail.apply(args.action, args.thread, args.messages, token=token)
         elif args.command == "record":
             from .model import record
 

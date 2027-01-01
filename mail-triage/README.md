@@ -48,6 +48,12 @@ uv run --locked --project mail-triage mail-triage apply archive --thread ID --me
 The check requests one inbox thread ID, discards it and loads no messages. An empty inbox also proves read access.
 Use the JSON `state` field to check the result. Only `connected` confirms a read. No check proves write access.
 
+The Mac app puts `--gmail-token-stdin` before `connection --check`, `queue --from-gmail` or `apply`.
+It pipes one short-lived access token (up to 8192 ASCII bytes and an optional final newline), then closes the pipe.
+Only the `gwscli` child processes receive it in [`GWSCLI_OAUTH_TOKEN`](https://developers.google.com/workspace/guides/workspace-cli).
+The app manages refresh and account identity. In this mode, the check skips the CLI cache and returns `account: null`.
+An invalid token stops the operation. Never pass a refresh token or a client secret to this command.
+
 `queue` prints one row for each thread with a message in the inbox: sender, subject, date, Gmail link, proposal, reason, a short
 plain-text preview and a suggested result. It reads the [sender rules](#sender-rules) and the fixed rules in
 [`review_queue.py`](src/mail_triage/review_queue.py). It uses no model, opens no link and writes no file.
@@ -63,7 +69,7 @@ plain-text preview and a suggested result. It reads the [sender rules](#sender-r
 `apply` takes `archive`, `trash` and their ways back, `inbox` and `untrash`. It reads the live labels first and moves only messages that are
 still in the inbox. It prints which messages moved. Nothing deletes a message for good, and nothing sends one.
 
-[`gmail.run`](src/mail_triage/gmail.py) calls Gmail through `gwscli`. The tests replace that function.
+[`gmail.run`](src/mail_triage/gmail.py) calls Gmail through `gwscli`. Tests use simulated replies and a stand-in CLI.
 The answers of `gwscli` have no fixed format. An unknown one stops with an error and never looks like an empty inbox.
 Errors in `queue` and `apply` use exit code 3 and `{"error": {"kind": …}}` for `missing`, `access`, `offline` or `failed`.
 

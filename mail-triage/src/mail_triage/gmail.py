@@ -14,7 +14,7 @@ import subprocess
 SEARCH_PATH = f"{os.environ.get('PATH', '')}:/opt/homebrew/bin:/usr/local/bin"
 SECONDS = 60
 NO_ACCESS = re.compile(
-    r"\b(?:auth\w*|log ?in|sign ?in|credentials?|permission|scopes?|invalid_grant|unauthenticated|401|403|no valid cached token|no logged in user)\b",
+    r"\b(?:auth\w*|log ?in|sign ?in|credentials?|permission|scopes?|invalid_grant|invalid_token|unauthenticated|401|403|no valid cached token|no logged in user)\b",
     re.I,
 )
 OFFLINE = re.compile(
@@ -33,7 +33,7 @@ class GmailError(Exception):
         self.kind = kind
 
 
-def workspace(arguments):
+def workspace(arguments, *, token=None):
     """Keep terminal instructions and private error details out of the app."""
     tool = shutil.which("gwscli", path=SEARCH_PATH)
     if not tool:
@@ -41,6 +41,8 @@ def workspace(arguments):
     try:
         done = subprocess.run(
             [tool, *arguments],
+            env=None if token is None else {**os.environ, "GWSCLI_OAUTH_TOKEN": token},
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=SECONDS,
@@ -55,12 +57,14 @@ def workspace(arguments):
         if NO_ACCESS.search(message):
             raise GmailError("access", "Reconnect Gmail in Settings → Connections.")
         raise GmailError("failed", f"gwscli exited with {done.returncode}.")
+    if token is not None and token in done.stdout:
+        raise GmailError("failed", "gwscli returned private access data.")
     return done
 
 
-def run(arguments):
+def run(arguments, *, token=None):
     """The one call to Gmail. Tests replace it. Returns the JSON answer."""
-    done = workspace(["gmail", *arguments])
+    done = workspace(["gmail", *arguments], token=token)
     try:
         # A mutation can return no body. A successful search always returns JSON.
         return json.loads(
@@ -94,9 +98,10 @@ def message(raw, thread_id):
     }
 
 
-def thread(thread_id, message_format):
+def thread(thread_id, message_format, *, token=None):
     answer = run(
-        ["get_thread", "--threadId", thread_id, "--messageFormat", message_format]
+        ["get_thread", "--threadId", thread_id, "--messageFormat", message_format],
+        token=token,
     )
     messages = answer.get("messages")
     if not isinstance(messages, list):
@@ -104,10 +109,11 @@ def thread(thread_id, message_format):
     return messages
 
 
-def inbox_ids(limit):
+def inbox_ids(limit, *, token=None):
     answer = run(
         ["search_threads", "--query", "in:inbox", "--pageSize", str(limit)]
-        + ["--view", "THREAD_VIEW_IDS_ONLY"]
+        + ["--view", "THREAD_VIEW_IDS_ONLY"],
+        token=token,
     )
     # An empty object means no match. Any other answer without threads is a format that this tool does not know.
     if not isinstance(answer, dict) or (answer and "threads" not in answer):
@@ -121,32 +127,36 @@ def inbox_ids(limit):
     return [row["id"] for row in rows[:limit]]
 
 
-def connection(check):
+def connection(check, *, token=None):
     """Account metadata only by default. A check requests one ID and discards it."""
     account = None
     try:
-        status = workspace(["auth", "status"])
-        text = f"{status.stdout}\n{status.stderr}"
-        # A signed-out CLI also exits successfully.
-        if "no logged in user" in text.lower():
-            return {"state": "access", "account": None}
-        addresses = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text))
-        if len(addresses) == 1:
-            account = addresses.pop()
+        # auth status describes only the CLI cache, which can belong to another account.
+        if token is None:
+            status = workspace(["auth", "status"])
+            text = f"{status.stdout}\n{status.stderr}"
+            # A signed-out CLI also exits successfully.
+            if "no logged in user" in text.lower():
+                return {"state": "access", "account": None}
+            addresses = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text))
+            if len(addresses) == 1:
+                account = addresses.pop()
         if check:
-            inbox_ids(1)
+            inbox_ids(1, token=token)
         state = "connected" if check else "unchecked"
     except GmailError as error:
         state = error.kind
     return {"state": state, "account": account}
 
 
-def inbox(limit):
+def inbox(limit, *, token=None):
     """The messages of the newest inbox threads, with their plain text."""
-    ids = inbox_ids(limit)
+    ids = inbox_ids(limit, token=token)
     try:
         with ThreadPoolExecutor(4) as pool:
-            threads = list(pool.map(lambda key: thread(key, "PLAIN_TEXT"), ids))
+            threads = list(
+                pool.map(lambda key: thread(key, "PLAIN_TEXT", token=token), ids)
+            )
         return [
             message(raw, key)
             for key, rows in zip(ids, threads, strict=True)
@@ -156,18 +166,21 @@ def inbox(limit):
         raise GmailError("failed", f"Gmail left out a field: {error}") from error
 
 
-def change(message_id, action):
+def change(message_id, action, *, token=None):
     """One step on one message. Nothing here deletes a message for good."""
     if action == "trash":
-        run(["trash_message", "--messageId", message_id])
+        run(["trash_message", "--messageId", message_id], token=token)
         return
     if action == "untrash":
-        run(["untrash_message", "--messageId", message_id])
+        run(["untrash_message", "--messageId", message_id], token=token)
     label = "--removeLabelIds" if action == "archive" else "--addLabelIds"
-    run(["update_message_labels", "--messageId", message_id, label, "INBOX"])
+    run(
+        ["update_message_labels", "--messageId", message_id, label, "INBOX"],
+        token=token,
+    )
 
 
-def apply(action, thread_id, message_ids):
+def apply(action, thread_id, message_ids, *, token=None):
     """Move the approved messages and say which ones moved.
 
     `archive` and `trash` read the live labels first and touch only messages that are still in the inbox.
@@ -176,7 +189,7 @@ def apply(action, thread_id, message_ids):
     if action in {"archive", "trash"}:
         live = {
             row["id"]: set(row.get("labelIds", []))
-            for row in thread(thread_id, "METADATA_ONLY")
+            for row in thread(thread_id, "METADATA_ONLY", token=token)
         }
         if action == "trash" and any(live.get(key, set()) & PROTECTED for key in live):
             raise GmailError(
@@ -190,7 +203,7 @@ def apply(action, thread_id, message_ids):
     changed = []
     for key in message_ids:
         try:
-            change(key, action)
+            change(key, action, token=token)
         except GmailError as error:
             return {"changed": changed, "error": str(error)}
         changed.append(key)

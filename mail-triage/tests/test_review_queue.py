@@ -302,7 +302,8 @@ class GmailTests(TestCase):
     def answer(self, answers):
         calls = []
 
-        def run(arguments):
+        def run(arguments, *, token=None):
+            self.assertIsNone(token)
             calls.append(arguments)
             found = answers[arguments[0]]
             if isinstance(found, Exception):
