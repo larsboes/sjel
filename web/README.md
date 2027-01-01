@@ -1070,6 +1070,10 @@ agree on their tops and bases within 10 cm. The lowest top counts. The original 
 while the alternative stands on the floor. A dash means a measurement is missing. Measure tight fits on site,
 especially under beams or sloping ceilings.
 
+**Free along a wall** lists where a tried piece can stand with its back to a wall, the widest space in front first. The numbers are also on Plan.
+A new piece starts at the first one. A place keeps doors, openings and the walking space in front (`WALK`) free, and only something low stands below a window.
+When no wall is free, the list names the furniture to move. Fixtures and hanging cabinets count as fixed. The code is in [places.ts](src/routes/rooms/places.ts).
+
 **Side by side** shows two saved layouts, or a layout and the scan, from one viewpoint. Turning or walking in one room moves the other.
 The address holds both: `?layout=<id>&with=<id or scan>`. **Cost** adds the prices of the wishes in the layout. Something owned costs nothing,
 and a piece without a price is counted beside the sum. The code is in [Compare.svelte](src/routes/rooms/[flat]/[stamp]/Compare.svelte) and [compare.ts](src/routes/rooms/compare.ts).

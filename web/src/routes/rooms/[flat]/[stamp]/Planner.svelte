@@ -12,6 +12,7 @@
 	import { tintsOf } from '../../compare.js';
 	import { changesOf, compareGaps, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
 	import { ceilingHeight, changedIn, headroom, heightWarning, troublesOf } from '../../space.js';
+	import { WALK, wallPlaces, type WallPlace } from '../../places.js';
 	import { when } from '../../when.js';
 	import PlanView from './PlanView.svelte';
 	import Room3D from './Room3D.svelte';
@@ -71,6 +72,12 @@
 	const wrong = $derived(new Set(warnings.map((t) => t.id)));
 	const otherWarnings = $derived(warnings.filter((t) => t.id !== selected));
 	const free = $derived(current ? gapWords(current, data.plan, pieces) : []);
+	/** Something flat, such as a rug, belongs in the room and not at a wall. */
+	const FLAT = 0.2;
+	const atWalls = (piece: Piece) => (piece.h > 0 && piece.h < FLAT ? null : wallPlaces(piece, data.space, pieces));
+	const places = $derived(current?.added ? atWalls(current) : null);
+	const isAt = (piece: Piece, { x, y, turn }: WallPlace) => Math.hypot(piece.x - x, piece.y - y) < 0.02 && Math.abs(normal(piece.turn - turn)) < 1;
+	const putAt = (id: string, { x, y, turn }: WallPlace) => step(edit(id, (p) => tidy({ ...p, x, y, turn })));
 	let alternative = $state('');
 	const other = $derived(data.things.find((t) => t.id === alternative));
 	// Keep the anchor and rotation. Comparing never touches the draft or its undo history.
@@ -172,7 +179,9 @@
 	function add(piece: Pick<Piece, 'label' | 'item' | 'w' | 'd' | 'h'>) {
 		const id = `added-${crypto.randomUUID()}`;
 		const fresh = { ...piece, id, x: 0, y: 0, turn: 0, away: false, added: true };
-		step([...pieces, tidy(freePlace(fresh, data.plan, pieces))]);
+		const wall = atWalls(fresh)?.find((p) => !p.blockers.length);
+		const at = wall ? { ...fresh, x: wall.x, y: wall.y, turn: wall.turn } : freePlace(fresh, data.plan, pieces);
+		step([...pieces, tidy(at)]);
 		selected = id;
 	}
 	function addThing() {
@@ -308,6 +317,7 @@
 				bind:this={view}
 				plan={data.plan}
 				{comparison}
+				places={comparison || !current ? [] : (places ?? []).map((p) => ({ ...current, ...p }))}
 				{pieces}
 				{selected}
 				{wrong}
@@ -359,6 +369,21 @@
 				{/if}
 				{#if free.length && !comparison}<p class="small number">Free: {free.join(', ')}</p>{/if}
 				{#each found as text (text)}<p class="warning small">{text}</p>{/each}
+				{#if places && !comparison}
+					{const blocked = $derived(places.some((p) => p.blockers.length))}
+					<div class="places" role="group" aria-labelledby="places-title">
+						<h3 id="places-title">{blocked ? 'No free wall. It fits if you move:' : places.length ? 'Free along a wall' : 'No free wall'}</h3>
+						{#each places as p, i (i)}
+							<button class="chip" aria-pressed={isAt(current, p)} onclick={() => putAt(current.id, p)}>
+								<span class="number">{i + 1}</span>
+								{blocked ? p.blockers.join(' and ') : p.near ? `Near ${p.near}` : 'Free wall'}
+								<span class="muted number">{p.front.toFixed(2)} m in front</span>
+							</button>
+						{:else}
+							<p class="muted small">Each wall is too short, or has a door, a window, something fixed or more than two pieces in the way.</p>
+						{/each}
+					</div>
+				{/if}
 				{#if data.things.some((t) => t.id !== current.item)}
 					<details ontoggle={(e) => { if (!e.currentTarget.open) alternative = ''; }}>
 						<summary>Compare at this spot</summary>
@@ -399,7 +424,7 @@
 									{#if !comparison.h}New height unknown.{:else}New item stands {Math.round(comparison.h * 100)} cm tall on the floor.{/if}
 									{#if ceiling === null}No reliable ceiling estimate.{:else}Wall height ≈ {Math.round(ceiling * 100)} cm.{/if}
 								</p>
-								<p class="muted">Allow 75 cm where you walk. Gaps are measured from each side’s centre on the plan.</p>
+								<p class="muted">Allow {WALK * 100} cm where you walk. Gaps are measured from each side’s centre on the plan.</p>
 								{#if shown === 'plan'}<p>Dashed outline · {comparison.label}</p>
 								{:else}<button class="button quiet" onclick={() => { show('plan'); room?.scrollIntoView({ block: 'center' }); }}>See outline on plan</button>{/if}
 							</div>
@@ -606,6 +631,19 @@
 		flex-wrap: wrap;
 		gap: 0.375rem;
 	}
+	.places {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.places > :is(h3, p) {
+		width: 100%;
+		margin: 0;
+	}
+	.places [aria-pressed='true'] {
+		background: var(--accent-soft);
+	}
+	.places .chip,
 	.pieces .chip {
 		border: 0;
 		color: inherit;

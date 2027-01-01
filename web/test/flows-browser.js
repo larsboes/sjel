@@ -1228,6 +1228,11 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.locator('polygon.alternative').waitFor();
 			is('comparison does not move furniture', await tab.getByRole('button', { name: 'Undo' }).count(), 0);
 			await tab.getByLabel('A wish or an item with a size').selectOption({ index: 1 });
+			const walls = tab.getByRole('group', { name: 'Free along a wall' });
+			is('a wish starts at a free wall', await walls.getByRole('button').first().getAttribute('aria-pressed'), 'true');
+			await walls.getByRole('button').nth(1).tap();
+			is('a tap moves it', await walls.getByRole('button').nth(1).getAttribute('aria-pressed'), 'true');
+			is('without a problem', await tab.getByRole('region', { name: 'Problems' }).count(), 0);
 			await tab.getByLabel('Name', { exact: true }).last().fill('Invented layout');
 			await saved(tab, () => tab.getByRole('button', { name: 'Save', exact: true }).click());
 			// The app opens the saved layout by itself.

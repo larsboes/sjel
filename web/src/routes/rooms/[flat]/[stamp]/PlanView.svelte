@@ -5,6 +5,8 @@
 		plan: Plan;
 		pieces: Piece[];
 		comparison: Piece | null;
+		/** Where the selected piece could stand. The numbers are those of the list beside the plan. */
+		places: Piece[];
 		selected: string;
 		wrong: Set<string>;
 		onselect: (id: string) => void;
@@ -15,7 +17,7 @@
 		onnudge: (id: string, by: Point) => void;
 		onturn: (id: string, by: number) => void;
 	};
-	let { plan, pieces, comparison, selected, wrong, onselect, ondrag, ondrop, onnudge, onturn }: Props = $props();
+	let { plan, pieces, comparison, places, selected, wrong, onselect, ondrag, ondrop, onnudge, onturn }: Props = $props();
 
 	/** Turns the plan so that its longest wall is straight. All positions stay in metres of the scan. */
 	const angle = $derived(-mainAngle(plan.walls));
@@ -173,6 +175,15 @@
 			{#each shown as piece (piece.id)}
 				{@render furniture(piece, screen(piece), normal(piece.turn + angle))}
 			{/each}
+			{#each places as place, i (i)}
+				{const at = $derived(screen(place))}
+				{#if Math.hypot(place.x - (current?.x ?? 0), place.y - (current?.y ?? 0)) > 0.02}
+					<g class="place" aria-hidden="true">
+						<path d={path(corners(place).map(screen))} />
+						<text x={at.x} y={at.y}>{i + 1}</text>
+					</g>
+				{/if}
+			{/each}
 			{#if comparison}
 				<polygon class="alternative" points={corners(comparison).map(screen).map(({ x, y }) => `${x},${y}`).join(' ')} />
 			{/if}
@@ -232,6 +243,21 @@
 		stroke-width: 2.5;
 		stroke-dasharray: 6 4;
 		pointer-events: none;
+	}
+	.place {
+		pointer-events: none;
+	}
+	.place path {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 1;
+		stroke-dasharray: 2 4;
+	}
+	.place text {
+		fill: var(--accent);
+		stroke: var(--paper);
+		stroke-width: 4;
+		paint-order: stroke;
 	}
 	.stage {
 		position: relative;

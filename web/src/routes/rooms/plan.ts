@@ -34,7 +34,7 @@ export const normal = (degrees: number) => {
 	return Math.round(turned * 100) / 100;
 };
 
-type Box = Point & { w: number; d: number; turn: number };
+export type Box = Point & { w: number; d: number; turn: number };
 export function corners(p: Box, inset = 0): Point[] {
 	const [w, d] = [Math.max(0, p.w / 2 - inset), Math.max(0, p.d / 2 - inset)];
 	return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => {
@@ -175,14 +175,20 @@ const SLACK = 0.03;
 /** A door needs its own width, and at least this much, as in the native planner. */
 const DOOR = 0.9;
 
-export function problems(piece: Piece, plan: Pick<Plan, 'walls' | 'doors'>, others: Piece[]): string[] {
-	if (piece.away) return [];
-	const own = corners(piece, SLACK);
-	const found: string[] = [];
-	for (const other of others)
-		if (other.id !== piece.id && !other.away && overlap(own, corners(other, SLACK))) found.push(`Overlaps ${other.label}`);
-	if (plan.walls.some((wall) => edges(own).some((edge) => crosses(edge, wall)))) found.push('Goes through a wall');
-	const blocks = plan.doors.some((door) => {
+/** The furniture that stands in this box. */
+export function inTheWay(box: Box, others: Piece[]): Piece[] {
+	const own = corners(box, SLACK);
+	const reach = Math.hypot(box.w, box.d) / 2;
+	// Most furniture is far away, so the exact check is for the rest.
+	return others.filter((o) => !o.away && Math.hypot(o.x - box.x, o.y - box.y) < reach + Math.hypot(o.w, o.d) / 2 && overlap(own, corners(o, SLACK)));
+}
+export function throughWall(box: Box, walls: Segment[]): boolean {
+	const own = edges(corners(box, SLACK));
+	return walls.some((wall) => own.some((edge) => crosses(edge, wall)));
+}
+export function atDoor(box: Box, doors: Segment[]): boolean {
+	const own = corners(box, SLACK);
+	return doors.some((door) => {
 		const width = Math.hypot(door.x2 - door.x1, door.y2 - door.y1);
 		const zone = {
 			x: (door.x1 + door.x2) / 2,
@@ -193,7 +199,13 @@ export function problems(piece: Piece, plan: Pick<Plan, 'walls' | 'doors'>, othe
 		};
 		return overlap(own, corners(zone));
 	});
-	if (blocks) found.push('Is in the way of a door');
+}
+
+export function problems(piece: Piece, plan: Pick<Plan, 'walls' | 'doors'>, others: Piece[]): string[] {
+	if (piece.away) return [];
+	const found = inTheWay(piece, others.filter((o) => o.id !== piece.id)).map((o) => `Overlaps ${o.label}`);
+	if (throughWall(piece, plan.walls)) found.push('Goes through a wall');
+	if (atDoor(piece, plan.doors)) found.push('Is in the way of a door');
 	return found;
 }
 
