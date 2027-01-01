@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -230,6 +230,120 @@ class EndToEndCLITests(unittest.TestCase):
         with redirect_stdout(buf):
             rc = ft.main(argv)
         return rc, buf.getvalue()
+
+    def test_reading_previews_one_ranked_feed_then_retries_the_same_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = ft.StateStore(root)
+            source = "https://systems.example.com/rss.xml"
+            items = ft.parse_feed_xml(SAMPLE_RSS, source)
+            others = ft.parse_feed_xml(
+                SAMPLE_ATOM, "https://compilers.example.com/atom"
+            )
+            store.save_items({i.id: i for i in items + others})
+            profile = root / "interests.md"
+            profile.write_text(SAMPLE_INTERESTS)
+            base = ["reading", "--json", "--state-dir", tmp]
+            with patch.object(ft.subprocess, "run") as client:
+                status, out = self._run_cli(base)
+                self.assertEqual(status, 0)
+                feeds = json.loads(out)
+                self.assertEqual(len(feeds), 2)
+                self.assertNotIn(source, out)
+                with redirect_stderr(io.StringIO()):
+                    self.assertEqual(self._run_cli([*base, "--write"])[0], 2)
+                client.assert_not_called()
+                feed = next(f["id"] for f in feeds if f["title"] == items[0].feed_title)
+                args = [
+                    *base,
+                    "--feed",
+                    feed,
+                    "--limit",
+                    "1",
+                    "--interests",
+                    str(profile),
+                ]
+                client.return_value = ft.subprocess.CompletedProcess([], 0, stdout="[]")
+                status, out = self._run_cli(args)
+                self.assertEqual(status, 0)
+                self.assertEqual([row["id"] for row in json.loads(out)], [items[0].id])
+                self.assertIn("sqlite", json.loads(out)[0]["why_matched"])
+                self.assertEqual(client.call_count, 1)
+                self.assertEqual(
+                    client.call_args.args[0][1:], ["list", "--json", "--all", "reading"]
+                )
+                fetched = client.return_value
+                client.side_effect = [
+                    fetched,
+                    ft.subprocess.CompletedProcess([], 2, stderr="Lost reply"),
+                    fetched,
+                    ft.subprocess.CompletedProcess([], 0, stdout='{"changes":[]}'),
+                ]
+                with redirect_stderr(io.StringIO()):
+                    self.assertEqual(self._run_cli([*args, "--write"])[0], 2)
+                first = client.call_args.args[0]
+                self.assertEqual(self._run_cli([*args, "--write"])[0], 0)
+                self.assertEqual(client.call_args.args[0], first)
+                self.assertEqual(
+                    first[5:],
+                    [
+                        "--",
+                        "reading",
+                        items[0].title,
+                        f"url={items[0].link}",
+                        "source=Feed",
+                        f"feed_id={feed}",
+                        f"entry_id={items[0].id}",
+                    ],
+                )
+                self.assertNotIn(source, first)
+                self.assertFalse(store.feedback_path.exists())
+
+    def test_reading_feedback_only_fills_unset_votes_from_the_selected_feed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ft.StateStore(Path(tmp))
+            items = ft.parse_feed_xml(SAMPLE_RSS, "https://systems.example.com/rss.xml")
+            store.save_items({item.id: item for item in items})
+            kept, unseen = items
+            previous = {"decision": "kept", "saved_path": "earlier.md"}
+            store.save_feedback({kept.id: previous})
+            base = ["reading", "--json", "--state-dir", tmp]
+            feed = json.loads(self._run_cli(base)[1])[0]["id"]
+            args = [*base, "--feed", feed]
+
+            def result(source, item, status):
+                return {
+                    "fields": {
+                        "status": status,
+                        "captures": [{"feed_id": source, "entry_id": item.id}],
+                    }
+                }
+
+            known = [
+                result(feed, kept, "dismissed"),
+                result(feed, unseen, "unread"),
+                result("other", unseen, "kept"),
+            ]
+            with patch.object(ft, "reading_records", return_value=known) as remote:
+                self.assertEqual(self._run_cli([*args, "--write"])[0], 0)
+                remote.assert_called_once_with(None, "list", "--all", "reading")
+                self.assertEqual(
+                    json.loads(self._run_cli([*args, "--feedback"])[1]), []
+                )
+                known[1] = result(feed, unseen, "dismissed")
+                preview = json.loads(self._run_cli([*args, "--feedback"])[1])
+                self.assertEqual([row["id"] for row in preview], [unseen.id])
+                self.assertEqual(store.load_feedback(), {kept.id: previous})
+                self.assertEqual(self._run_cli([*args, "--feedback", "--write"])[0], 0)
+                votes = store.load_feedback()
+                self.assertEqual(votes[kept.id], previous)
+                self.assertEqual(votes[unseen.id]["decision"], "dismissed")
+                self.assertEqual(
+                    votes[unseen.id]["tokens"], ft.tokenize(unseen.scoring_text())
+                )
+                self.assertEqual(
+                    json.loads(self._run_cli([*args, "--feedback"])[1]), []
+                )
 
     def test_fetch_preview_decide_save_and_no_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

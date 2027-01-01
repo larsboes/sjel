@@ -2,7 +2,7 @@
 
 Zero-daemon RSS 2.0 and Atom triage CLI. Fetches feeds on demand, ranks unseen items against a Markdown interest profile and local keep/dismiss history using pure-Python TF-IDF cosine similarity + Naive Bayes log-odds, and writes explicitly saved items into `$SJEL_VAULT/Resources/Inbox/`.
 
-Zero external dependencies (Python 3 stdlib only). Local state stays in `~/.local/state/sjel/feed-triage/` (override with `--state-dir` or `FEED_TRIAGE_STATE_DIR`). Vault files are only written when you run `save`, and existing files are never overwritten.
+Local commands use the Python standard library. The optional Reading command uses [web/record](../web/record) and its configured Sjel address. Local state stays in `~/.local/state/sjel/feed-triage/` (override with `--state-dir` or `FEED_TRIAGE_STATE_DIR`). Vault files are only written when you run `save`, and existing files are never overwritten.
 
 ## Usage
 
@@ -26,6 +26,27 @@ Zero external dependencies (Python 3 stdlib only). Local state stays in `~/.loca
 ```
 
 All subcommands accept `--state-dir PATH` and `--json`.
+
+## Send one subscription to Reading
+
+Run `./feed-triage/feed-triage reading` to list already fetched subscriptions and their IDs. Choose one ID. Preview its highest ranked links before sending them.
+
+```sh
+feed=YOUR_FEED_ID
+./feed-triage/feed-triage reading --feed "$feed" --interests "$SJEL_VAULT/Resources/Interests.md" --limit 5
+./feed-triage/feed-triage reading --feed "$feed" --interests "$SJEL_VAULT/Resources/Interests.md" --limit 5 --write
+```
+
+Only undecided entries with links qualify. The limit includes entries already in Reading. The preview reads Reading and writes nothing. The second command calculates the ranking again. It sends each new title, article URL, feed ID and entry ID. Your profile and the subscription URL stay local. An existing article gains a source and keeps its status. After an interruption, preview again and repeat the same command.
+
+After reviewing the articles in Sjel, preview the votes that the local ranking can use.
+
+```sh
+./feed-triage/feed-triage reading --feed "$feed" --feedback
+./feed-triage/feed-triage reading --feed "$feed" --feedback --write
+```
+
+This imports kept and dismissed votes for this subscription only. It preserves existing votes and saved paths. Use `decide` to change a local vote. Neither command changes a schedule or writes to the vault.
 
 ## Daily fetch on this Mac
 

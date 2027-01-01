@@ -17,10 +17,12 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass, field
@@ -1178,6 +1180,19 @@ def cmd_preview(args: argparse.Namespace, store: StateStore) -> int:
     return 0
 
 
+def vote(
+    item: FeedItem, decision: str, now: str, saved_path: str = ""
+) -> dict[str, Any]:
+    return {
+        "decision": decision,
+        "decided_at": now,
+        "title": item.title,
+        "feed_title": item.feed_title,
+        "tokens": tokenize(item.scoring_text()),
+        "saved_path": saved_path,
+    }
+
+
 def cmd_decide(args: argparse.Namespace, store: StateStore) -> int:
     keep_ids = list(args.keep or [])
     dismiss_ids = list(args.dismiss or [])
@@ -1198,14 +1213,7 @@ def cmd_decide(args: argparse.Namespace, store: StateStore) -> int:
                 missing.append(item_id)
                 continue
             prev = feedback.get(item_id, {})
-            feedback[item_id] = {
-                "decision": decision,
-                "decided_at": now,
-                "title": item.title,
-                "feed_title": item.feed_title,
-                "tokens": tokenize(item.scoring_text()),
-                "saved_path": prev.get("saved_path", ""),
-            }
+            feedback[item_id] = vote(item, decision, now, prev.get("saved_path", ""))
             recorded.append({"id": item_id, "decision": decision, "title": item.title})
 
     store.save_feedback(feedback)
@@ -1271,16 +1279,7 @@ def cmd_save(args: argparse.Namespace, store: StateStore) -> int:
 
         saved.append({"id": item_id, "path": str(dest), "title": item.title})
         if not args.dry_run:
-            entry = feedback.get(
-                item_id,
-                {
-                    "decision": "kept",
-                    "decided_at": utc_now_iso(),
-                    "title": item.title,
-                    "feed_title": item.feed_title,
-                    "tokens": tokenize(item.scoring_text()),
-                },
-            )
+            entry = feedback.get(item_id) or vote(item, "kept", utc_now_iso())
             entry["saved_path"] = str(dest)
             feedback[item_id] = entry
 
@@ -1304,6 +1303,127 @@ def cmd_save(args: argparse.Namespace, store: StateStore) -> int:
         if not saved and not skipped:
             print("No unsaved kept items.")
     return 0
+
+
+def reading_records(url: str | None, command: str, *args: str) -> Any:
+    """Use the same address, access checks and changes as other shell clients."""
+    record = Path(__file__).resolve().parents[1] / "web" / "record"
+    address = ["--url", url] if url else []
+    run = subprocess.run(
+        [record, command, "--json", *address, *args], capture_output=True, text=True
+    )
+    if run.returncode:
+        raise ValueError(run.stderr.strip() or "web/record failed")
+    return json.loads(run.stdout)
+
+
+def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
+    """Send ranked items from one subscription or import missing votes from Reading."""
+    feeds: dict[str, list[FeedItem]] = {}
+    for item in store.load_items().values():
+        # A subscription URL may contain a private token. Only the ID travels.
+        key = hashlib.sha256(item.feed_url.encode()).hexdigest()[:16]
+        feeds.setdefault(key, []).append(item)
+
+    def show(rows: list[dict]) -> None:
+        if args.json:
+            print(json.dumps(rows, indent=2, ensure_ascii=False))
+            return
+        if args.feed and not args.write:
+            print("Preview only. Nothing was written.")
+        if not rows:
+            print("No matching entries.")
+        for row in rows:
+            print(f"[{row['id']}] {row['action']} · {row['title']}")
+            if row.get("why_matched"):
+                print("    " + ", ".join(row["why_matched"]))
+
+    if not args.feed and not args.write and not args.feedback:
+        show(
+            [
+                {
+                    "id": key,
+                    "title": items[0].feed_title
+                    if items[0].feed_title != items[0].feed_url
+                    else "Untitled feed",
+                    "action": f"{len(items)} entries",
+                }
+                for key, items in feeds.items()
+            ]
+        )
+        return 0
+    if args.feed not in feeds or args.limit < 1:
+        print(
+            "Choose a listed feed with --feed ID and a positive limit.", file=sys.stderr
+        )
+        return 2
+    try:
+        records = reading_records(args.url, "list", "--all", "reading")
+        known = {
+            capture["entry_id"]: row["fields"]["status"]
+            for row in records
+            for capture in row["fields"]["captures"]
+            if capture.get("feed_id") == args.feed
+        }
+        feedback = store.load_feedback()
+        rows = []
+        if args.feedback:
+            now = utc_now_iso()
+            for item in feeds[args.feed]:
+                decision = known.get(item.id)
+                if item.id in feedback or decision not in ("kept", "dismissed"):
+                    continue
+                rows.append({"id": item.id, "title": item.title, "action": decision})
+                feedback[item.id] = vote(item, decision, now)
+            if args.write and rows:
+                store.save_feedback(feedback)
+        else:
+            candidates = [
+                i
+                for i in feeds[args.feed]
+                if i.id not in feedback
+                and i.link
+                and i.feed_url not in (i.link, i.title)
+            ]
+            profile = (
+                parse_interest_profile(Path(args.interests)) if args.interests else None
+            )
+            # Cap first. Repeating the same command must not send the next page.
+            for rank in rank_items(candidates, profile, feedback)[: args.limit]:
+                item = rank.item
+                action = "In Reading" if item.id in known else "Send"
+                if args.write and item.id not in known:
+                    capture = uuid.uuid5(
+                        uuid.NAMESPACE_URL, f"sjel:feed:{args.feed}:{item.id}"
+                    )
+                    answer = reading_records(
+                        args.url,
+                        "add",
+                        "--id",
+                        str(capture),
+                        "--",
+                        "reading",
+                        item.title,
+                        f"url={item.link}",
+                        "source=Feed",
+                        f"feed_id={args.feed}",
+                        f"entry_id={item.id}",
+                    )
+                    action = "Sent" if answer["changes"] else "In Reading"
+                rows.append(
+                    {
+                        "id": item.id,
+                        "title": item.title,
+                        "action": action,
+                        "score": rank.score,
+                        "why_matched": rank.why_matched,
+                    }
+                )
+        show(rows)
+        return 0
+    except (ValueError, KeyError, OSError) as exc:
+        print(f"Reading failed. Preview again before retrying. {exc}", file=sys.stderr)
+        return 2
 
 
 # ---------------------------------------------------------------------------
@@ -1379,6 +1499,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="Include already kept/dismissed items",
     )
 
+    reading = sub.add_parser(
+        "reading",
+        parents=[sub_common],
+        help="List local subscriptions or preview one in Reading",
+    )
+    reading.add_argument("--feed", help="One subscription ID from the local list")
+    reading.add_argument("--interests", help="Path to Markdown interest profile")
+    reading.add_argument(
+        "--limit", type=int, default=5, help="Top entries to send (default 5)"
+    )
+    reading.add_argument("--url", help="Use another Sjel app address")
+    reading.add_argument(
+        "--feedback",
+        action="store_true",
+        help="Import missing local decisions instead of sending links",
+    )
+    reading.add_argument(
+        "--write", action="store_true", help="Apply the previewed changes"
+    )
+
     p_decide = sub.add_parser(
         "decide", parents=[sub_common], help="Record keep or dismiss decisions"
     )
@@ -1412,6 +1552,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_fetch(args, store)
     if args.command == "preview":
         return cmd_preview(args, store)
+    if args.command == "reading":
+        return cmd_reading(args, store)
     if args.command == "decide":
         return cmd_decide(args, store)
     if args.command == "save":
