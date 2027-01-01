@@ -3,6 +3,11 @@ import SwiftUI
 import SjelKit
 
 struct ServicesSnapshot: Decodable, Sendable {
+    struct LoginItems: Decodable, Sendable {
+        let note: String
+        let settings: URL
+    }
+
     struct Summary: Decodable, Sendable {
         let listeningProcesses: Int
         let nonLoopback: Int
@@ -14,6 +19,7 @@ struct ServicesSnapshot: Decodable, Sendable {
 
     let checkedAt: String
     let note: String
+    let loginItems: LoginItems
     let summary: Summary
     let ports: [PortItem]
     let services: [ServiceItem]
@@ -184,6 +190,25 @@ final class LocalServicesStore {
 
     private static func run(_ arguments: [String]) async throws -> Subprocess.Output {
         try await Subprocess.python([scriptURL.path] + arguments, environment: environment)
+    }
+}
+
+struct LoginItemsRow: View {
+    let items: ServicesSnapshot.LoginItems
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SjelSpacing.xs) {
+            if !items.note.isEmpty {
+                Text(items.note)
+                    .foregroundStyle(SjelText.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Link(destination: items.settings) {
+                Label("Open Login Items", systemImage: "arrow.up.forward.app")
+            }
+            .accessibilityIdentifier("sjel.services.loginItems")
+        }
+        .font(.callout)
     }
 }
 
@@ -517,6 +542,9 @@ struct ServicesView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(SjelText.secondary)
                 }
+            }
+            if let items = store.snapshot?.loginItems {
+                LoginItemsRow(items: items)
             }
         }
     }

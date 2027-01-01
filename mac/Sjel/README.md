@@ -758,6 +758,10 @@ shows the next one.
 
 **Ports & Services** runs [`security/services.py`](../../security/services.py) on open and on ⌘R. It lists
 listening ports, launch agents, Login Items and Homebrew services, and the processes that are running.
+**Open Login Items** opens System Settings even when Sjel cannot list Login Items.
+If macOS restricts the [background inventory](../../security/README.md), Sjel asks System Events for **Open at Login**.
+If you denied access, enable System Events for Sjel in **Privacy & Security → Automation**, then press ⌘R.
+
 **Memory by App** sums resident memory and CPU per app over its processes (`AppUsage`, the largest
 `TOP_APPS`). **Dev Processes & Attention** also shows two kinds of process:
 

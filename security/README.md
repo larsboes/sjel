@@ -44,11 +44,15 @@ working directories under `~/Developer`. See the [MacBook card](../homelab/READM
 | Installed software | Homebrew Cellar & Caskroom, global npm, pi packages/npm, uv tools, `~/.local/bin`, `~/go/bin`, `~/.cargo/bin`, Rex server, Obsidian/VS Code/Cursor plugins | grype, osv-scanner (npm/pi/uv/plugins), install-hook checks |
 | Local posture | `~/.npmrc`, `~/.config/uv/uv.toml`, `~/.bunfig.toml`, `~/.ssh`, `~/.aws`, `~/.config/gh`, `.env*`, shell dotfiles, git hooks, agent/MCP configs, SIP/FileVault/Firewall (incl. rules for missing binaries)/Gatekeeper/XProtect, LaunchAgents/Daemons & Background Task Management Login Items, TCP listeners | permission & config hygiene, macOS posture, gitleaks (`dir --redact`), plist/BTM inventory, `lsof` |
 
-Login Items come from the per-user Background Task Management store in
-`/private/var/db/com.apple.backgroundtaskmanagement/`, which any user can read. `sfltool dumpbtm`
-reads the same data but shows a macOS administrator dialog, so Sjel does not run it. The store format
-is undocumented: if it cannot be read, the scan says so (`BTM_SKIPPED_NOTE` in `checks.py`) and
-`scan.py` keeps the Login Items from the previous scan.
+macOS can deny access to the Background Task Management store in
+`/private/var/db/com.apple.backgroundtaskmanagement/`. The format is undocumented.
+If the store is unavailable, `scan.py` reports the gap and keeps the previous inventory.
+It avoids the administrator prompt from `sfltool dumpbtm`.
+
+On demand, `services.py` then asks System Events for the names and paths of **Open at Login** items.
+This can prompt for Automation access. The result excludes background permissions.
+Check those in **System Settings → General → Login Items** under **Background App Activity**.
+The JSON field `login_items` supplies the Settings link and reports limited or unavailable results.
 
 grype matches binaries and lockfiles against its vulnerability database
 ([anchore/grype](https://github.com/anchore/grype)). CycloneDX output gives the component count with
@@ -139,8 +143,7 @@ A scanner that fails or times out on one target gives that target an `error`; th
 finish. A repository with such an error keeps its rows from the previous scan
 (`keep_previous_rows` in `scan.py`), so a timeout never looks like a clean result.
 
-The triage rules, the four-lens tool audit and the steps to resolve a finding are in
-`~/Developer/sjel-private/agents/skills/security-audit/SKILL.md`.
+The private `security-audit` skill covers triage, the four-lens tool audit and how to resolve a finding.
 
 ## Technology list
 

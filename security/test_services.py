@@ -5,6 +5,7 @@ from __future__ import annotations
 import _test_home  # noqa: F401  (first: points HOME at a temp folder)
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import services
@@ -175,13 +176,65 @@ class RunningTest(unittest.TestCase):
         )
         self.assertEqual(services._process_cwds([]), {})
 
+    def test_readable_empty_store_never_requests_automation(self) -> None:
+        with (
+            patch.object(services, "collect_btm_persistence", return_value=[]),
+            patch.object(services, "_run") as run,
+        ):
+            self.assertEqual(services._login_items(), ([], ""))
+            run.assert_not_called()
+
+    def test_system_events_preserves_names_and_paths_and_offers_settings(self) -> None:
+        result = subprocess.CompletedProcess(
+            [],
+            0,
+            '[{"name":"Example, Inc.","path":"/Applications/Example, Inc.app"}]',
+            "",
+        )
+        with (
+            patch.object(services, "collect_btm_persistence", return_value=None),
+            patch.object(services, "_run", return_value=result) as run,
+            patch.object(services, "_collect_brew_services", return_value=[]),
+            patch.object(services, "_collect_docker_containers", return_value=[]),
+        ):
+            items, note = services._login_items()
+            self.assertIn("Open at Login", note)
+            self.assertEqual(run.call_args.args[0][0], "/usr/bin/osascript")
+            rows = services._build_service_items([], items, {}, Path.home())
+        self.assertEqual([row.label for row in rows], ["Example, Inc."])
+        self.assertEqual(rows[0].path, "/Applications/Example, Inc.app")
+        self.assertEqual(rows[0].stop_action.kind, "open-settings")
+        self.assertEqual(rows[0].stop_action.target, services.LOGIN_ITEMS_SETTINGS)
+        self.assertFalse(rows[0].stop_action.destructive)
+
+    def test_open_at_login_empty_denied_timeout_and_invalid_output(self) -> None:
+        for code, output, error, expected in [
+            (0, "[]", "", "Open at Login"),
+            (1, "", "Not authorized (-1743)", "Automation"),
+            (1, "", "timed out", "Could not read"),
+            (0, "invalid", "", "Could not read"),
+            (0, "[{}]", "", "Could not read"),
+        ]:
+            with (
+                self.subTest(output=output, error=error),
+                patch.object(services, "collect_btm_persistence", return_value=None),
+                patch.object(
+                    services,
+                    "_run",
+                    return_value=subprocess.CompletedProcess([], code, output, error),
+                ),
+            ):
+                items, note = services._login_items()
+                self.assertEqual(items, [])
+                self.assertIn(expected, note)
+
     def test_collect_snapshot_runs_collectors_and_assembles_summary(self) -> None:
         empty = subprocess.CompletedProcess([], 0, "", "")
         with (
             patch.object(services, "_run", return_value=empty),
             patch.object(services, "_parse_launchctl_list", return_value={}),
             patch.object(services, "collect_persistence", return_value=[]),
-            patch.object(services, "collect_btm_persistence", return_value=[]),
+            patch.object(services, "collect_btm_persistence", return_value=None),
             patch.object(
                 services,
                 "collect_running",
@@ -199,3 +252,6 @@ class RunningTest(unittest.TestCase):
         self.assertEqual(snap["summary"]["listening_processes"], 0)
         self.assertEqual(snap["summary"]["background_services"], 0)
         self.assertEqual(snap["running"]["processes"], 2)
+        self.assertEqual(snap["login_items"]["settings"], services.LOGIN_ITEMS_SETTINGS)
+        self.assertIn("Could not read", snap["login_items"]["note"])
+        self.assertIn(snap["login_items"]["note"], services._format_text(snap))

@@ -87,7 +87,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: $(SJEL_DISPLAY_NAME)
-        INFOPLIST_KEY_NSAppleEventsUsageDescription: "$(SJEL_DISPLAY_NAME) sends Apple Events to Music to read playlists, verify imports, and sort tracks."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "$(SJEL_DISPLAY_NAME) asks System Events which apps open at login. It uses Music to read playlists, verify imports, and sort tracks."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "$(SJEL_DISPLAY_NAME) connects to paired Sony headphones over Bluetooth RFCOMM to adjust Noise Cancelling and Ambient Sound."
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows your next events on Today and reads your calendars to find duplicates and possible moves. It adds a task or an event to the calendar you choose when you click Add."
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "$(SJEL_DISPLAY_NAME) shows reminders due today on Today, marks one done when you ask, and copies the lists you choose into your tasks."

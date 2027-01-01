@@ -24,13 +24,15 @@ from pathlib import Path
 from typing import Any
 
 from checks import (
-    BTM_SKIPPED_NOTE,
     PersistenceItem,
     collect_btm_persistence,
     collect_persistence,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+LOGIN_ITEMS_SETTINGS = (
+    "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+)
 
 # Data-driven catalog of plain-English descriptions, ownership hints, and safe actions.
 # Matched by exact launchd label, executable basename, or process name (case-insensitive).
@@ -883,9 +885,57 @@ def _collect_docker_containers() -> list[ServiceItem]:
     return items
 
 
+def _login_items() -> tuple[list[PersistenceItem], str]:
+    """Keep the Automation request in the on-demand Services command."""
+    items = collect_btm_persistence()
+    if items is not None:
+        return items, ""
+
+    # System Events lists Open at Login. It cannot replace the security scan's
+    # inventory of background helpers. Keep those two sources separate.
+    script = """JSON.stringify(Application("System Events").loginItems().map(
+        item => ({name: item.name(), path: item.path()})
+    ))"""
+    result = _run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], timeout=45)
+    if result.returncode == 0:
+        try:
+            rows = json.loads(result.stdout)
+        except ValueError:
+            rows = None
+        if isinstance(rows, list) and all(
+            isinstance(row, dict)
+            and isinstance(row.get("name"), str)
+            and row["name"].strip()
+            and isinstance(row.get("path"), str)
+            and row["path"].startswith("/")
+            for row in rows
+        ):
+            return (
+                [
+                    PersistenceItem(
+                        scope="open-at-login",
+                        label=row["name"],
+                        path=row["path"],
+                        program="",
+                        run_at_load=True,
+                        keep_alive=False,
+                        sha256="",
+                    )
+                    for row in rows
+                ],
+                "Showing Open at Login. Check Background App Activity in Settings.",
+            )
+    if "-1743" in result.stderr:
+        return (
+            [],
+            "Login Items unavailable. Allow System Events in Privacy & Security → Automation, then refresh.",
+        )
+    return [], "Could not read Login Items. Check them in System Settings."
+
+
 def _build_service_items(
     persistence: list[PersistenceItem],
-    btm: list[PersistenceItem],
+    login_items: list[PersistenceItem],
     launchctl_jobs: dict[str, tuple[int | None, int | None]],
     home: Path,
 ) -> list[ServiceItem]:
@@ -944,8 +994,7 @@ def _build_service_items(
             )
         )
 
-    for b in btm:
-        # collect_btm_persistence already drops extension-only types (Spotlight, QuickLook, background tasks).
+    for b in login_items:
         clean_label = b.label
         if clean_label.lower() in seen_labels:
             continue
@@ -976,18 +1025,18 @@ def _build_service_items(
 
         state = "stale" if is_trashed else ("running" if running_pid else "loaded")
         explanation = (
-            f"Broken login item pointing to {resolved_path}, which is in Trash or missing. Safe to remove in Login Items."
+            f"Login item path is missing or in Trash. Check {resolved_path} in Login Items."
             if is_trashed
             else known.get("explanation")
-            or f"Enabled in macOS Login Items & Extensions ({resolved_path})."
+            or f"Enabled in macOS Login Items ({resolved_path})."
         )
         stop_action = StopAction(
             kind="open-settings",
             label="Open Login Items",
-            target="x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+            target=LOGIN_ITEMS_SETTINGS,
             consequence=known.get(
                 "consequence",
-                "Opens macOS System Settings → General → Login Items & Extensions.",
+                "Opens macOS System Settings → General → Login Items.",
             ),
         )
 
@@ -1166,21 +1215,21 @@ def collect_snapshot(
         udp_fut = pool.submit(_run, ["lsof", "-nP", "-iUDP"], timeout=10)
         launchctl_fut = pool.submit(_parse_launchctl_list)
         persistence_fut = pool.submit(collect_persistence, home)
-        btm_fut = pool.submit(collect_btm_persistence)
+        login_fut = pool.submit(_login_items)
         running_fut = pool.submit(collect_running, self_pid)
 
         tcp_res = tcp_fut.result()
         udp_res = udp_fut.result()
         launchctl_jobs = launchctl_fut.result()
         persistence = persistence_fut.result()
-        btm = btm_fut.result()
+        login_items, login_note = login_fut.result()
         running = running_fut.result()
 
     tcp_rows = parse_lsof_sockets(tcp_res.stdout, "TCP")
     udp_rows = parse_lsof_sockets(udp_res.stdout, "UDP")
 
     ports = _build_port_items(tcp_rows, udp_rows, launchctl_jobs, self_pid=self_pid)
-    services = _build_service_items(persistence, btm or [], launchctl_jobs, home=home)
+    services = _build_service_items(persistence, login_items, launchctl_jobs, home=home)
 
     non_loopback_count = sum(1 for p in ports if p.exposure != "loopback")
     dev_count = sum(1 for p in ports if p.owner == "dev") + sum(
@@ -1201,9 +1250,9 @@ def collect_snapshot(
             [
                 "lsof ran as the current user; root-owned system listeners (such as mDNSResponder) are excluded."
             ]
-            + ([BTM_SKIPPED_NOTE] if btm is None else [])
             + ([LSOF_MISSING_NOTE] if shutil.which("lsof") is None else [])
         ),
+        "login_items": {"note": login_note, "settings": LOGIN_ITEMS_SETTINGS},
         "summary": {
             "listening_processes": len(ports),
             "non_loopback": non_loopback_count,
@@ -1320,6 +1369,8 @@ def _format_text(snapshot: dict[str, Any]) -> str:
         "",
         "LISTENING PORTS",
     ]
+    if note := snapshot["login_items"]["note"]:
+        lines.insert(2, f"  {note}")
     for p in snapshot["ports"]:
         eps = ", ".join(f"{e['proto']} {e['host']}:{e['port']}" for e in p["endpoints"])
         lines.append(

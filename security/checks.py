@@ -798,7 +798,7 @@ def parse_btm_store(data: bytes) -> list[PersistenceItem]:
 
 
 def _btm_user_store() -> Path | None:
-    """Newest store for the current user: BackgroundItems-v<N>-<user UUID>.btm (world-readable, no admin)."""
+    """Newest accessible store for the current user: BackgroundItems-v<N>-<user UUID>.btm."""
     res = _run(["dsmemberutil", "getuuid", "-u", str(os.getuid())], timeout=5)
     uuid = res.stdout.strip()
     if res.returncode != 0 or not uuid:
