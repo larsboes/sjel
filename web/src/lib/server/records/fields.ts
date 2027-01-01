@@ -2,13 +2,16 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
 export const NOTE_KINDS = ['items', 'places', 'people'] as const;
 export const isNoteKind = (kind: RecordKind): kind is (typeof NOTE_KINDS)[number] => (NOTE_KINDS as readonly string[]).includes(kind);
 export const isKind = (value: string): value is RecordKind => (KINDS as readonly string[]).includes(value);
+
+/** Source details accompany a new capture. Editing a record cannot rewrite its history. */
+export const ON_CREATE: Partial<Record<RecordKind, string[]>> = { reading: ['source', 'feed_id', 'entry_id'] };
 
 export type FieldType =
 	/** One line, or several lines for `long`. */
@@ -203,6 +206,11 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		date: { label: 'Only on', type: 'date' },
 		work: { label: 'Work', type: 'ranges' },
 		free: { label: 'Free', type: 'ranges' }
+	},
+	reading: {
+		url: { label: 'Link', type: 'address' },
+		reason: { label: 'Why save this?', type: 'long' },
+		status: { label: 'State', type: 'choice', choices: ['unread', 'kept', 'dismissed'], unset: 'unread' }
 	}
 };
 /** More goals than this are a list, not a focus. */

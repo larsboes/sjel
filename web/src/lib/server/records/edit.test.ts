@@ -45,8 +45,8 @@ const change = (kind: RecordKind, id: string, edit: Omit<Edit, 'id' | 'revision'
 const remove = (kind: RecordKind, id: string) => deleteRecord(db, kind, ME, id, readShared(db, kind, id)!.revision);
 
 test('a new record can be sent twice, changed, deleted and brought back', () => {
-	// Hours need a day, so they have a test of their own.
-	for (const kind of KINDS.filter((k) => k !== 'hours')) {
+	// Hours need a day and Reading needs a link. Both have dedicated create, edit and undo tests.
+	for (const kind of KINDS.filter((k) => k !== 'hours' && k !== 'reading')) {
 		const field = kind === 'goals' || kind === 'pins' ? 'why' : 'summary';
 		const before = readAllShared(db, kind);
 		const first = add(kind, 'Lighthouse', { [field]: 'Tall' }, ID, 'Bright');

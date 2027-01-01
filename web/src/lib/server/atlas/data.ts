@@ -40,7 +40,9 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		events: { title: 'Event', summary: 'Something to go to, from a link, with my verdict.' },
 		outfits: { title: 'Outfit', summary: 'Clothes that go together, and when I wore them.', links: { pieces: ['items'] } },
 		projects: { title: 'Project', summary: 'The state, priority and next step of something that I work on. Its text is a note.', links: { goal: ['goals'] } },
-		hours: { title: 'Hours', summary: 'When I work and when I have time, for a weekday or one date.' }
+		hours: { title: 'Hours', summary: 'When I work and when I have time, for a weekday or one date.' },
+		reading: { title: 'Reading', summary: 'One entry per saved link, with its sources and review state.' },
+		reading_metadata: { title: 'Reading metadata', summary: 'Cached public information about a saved link.' }
 	},
 	Rooms: {
 		room_scans: { title: 'Room scan', summary: 'What the phone measured. It never changes.' },
@@ -48,7 +50,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		room_splats: { title: 'Photoreal room', summary: 'Which trained splat a room shows. The file is beside the database.' }
 	},
 	Upkeep: {
-		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours'] } },
+		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading'] } },
 		record_owners: { title: 'Owner', summary: 'Whether the vault or the app may change a kind of record.' },
 		gear_changes: { title: 'Old change', summary: 'No longer used. An older release reads it.', links: { item_id: ['items'] } },
 		decision_answers: { title: 'Answer', summary: 'My answer to a security decision, until the Mac applies it.' },

@@ -42,6 +42,7 @@ const AREA_WRITES = [
 	['PATCH', '/api/records/items/item-1'],
 	['DELETE', '/api/records/people/person-1'],
 	['POST', '/api/records/people'],
+	['POST', '/api/records/reading'],
 	['POST', '/api/records/people/owner'],
 	['PATCH', '/api/records/items'],
 	['POST', '/api/records/undo'],
@@ -116,6 +117,8 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	for (const login of strangers) {
 		expect((await get('/api/finance/scenarios', { headers: login })).status).toBe(403);
 		expect((await get('/api/life/week', { headers: login })).status).toBe(403);
+		expect((await get('/api/records/reading', { headers: login })).status).toBe(403);
+		expect((await get('/reading', { headers: login })).status).toBe(403);
 		for (const path of ['/', '/explore', '/explore/map', '/api/maps/world.pmtiles', '/api/explore', '/api/records/people/explore', '/api/model', '/security', '/projects', '/api/queue', '/calendar', '/calendar/hours', '/api/calendar', '/api/calendar/hours', '/api/search', '/api/today', '/tools', '/nothing', '/__data.json', '/trips', '/trips/t', '/trips/offline', '/api/trips', '/api/trips/bookings', '/api/trips/parts', '/api/trips/export', '/api/trips/owner', '/api/trips/t', '/api/trips/offline', '/life/offline', '/api/life/offline', '/api/trips/places?q=a', '/api/trips/gear', '/map', '/gear', '/gear/item-1', '/gear/item-1/picture', '/rooms', '/rooms/a/b', '/rooms/a/b/splat', '/api/rooms/splats', '/journeys', '/trips/compare', '/trips/t/map', '/settings'])
 			expect((await get(path, { headers: login })).status).toBe(403);
 		const headers = { ...write, ...login };
@@ -647,6 +650,28 @@ test('a project edit goes through the production server and the Mac writer befor
 	expect(await (await send('POST', '/api/projects/next/settle', done)).json()).toEqual({ settled: 1 });
 	expect(await waiting()).toEqual({ schema: 1, steps: [] });
 	expect((await send('POST', '/api/projects/text', proposal)).status).toBe(409);
+});
+
+test('a concurrent share and paste return one Reading ID, and a lost reply can be retried', async () => {
+	const path = '/api/records/reading';
+	const phone = { id: crypto.randomUUID(), name: 'Ink', values: { url: 'https://github.com/Sample/Ink.git/', reason: 'Edit', source: 'iPhone' } };
+	const web = { id: crypto.randomUUID(), name: 'Ink', values: { url: 'https://github.com/sample/ink', reason: 'Compare', source: 'Web' } };
+	const save = async (item: typeof phone) => {
+		const response = await send('POST', path, item);
+		expect(response.status).toBe(200);
+		return await response.json() as { batch: string; id: string; revision: string; known: boolean; name: string };
+	};
+	const [first, second] = (await Promise.all([save(phone), save(web)])).sort((a, b) => Number(a.known) - Number(b.known));
+	expect(first).toMatchObject({ name: 'Ink', known: false });
+	expect(second).toMatchObject({ name: 'Ink', known: true, id: first!.id });
+	expect(await save(phone)).toEqual({ ...second!, batch: '' });
+	const read = async () => (await (await get(path, { headers: ME })).json() as { records: { id: string; fields: { captures: { reason: string }[] } }[] }).records;
+	const rows = await read();
+	expect(rows).toHaveLength(1);
+	expect(rows[0]!.fields.captures.map((item) => item.reason).sort()).toEqual(['Compare', 'Edit']);
+	expect((await send('PATCH', path + '/' + first!.id, { revision: first!.revision, values: { status: 'kept' } })).status).toBe(409);
+	for (const { batch } of [second!, first!]) expect(await (await send('POST', '/api/records/undo', { batch })).json()).toEqual({ undone: 1, kept: 0 });
+	expect(await read()).toHaveLength(0);
 });
 
 test('other accounts cannot reach the socket or the data', () => {

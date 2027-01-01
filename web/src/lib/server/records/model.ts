@@ -4,7 +4,7 @@
  */
 import { connections, relations } from '#lib/explore/relations.js';
 import { ACTIONS, offeredFor, type Param, type When } from './actions.js';
-import { FIELDS, KINDS, type Field, type RecordKind } from './fields.js';
+import { FIELDS, KINDS, ON_CREATE, type Field, type RecordKind } from './fields.js';
 
 type About = {
 	title: string;
@@ -45,6 +45,7 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		scan: { title: 'Room scan', summary: 'What the phone measured.' }
 	},
 	Technology: {
+		reading: { title: 'Reading', summary: 'A saved tool, paper or article and the reasons for keeping it.', records: 'reading' },
 		project: { title: 'Project', summary: 'A repository, or something that I work on, with its next step.', records: 'projects' },
 		template: { title: 'Template', summary: 'A starting point that projects are made from, from a list on the Mac.' },
 		technology: { title: 'Technology', summary: 'Something that projects are built with, with a verdict.' },
@@ -61,6 +62,8 @@ export type ModelKind = {
 	group: string;
 	records: RecordKind | null;
 	fields: ({ name: string } & Field)[];
+	/** Additional text values accepted only at creation. */
+	onCreate?: string[];
 	/** The names of the actions, and the address that takes them. */
 	actions: string[];
 	address: string;
@@ -111,6 +114,7 @@ export function model(): Model {
 	}));
 	const kinds = about.map(({ id, title, summary, group, records = null }): ModelKind => ({
 		id, title, summary, group, records,
+		...(records && ON_CREATE[records] ? { onCreate: ON_CREATE[records] } : {}),
 		fields: records ? Object.entries(FIELDS[records]).map(([name, field]) => ({ name, ...field })) : [],
 		actions: actions
 			.filter((a) => (a.kinds.length ? records !== null && a.kinds.includes(records) : connections.some((c) => c.from === id || c.to === id)))

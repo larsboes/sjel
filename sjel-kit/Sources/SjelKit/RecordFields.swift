@@ -1,7 +1,7 @@
 // Generated from web/src/lib/server/records/fields.ts by swift.ts beside it. Do not edit.
 
 /// The kinds that have one format in the web app. `web/README.md#records` owns the format and the API.
-public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects, hours }
+public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects, hours, reading }
 
 /// One field that the owner can change.
 public struct RecordField: Sendable, Hashable, Identifiable {
@@ -164,6 +164,11 @@ extension RecordKind {
             RecordField("date", "Only on", .date),
             RecordField("work", "Work", .ranges),
             RecordField("free", "Free", .ranges),
+        ],
+        .reading: [
+            RecordField("url", "Link", .address),
+            RecordField("reason", "Why save this?", .long),
+            RecordField("status", "State", .choice, choices: ["unread", "kept", "dismissed"], unset: "unread"),
         ]
     ]
 }

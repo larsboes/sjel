@@ -14,6 +14,7 @@ Usage: web/record fields <kind>                          the fields that can cha
 `add` and `set` save at once and print the values and the command for undo. --preview saves nothing.
 `name=` and `text=` change the name and the text. An empty value removes a field. Commas separate the values of a list.
 A field that names another record takes its name or its ID.
+Reading takes url= and an optional reason=. With source=Feed, also give feed_id= and entry_id=.
 A picture field takes the path of a picture file. The app gets two smaller copies without position, camera or time.
 <name> must be the whole name. When two records share it, use the ID.
 --json prints the answer of the app. --url names another app than the one in ~/.config/sjel/web-url.
@@ -39,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 PRIVATE = "people"
-CLOSED = ("done", "cancelled", "dropped")
+CLOSED = ("done", "cancelled", "dropped", "dismissed")
 LISTS = ("words", "list", "records", "links", "days")
 WORDING = ("name", "text")
 # What a line of `list` shows, for each kind that has the field.
@@ -92,9 +93,13 @@ class Records:
     def __init__(self, url: str) -> None:
         self.url = url
         self.loaded: dict[str, list[dict]] = {}
+        model = call(url, "/api/model")["kinds"]
+        self.on_create = {
+            kind["records"]: kind["onCreate"] for kind in model if "onCreate" in kind
+        }
         self.kinds = {
             kind["records"]: {field["name"]: field for field in kind["fields"]}
-            for kind in call(url, "/api/model")["kinds"]
+            for kind in model
             if kind["records"] and kind["records"] != PRIVATE
         }
 
@@ -196,6 +201,8 @@ def smaller(file: Path, longest: int) -> bytes:
 def values_of(records: Records, args: argparse.Namespace) -> dict:
     """The values to send. Pictures go last, so a wrong value uploads nothing. A preview uploads nothing either."""
     given = pairs(args.values)
+    only = records.on_create.get(args.kind, []) if args.command == "add" else []
+    initial = {key: given.pop(key) for key in only if key in given}
     values = {
         name: records.given(args.kind, name, text) for name, text in given.items()
     }
@@ -217,7 +224,7 @@ def values_of(records: Records, args: argparse.Namespace) -> dict:
             continue
         values[name] = call(records.url, "/api/life/pictures", large)["id"]
         call(records.url, f"/api/life/pictures/{values[name]}", small, "PUT")
-    return values
+    return initial | values
 
 
 def pairs(texts: list[str]) -> dict[str, str]:

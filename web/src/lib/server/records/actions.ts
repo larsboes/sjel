@@ -10,7 +10,7 @@ import { changeLink, readChange } from '../explore/changes.js';
 import type { Fields } from '../gear/items.js';
 import { anything, flag, object, optional, record, text } from '../shape.js';
 import { canEdit, changeRecords, createRecord, undoChange } from './edit.js';
-import { FIELDS, KINDS, type FieldType, type RecordKind } from './fields.js';
+import { FIELDS, KINDS, ON_CREATE, type FieldType, type RecordKind } from './fields.js';
 import { checked, parseKind } from './requests.js';
 import { readShared, type SharedRecord } from './store.js';
 
@@ -40,7 +40,7 @@ export type Context = {
 	graph: () => ExploreData;
 };
 /** `undo` is the request that takes the change back. It is ready to send. */
-type Done = { batch?: string; link?: number; undo: { action: ActionName; body: object } | null };
+type Done = { batch?: string; link?: number; id?: string; undo: { action: ActionName; body: object } | null };
 type Action = {
 	label: string;
 	summary: string;
@@ -101,7 +101,8 @@ export const ACTIONS = {
 		kinds: KINDS, fields: true, params: { ...wording, name: { ...wording.name!, required: true } }, reversible: true,
 		run: ({ db, login }, kind, { id, values }) => {
 			const { name = '', text = '', values: fields } = split(values);
-			return undoOf(createRecord(db, kind, login, { id, name, text, values: fields }).batch);
+			const saved = createRecord(db, kind, login, { id, name, text, values: fields });
+			return { ...undoOf(saved.batch), id: saved.id };
 		}
 	},
 	change: {
@@ -277,8 +278,10 @@ function checkValues(action: Action, kind: RecordKind | null, values: Record<str
 	for (const [name, { label, required, choices, clears }] of Object.entries(action.params))
 		// An empty text is a value where it is one of the choices, such as no verdict, or takes the value away.
 		if (required && (typeof values[name] !== 'string' || (!values[name] && !clears && !choices?.includes('')))) refuse(422, `Give a value for ${name}: ${label}.`);
-	for (const name of Object.keys(values))
+	for (const name of Object.keys(values)) {
+		if (action === ACTIONS.create && kind && ON_CREATE[kind]?.includes(name)) continue;
 		if (!Object.hasOwn(action.params, name) && !(action.fields && kind && Object.hasOwn(FIELDS[kind], name))) refuse(422, `This action takes no value “${name}”.`);
+	}
 }
 
 /**
@@ -306,7 +309,7 @@ export function act(context: Context, name: string, input: unknown): Answer {
 				const done = action.run(context, kind!, rest);
 				const answer: Answer = { action: name, preview, changes: changesSince(db, mark) };
 				if (preview) throw new Preview(answer);
-				const revision = done.link ?? (kind && readShared(db, kind, rest.id)?.revision);
+				const revision = done.link ?? (kind && readShared(db, kind, done.id ?? rest.id)?.revision);
 				return { ...answer, ...(revision ? { revision } : {}), undo: done.undo };
 			})
 			.immediate();

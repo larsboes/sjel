@@ -386,6 +386,11 @@ class RecordCommandTests(unittest.TestCase):
                     {"records": "tasks", "fields": [status, goal, labels]},
                     {"records": "goals", "fields": []},
                     {"records": "pins", "fields": [picture]},
+                    {
+                        "records": "reading",
+                        "fields": [status, {"name": "url", "type": "address"}],
+                        "onCreate": ["source", "feed_id", "entry_id"],
+                    },
                     {"records": "people", "fields": []},
                     {"records": None, "fields": []},
                 ]
@@ -500,6 +505,40 @@ class RecordCommandTests(unittest.TestCase):
             with self.subTest(args=args):
                 _, out, _ = self.run_main("list", "tasks", *args, "--json")
                 self.assertEqual([r["id"] for r in json.loads(out)], ids)
+
+    def test_reading_export_keeps_dismissed_links_and_their_sources(self):
+        url = "https://sample.example/about"
+        self.records["reading"] = [
+            TASK
+            | {
+                "fields": {
+                    "url": url,
+                    "status": "dismissed",
+                    "captures": [{"source": "Mac"}],
+                }
+            }
+        ]
+        self.assertEqual(self.run_main("add", "reading", "About", f"url={url}")[0], 0)
+        self.assertEqual(self.sent[0][1]["values"], {"name": "About", "url": url})
+        self.assertEqual(json.loads(self.run_main("list", "reading", "--json")[1]), [])
+        exported = self.run_main("list", "reading", "--all", "--json")[1]
+        self.assertEqual(json.loads(exported), self.records["reading"])
+
+    def test_feed_sources_go_with_a_new_link_only(self):
+        args = ["add", "--url", URL, "--json", "--id", "n1", "--", "reading", "- Title"]
+        source = {
+            "url": "https://sample.example/about",
+            "source": "Feed",
+            "feed_id": "blog",
+            "entry_id": "abc",
+        }
+        with redirect_stdout(StringIO()):
+            code = self.record.main([*args, *(f"{k}={v}" for k, v in source.items())])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.sent[0][1]["values"], source | {"name": "- Title"})
+        self.records["reading"] = [TASK]
+        self.assertEqual(self.run_main("set", "reading", "t1", "source=Feed")[0], 2)
+        self.assertEqual(len(self.sent), 1)
 
     def test_an_undo_without_an_effect_is_an_error(self):
         self.assertEqual(self.run_main("undo", "b1")[0], 0)

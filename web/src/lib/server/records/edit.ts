@@ -8,6 +8,7 @@ import { readTrip } from '../trips/service.js';
 import { ZONE } from '#lib/overview-time.js';
 import { parseRanges, rangeText } from '#lib/hours.js';
 import { localTime } from '#lib/trips/time.js';
+import { appendCapture, readingCapture, readingTaken, type Reading } from './reading.js';
 
 const refuse = (status: number, message: string): never => {
 	throw new RequestError(status, message);
@@ -177,6 +178,8 @@ const nameTaken = (db: Database, kind: RecordKind, name: string, id: string) =>
 
 function checkName(db: Database, kind: RecordKind, value: string, id: string): string {
 	const name = value.trim();
+	// Shared page titles can contain punctuation such as # and |. No note links to them by name.
+	if (kind === 'reading' && name && name.length <= LONGEST_NAME && !/[\n\r]/.test(name)) return name;
 	if (!name || name.length > LONGEST_NAME || /[[\]|#^\n\r]/.test(name))
 		return refuse(422, 'The name is empty, too long or has one of the characters [ ] | # ^.');
 	return nameTaken(db, kind, name, id) ? refuse(409, 'This name is taken.') : name;
@@ -251,12 +254,15 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 		if (typeof value === 'string' && value.trim() === shown(field, fields[name]) && (LISTS.has(field.type) || typeof fields[name] !== 'object')) continue;
 		const next = check(field, value, fields[name], row.name);
 		if (shown(field, next) === shown(field, fields[name])) continue;
+		if (kind === 'reading' && name === 'url' && fields.url) refuse(422, 'Save a different link as a new entry.');
 		if (field.of) checkKnown(db, field, next, fields[name]);
 		// A form shows no entry for such a text, so the new list would replace it without a word.
 		if (Array.isArray(next) && field.type !== 'point' && !Array.isArray(fields[name]) && (fields[name] ?? '') !== '')
 			refuse(409, `${field.label} holds a text and not a list, which this page cannot change.`);
 		differs = true;
-		if (next === undefined) delete fields[name];
+		if (kind === 'reading' && name === 'reason' && next === undefined) fields.reason = '';
+		else if (kind === 'reading' && name === 'status' && next === undefined) fields.status = 'unread';
+		else if (next === undefined) delete fields[name];
 		else fields[name] = next;
 		links = links.filter((l) => l.in !== name || (Array.isArray(next) && next.includes(l.text)));
 		if (field.type === 'shelf' && next) links.push(shelfLink(db, name, next as string));
@@ -348,16 +354,15 @@ export type NewRecord = { id: string; name: string; values: Record<string, unkno
  * The sender chooses the ID, so a phone can send the same record again after a lost answer. The second time
  * changes nothing.
  */
-export function createRecord(db: Database, kind: RecordKind, login: string, { id, name, values, text }: NewRecord): { batch: string; id: string; revision: string } {
+export function createRecord(db: Database, kind: RecordKind, login: string, { id, name, values, text }: NewRecord): { batch: string; id: string; revision: string; known?: boolean; name?: string } {
 	if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) refuse(422, 'The ID must be a UUID in lower case.');
 	return db
 		.transaction(() => {
 			checkOwner(db, kind);
-			const before = stored(db, kind, id);
 			const blank: Row = {
 				id,
 				source: `app:${id}`,
-				name: checkName(db, kind, name, id),
+				name: checkName(db, kind, kind === 'reading' ? name.trim().slice(0, LONGEST_NAME) : name, id),
 				fields: '{}',
 				text: checkText(text),
 				links: '[]',
@@ -365,6 +370,8 @@ export function createRecord(db: Database, kind: RecordKind, login: string, { id
 				hash: '',
 				imported_at: new Date().toISOString()
 			};
+			if (kind === 'reading') return saveReading(db, login, blank, values);
+			const before = stored(db, kind, id);
 			const row = apply(db, kind, blank, values);
 			row.hash = revisionOf(row);
 			if (before) return before.hash === row.hash ? { batch: '', id, revision: row.hash } : refuse(409, 'This ID is taken.');
@@ -375,6 +382,27 @@ export function createRecord(db: Database, kind: RecordKind, login: string, { id
 			return { batch, id, revision: row.hash };
 		})
 		.immediate();
+}
+
+function saveReading(db: Database, login: string, blank: Row, values: Record<string, unknown>) {
+	const { item, link, editable } = readingCapture(blank.name, blank.id, values, blank.imported_at);
+	const initial = JSON.parse(apply(db, 'reading', blank, editable).fields);
+	item.reason = initial.reason ?? '';
+	const before = db.query<Row, [string]>("select * from reading where fields ->> 'key' = ?").get(link.key);
+	if (readingTaken(db, [item], before?.id)) refuse(409, 'This capture or feed entry already names another link.');
+	const row = before ?? blank;
+	const answer = { id: row.id, name: row.name, known: !!before };
+	if (before && ((blank.text && blank.text !== before.text) || (initial.status && initial.status !== JSON.parse(before.fields).status)))
+		refuse(409, 'This link is already saved. Edit the existing entry to change its note or state.');
+	const fields: Reading['fields'] | null = before
+		? appendCapture(JSON.parse(before.fields), item)
+		: { ...link, source: item.source, reason: item.reason, status: initial.status ?? 'unread', saved_at: item.saved_at, captures: [item] };
+	if (!fields) return { ...answer, revision: row.hash, batch: '' };
+	const next = { ...row, fields: JSON.stringify(fields) };
+	next.hash = revisionOf(next);
+	const batch = crypto.randomUUID();
+	write(db, { kind: 'reading', login, batch }, before, next);
+	return { ...answer, revision: next.hash, batch };
 }
 
 /** `revision: null` means that the sender saw no record for this day. Without `parts` the day goes back to its usual ones. */
@@ -474,6 +502,10 @@ export function undoChange(db: Database, login: string, batch: string): { undone
 				const old = before === null ? null : (JSON.parse(before) as Row);
 				// The day got a new record since, and a day has only one.
 				if (old && kind === 'hours' && hoursTaken(db, old)) continue;
+				if (old && kind === 'reading') {
+					const { key, captures } = JSON.parse(old.fields) as Reading['fields'];
+					if (db.query("select 1 from reading where fields ->> 'key' = ? and id <> ?").get(key, old.id) || readingTaken(db, captures, old.id)) continue;
+				}
 				// All or nothing, because the things on a shelf must not go back to a name that means another shelf by now.
 				if (old && old.name !== now?.name && nameTaken(db, kind, old.name, old.id))
 					refuse(409, 'Another record has the old name by now. Nothing was undone.');

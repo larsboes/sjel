@@ -101,6 +101,16 @@ export const records: Area = {
 		{
 			name: 'hours',
 			sql: `${recordTable('hours')} insert into record_owners values ('hours', 'app');`
+		},
+		{
+			name: 'reading',
+			sql: `${recordTable('reading')}
+				insert into record_owners values ('reading', 'app');
+				create unique index reading_key on reading(fields ->> 'key');
+				create table reading_metadata (
+					key text primary key,
+					data text not null check (json_valid(data))
+				) strict;`
 		}
 	]
 };
