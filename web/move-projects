@@ -16,7 +16,7 @@ It reads the headers of the notes in the folders of ~/.config/sjel/project-folde
 The text of a note stays where it is. A closed project does not move.
 Without --write it changes nothing. With it, the app first makes a backup. Then it makes the records, reads them back and
 compares each value. Only then a header gets `record: <ID>` and loses the fields that moved. A run that stopped can run again.
---back writes the values of the records into the headers and deletes these records.
+--back keeps each record ID in its note until deletion succeeds. Retry with the same app and folders after an interruption.
 Each note must be committed first, so Git has the way back too.
 Without <url> it reads the address from ~/.config/sjel/web-url.
 Exit 1 means that something stops the move. Exit 2 means that the command failed.
@@ -25,9 +25,12 @@ Exit 1 means that something stops the move. Exit 2 means that the command failed
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import uuid
 from collections import Counter, defaultdict
 from contextlib import redirect_stdout
@@ -41,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 SETTING = Path.home() / ".config/sjel/project-folders"
+RECOVERY = Path.home() / "Library/Application Support/Sjel/Project moves"
 NOTES = Path(__file__).resolve().with_name("notes.ts")
 RECORDS = "/api/records/projects"
 KIND = "projects"
@@ -332,7 +336,7 @@ def finish(done: int, planned: int, verb: str) -> int:
     if done:
         print("Now commit the notes, then run web/push-snapshots.")
     if done < planned:
-        print("The others are as before. Run the command again.")
+        print("Review the unfinished notes and run the same command again.")
     return int(done < planned)
 
 
@@ -371,45 +375,104 @@ def move(url: str, setting: Path, headers: list[dict], records: list[dict]) -> i
     return finish(len(set_headers(setting, edits)), len(records), "Moved")
 
 
+def save_return(path: Path, record: dict) -> None:
+    """Keep the values and the exact revision until the note has them."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as file:
+        try:
+            json.dump(
+                {"revision": record["revision"], "fields": record["fields"]}, file
+            )
+            file.flush()
+            os.fsync(file.fileno())
+            os.replace(file.name, path)
+        finally:
+            Path(file.name).unlink(missing_ok=True)
+
+
 def back(url: str, setting: Path, chosen: list[dict], write: bool) -> int:
     stored = stored_projects(url)
-    if lost := [one["id"] for one in chosen if one["fields"]["record"] not in stored]:
-        raise Failed(f"The app has no record for {', '.join(lost)}")
-    edits = []
+    edits, stops = [], []
+    pending, live = {}, {}
     for one in chosen:
-        record = stored[one["fields"]["record"]]
+        note, key = one["id"], one["fields"]["record"]
+        identity = json.dumps([url, str(Path(one["file"]).resolve()), note, key])
+        path = RECOVERY / f"{id_of(identity)}.json"
+        pending[note] = path
+        record = stored.get(key)
+        if record is not None:
+            live[key] = note
+        else:
+            if not path.is_file():
+                raise Failed(
+                    f"{note}: no record or local recovery file. Check the app and restore from backup if needed."
+                )
+            record = json.loads(path.read_text())
+            if (
+                not isinstance(record, dict)
+                or not isinstance(record.get("fields"), dict)
+                or not record.get("revision")
+            ):
+                raise Failed(f"{note}: incomplete recovery file. Check the app backup.")
+            print(f"  {note}: recovering the deleted revision {record['revision']}")
         values = record["fields"]
+        unsupported = values.keys() - set(MOVED)
+        if record.get("text"):
+            unsupported.add("text")
+        if key in stored and record["name"] != note.rsplit("/", 1)[-1]:
+            unsupported.add("name")
+        if unsupported:
+            stops.append(
+                f"{note}: cannot return {', '.join(sorted(unsupported))}. Keep this project in the app or resolve these differences first."
+            )
+        if set(MOVED).intersection(one["fields"]):
+            stops.append(
+                f"{note}: both the note and the app have project fields. Reconcile them first."
+            )
         status = values.get("status", "open")
         given = {"status": WORDS.get(status, status)}
         given |= {name: values[name] for name in MOVED[1:] if values.get(name)}
         if "priority" in given:
             given["priority"] = int(given["priority"])
-        if values.get("goal"):
-            print(f"  {one['id']}: its goal has no place in a note")
-        if record["name"] != one["id"].rsplit("/", 1)[-1]:
-            print(f"  {one['id']}: its name in the app is “{record['name']}”")
         edits.append(
             {
-                "note": one["id"],
+                "note": note,
                 "was": one["fields"],
                 "set": given,
                 "remove": ["record"],
             }
         )
     print(f"Projects that go back into their notes: {len(edits)}")
+    if stops:
+        show_stops(stops)
+        return 1
     if not write or not edits:
         return 0
-    print(f"Backup in the app: {call(url, '/api/backups', {})['backup']}")
+    if live:
+        print(f"Backup in the app: {call(url, '/api/backups', {})['backup']}")
+        for key, note in live.items():
+            record = stored[key]
+            save_return(pending[note], record)
+            try:
+                call(
+                    url, f"{RECORDS}/{key}", {"revision": record["revision"]}, "DELETE"
+                )
+            except Failed as problem:
+                raise Failed(
+                    f"{note}: {problem}. Check the app, then retry --back on this Mac."
+                ) from problem
+    remaining = stored_projects(url)
+    if any(one["fields"]["record"] in remaining for one in chosen):
+        raise Failed(
+            "A project still exists in the app. Review it and retry with --back."
+        )
+    if any(not_committed(one["file"]) for one in chosen):
+        raise Failed(
+            "A note changed during the return. Review and commit the edits before retrying --back."
+        )
     done = set_headers(setting, edits)
-    for one in chosen:
-        if one["id"] in done:
-            record = stored[one["fields"]["record"]]
-            call(
-                url,
-                f"{RECORDS}/{record['id']}",
-                {"revision": record["revision"]},
-                "DELETE",
-            )
+    for note in done:
+        pending[note].unlink()
     return finish(len(done), len(edits), "Back in the notes")
 
 
@@ -460,12 +523,22 @@ def main(argv: list[str] | None = None) -> int:
         steps = call(url, "/api/projects/next")["steps"]
         stops = obstacles(chosen, steps)
         if args.back:
+            ids = Counter(one["fields"].get("record") for one in found)
+            for one in chosen:
+                if ids[one["fields"]["record"]] > 1:
+                    stops.append(
+                        f"{one['id']}: another note has this record ID. Resolve the duplicate first."
+                    )
             show_stops(stops)
             if stops and args.write:
                 return 1
-            code = back(url, args.folders, chosen, args.write)
-            if not args.write:
-                print("\nNothing was written.")
+            if args.write:
+                # Two returns must never replace each other's saved revision.
+                with args.folders.open() as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return back(url, args.folders, chosen, True)
+            code = back(url, args.folders, chosen, False)
+            print("\nNothing was written.")
             return code or int(bool(stops))
         plan = make_plan(
             headers, records("tasks"), records("goals"), records(KIND) if ready else []
@@ -479,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
             if not ready:
                 raise Failed("The app has no projects yet. Release it before a move.")
             return move(url, args.folders, found, plan.records)
-    except Failed as problem:
+    except (Failed, OSError, json.JSONDecodeError) as problem:
         print(problem, file=sys.stderr)
         return 2
     if args.json:

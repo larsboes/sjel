@@ -560,7 +560,7 @@ Each value that a record cannot hold needs an answer first. The exit code is the
 | `web/move-projects` | Reports the plan and each thing that stops it |
 | `web/move-projects --only <group or note> --write` | Moves one part |
 | `web/move-projects --write` | Moves the rest |
-| `web/move-projects --back --write` | Writes the records into the headers again and deletes these records. `--only` works too |
+| `web/move-projects --back --write` | Returns the selected records to the notes. `--only` works too |
 
 1. A note with an uncommitted change, a next step that waits for the Mac or a missing answer stops the whole run before the first write.
 2. The app stores a checked copy of its database.
@@ -568,8 +568,13 @@ Each value that a record cannot hold needs an answer first. The exit code is the
 4. Each header gets `record: <ID>` and loses `status`, `priority`, `next`, `due` and `summary`.
 5. Commit the notes and run `web/push-snapshots`. Until then the pages show a moved project twice.
 
-A run that stopped can run again. After the way back, the state `idea` is `later`, and a goal is only in the history of the app.
-Two runs plan the same IDs. The text of a note and its other fields stay where they are.
+A run that stopped can run again. Two runs plan the same IDs. The text of a note and its other fields stay where they are. After the way back, the state `idea` is `later`.
+
+**Returning to notes.** Preview with `web/move-projects --back`. A renamed record, record text or fields outside the five above stop the return. This includes goals, repository paths and links. Keep those projects in the app and select the others with `--only`.
+
+The command saves each revision and its fields in a user-only file under `~/Library/Application Support/Sjel/Project moves`. It deletes the matching revision in the app and checks that the record is gone. Only then does it replace the record ID with the fields in the note. It removes the recovery file after reading the fields back.
+
+After an interruption, check the notes and the app. Commit any local edits first. Repeat the command on the same Mac with the same server and note paths. A record still in the app takes precedence over its recovery file. Keep the files until the return finishes. If both copies are missing, use the app backup.
 
 ### Next steps
 

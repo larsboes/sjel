@@ -634,6 +634,7 @@ class ProjectMoveTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        self.move.RECOVERY = self.folder / "recovery"
         self.setting = self.folder / "folders"
         self.setting.write_text(f"Work = {self.folder}\n")
         self.boat, self.shed = (self.folder / f"{n}.md" for n in ("Boat", "Shed"))
@@ -671,8 +672,9 @@ class ProjectMoveTests(unittest.TestCase):
         if path == "/api/projects/next":
             return {"steps": self.steps}
         if method == "DELETE":
-            self.assertEqual(body, {"revision": "r"})
-            del self.records[path.rsplit("/", 1)[-1]]
+            key = path.rsplit("/", 1)[-1]
+            self.assertEqual(body, {"revision": self.records[key]["revision"]})
+            del self.records[key]
         elif path == "/api/records/projects" and body:
             fields = body["values"]
             self.records[body["id"]] = body | {"fields": fields, "revision": "r"}
@@ -711,6 +713,88 @@ class ProjectMoveTests(unittest.TestCase):
         self.assertEqual(self.boat.read_text(), self.BOAT)
         self.assertEqual(len(self.records), 1)
         self.assertEqual(self.run_main("--only", "Wo", "--write")[0], 2)
+
+    def test_a_conflict_keeps_the_link_and_retry_uses_the_new_revision(self):
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.commit()
+        before = self.boat.read_text()
+        boat = self.records[self.move.id_of("Work/Boat")]
+
+        def conflict(url, path, body=None, method=None):
+            if method == "DELETE":
+                boat["fields"]["next"] = "Sail"
+                boat["revision"] = "newer"
+                raise self.move.Failed("409")
+            return self.call(url, path, body, method)
+
+        with mock.patch.object(self.move, "call", conflict):
+            self.assertEqual(self.run_main("--back", "--write")[0], 2)
+        self.assertEqual(self.boat.read_text(), before)
+        self.assertEqual(self.run_main("--back", "--write")[0], 0)
+        self.assertIn("next: Sail", self.boat.read_text())
+        self.assertEqual(self.records, {})
+
+    def test_a_lost_delete_answer_is_recoverable_without_overwriting_edits(self):
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.commit()
+        before = self.boat.read_text()
+        args = ("--only", "Work/Boat", "--back", "--write")
+
+        def lose_answer(url, path, body=None, method=None):
+            result = self.call(url, path, body, method)
+            if method == "DELETE":
+                raise self.move.Failed("Lost reply")
+            return result
+
+        with mock.patch.object(self.move, "call", lose_answer):
+            self.assertEqual(self.run_main(*args)[0], 2)
+        self.assertEqual(self.boat.read_text(), before)
+        self.assertEqual(len(self.records), 1)
+        [file] = self.move.RECOVERY.iterdir()
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+        with mock.patch.object(
+            self.move, "choose_url", return_value="http://localhost:2"
+        ):
+            self.assertEqual(self.run_main(*args)[0], 2)
+        self.boat.write_text(before + "Edited\n")
+        self.assertEqual(self.run_main(*args)[0], 1)
+        self.assertEqual(self.boat.read_text(), before + "Edited\n")
+        self.commit()
+        self.assertEqual(self.run_main(*args)[0], 0)
+        self.assertIn("Paint: blue", self.boat.read_text())
+        self.assertNotIn("record:", self.boat.read_text())
+        self.assertTrue(self.boat.read_text().endswith("Edited\n"))
+        self.assertEqual(len(self.records), 1)
+        self.assertEqual(list(self.move.RECOVERY.iterdir()), [])
+
+    def test_a_return_can_resume_between_deletion_and_the_header_write(self):
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.commit()
+        before = self.boat.read_bytes()
+        with mock.patch.object(
+            self.move, "set_headers", side_effect=OSError("interrupted")
+        ):
+            self.assertEqual(self.run_main("--back", "--write")[0], 2)
+        self.assertEqual(self.records, {})
+        self.assertEqual(self.boat.read_bytes(), before)
+        self.assertEqual(self.run_main("--back", "--write")[0], 0)
+        self.assertIn("Paint: blue", self.boat.read_text())
+        self.assertEqual(self.shed.read_text(), self.SHED)
+        self.assertEqual(list(self.move.RECOVERY.iterdir()), [])
+
+    def test_a_record_only_field_stops_the_whole_return_before_writes(self):
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.commit()
+        self.writes.clear()
+        before = [f.read_bytes() for f in (self.boat, self.shed)]
+        shed = self.records[self.move.id_of("Work/Shed")]
+        shed["fields"].update(repository="sample", links=["/projects/a"], extra=1)
+        code, message = self.run_main("--back", "--write")
+        self.assertEqual(code, 1)
+        for field in ("repository", "links", "extra"):
+            self.assertIn(field, message)
+        self.assertEqual(self.writes, [])
+        self.assertEqual([f.read_bytes() for f in (self.boat, self.shed)], before)
 
     def test_a_change_of_somebody_else_stops_the_move(self):
         self.steps = [{"note": "Work/Shed"}]
