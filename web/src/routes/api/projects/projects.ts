@@ -32,7 +32,9 @@ function tasksOf({ tasks }: All, names: string[], now: number): Map<string, Task
 		const owner = repository(project, names) ?? project;
 		// The page says `Today`. The copy is read on another day too, so it needs the date.
 		const task = { title, url: href, due: isDate(due) ? due : due && today, doing };
-		found.set(owner, [...(found.get(owner) ?? []), task]);
+		const list = found.get(owner);
+		if (list) list.push(task);
+		else found.set(owner, [task]);
 	}
 	return found;
 }
@@ -44,16 +46,16 @@ export function findingsOf({ stack }: All): Map<string, Finding[]> {
 		for (const raw of technology.findings) {
 			const list = found.get(placeOf(raw)) ?? new Map<string, Finding>();
 			found.set(placeOf(raw), list);
-			list.set(JSON.stringify([raw.package, raw.version, raw.vuln]), finding(raw));
+			list.set(`${raw.package}\0${raw.version}\0${raw.vuln}`, finding(raw));
 		}
 	return new Map([...found].map(([name, list]) => [name, [...list.values()].sort(worstFirst)]));
 }
 
 /** What the Security page shows beside the projects. */
-function decisionsOf({ decisions }: All) {
-	if (!decisions) return null;
-	const { items, fixes, waiting, automatic, reported, urgent, gap } = security(decisions);
-	return { headline: decisions.headline, gap, urgent, decisions: items, fixes, waiting, automatic, reported };
+function decisionsOf(headline: string | undefined, sec: ReturnType<typeof security> | null) {
+	if (!sec) return null;
+	const { items, fixes, waiting, automatic, reported, urgent, gap } = sec;
+	return { headline: headline ?? '', gap, urgent, decisions: items, fixes, waiting, automatic, reported };
 }
 
 /** Null for `updates`, `findings` and `tasks` means that nobody knows them. It is never an empty list. */
@@ -62,8 +64,9 @@ export function projectsCopy(all: All, now: number) {
 	const names = rows.map(({ name }) => name);
 	const tasks = tasksOf(all, names, now);
 	const findings = findingsOf(all);
-	const measured = all.decisions?.projects ? new Map(security(all.decisions).projects.map((project) => [project.name, project])) : null;
-	const automatic = ['automatic', 'upstream', 'report'].map(routeLabel);
+	const sec = all.decisions ? security(all.decisions) : null;
+	const measured = sec && all.decisions?.projects ? new Map(sec.projects.map((project) => [project.name, project])) : null;
+	const automatic = new Set(['automatic', 'upstream', 'report'].map(routeLabel));
 
 	const repositories = rows.map(({ name, technologies, packages, findings: count }) => {
 		const known = findings.get(name) ?? [];
@@ -73,7 +76,7 @@ export function projectsCopy(all: All, now: number) {
 			technologies,
 			packages,
 			policy: measured?.get(name)?.policy ?? '',
-			updates: measured && (measured.get(name)?.updates ?? []).map((update) => ({ ...update, needs_you: !automatic.includes(update.route) })),
+			updates: measured && (measured.get(name)?.updates ?? []).map((update) => ({ ...update, needs_you: !automatic.has(update.route) })),
 			// The scan is joined with a project through its technologies, so without one its findings are not known.
 			findings: technologies ? { count: Math.max(count, known.length), items: known } : null,
 			tasks: all.tasks && (tasks.get(name) ?? [])
@@ -86,7 +89,7 @@ export function projectsCopy(all: All, now: number) {
 		schema: SCHEMA,
 		saved_at: now,
 		sources: sources(all, ['stack', 'stars', 'decisions', 'tasks']),
-		security: decisionsOf(all),
+		security: decisionsOf(all.decisions?.headline, sec),
 		/** On this Mac and not in a project, such as a Homebrew package. */
 		other_findings: all.stack && [...findings].filter(([place]) => !names.includes(place)).flatMap(([, list]) => list).sort(worstFirst),
 		projects: [...repositories, ...others].sort((a, b) => a.name.localeCompare(b.name, 'en'))

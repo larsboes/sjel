@@ -105,7 +105,7 @@ private struct AlbumPreview: View {
                 HStack(spacing: 5) {
                     ForEach(shots) { shot in
                         ZStack {
-                            RoundedRectangle(cornerRadius: 5).fill(.quaternary)
+                            RoundedRectangle(cornerRadius: SjelRadius.chip).fill(.quaternary)
                             if let image = shot.preview {
                                 Image(decorative: image, scale: 1).resizable().scaledToFit()
                             } else {
@@ -113,7 +113,7 @@ private struct AlbumPreview: View {
                             }
                         }
                         .frame(width: 58, height: 48)
-                        .clipShape(.rect(cornerRadius: 5))
+                        .clipShape(.rect(cornerRadius: SjelRadius.chip))
                         .accessibilityLabel(shot.kind.rawValue)
                     }
                 }.padding(.bottom, SjelSpacing.xs)

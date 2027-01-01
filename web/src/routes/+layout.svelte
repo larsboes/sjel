@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import { afterNavigate, beforeNavigate, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
 	import { arrived, connection, leave, noteAnswer } from '#lib/memory/browser.svelte.js';
@@ -92,6 +93,49 @@
 	}
 	/** A page that the browser kept whole for Back can be old, and the login can have ended. */
 	const shownAgain = (event: PageTransitionEvent) => event.persisted && void reload();
+
+	onMount(() => {
+		// Defer service worker registration past first paint so precaching never competes with initial draw.
+		const register = () => {
+			if (!('serviceWorker' in navigator)) return;
+			void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => {});
+		};
+		const idle = 'requestIdleCallback' in window
+			? window.requestIdleCallback(register, { timeout: 2000 })
+			: undefined;
+		const fallback = idle === undefined ? setTimeout(register, 1500) : undefined;
+
+		let source: EventSource | undefined;
+		let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+		const connect = () => {
+			if (document.hidden || source) return;
+			source = new EventSource('/api/events');
+			source.onmessage = () => {
+				if (typed || document.querySelector('dialog[open]')) return;
+				clearTimeout(refreshTimer);
+				refreshTimer = setTimeout(() => void refreshAll(), 250);
+			};
+			source.onerror = () => {
+				// Let the browser stop retrying after lost access; visibility/focus checks recover on return.
+				if (source?.readyState === EventSource.CLOSED) source = undefined;
+			};
+		};
+		const disconnect = () => {
+			clearTimeout(refreshTimer);
+			source?.close();
+			source = undefined;
+		};
+		const onVis = () => (document.hidden ? disconnect() : connect());
+		document.addEventListener('visibilitychange', onVis);
+		connect();
+
+		return () => {
+			if (idle !== undefined && 'cancelIdleCallback' in window) window.cancelIdleCallback(idle);
+			if (fallback !== undefined) clearTimeout(fallback);
+			document.removeEventListener('visibilitychange', onVis);
+			disconnect();
+		};
+	});
 </script>
 
 <svelte:document onvisibilitychange={visibilityChanged} oninputcapture={() => (typed = true)} onchangecapture={() => (typed = true)} />

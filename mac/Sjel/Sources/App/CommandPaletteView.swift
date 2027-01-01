@@ -247,7 +247,7 @@ struct CommandPaletteView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.chip))
             }
             .contentShape(Rectangle())
         }
@@ -363,7 +363,7 @@ struct CommandPaletteView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.chip))
                 }
             }
             .contentShape(Rectangle())

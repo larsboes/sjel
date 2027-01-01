@@ -125,6 +125,7 @@ private struct TripJournalWorkspace: View {
                     Spacer(minLength: 0)
                     Button("Refresh Trip Plans", systemImage: "arrow.clockwise") { Task { await reload() } }
                         .labelStyle(.iconOnly)
+                        .help("Refresh trip plans")
                 }
                 let matching = plans.filter { search.isEmpty || $0.title.localizedStandardContains(search) }
                 if matching.isEmpty {

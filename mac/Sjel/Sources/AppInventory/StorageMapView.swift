@@ -181,47 +181,57 @@ struct StorageTileView: View {
     private var symbol: some View { Image(systemName: tile.removal?.symbol ?? "square.grid.2x2").imageScale(.small) }
 
     /// The most that fits without cutting a word. The name counts more than the size, and the symbol moves above it in a narrow tile.
+    @ViewBuilder
     private func label(isLarge: Bool) -> some View {
-        let short = Self.twoLines(tile.name), bytes = StorageReport.format(tile.bytes)
-        func text(_ name: String?, showsSize: Bool = true, isStacked: Bool = false, font: Font = .callout) -> some View {
-            let line = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SjelSpacing.xs))
-            return VStack(alignment: .leading, spacing: 2) {
-                line {
-                    symbol
-                    if let name { Text(name) }
+        // Fast path for tiny tiles so ViewThatFits skips measuring all label candidates on every resize frame.
+        if size.width <= 60 || size.height <= 44 {
+            symbol.font(.callout.weight(.semibold))
+        } else {
+            let short = Self.twoLines(tile.name), canWrap = short != tile.name
+            let bytes = StorageReport.format(tile.bytes)
+            ViewThatFits {
+                Group {
+                    labelText(tile.name, bytes: bytes, isLarge: isLarge)
+                    if canWrap { labelText(short, bytes: bytes, isLarge: isLarge) }
+                    if canWrap { labelText(short, bytes: bytes, isLarge: isLarge, isStacked: true) }
                 }
-                .font(isLarge ? .headline : font.weight(.semibold))
-                if showsSize { Text(bytes).font(isLarge ? .title2.weight(.medium) : font).monospacedDigit() }
-            }
-            .fixedSize()
-        }
-        return ViewThatFits {
-            Group {
-                text(tile.name)
-                text(short)
-                text(short, isStacked: true)
-            }
-            Group {
-                text(tile.name, font: .footnote)
-                text(short, font: .footnote)
-                text(short, isStacked: true, font: .footnote)
-            }
-            Group {
-                text(tile.name, showsSize: false, font: .footnote)
-                text(short, showsSize: false, font: .footnote)
-            }
-            // The last one is taken when nothing fits: a shortened name where it stays readable, else the symbol.
-            if size.width > 60, size.height > 44 {
+                Group {
+                    labelText(tile.name, bytes: bytes, isLarge: isLarge, font: .footnote)
+                    if canWrap { labelText(short, bytes: bytes, isLarge: isLarge, font: .footnote) }
+                    if canWrap { labelText(short, bytes: bytes, isLarge: isLarge, isStacked: true, font: .footnote) }
+                }
+                Group {
+                    labelText(tile.name, bytes: bytes, isLarge: isLarge, showsSize: false, font: .footnote)
+                    if canWrap { labelText(short, bytes: bytes, isLarge: isLarge, showsSize: false, font: .footnote) }
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     symbol
                     Text(tile.name).lineLimit(size.height > 74 ? 2 : 1).truncationMode(.middle)
                 }
                 .font(.footnote.weight(.semibold))
-            } else {
-                text(nil, showsSize: false)
             }
         }
+    }
+
+    private func labelText(
+        _ name: String?,
+        bytes: String,
+        isLarge: Bool,
+        showsSize: Bool = true,
+        isStacked: Bool = false,
+        font: Font = .callout
+    ) -> some View {
+        let line = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SjelSpacing.xs))
+        return VStack(alignment: .leading, spacing: 2) {
+            line {
+                symbol
+                if let name { Text(name) }
+            }
+            .font(isLarge ? .headline : font.weight(.semibold))
+            if showsSize { Text(bytes).font(isLarge ? .title2.weight(.medium) : font).monospacedDigit() }
+        }
+        .fixedSize()
     }
 
     /// Breaks a name at the space or slash nearest to its middle.
@@ -306,7 +316,7 @@ private struct StorageSwatch: View {
             .font(.caption2.weight(.bold))
             .foregroundStyle(Color(removal.ink(scheme)))
             .frame(width: 18, height: 18)
-            .background(Color(removal.fill(scheme)), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(Color(removal.fill(scheme)), in: RoundedRectangle(cornerRadius: SjelRadius.chip, style: .continuous))
             .accessibilityHidden(true)
     }
 }

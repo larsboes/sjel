@@ -31,7 +31,7 @@
 <div class={['about', data.picture && !narrow && 'pictured']}>
 {#if data.picture}
 	<figure class={{ product: item.pictureSource }}>
-		<img src={data.picture} alt="" />
+		<img src={data.picture} alt="" decoding="async" />
 		{#if item.pictureSource}<figcaption>Picture from <a href={item.pictureSource} rel="noreferrer">{new URL(item.pictureSource).hostname.replace(/^www\./, '')}</a></figcaption>{/if}
 	</figure>
 {/if}

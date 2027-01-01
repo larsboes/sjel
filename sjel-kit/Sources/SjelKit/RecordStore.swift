@@ -179,20 +179,46 @@ public actor RecordStore {
     private struct Copy: Codable {
         var state: String?
         let schema: Int
-        let editable: Bool
-        let records: [SharedRecord]
+        var cursor: Int?
+        var editable: Bool
+        var records: [SharedRecord]
         /// Only the tasks have it, and a web app from before 2027 does not send it.
-        let similar: [String: [String]]?
+        var similar: [String: [String]]?
 
-        enum CodingKeys: String, CodingKey { case state, schema, editable, records, similar }
+        enum CodingKeys: String, CodingKey { case state, schema, cursor, editable, records, similar }
 
         init(from decoder: any Decoder) throws {
             let box = try decoder.container(keyedBy: CodingKeys.self)
             schema = try box.decode(Int.self, forKey: .schema)
             guard schema <= RecordStore.format else { throw Failure.newerFormat }
             state = try box.decodeIfPresent(String.self, forKey: .state)
+            cursor = try box.decodeIfPresent(Int.self, forKey: .cursor)
             editable = try box.decode(Bool.self, forKey: .editable)
             records = try box.decode([SharedRecord].self, forKey: .records)
+            similar = try box.decodeIfPresent([String: [String]].self, forKey: .similar)
+        }
+    }
+
+    private struct DeltaCopy: Decodable {
+        let schema: Int
+        let delta: Bool?
+        let cursor: Int?
+        let editable: Bool
+        let changed: [SharedRecord]?
+        let deleted: [String]?
+        let similar: [String: [String]]?
+
+        enum CodingKeys: String, CodingKey { case schema, delta, cursor, editable, changed, deleted, similar }
+
+        init(from decoder: any Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            schema = try box.decode(Int.self, forKey: .schema)
+            guard schema <= RecordStore.format else { throw Failure.newerFormat }
+            delta = try box.decodeIfPresent(Bool.self, forKey: .delta)
+            cursor = try box.decodeIfPresent(Int.self, forKey: .cursor)
+            editable = try box.decode(Bool.self, forKey: .editable)
+            changed = try box.decodeIfPresent([SharedRecord].self, forKey: .changed)
+            deleted = try box.decodeIfPresent([String].self, forKey: .deleted)
             similar = try box.decodeIfPresent([String: [String]].self, forKey: .similar)
         }
     }
@@ -479,6 +505,52 @@ public actor RecordStore {
     private func address(_ path: String) -> URL { server.appending(path: "api/records/\(path)") }
 
     private func load(_ kind: RecordKind) async throws {
+        if var existing = copy(kind), let cursor = existing.cursor {
+            var deltaRequest = URLRequest(url: address(kind.rawValue).appending(queryItems: [URLQueryItem(name: "since", value: String(cursor))]))
+            if let state = existing.state { deltaRequest.setValue(state, forHTTPHeaderField: "If-None-Match") }
+            let (data, status, state) = try await answer(deltaRequest)
+            if status == 304 { return }
+            if status == 200 {
+                let delta: DeltaCopy
+                do {
+                    delta = try JSONDecoder().decode(DeltaCopy.self, from: data)
+                } catch Failure.newerFormat {
+                    throw Failure.newerFormat
+                } catch {
+                    throw Failure.unreachable
+                }
+                if delta.delta == true, let cursor = delta.cursor, let changed = delta.changed, let deleted = delta.deleted {
+                    if !changed.isEmpty || !deleted.isEmpty {
+                        let removed = Set(deleted)
+                        let updated = Dictionary(uniqueKeysWithValues: changed.map { ($0.id, $0) })
+                        var merged = existing.records.filter { !removed.contains($0.id) && updated[$0.id] == nil }
+                        merged.append(contentsOf: changed)
+                        existing.records = merged
+                    }
+                    existing.cursor = cursor
+                    existing.editable = delta.editable
+                    if let similar = delta.similar { existing.similar = similar }
+                    existing.state = state
+                    try write(existing, to: kind.rawValue)
+                    copies[kind] = existing
+                    return
+                }
+                // Older servers ignore `?since=` and return the full copy.
+                var full: Copy
+                do {
+                    full = try JSONDecoder().decode(Copy.self, from: data)
+                } catch Failure.newerFormat {
+                    throw Failure.newerFormat
+                } catch {
+                    throw Failure.unreachable
+                }
+                full.state = state
+                try write(full, to: kind.rawValue)
+                copies[kind] = full
+                return
+            }
+            if status != 410 { throw Failure.unreachable }
+        }
         var request = URLRequest(url: address(kind.rawValue))
         if let state = copy(kind)?.state { request.setValue(state, forHTTPHeaderField: "If-None-Match") }
         let (data, status, state) = try await answer(request)

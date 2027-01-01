@@ -161,6 +161,7 @@
 html {
 	/* A focused link stays above the navigation at the bottom of the phone. */
 	scroll-padding-block: 1rem calc(var(--bar) + 1rem);
+	scrollbar-gutter: stable;
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 }
@@ -248,7 +249,11 @@ textarea {
 	color: inherit;
 	letter-spacing: inherit;
 }
-button {
+button,
+a,
+summary,
+.chip,
+.segments > :is(a, label) {
 	touch-action: manipulation;
 }
 :focus-visible {
@@ -822,7 +827,9 @@ dialog.sheet::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	* {
+	*,
+	*::before,
+	*::after {
 		animation: none !important;
 		transition: none !important;
 	}

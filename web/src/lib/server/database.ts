@@ -16,6 +16,9 @@ export function openDatabase(file: string): Database {
 	db.run('pragma synchronous = full');
 	db.run('pragma foreign_keys = on');
 	db.run('pragma busy_timeout = 5000');
+	db.run('pragma cache_size = -16000');
+	db.run('pragma mmap_size = 268435456');
+	db.run('pragma temp_store = memory');
 	return db;
 }
 

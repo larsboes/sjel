@@ -252,6 +252,8 @@ public enum SjelRadius {
     public static let tile: CGFloat = 22
     /// A shape inside a card.
     public static let inset: CGFloat = 10
+    /// A small badge, key cap, or version chip.
+    public static let chip: CGFloat = 5
 }
 
 /// The three shared motion curves for Sjel.

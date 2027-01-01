@@ -33,7 +33,9 @@ struct FinanceView: View {
             .id(tab)
             // The page draws to the measured width. Without a fixed minimum, a wide drawing would widen the window.
             .frame(minWidth: 480, maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { ($0.size.width / 16).rounded(.down) * 16 } action: { next in
+                if next != width { width = next }
+            }
             .safeAreaBar(edge: .top, spacing: 0) { picker }
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 if let notice = editor.notice { FinanceNoticeBar(notice: notice, editor: editor) }

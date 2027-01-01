@@ -176,7 +176,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			if (kind === 'place') {
 				const city = asText(f.city),
 					country = asText(f.country);
-				const area = city && add('city', JSON.stringify([country, city]).toLowerCase(), city, country);
+				const area = city && add('city', `${country}\0${city}`.toLowerCase(), city, country);
 				if (area) link(id, area, 'city', 'In city');
 				if (country)
 					link(area || id, add('country', country.toLowerCase(), country, 'Saved places'), 'country', 'In country');

@@ -95,7 +95,7 @@ struct MacMapPage: View {
             HStack(spacing: SjelSpacing.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(SjelText.secondary).accessibilityHidden(true)
                 TextField("Search the map", text: $search).textFieldStyle(.plain).onChange(of: search) { reset() }.accessibilityIdentifier("sjel.map.search")
-                if !search.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(SjelText.secondary) }
+                if !search.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(SjelText.secondary).help("Clear search") }
                 Picker("Year", selection: $year) {
                     Text("All years").tag(Int?.none)
                     ForEach(copy.years, id: \.self) { Text(String($0)).tag(Optional($0)) }
@@ -189,8 +189,8 @@ struct MacMapPage: View {
                     Text(node.subtitle).font(.callout).foregroundStyle(SjelText.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                if path.count > 1 { Button("Previous Record", systemImage: "chevron.backward") { path.removeLast(); position = .automatic }.labelStyle(.iconOnly).buttonStyle(.borderless) }
-                Button("Close", systemImage: "xmark", action: reset).labelStyle(.iconOnly).buttonStyle(.borderless)
+                if path.count > 1 { Button("Previous Record", systemImage: "chevron.backward") { path.removeLast(); position = .automatic }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Previous record") }
+                Button("Close", systemImage: "xmark", action: reset).labelStyle(.iconOnly).buttonStyle(.borderless).help("Close")
             }
             HStack(spacing: SjelSpacing.s) {
                 if let url = page(of: node) { Button("Open") { openURL(url) }.buttonStyle(.glassProminent) }

@@ -20,6 +20,7 @@ export default defineConfig({
 				serverOptions: { maxRequestBodySize: MAX_IMPORT_BYTES }
 			}),
 			version: { name: commit() },
+			serviceWorker: { register: false },
 			csp: {
 				mode: 'nonce',
 				directives: {

@@ -56,7 +56,7 @@
 	<article class="panel block">
 		<p class="muted small">{counted(left.length, 'wish', 'wishes')} left</p>
 		<h2><a href="/gear/{encodeURIComponent(item.id)}">{item.name}</a></h2>
-		{#if data.pictures[item.id]}<img src={data.pictures[item.id]} alt="" />{/if}
+		{#if data.pictures[item.id]}<img src={data.pictures[item.id]} alt="" decoding="async" />{/if}
 		<p class="tags">
 			<span class="tag">{title(item.kind)}</span>
 			{#each item.wish.plans as plan (plan)}<span class="tag">{plan}</span>{/each}

@@ -175,14 +175,14 @@ struct StarMapView: View {
         let visible = CGRect(origin: .zero, size: viewport.size).insetBy(dx: -40, dy: -40)
         let detail = min(viewport.zoom.squareRoot(), 2.2)
 
-        // One soft area behind each group, like land on a map.
+        // Two soft concentric discs give a map-like area tint without a full-canvas Gaussian blur pass per frame.
         context.drawLayer { land in
-            land.opacity = 0.2
-            land.addFilter(.blur(radius: 7 * detail))
             for (index, group) in map.groups.enumerated() {
                 let tint = Self.landTints[index % Self.landTints.count]
                 for member in group.members where visible.contains(points[member]) {
-                    land.fill(Self.circle(points[member], radius: 14 * detail), with: .color(tint))
+                    let point = points[member]
+                    land.fill(Self.circle(point, radius: 21 * detail), with: .color(tint.opacity(0.06)))
+                    land.fill(Self.circle(point, radius: 14 * detail), with: .color(tint.opacity(0.12)))
                 }
             }
         }
@@ -248,9 +248,10 @@ struct StarMapView: View {
                 context.fill(bg, with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.9)))
                 context.draw(resolved, in: frame)
             } else {
-                var halo = context
-                halo.addFilter(.shadow(color: Color(nsColor: .windowBackgroundColor), radius: 2))
-                halo.draw(resolved, in: frame)
+                // Translucent backing avoids a per-label GPU shadow filter on every pan, zoom, and resize frame.
+                let bg = Path(roundedRect: frame.insetBy(dx: -3, dy: -1), cornerRadius: 4, style: .continuous)
+                context.fill(bg, with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.78)))
+                context.draw(resolved, in: frame)
             }
             return true
         }

@@ -152,7 +152,7 @@
 {#if pin}
 	<Sheet title={pin.name} onclose={() => (shownPin = '')}>
 		<div class="detail">
-			{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} />{/if}
+			{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} loading="lazy" decoding="async" />{/if}
 			{#if pin.line}<p>{pin.line}</p>{/if}
 			{#if pin.why && pin.why !== pin.name}<p class="muted">{pin.why}</p>{/if}
 			<p class="buttons">

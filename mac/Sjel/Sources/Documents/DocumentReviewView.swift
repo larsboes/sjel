@@ -167,6 +167,7 @@ struct DocumentReviewView: View {
                 Button("Previous", systemImage: "chevron.left") { position -= 1 }.disabled(position <= 1)
                     .labelStyle(.iconOnly)
                     .accessibilityLabel("Previous page")
+                    .help("Previous page")
                 Picker("Page", selection: $position) {
                     ForEach(packet.pages) { page in Text("\(page.id) of \(packet.pages.count)").tag(page.id) }
                 }
@@ -174,6 +175,7 @@ struct DocumentReviewView: View {
                 Button("Next", systemImage: "chevron.right") { position += 1 }.disabled(!hasNext)
                     .labelStyle(.iconOnly)
                     .accessibilityLabel("Next page")
+                    .help("Next page")
                 Spacer()
                 if !suggestions.isEmpty {
                     Menu("Suggested Cuts (\(suggestions.count))") {

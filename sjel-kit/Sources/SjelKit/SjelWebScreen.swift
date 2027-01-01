@@ -134,8 +134,11 @@ private struct SjelWebPage: View {
                 }
                 #endif
             }
+            #if os(iOS)
             // The page has no sky of its own here, so the background of the app shows behind it and behind the bars.
+            // On macOS, GlassWindow already draws the window backdrop.
             .sjelBackdrop(hour: Calendar.current.component(.hour, from: .now))
+            #endif
             .accessibilityIdentifier("sjel.web")
     }
 

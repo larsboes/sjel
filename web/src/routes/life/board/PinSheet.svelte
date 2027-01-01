@@ -28,7 +28,7 @@
 
 <Sheet title={pin.picture ? 'Picture' : pin.url ? 'Link' : 'Line'} {onclose}>
 	<form onsubmit={(event) => { event.preventDefault(); save({ why, line, area }); }}>
-		{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} />{/if}
+		{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} loading="lazy" decoding="async" />{/if}
 		{#if pin.url}<p><a href={pin.url} target="_blank" rel="noreferrer">Open {URL.parse(pin.url)?.hostname}</a></p>{/if}
 		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={line}></textarea></div>{/if}
 		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={why} /></div>

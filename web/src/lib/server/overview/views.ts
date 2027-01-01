@@ -309,10 +309,7 @@ export const technologyRows = (stack: Stack): Technology[] =>
 	}));
 export const technologies = (stack: Stack, search: string, verdict: string) => technologyList(technologyRows(stack), search, verdict);
 
-export function technology(stack: Stack, name: string) {
-	const t = stack.technologies.find((x) => x.name === name);
-	if (!t) return null;
-	const known = new Set(stack.technologies.map((x) => x.name));
+export function technologyEntry(t: Stack['technologies'][number], known: ReadonlySet<string>) {
 	const link = (r: { name: string; inferred: boolean }) => ({ ...r, known: known.has(r.name) });
 	return {
 		name: t.name,
@@ -348,6 +345,12 @@ export function technology(stack: Stack, name: string) {
 			urgent: f.urgent
 		}))
 	};
+}
+
+export function technology(stack: Stack, name: string) {
+	const t = stack.technologies.find((x) => x.name === name);
+	if (!t) return null;
+	return technologyEntry(t, new Set(stack.technologies.map((x) => x.name)));
 }
 
 /** The versions in a scanner text such as `vers:generic/>=3.11.18;vers:generic/>=3.12.16` or `1.0.1`. */
@@ -508,7 +511,8 @@ export function packageDetail(all: All & { machine: MachineSnapshot | null }, id
 	const p = all.stars?.packages.find((x) => x.id === id);
 	if (!p) return null;
 	const technology = p.technology ? all.stack?.technologies.find((t) => t.name === p.technology) : undefined;
-	const installs = new Map(versionGroups(p.uses).flatMap((g) => g.places.map((at) => [`${at}\n${g.version}`, g.version])));
+	const groups = versionGroups(p.uses);
+	const installs = new Set(groups.flatMap((g) => g.places.map((at) => `${at}\n${g.version}`)));
 	// A finding names its package without the ecosystem. The place and the version together identify it.
 	const findings = (technology ? technology.findings : [])
 		.map((f) => ({ ...f, at: f.project || f.target }))
@@ -524,10 +528,16 @@ export function packageDetail(all: All & { machine: MachineSnapshot | null }, id
 		}))
 		.sort((a, b) => Number(b.urgent) - Number(a.urgent) || severityRank(a.severity) - severityRank(b.severity));
 	const users = new Set(p.uses.map((u) => u.by));
-	const twins = all.stars!.packages.filter((x) => x.name === p.name);
+	const twinCounts = new Map<string, number>();
+	for (const candidate of all.stars!.packages) {
+		if (candidate.name !== p.name) continue;
+		for (const by of new Set(candidate.uses.map((u) => u.by))) {
+			twinCounts.set(by, (twinCounts.get(by) ?? 0) + 1);
+		}
+	}
 	const updates = (all.decisions?.projects ?? [])
 		// Two ecosystems can use one name in the same project. Then the scan does not say which one it means.
-		.filter((project) => users.has(project.name) && twins.filter((x) => x.uses.some((u) => u.by === project.name)).length === 1)
+		.filter((project) => users.has(project.name) && twinCounts.get(project.name) === 1)
 		.flatMap((project) =>
 			project.updates
 				.filter((u) => u.package === p.name)
@@ -555,7 +565,7 @@ export function packageDetail(all: All & { machine: MachineSnapshot | null }, id
 			: null,
 		/** Homebrew lists only what somebody installed by name. */
 		byName: homebrew,
-		versions: versionGroups(p.uses),
+		versions: groups,
 		projects: [...users].filter((at) => at !== THIS_MAC && at !== 'Homebrew').length,
 		findings,
 		/** All of them. More than `findings` when the scan does not name the place. */

@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
+import { notifyChange } from '../events.js';
 import { decisions } from '../explore/changes.js';
 import { readingTitle } from '#lib/reading.js';
 import { asText, linkTarget, webAddress, type Fields } from '../gear/items.js';
@@ -160,6 +161,7 @@ function write(db: Database, change: { kind: RecordKind; login: string; batch: s
 	db.query(
 		`insert into record_changes (batch, kind, record_id, changed_at, login, before, revision_after) values (?, ?, ?, ?, ?, ?, ?)`
 	).run(batch, kind, id, new Date().toISOString(), login, before && JSON.stringify(before), after?.hash ?? null);
+	notifyChange('records', kind);
 }
 
 /** The app edits a kind only after the vault has given it away. */
