@@ -116,7 +116,7 @@ a moved file then opens it in Drive, on the Mac and the phone.
 3. It changes the links in all notes of the vault and of `link_folders`, and keeps each changed note as it was in `documents-before/` of the state directory.
 4. It moves the originals to the Trash as one folder, with their old paths, and removes empty folders.
 
-- **What stays:** pictures that a note shows, files on a canvas, notes, bases and what `--skip` names.
+- **What stays:** pictures that a note shows, tables and pages that a block in a note uses (`data: ./2031.csv`), files on a canvas, notes, bases and what `--skip` names.
 - **A link to a page** opens the whole file, and the page stays as words, because a Drive link cannot name a page of a PDF.
 - **A link by name only** stops the run when several files have that name. Give it the full path first.
 - **Settings** in `~/.config/sjel/drive-publish.json`: `documents_folder_id` is the folder below **Computers** in Drive. `link_folders` are other folders with notes.

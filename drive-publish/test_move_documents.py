@@ -179,6 +179,19 @@ class MoveDocuments(unittest.TestCase):
             self.run_it("--write")
         self.assertEqual(self.trashed, [])
 
+    def test_keeps_a_table_that_a_block_in_a_note_uses(self) -> None:
+        self.write("Areas/Home/Costs/2031.csv", "month,cost")
+        self.write("Areas/Home/Assets/tool.html", "<p>")
+        self.write(
+            "Areas/Home/Costs.md",
+            "> ```chart\n> data: ./Costs/2031.csv\n> ```\n\n"
+            "```page\nfile: Areas/Home/Assets/tool.html\n```\n",
+        )
+        _, text = self.run_it()
+        self.assertIn("2031.csv: the note Costs uses it", text)
+        self.assertIn("tool.html: the note Costs uses it", text)
+        self.assertIn("2 documents go to", text)
+
     def test_skips_what_a_pattern_names_and_what_a_canvas_shows(self) -> None:
         self.write("Board.canvas", json.dumps({"nodes": [{"file": LEASE}]}))
         _, text = self.run_it("--skip=*/Undated/*")

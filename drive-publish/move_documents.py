@@ -48,6 +48,8 @@ LINK = re.compile(
     r"(?P<wiki_embed>!?)\[\[(?P<wiki>[^\]|#\n]+?)(?P<wiki_part>#[^\]|\n]*)?(?:\\?\|(?P<alias>[^\]\n]*))?\]\]"
     r"|(?P<embed>!?)\[(?P<label>[^\]\n]*)\]\((?:<(?P<angle>[^>\n]+)>|(?P<plain>(?:[^()\s]|\([^()\s]*\))+))\)"
 )
+# A block in a note runs or draws this file, such as a chart from a table.
+BLOCK_FILE = re.compile(r"^[>\s]*(?:file|data|src):[ \t]+(.+?)[ \t]*$", re.M)
 OBSIDIAN = "obsidian://open?"
 
 
@@ -211,6 +213,10 @@ def make_plan(vault: Path, folder: str, notes: list[Path], skip: list[str]) -> P
                 ):
                     shown[name] = f"the canvas {note.name} shows it"
             continue
+        for match in BLOCK_FILE.finditer(text, header_end(text)):
+            path = links.document(match[1].strip("\"'[]"), note)
+            if path:
+                shown[path] = f"the note {note.stem} uses it"
         for match in LINK.finditer(text):
             path, _, _, embed = links.of(match, note)
             if path:
