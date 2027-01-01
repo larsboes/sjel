@@ -29,7 +29,11 @@
 
 	/** A short list is open. A long one shows its numbers first. */
 	const few = $derived(relations.reduce((sum, g) => sum + g.items.length, 0) <= 8);
-	const through = $derived(at ? stories.filter((f) => f.steps.some((s) => index.inside(at.id).has(s.at))) : []);
+	const through = $derived.by(() => {
+		if (!at) return [];
+		const inside = index.inside(at.id);
+		return stories.filter((f) => f.steps.some((s) => inside.has(s.at)));
+	});
 </script>
 
 {#snippet relation({ entity, label, verb }: RelationGroup['items'][number])}

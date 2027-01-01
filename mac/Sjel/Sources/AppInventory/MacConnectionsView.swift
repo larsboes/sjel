@@ -16,6 +16,7 @@ struct MacConnectionsView: View {
     /// The search that was answered with a click.
     @State private var answered = ""
     @State private var webFailed = false
+    @State private var isWide = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: SjelSpacing.m) {
@@ -28,7 +29,7 @@ struct MacConnectionsView: View {
                         if let route = map.node(id)?.route { open(route) }
                     } failed: { webFailed = true }
                     .frame(height: 680)
-                    .clipShape(.rect(cornerRadius: 16))
+                    .clipShape(.rect(cornerRadius: SjelRadius.card))
                 } else if let middle = chosen.flatMap(map.node) ?? map.mostLinkedProject {
                     connections(map, middle)
                 } else {
@@ -44,16 +45,21 @@ struct MacConnectionsView: View {
 
     private func connections(_ map: HomelabMap, _ middle: HomelabMap.Node) -> some View {
         let groups = map.neighbours(of: middle.id)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: SjelSpacing.l) {
-                canvas(middle, groups).frame(minWidth: 460)
-                VStack(alignment: .leading, spacing: SjelSpacing.m) { HomelabMapGroups(groups, move: move) }.frame(width: 300)
-            }
-            VStack(alignment: .leading, spacing: SjelSpacing.m) {
-                canvas(middle, groups)
-                HomelabMapGroups(groups, move: move)
+        return Group {
+            if isWide {
+                HStack(alignment: .top, spacing: SjelSpacing.l) {
+                    canvas(middle, groups).frame(minWidth: 460)
+                    VStack(alignment: .leading, spacing: SjelSpacing.m) { HomelabMapGroups(groups, move: move) }.frame(width: 300)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: SjelSpacing.m) {
+                    canvas(middle, groups)
+                    HomelabMapGroups(groups, move: move)
+                }
             }
         }
+        // Build one map canvas instead of measuring two copies inside ViewThatFits during resize.
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 460 + 300 + SjelSpacing.l } action: { isWide = $0 }
     }
 
     private func canvas(_ middle: HomelabMap.Node, _ groups: [HomelabMap.NeighbourGroup]) -> some View {

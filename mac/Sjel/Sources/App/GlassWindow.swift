@@ -42,13 +42,13 @@ private struct WindowTint: View {
         if strength > 0, mode != .off {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let components = Calendar.current.dateComponents([.hour, .minute], from: context.date)
-                let solar = SjelBackdrop.solarHours(for: context.date)
-                SjelBackdropView(
+                let solar = mode == .solar ? SjelBackdrop.solarHours(for: context.date) : nil
+                WindowTintGradient(
                     hour: components.hour ?? 12,
                     minute: components.minute ?? 0,
                     mode: mode,
-                    sunriseHour: solar.sunrise,
-                    sunsetHour: solar.sunset
+                    sunriseHour: solar?.sunrise ?? 5,
+                    sunsetHour: solar?.sunset ?? 17
                 )
                 .opacity(strength)
             }
@@ -58,13 +58,44 @@ private struct WindowTint: View {
     }
 }
 
-/// The desktop, blurred. SwiftUI materials turn flat grey when the window is inactive. This one stays glass.
+/// Lightweight 3-stop gradient derived from `SjelBackdrop` so dragging or resizing the window avoids full-window mesh tessellation.
+private struct WindowTintGradient: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.systemPrefersReducedResourceUsage) private var reducedResources
+    let hour: Int
+    let minute: Int
+    let mode: SjelBackdropMode
+    let sunriseHour: Double
+    let sunsetHour: Double
+
+    var body: some View {
+        if mode != .off, !reduceTransparency, contrast != .increased, !reducedResources {
+            let colors = SjelBackdrop.interpolatedColors(
+                scheme,
+                hour: hour,
+                minute: minute,
+                sunriseHour: mode == .solar ? sunriseHour : 5,
+                sunsetHour: mode == .solar ? sunsetHour : 17
+            )
+            LinearGradient(
+                colors: [Color(colors[0]), Color(colors[4]), Color(colors[8])],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+        }
+    }
+}
+
+/// The desktop, blurred. Follows the window's active state so unfocused windows stop re-blurring behind them.
 private struct DesktopBlur: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .hudWindow
         view.blendingMode = .behindWindow
-        view.state = .active
+        view.state = .followsWindowActiveState
         return view
     }
 

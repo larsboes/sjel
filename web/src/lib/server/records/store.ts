@@ -25,3 +25,34 @@ export function stateOf(db: Database, kind: RecordKind, more: unknown = null): s
 	const rows = db.query<{ id: string; hash: string }, []>(`select id, hash from ${kind} order by id`).all();
 	return `"${hashOf([FORMAT, canEdit(db, kind), rows, more]).slice(0, 32)}"`;
 }
+
+/** Latest monotonic change ID in `record_changes` for incremental `?since=` sync. */
+export function changeCursor(db: Database): number {
+	return db.query<{ id: number | null }, []>('select max(id) as id from record_changes').get()?.id ?? 0;
+}
+
+/** Incremental delta of records changed or deleted since `since`. Returns null when `since` is ahead of history or the vault still owns `kind`. */
+export function changesSince(
+	db: Database,
+	kind: RecordKind,
+	since: number
+): { cursor: number; changed: SharedRecord[]; deleted: string[] } | null {
+	if (!canEdit(db, kind)) return null;
+	const cursor = changeCursor(db);
+	if (since > cursor) return null;
+	if (since === cursor) return { cursor, changed: [], deleted: [] };
+	const ids = db
+		.query<{ record_id: string }, [string, number]>(
+			'select distinct record_id from record_changes where kind = ? and id > ? order by record_id'
+		)
+		.all(kind, since)
+		.map((r) => r.record_id);
+	if (!ids.length) return { cursor, changed: [], deleted: [] };
+	const rows = db
+		.query<Row, [string]>(`select id, name, hash, fields, text from ${kind} where id in (select value from json_each(?))`)
+		.all(JSON.stringify(ids))
+		.map(toShared);
+	const present = new Set(rows.map((r) => r.id));
+	const deleted = ids.filter((id) => !present.has(id));
+	return { cursor, changed: rows, deleted };
+}

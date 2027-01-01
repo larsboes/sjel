@@ -932,7 +932,7 @@ private struct FlowChips: View {
                     .font(.caption.monospaced())
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.chip))
                     .textSelection(.enabled)
             }
             if labels.count > 6 {

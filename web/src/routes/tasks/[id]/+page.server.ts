@@ -1,7 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app.js';
 import { similarLinks } from '#lib/server/overview/similar.js';
-import { loadAll } from '#lib/server/overview/views.js';
 import { projectsOf } from '#lib/server/projects/all.js';
 import { readAllShared, readShared } from '#lib/server/records/store.js';
 import { taskForm } from '#lib/server/tasks.js';
@@ -11,7 +10,8 @@ export const load: PageServerLoad = ({ params }) => {
 	const { db, snapshots } = getApp();
 	const record = readShared(db, 'tasks', params.id);
 	if (!record) error(404, 'This task does not exist.');
-	const projects = projectsOf(db, loadAll(snapshots).notes?.notes ?? []);
+	const notes = snapshots.get('notes');
+	const projects = projectsOf(db, notes.state === 'ok' ? notes.data.notes : []);
 	const project = projects.find(({ name }) => name === record.fields.project);
 	return { record, form: taskForm(db, projects.filter(({ closed }) => !closed), record.fields), project: project?.href ?? null, similar: similarLinks(readAllShared(db, 'tasks'))[record.id] ?? [] };
 };

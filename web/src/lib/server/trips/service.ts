@@ -5,6 +5,7 @@
 import type { OfflineCopy } from '#lib/trips/offline.js';
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
+import { notifyChange } from '../events.js';
 import { applyOperations, ChangeError, hasBooking } from '#lib/trips/apply.js';
 import { conflictsOf, nextDetails, nextItem, nightsWithoutStay, nightText, pickCurrent, stayOf, spanOf } from '#lib/trips/insights.js';
 import { partsOf, type OwnField, type OwnKind } from '#lib/trips/custom.js';
@@ -71,7 +72,10 @@ export function tripsWithPlace(db: Database, placeId: string): TripSummary[] {
 		 where places.id = ? and value ->> 'in' = 'trips'`
 	).all(placeId);
 	const saved = new Set(linked.map((link) => link.id));
-	return listTrips(db).filter(({ id, newer }) => !newer && (saved.has(id) || current(db, id).plan.days.some((d) => d.items.some((item) => item.place_id === placeId))));
+	const trips = listTrips(db).filter(({ newer }) => !newer);
+	const unchecked = trips.filter(({ id }) => !saved.has(id)).map(({ id }) => id);
+	const plans = readTripsForExplore(db, unchecked);
+	return trips.filter(({ id }) => saved.has(id) || plans.get(id)!.plan.days.some((d) => d.items.some((item) => item.place_id === placeId)));
 }
 /** The trips that a booking can go into: with dates, open for changes, and neither an example nor cancelled. */
 export function bookingTrips(db: Database): BookingTrip[] {
@@ -266,6 +270,7 @@ function store(
 		new Date().toISOString(),
 		changeID
 	);
+	notifyChange('trips', id);
 }
 
 export type TripRevisionSummary = {
@@ -349,10 +354,12 @@ export function deleteTrip(db: Database, id: string): void {
 	if (tripRecord(db, id)) throw new RequestError(409, 'This trip came from the vault, so it cannot be deleted here.');
 	if (!db.query('select 1 from trip_plans where trip_id = ?').get(id)) throw new RequestError(404, 'There is no such trip.');
 	db.query('insert into trip_deleted (trip_id, deleted_at) values (?, ?) on conflict do nothing').run(id, new Date().toISOString());
+	notifyChange('trips', id);
 }
 export function undeleteTrip(db: Database, id: string): void {
 	const { changes } = db.query('delete from trip_deleted where trip_id = ?').run(id);
 	if (!changes) throw new RequestError(404, 'This trip is not deleted.');
+	notifyChange('trips', id);
 }
 
 /** An import names its own records. When one has the ID of a trip that was made here, it would hide that trip. */
@@ -425,6 +432,7 @@ export function changePacking(db: Database, id: string, change: PackingChange): 
 				for (const line of change.ids) remove.run(id, line);
 			}
 			const packing = readPacking(db, id);
+			notifyChange('trips', id);
 			return { packing, gear: gearFor(db, packing.flatMap((p) => p.item_id ?? [])) };
 		})
 		.immediate();

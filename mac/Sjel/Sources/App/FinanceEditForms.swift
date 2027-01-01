@@ -304,7 +304,7 @@ struct FinanceNoticeBar: View {
                 Button("Undo") { Task { await editor.undo(id) } }.disabled(editor.isWriting)
                     .accessibilityLabel("Undo: \(notice.text)").accessibilityIdentifier("sjel.finance.undo")
             }
-            Button("Close", systemImage: "xmark") { editor.dismissNotice() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+            Button("Close", systemImage: "xmark") { editor.dismissNotice() }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss notice")
         }
         .padding(.horizontal, SjelSpacing.l).padding(.vertical, SjelSpacing.s)
         .sjelCardSurface()

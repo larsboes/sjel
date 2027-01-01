@@ -169,6 +169,7 @@ struct CommuteSnapshot: Sendable, Equatable {
             let uv = SjelPaths.uv
             guard let uv else { return "uv not installed" }
             let fmt = DateFormatter()
+            fmt.locale = Locale(identifier: "en_US_POSIX")
             fmt.dateFormat = "HH:mm"
             let deadline = fmt.string(from: event.startDate)
             let args = railArguments([

@@ -321,7 +321,7 @@ public struct SjelTodayWidgetView: View {
         .padding(.vertical, 5)
         .background(
             renderingMode == .fullColor ? Color.primary.opacity(item.isLead ? 0.08 : 0.04) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            in: RoundedRectangle(cornerRadius: SjelRadius.inset, style: .continuous)
         )
 
         return Group {

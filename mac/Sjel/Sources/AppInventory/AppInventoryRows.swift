@@ -85,6 +85,7 @@ extension AppInventoryView {
     func moreMenu<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         Menu("More", systemImage: "ellipsis") { content() }
             .labelStyle(.iconOnly)
+            .help("More actions")
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(.glass)

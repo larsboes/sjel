@@ -94,10 +94,10 @@ private struct SjelSurfaceModifier: ViewModifier {
             let dark = scheme == .dark
             content
                 .background(Color(SjelBackdrop.tile(scheme, isOpen: isOpen)), in: shape)
-                // Light from above draws the edge.
+                // Light from above draws the edge; avoid a live Gaussian shadow pass per tile during drag and scroll.
                 .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.2 : 0.95), .white.opacity(dark ? 0.04 : 0.35)],
                                                            startPoint: .top, endPoint: .bottom), lineWidth: dark ? 0.75 : 1))
-                .background(shape.fill(.black.opacity(dark ? 0 : 0.001)).shadow(color: .black.opacity(dark ? 0 : 0.07), radius: 14, y: 6))
+                .overlay { if !dark { shape.strokeBorder(.black.opacity(0.06), lineWidth: 0.5) } }
         }
     }
 }
@@ -160,6 +160,7 @@ public struct SjelBackdropView: View {
                 MeshGradient(width: 3, height: 3, points: [
                     [0, 0], [0.5, 0], [1, 0], [0, 0.4], [0.6, 0.34], [1, 0.46], [0, 1], [0.5, 1], [1, 1],
                 ], colors: colors.map { Color($0) })
+                    .drawingGroup()
                     .animation(reduceMotion ? nil : .smooth(duration: 2), value: backdrop)
             }
         }
@@ -270,6 +271,7 @@ public struct SjelRhythmRibbon: View {
 public struct SjelSoundscapePulse: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.systemPrefersReducedResourceUsage) private var reducedResources
+    @Environment(\.scenePhase) private var scenePhase
     let isPlaying: Bool
     let accent: Color
 
@@ -279,7 +281,7 @@ public struct SjelSoundscapePulse: View {
     }
 
     public var body: some View {
-        let shouldAnimate = isPlaying && !reduceMotion && !reducedResources
+        let shouldAnimate = isPlaying && scenePhase == .active && !reduceMotion && !reducedResources
         TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !shouldAnimate)) { context in
             let phase = shouldAnimate ? context.date.timeIntervalSinceReferenceDate * 0.9 : 0
             Canvas { ctx, size in
@@ -755,7 +757,7 @@ public struct SjelRangePill: View {
                 .font(.caption.monospacedDigit())
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: SjelRadius.chip))
             Image(systemName: "arrow.right")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -763,7 +765,7 @@ public struct SjelRangePill: View {
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: SjelRadius.chip))
                 .foregroundStyle(accent)
         }
     }

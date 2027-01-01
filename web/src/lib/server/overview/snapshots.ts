@@ -3,6 +3,7 @@ import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:
 import { dirname, join } from 'node:path';
 import { parseJson, RequestError } from '../body.js';
 import { syncPath } from '../database.js';
+import { notifyChange } from '../events.js';
 import { ShapeError, type Shape } from '../shape.js';
 import { SCHEMAS, type Snapshot, type SnapshotName } from './schemas.js';
 
@@ -39,9 +40,16 @@ export class SnapshotStore {
 			syncPath(staged);
 			renameSync(staged, file);
 			syncPath(dirname(file));
+			notifyChange('snapshot', name);
 		} finally {
 			rmSync(staged, { force: true });
 		}
+	}
+
+	/** Stat stamp for cache invalidation without reading or parsing the file. */
+	stamp(name: SnapshotName): string {
+		const stat = statSync(this.#file(name), { throwIfNoEntry: false });
+		return stat ? `${stat.ino}:${stat.mtimeMs}:${stat.size}` : 'missing';
 	}
 
 	get<N extends SnapshotName>(name: N): Loaded<Snapshot<N>> {

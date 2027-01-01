@@ -67,6 +67,8 @@ struct TodayDashboardView: View {
     @State private var briefLoading = false
     @State private var briefTask: Task<Void, Never>?
     @State private var columns = 2
+    /// Quantized vertical window height tier (0...3) to avoid re-measuring multiple full dashboard copies on every resize frame.
+    @State private var taskLimitTier = 1
     @State private var isWindowVisible = true
 
     private static var todayKey: String {
@@ -112,14 +114,16 @@ struct TodayDashboardView: View {
         let context = momentContext
         let moments = MomentComposer.compose(context)
         let limits = Self.taskLimits(open: context.tasks?.open ?? 0, expanded: showAllTasks)
-        // The same window can fit different numbers of tasks as the other cards change.
-        return ViewThatFits(in: .vertical) {
-            ForEach(limits, id: \.self) { limit in
-                page(moments, columns: columns, taskLimit: limit).frame(maxHeight: .infinity, alignment: .top)
-            }
-            ScrollView { page(moments, columns: columns, taskLimit: limits.last ?? 3) }
+        let allowed = showAllTasks ? .max : (limits.reversed().dropFirst(min(taskLimitTier, limits.count - 1)).first ?? limits.last ?? 3)
+        // Render one dashboard tree instead of measuring every task limit inside ViewThatFits during live resize.
+        return ScrollView {
+            page(moments, columns: columns, taskLimit: allowed)
+                .frame(maxWidth: .infinity, alignment: .top)
         }
         .onGeometryChange(for: Int.self) { TodayColumns.count(width: $0.size.width) } action: { columns = $0 }
+        .onGeometryChange(for: Int.self) {
+            $0.size.height >= 960 ? 3 : $0.size.height >= 800 ? 2 : $0.size.height >= 640 ? 1 : 0
+        } action: { taskLimitTier = $0 }
         .accessibilityIdentifier("sjel.today.overview")
         .toolbar { toolbar }
         // Keep the bar live when Today is open beside Music but another app has focus. Stop when no Sjel window is visible.

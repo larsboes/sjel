@@ -119,7 +119,7 @@ struct StackGraph: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: layout.size.height, alignment: .topLeading)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { ($0.size.width / 16).rounded(.down) * 16 } action: { width = $0 }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Graph of \(technology.name)")
             if let note { Text(note).font(.callout).foregroundStyle(SjelText.secondary).fixedSize(horizontal: false, vertical: true) }
