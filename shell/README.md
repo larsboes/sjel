@@ -62,6 +62,8 @@ GitHub-hosted runners and a Linux checkout use the same commands. These checks d
 
 Use `bash shell/verify-all --on-node SSH_ALIAS --portable-python` to run on a trusted node.
 Replace `SSH_ALIAS` with a configured host. Use `--portable-web` for the web app.
+Append `--agent-shell` to use the node's sandboxed `agent shell` and its toolchain.
+If the sandbox cannot start, the command fails. It never retries outside the sandbox.
 The host key must already be known. The node needs the same commit in `~/Developer/sjel`.
 Start with a clean local checkout. The command sends the commit ID and check choice over SSH.
 The node makes a temporary clone from its own repository and installs locked web dependencies for a web check.

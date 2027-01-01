@@ -15,8 +15,8 @@ cd "$root" || exit 1
 
 # Use a commit already on the node. Never stream a checkout or work in a running service's folder.
 if [[ "${1:-}" == --on-node ]]; then
-    if [[ $# != 3 || ! "$2" =~ ^[[:alnum:]][[:alnum:]._-]*$ || ! "$3" =~ ^--portable-(python|web)$ ]]; then
-        echo "Usage: verify-all --on-node SSH_ALIAS --portable-python|--portable-web" >&2
+    if [[ ($# != 3 && ($# != 4 || "$4" != --agent-shell)) || ! "$2" =~ ^[[:alnum:]][[:alnum:]._-]*$ || ! "$3" =~ ^--portable-(python|web)$ ]]; then
+        echo "Usage: verify-all --on-node SSH_ALIAS --portable-python|--portable-web [--agent-shell]" >&2
         exit 2
     fi
     revision="$(git rev-parse --verify HEAD)" || exit 1
@@ -25,10 +25,13 @@ if [[ "${1:-}" == --on-node ]]; then
         echo "The node checks committed files only. Use --quick for local edits." >&2
         exit 1
     fi
+    # The agent shell changes HOME. Enter the checkout before starting it.
+    runner=bash
+    if [[ "${4:-}" == --agent-shell ]]; then runner="agent shell"; fi
     exec ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "$2" \
-        bash -s -- "$revision" "$3" <<'NODE'
+        'cd "$HOME/Developer/sjel" && exec' "$runner" -s -- "$revision" "$3" <<'NODE'
 set -euo pipefail
-repo="$HOME/Developer/sjel"
+repo="$PWD"
 git -C "$repo" cat-file -e "$1^{commit}"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
