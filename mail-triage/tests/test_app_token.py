@@ -18,8 +18,14 @@ import sys
 token = os.getenv("GWSCLI_OAUTH_TOKEN")
 with open("calls", "a") as log:
     print(sys.argv[2], file=log)
-if token != "invented.session-token_1" or token in str(sys.argv) or sys.stdin.read():
+choice = sys.stdin.read()
+if token != "invented.session-token_1" or token in str(sys.argv):
     sys.exit(4)
+if sys.argv[2] == "update_message_labels" and os.getenv("APPROVED"):
+    assert sys.argv[5:] == [os.environ["APPROVED"], "INBOX"]
+    assert choice == "ALLOW_ONCE\\n"
+elif choice:
+    sys.exit(6)
 if os.getenv("FAIL"):
     sys.exit("invalid_token " + token)
 if os.getenv("ECHO"):
@@ -30,7 +36,7 @@ elif sys.argv[1:3] == ["gmail", "search_threads"]:
 elif sys.argv[1:3] == ["gmail", "get_thread"]:
     print(json.dumps({"messages": [{"id": "message", "labelIds": ["INBOX"], "sender": "test@example.org",
                                     "subject": "Lamp", "date": "2026-01-01T10:00:00Z"}]}))
-elif sys.argv[1:3] != ["gmail", "update_message_labels"]:
+elif sys.argv[2] not in ("update_message_labels", "untrash_message", "trash_message"):
     sys.exit(5)
 """
 
@@ -51,7 +57,7 @@ class AppTokenTests(TestCase):
                 sys.executable,
                 "-c",
                 "from mail_triage.cli import main; main()",
-                "--gmail-token-stdin",
+                *(["--gmail-token-stdin"] if data is not None else []),
                 *args,
             ],
             cwd=self.home,
@@ -86,6 +92,31 @@ class AppTokenTests(TestCase):
         )
         self.assertEqual(calls, ["get_thread", "update_message_labels"])
         self.assertEqual(result["changed"], ["message"])
+
+    def test_one_choice_per_explicit_inbox_change(self):
+        target = ["--thread", "thread", "--message", "message", "--message", "message"]
+        self.assertEqual(
+            self.invoke(
+                "apply", "archive", *target, "--approve-inbox-once", data=None, code=2
+            ),
+            (None, []),
+        )
+        for action, flag in (
+            ("archive", "--removeLabelIds"),
+            ("inbox", "--addLabelIds"),
+        ):
+            result, calls = self.invoke(
+                "apply", action, *target, "--approve-inbox-once", APPROVED=flag
+            )
+            self.assertEqual(result, {"changed": ["message"], "error": None})
+            self.assertEqual(calls.count("update_message_labels"), 1)
+        for action in ("trash", "untrash"):
+            self.assertEqual(
+                self.invoke("apply", action, *target, "--approve-inbox-once", code=2),
+                (None, []),
+            )
+            result, _ = self.invoke("apply", action, *target)
+            self.assertEqual(result["changed"], ["message"])
 
     def test_errors_never_retry_under_the_cached_account(self):
         for mode, state in [("FAIL", "access"), ("ECHO", "failed")]:

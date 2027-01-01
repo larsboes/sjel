@@ -278,9 +278,11 @@ final class MailReview {
             guard !moved.changed.isEmpty else {
                 return moved.error.map(fail) ?? say("It was not in the inbox any more")
             }
+            var remaining = moved.changed
             done(title, move == .trash ? "In the Trash" : "Archived") { [tool] in
                 { [weak self] in
-                    let back = try await tool.move(move.back, thread: mail.id, messages: moved.changed)
+                    let back = try await tool.move(move.back, thread: mail.id, messages: remaining)
+                    remaining.removeAll { back.changed.contains($0) }
                     if let error = back.error { throw MailProblem.failed(error) }
                     self?.reopen(mail)
                 }
@@ -308,6 +310,11 @@ final class MailReview {
 
     // MARK: Undo
 
+    var pendingUndo: String? {
+        guard let last = steps.last, last.undo != nil else { return nil }
+        return last.name
+    }
+
     private func done(_ name: String, _ text: String, undo: () -> (@MainActor () async throws -> Void)?) {
         steps.append(Step(name: name, undo: undo()))
         say(text)
@@ -317,7 +324,7 @@ final class MailReview {
     func dismiss() { (message, problem) = (nil, nil) }
 
     func undo() async {
-        guard !isUndoing, let step = steps.last else { return }
+        guard !isUndoing, working.isEmpty, phase != .loading, let step = steps.last else { return }
         guard let undo = step.undo else {
             // Said once, so that the next undo reaches the step before it.
             steps.removeLast()

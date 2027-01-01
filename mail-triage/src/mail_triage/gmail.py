@@ -33,8 +33,16 @@ class GmailError(Exception):
         self.kind = kind
 
 
-def workspace(arguments, *, token=None):
+def workspace(arguments, *, token=None, approve_inbox=False):
     """Keep terminal instructions and private error details out of the app."""
+    if approve_inbox and not (
+        token
+        and len(arguments) == 6
+        and arguments[:3] == ["gmail", "update_message_labels", "--messageId"]
+        and arguments[4] in ("--addLabelIds", "--removeLabelIds")
+        and arguments[5] == "INBOX"
+    ):
+        raise GmailError("failed", "This approval only covers the Inbox label.")
     tool = shutil.which("gwscli", path=SEARCH_PATH)
     if not tool:
         raise GmailError("missing", "gwscli is not installed.")
@@ -42,7 +50,8 @@ def workspace(arguments, *, token=None):
         done = subprocess.run(
             [tool, *arguments],
             env=None if token is None else {**os.environ, "GWSCLI_OAUTH_TOKEN": token},
-            stdin=subprocess.DEVNULL,
+            stdin=None if approve_inbox else subprocess.DEVNULL,
+            input="ALLOW_ONCE\n" if approve_inbox else None,
             capture_output=True,
             text=True,
             timeout=SECONDS,
@@ -64,9 +73,9 @@ def workspace(arguments, *, token=None):
     return done
 
 
-def run(arguments, *, token=None):
+def run(arguments, *, token=None, approve_inbox=False):
     """The one call to Gmail. Tests replace it. Returns the JSON answer."""
-    done = workspace(["gmail", *arguments], token=token)
+    done = workspace(["gmail", *arguments], token=token, approve_inbox=approve_inbox)
     try:
         # A mutation can return no body. A successful search always returns JSON.
         return json.loads(
@@ -168,7 +177,7 @@ def inbox(limit, *, token=None):
         raise GmailError("failed", f"Gmail left out a field: {error}") from error
 
 
-def change(message_id, action, *, token=None):
+def change(message_id, action, *, token=None, approve_inbox=False):
     """One step on one message. Nothing here deletes a message for good."""
     if action == "trash":
         run(["trash_message", "--messageId", message_id], token=token)
@@ -179,10 +188,12 @@ def change(message_id, action, *, token=None):
     run(
         ["update_message_labels", "--messageId", message_id, label, "INBOX"],
         token=token,
+        # Untrash also restores INBOX. Its approval must stay separate.
+        approve_inbox=bool(token) and approve_inbox and action in ("archive", "inbox"),
     )
 
 
-def apply(action, thread_id, message_ids, *, token=None):
+def apply(action, thread_id, message_ids, *, token=None, approve_inbox=False):
     """Move the approved messages and say which ones moved.
 
     `archive` and `trash` read the live labels first and touch only messages that are still in the inbox.
@@ -203,9 +214,9 @@ def apply(action, thread_id, message_ids, *, token=None):
             if "INBOX" in live.get(key, set()) and not live[key] & GONE
         ]
     changed = []
-    for key in message_ids:
+    for key in dict.fromkeys(message_ids):
         try:
-            change(key, action, token=token)
+            change(key, action, token=token, approve_inbox=approve_inbox)
         except GmailError as error:
             return {"changed": changed, "error": str(error)}
         changed.append(key)

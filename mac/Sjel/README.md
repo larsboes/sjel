@@ -393,6 +393,8 @@ prepares the list with fixed rules, and you confirm each action.
    A task and an event keep the mail as their link. Gear and a note keep it in the text. A booking [goes into a trip](#bookings).
 3. **Archive** opens when the result is saved or when you choose **Nothing**. **Keep** leaves the mail in the inbox.
    **Move to Trash** is in the **More** menu and says why it is closed for a mail.
+4. **Archive** confirms one Inbox label change per selected message. **Undo Archive** confirms the reverse for messages that moved.
+   Neither choice grants lasting permission. If an action fails, the error names the last step you can undo.
 
 | Key | Action |
 | --- | --- |

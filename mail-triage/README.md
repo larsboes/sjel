@@ -54,6 +54,10 @@ Only the `gwscli` child processes receive it in [`GWSCLI_OAUTH_TOKEN`](https://d
 The app manages refresh and account identity. In this mode, the check skips the CLI cache and returns `account: null`.
 An invalid token stops the operation. Never pass a refresh token or a client secret to this command.
 
+The Mac app adds `--approve-inbox-once` to `apply archive` and its undo, `apply inbox`, after an explicit action.
+Each distinct message gets one [Workspace confirmation](https://developers.google.com/workspace/guides/workspace-cli) for its Inbox label change.
+Reads, Trash, untrash and standalone calls receive no confirmation. A failed operation never retries automatically.
+
 `queue` prints one row for each thread with a message in the inbox: sender, subject, date, Gmail link, proposal, reason, a short
 plain-text preview and a suggested result. It reads the [sender rules](#sender-rules) and the fixed rules in
 [`review_queue.py`](src/mail_triage/review_queue.py). It uses no model, opens no link and writes no file.

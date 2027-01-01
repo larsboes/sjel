@@ -363,6 +363,11 @@ def main():
     )
     apply_command.add_argument("--thread", required=True)
     apply_command.add_argument(
+        "--approve-inbox-once",
+        action="store_true",
+        help="Confirm this Archive or Undo Archive from the Mac app only",
+    )
+    apply_command.add_argument(
         "--message", required=True, action="append", dest="messages"
     )
     args = parser.parse_args()
@@ -380,7 +385,19 @@ def main():
             )
             result = review_queue.build(messages, args.as_of)
         elif args.command == "apply":
-            result = gmail.apply(args.action, args.thread, args.messages, token=token)
+            if args.approve_inbox_once and (
+                not token or args.action not in ("archive", "inbox")
+            ):
+                parser.error(
+                    "--approve-inbox-once requires --gmail-token-stdin and archive or inbox."
+                )
+            result = gmail.apply(
+                args.action,
+                args.thread,
+                args.messages,
+                token=token,
+                approve_inbox=args.approve_inbox_once,
+            )
         elif args.command == "record":
             from .model import record
 

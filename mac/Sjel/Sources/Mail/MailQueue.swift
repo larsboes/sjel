@@ -240,7 +240,9 @@ struct MailTool: Sendable {
     }
 
     func move(_ move: Move, thread: String, messages: [String]) async throws(MailProblem) -> Moved {
-        let data = try await run(["apply", move.rawValue, "--thread", thread] + messages.flatMap { ["--message", $0] }).get()
+        var arguments = ["apply", move.rawValue, "--thread", thread] + messages.flatMap { ["--message", $0] }
+        if move == .archive || move == .inbox { arguments.append("--approve-inbox-once") }
+        let data = try await run(arguments).get()
         guard let moved = try? JSONDecoder().decode(Moved.self, from: data) else { throw .failed("mail-triage printed an unknown format.") }
         return moved
     }

@@ -84,6 +84,8 @@ import Testing
 
         await review.undo()
         #expect(made.desk.moves == ["archive t2", "inbox t2"] && review.selected == mail && made.books.tasks.records.count == 1)
+        let writes = made.desk.calls.withLock { $0.filter { $0.first == "apply" } }
+        #expect(writes.allSatisfy { $0.last == "--approve-inbox-once" })
         await review.undo()
         #expect(made.books.tasks.records.isEmpty && review.saved.isEmpty && review.steps.isEmpty && review.canSave(mail))
     }
@@ -207,6 +209,44 @@ import Testing
         await review.trash(jobs)
         await review.undo()
         #expect(made.desk.moves == ["trash t8", "untrash t8"] && review.selected == jobs)
+        #expect(!made.desk.calls.withLock { $0.contains { $0.contains("--approve-inbox-once") } })
+    }
+
+    @Test func aFailedArchiveStillOffersUndoSaveTask() async throws {
+        let made = try Self.setup(), review = made.review
+        await review.load()
+        let mail = try made.mail("form for berth 12")
+        review.selection = mail.id
+        await review.save(mail)
+        made.desk.answer.withLock { $0 = .success(Data(#"{"changed":[],"error":"Approval declined"}"#.utf8)) }
+        await review.archive(mail)
+        #expect(review.problem == "Approval declined" && review.pendingUndo == "Save Task")
+        #expect(review.selected == mail && review.canArchive(mail))
+        await review.undo()
+        #expect(review.pendingUndo == nil && made.books.tasks.records.isEmpty)
+        #expect(made.desk.moves == ["archive t2"])
+    }
+
+    @Test func undoOnlyRestoresMovedMessagesAndSkipsThoseAlreadyRestored() async throws {
+        let queue = try String(decoding: Self.sample, as: UTF8.self)
+            .replacingOccurrences(of: #""m8""#, with: #""m8", "second", "third""#)
+        let made = try Self.setup(.success(Data(queue.utf8))), review = made.review
+        await review.load()
+        let mail = try made.mail("12 new jobs")
+        #expect(mail.messageIds == ["m8", "second", "third"])
+        made.desk.answer.withLock { $0 = .success(Data(#"{"changed":["m8","second"],"error":"Stopped"}"#.utf8)) }
+        await review.archive(mail)
+        #expect(review.problem != nil && review.pendingUndo == "Archive")
+        made.desk.answer.withLock { $0 = .success(Data(#"{"changed":["m8"],"error":"Stopped"}"#.utf8)) }
+        await review.undo()
+        #expect(review.problem != nil && review.pendingUndo == "Archive")
+        await review.undo()
+        let restores = made.desk.calls.withLock { $0.filter { $0.starts(with: ["apply", "inbox"]) } }
+        #expect(restores.map { Array($0.dropFirst(4)) } == [
+            ["--message", "m8", "--message", "second", "--approve-inbox-once"],
+            ["--message", "second", "--approve-inbox-once"]
+        ])
+        #expect(review.pendingUndo == nil && review.selected == mail)
     }
 
     @Test func aFailureKeepsTheMail() async throws {
@@ -220,6 +260,7 @@ import Testing
         made.desk.answer.withLock { $0 = .failure(.offline) }
         await review.undo()
         #expect(!review.order.contains(jobs) && review.steps.count == 1, "the undo can be tried again")
+        #expect(review.problem != nil && review.pendingUndo == "Archive")
         await review.undo()
         #expect(review.order.contains(jobs) && review.steps.isEmpty)
     }
@@ -282,6 +323,10 @@ import Testing
         review.selection = try full.mail("form for berth").id
         await review.save(try full.mail("form for berth"))
         try await draw(review, "mail-saved", scheme)
+        full.desk.answer.withLock { $0 = .failure(.offline) }
+        await review.archive(try full.mail("form for berth"))
+        try await draw(review, "mail-archive-failed", scheme)
+        review.dismiss()
         review.selection = try full.mail("Tide & Salt").id
         try await draw(review, "mail-narrow", scheme, width: 760)
         let slow = MailReview(tool: MailTool { _ in try? await Task.sleep(for: .seconds(60)); return .failure(.offline) }, books: full.books) { _ in }

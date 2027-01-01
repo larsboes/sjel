@@ -142,10 +142,12 @@ struct MailReviewView: View {
     }
 
     @ViewBuilder private var bar: some View {
-        if let problem = review.problem {
-            SjelUndoBar(problem, isProblem: true, id: "sjel.mail.undo", dismiss: review.dismiss)
-        } else if let message = review.message {
-            SjelUndoBar(message, id: "sjel.mail.undo", undo: review.steps.last?.undo == nil ? nil : { Task { await review.undo() } }, dismiss: review.dismiss)
+        if let message = review.problem ?? review.message {
+            let undo = review.pendingUndo
+            let hint = review.problem == nil ? "" : (undo.map { " Undo applies to “\($0)”." } ?? "")
+            SjelUndoBar(message + hint, isProblem: review.problem != nil, id: "sjel.mail.undo",
+                        undo: undo == nil ? nil : { Task { await review.undo() } }, dismiss: review.dismiss)
+                .disabled(review.isUndoing || !review.working.isEmpty)
         }
     }
 
