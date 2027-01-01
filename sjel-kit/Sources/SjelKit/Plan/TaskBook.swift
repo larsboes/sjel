@@ -2,6 +2,8 @@ import Foundation
 
 /// The lists of the task screen, worked out from the records.
 public struct TaskLists: Equatable, Sendable {
+    /// The days that count as next.
+    static let week = 7
     /// Late, due today, in progress or with the priority now.
     public var now: [PlanTask] = []
     /// Due within a week or with the priority soon.
@@ -18,7 +20,7 @@ public struct TaskLists: Equatable, Sendable {
             return (project == nil || task.project == project) && words.allSatisfy { text.contains($0) }
         }
         let today = calendar.startOfDay(for: date)
-        let week = calendar.date(byAdding: .day, value: 7, to: today)!
+        let week = calendar.date(byAdding: .day, value: Self.week, to: today)!
         for task in PlanTask.inOrder(all.filter(\.state.isActive), now: date, calendar: calendar) {
             if task.state == .doing || task.priority == .now || task.due.map({ $0 <= today }) ?? false { now.append(task) }
             else if task.priority == .soon || task.due.map({ $0 <= week }) ?? false { next.append(task) }
@@ -27,6 +29,14 @@ public struct TaskLists: Equatable, Sendable {
         ideas = all.filter { $0.state == .idea }
         closed = all.filter(\.state.isClosed).sorted { ($0.closedOn ?? .distantPast, $1.title) > ($1.closedOn ?? .distantPast, $0.title) }
     }
+
+    /// The tasks of **Later** by project, in the order of the names. The ones without a project come last.
+    public var laterByProject: [(project: String, tasks: [PlanTask])] {
+        Dictionary(grouping: later, by: \.project).map { (project: $0.key, tasks: $0.value) }
+            .sorted { $0.project.isEmpty != $1.project.isEmpty ? $1.project.isEmpty : $0.project.localizedStandardCompare($1.project) == .orderedAscending }
+    }
+    /// A day is a decision already, so only the tasks without one wait for an answer.
+    public var unsorted: [PlanTask] { later.filter { $0.due == nil } }
 
     public var isEmpty: Bool { now.isEmpty && next.isEmpty && later.isEmpty && ideas.isEmpty && closed.isEmpty }
     public static func projects(_ records: [SharedRecord]) -> [String] {
@@ -46,11 +56,8 @@ extension RecordBook {
         await save(task.record, values: ["status": .text(state.rawValue)], done: "\(word): \(task.title)")
     }
 
-    /// Moves the day and an alert together, so the alert keeps its time.
     public func postpone(_ task: PlanTask, to day: Date, calendar: Calendar = .current) async {
-        var values: [String: RecordValue] = ["due": .text(PlanDate.text(day: day, calendar))]
-        if let alert = task.remindAt { values["remind_at"] = .text("\(PlanDate.text(day: day, calendar))T\(PlanDate.text(time: alert, calendar))") }
-        await save(task.record, values: values, done: "\(PlanDate.label(day, now: .now, calendar)): \(task.title)")
+        await save(task.record, values: task.values(due: day, calendar: calendar), done: "\(PlanDate.label(day, now: .now, calendar)): \(task.title)")
     }
 
     public func capture(_ capture: PlanCapture, as kind: PlanCapture.Kind, calendar: Calendar = .current) async -> Bool {
@@ -60,7 +67,8 @@ extension RecordBook {
 
 extension PlanCapture {
     /// A name of a record has no signs of a link and a length limit in the web app.
-    public var recordName: String {
-        String(title.map { "[]|#^\n\r".contains($0) ? " " : $0 }.prefix(200)).split(separator: " ").joined(separator: " ")
+    public var recordName: String { Self.recordName(title) }
+    static func recordName(_ text: String) -> String {
+        String(text.map { "[]|#^\n\r".contains($0) ? " " : $0 }.prefix(200)).split(separator: " ").joined(separator: " ")
     }
 }

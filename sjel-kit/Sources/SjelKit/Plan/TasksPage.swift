@@ -7,10 +7,17 @@ public struct TasksPage: View {
     @State private var text = ""
     @State private var kind = PlanCapture.Kind.task
     @State private var opened: Set<Folded> = []
+    /// The open project of **Later**. Only one is open at a time.
+    @State private var openProject: String?
+    /// The IDs that the owner chose, while several change together.
+    @State private var selection: Set<String>?
+    @State private var sorting: Sorting?
     @State private var editing: SharedRecord?
     @State private var planning: PlanTask?
     let book: RecordBook
     let goals: [SharedRecord]
+    /// The projects with their next steps. Without them the page knows only the names in the tasks.
+    let projectBook: RecordBook?
     let hour: Int
     /// The task that a link names. It opens once.
     @Binding var chosen: String?
@@ -20,11 +27,18 @@ public struct TasksPage: View {
     /// Tasks that another place owns, such as the notes of a project.
     let extra: AnyView?
 
-    private enum Folded: Hashable { case later, ideas, closed }
+    private enum Folded: Hashable { case ideas, closed }
+    private struct Sorting: Identifiable { let id = UUID(), tasks: [PlanTask] }
 
     /// - Parameter note: writes a line that is no task into the vault.
-    public init(_ book: RecordBook, goals: [SharedRecord] = [], hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
-        (self.book, self.goals, self.hour, _chosen, self.note, self.slots, self.extra) = (book, goals, hour, chosen, note, slots, extra)
+    public init(_ book: RecordBook, goals: [SharedRecord] = [], projects: RecordBook? = nil, hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
+        (self.book, self.goals, projectBook, self.hour, _chosen, self.note, self.slots, self.extra) = (book, goals, projects, hour, chosen, note, slots, extra)
+    }
+
+    /// The page in the middle of its work, for the pictures of the tests.
+    init(_ book: RecordBook, projects: RecordBook? = nil, project: String?, openProject: String? = nil, selection: Set<String>? = nil, hour: Int, note: @escaping (String) throws -> Void) {
+        self.init(book, goals: [], projects: projects, hour: hour, note: note)
+        (_project, _openProject, _selection) = (State(initialValue: project), State(initialValue: openProject), State(initialValue: selection))
     }
 
     public var body: some View {
@@ -32,13 +46,16 @@ public struct TasksPage: View {
         let lists = TaskLists(book.records, now: now, search: search, project: project)
         let projects = TaskLists.projects(book.records)
         SjelForm(hour: hour) {
+            if let projectBook, let project, let record = named(project, in: projectBook) {
+                Section("Next Step") { ProjectStep(project: record, projects: projectBook, tasks: book, open: lists.now + lists.next + lists.later) }
+            }
             if !lists.now.isEmpty { Section("Now") { rows(lists.now, now) } }
             if !lists.next.isEmpty { Section("Next") { rows(lists.next, now) } }
             if lists.now.isEmpty, lists.next.isEmpty { Section { quiet(lists) } }
             if search.isEmpty, project == nil, let extra { extra }
-            folded("Later", .later, lists.later, now)
+            later(lists, now)
             folded("Ideas", .ideas, lists.ideas, now)
-            folded("Done", .closed, Array(lists.closed.prefix(50)), now, count: lists.closed.count)
+            folded("Finished", .closed, Array(lists.closed.prefix(50)), now, count: lists.closed.count)
             if let state { Section {} footer: { Text(state).font(.footnote).foregroundStyle(SjelText.secondary) } }
         }
         .animation(.smooth, value: lists)
@@ -46,8 +63,9 @@ public struct TasksPage: View {
         .refreshable { await book.refresh() }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: SjelSpacing.xs) {
+                if let projectBook { RecordBookBar(projectBook) }
                 RecordBookBar(book)
-                if book.isEditable { CaptureBar(text: $text, kind: $kind, save: save).padding(.horizontal, SjelSpacing.l).padding(.bottom, SjelSpacing.s) }
+                if let selection { selectionBar(selection, lists, projectNames) } else if book.isEditable { CaptureBar(text: $text, kind: $kind, save: save).padding(.horizontal, SjelSpacing.l).padding(.bottom, SjelSpacing.s) }
             }
             .frame(maxWidth: 720)
         }
@@ -61,10 +79,17 @@ public struct TasksPage: View {
             #endif
         }
         .sheet(item: $planning) { task in slots?(task) }
+        .sheet(item: $sorting) { TaskSortSheet(book, tasks: $0.tasks, goals: goals, hour: hour) }
         .task { await book.open() }
+        .task { await projectBook?.open() }
         .onChange(of: chosen, initial: true) { openChosen() }
         .onChange(of: book.records) { openChosen() }
         .toolbar {
+            if book.isEditable, !lists.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(selection == nil ? "Select" : "Cancel") { selection = selection == nil ? [] : nil }.accessibilityIdentifier("sjel.tasks.select")
+                }
+            }
             if projects.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -118,9 +143,89 @@ public struct TasksPage: View {
         }
     }
 
-    private func rows(_ tasks: [PlanTask], _ now: Date) -> some View {
+    /// A project hides its tasks until a tap. A search and a filter show their few tasks at once.
+    @ViewBuilder private func later(_ lists: TaskLists, _ now: Date) -> some View {
+        let groups = lists.laterByProject
+        if !lists.later.isEmpty {
+            Section {
+                if groups.count < 2 || !search.isEmpty || project != nil { rows(lists.later, now) } else {
+                    ForEach(groups, id: \.project) { group in
+                        DisclosureGroup(isExpanded: Binding(get: { openProject == group.project }, set: { openProject = $0 ? group.project : nil })) {
+                            if selection != nil { chooseAll(group.tasks) }
+                            rows(group.tasks, now, names: false)
+                        } label: {
+                            LabeledContent(group.project.isEmpty ? "No Project" : group.project, value: "\(group.tasks.count)").font(.body.weight(.medium))
+                        }
+                        .accessibilityIdentifier("sjel.tasks.later.\(group.project)")
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Later \(Text("\(lists.later.count)").foregroundStyle(SjelText.secondary))")
+                    Spacer()
+                    if lists.unsorted.count > 1, book.isEditable, selection == nil {
+                        Button("Sort") { sorting = Sorting(tasks: lists.unsorted) }.buttonStyle(.borderless).foregroundStyle(Color.accentColor).accessibilityHint("Asks about one task after the other").accessibilityIdentifier("sjel.tasks.sort")
+                    }
+                }
+            }
+        }
+    }
+
+    private func chooseAll(_ tasks: [PlanTask]) -> some View {
+        let ids = Set(tasks.map(\.id)), all = ids.isSubset(of: selection ?? [])
+        return Button(all ? "None of Them" : "All of Them") { selection = all ? selection?.subtracting(ids) : selection?.union(ids) }
+            .buttonStyle(.borderless).foregroundStyle(Color.accentColor).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func selectionBar(_ selection: Set<String>, _ lists: TaskLists, _ projects: [String]) -> some View {
+        // Only what the owner still sees, also after a search.
+        let chosen = (lists.now + lists.next + lists.later + lists.ideas).filter { selection.contains($0.id) }
+        return HStack(spacing: SjelSpacing.l) {
+            Text("\(chosen.count) selected").monospacedDigit()
+            Spacer(minLength: 0)
+            Menu("Change") { changes(chosen, projects) { self.selection = nil } }
+                .fontWeight(.semibold).disabled(chosen.isEmpty).accessibilityIdentifier("sjel.tasks.change")
+        }
+        .padding(.horizontal, SjelSpacing.l).padding(.vertical, SjelSpacing.m)
+        .sjelBarGlass()
+        .padding(.horizontal, SjelSpacing.l).padding(.bottom, SjelSpacing.s)
+    }
+
+    /// The quick changes for one task or for several. The menu of a row and the one of the selection are the same.
+    @ViewBuilder private func changes(_ tasks: [PlanTask], _ projects: [String], then: @escaping () -> Void = {}) -> some View {
+        Section { ForEach(PlanMove.lists) { button($0, tasks, then) } }
+        Section { ForEach(PlanMove.days) { button($0, tasks, then) } }
+        Menu("Project", systemImage: "folder") {
+            ForEach([""] + projects, id: \.self) { name in
+                Button(name.isEmpty ? "No Project" : name) { Task { if await book.assign(tasks, to: name) != nil { then() } } }
+            }
+        }
+        Section {
+            button(.done, tasks, then)
+            if tasks.contains(where: { $0.state != .idea }) { button(.idea, tasks, then) }
+            button(.cancel, tasks, then)
+        }
+    }
+
+    private func button(_ move: PlanMove, _ tasks: [PlanTask], _ then: @escaping () -> Void) -> some View {
+        Button(move.title, systemImage: move.symbol) { Task { if await book.move(tasks, move) != nil { then() } } }
+    }
+
+    /// Two projects with one name stay out, because a task names its project only in words.
+    private func named(_ name: String, in book: RecordBook) -> SharedRecord? {
+        let found = book.records.filter { $0.name == name }
+        return found.count == 1 ? found[0] : nil
+    }
+    /// The projects that a task can go to: the open ones and the ones that tasks name already.
+    private var projectNames: [String] {
+        let open = projectBook?.records.filter { !["done", "dropped"].contains($0.fields["status"]?.text) }.map(\.name) ?? []
+        return Set(open + TaskLists.projects(book.records)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private func rows(_ tasks: [PlanTask], _ now: Date, names: Bool = true) -> some View {
         ForEach(tasks) { task in
-            TaskRow(task: task, now: now, isSaving: book.saving.contains(task.id), canEdit: book.isEditable, move: { move(task, $0) }, open: { editing = task.record })
+            TaskRow(task: task, now: now, isSaving: book.saving.contains(task.id), canEdit: book.isEditable, namesProject: names && project == nil,
+                    isChosen: task.state.isClosed ? nil : selection.map { $0.contains(task.id) }, move: { move(task, $0) }, open: { open(task) })
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if task.state.isActive { Button("Tomorrow", systemImage: "sunrise") { postpone(task, 1) }.tint(.accentColor) }
                 }
@@ -128,7 +233,7 @@ public struct TasksPage: View {
                     if slots != nil, task.state.isActive { Button("Plan", systemImage: "calendar.badge.plus") { planning = task }.tint(.accentColor) }
                     if task.state != .idea { Button("Idea", systemImage: "lightbulb") { move(task, .idea) }.tint(.gray) }
                 }
-                .contextMenu { commands(task) }
+                .contextMenu { if selection == nil { commands(task) } }
         }
     }
 
@@ -136,11 +241,8 @@ public struct TasksPage: View {
         if book.isEditable {
             if task.state.isActive {
                 if task.state == .open { Button("Start", systemImage: "play") { move(task, .doing) } }
-                Button("Tomorrow", systemImage: "sunrise") { postpone(task, 1) }
-                Button("Next Week", systemImage: "calendar") { postpone(task, 7) }
                 if slots != nil { Button("Find Free Time…", systemImage: "calendar.badge.plus") { planning = task } }
-                Button("Make an Idea", systemImage: "lightbulb") { move(task, .idea) }
-                Button("Cancel Task", systemImage: "xmark.circle") { move(task, .cancelled) }
+                changes([task], projectNames)
             } else {
                 Button(task.state == .idea ? "Make a Task" : "Open Again", systemImage: task.state == .idea ? "checkmark.circle" : "arrow.uturn.backward") { move(task, .open) }
             }
@@ -150,6 +252,12 @@ public struct TasksPage: View {
         if let link = task.link { Link(destination: link) { Label("Open Link", systemImage: "link") } }
     }
 
+    /// In a selection a tap chooses.
+    private func open(_ task: PlanTask) {
+        guard var chosen = selection, !task.state.isClosed else { return editing = task.record }
+        if chosen.remove(task.id) == nil { chosen.insert(task.id) }
+        selection = chosen
+    }
     private func move(_ task: PlanTask, _ state: PlanTask.State) { Task { await book.move(task, to: state) } }
     private func postpone(_ task: PlanTask, _ days: Int) {
         let today = Calendar.current.startOfDay(for: .now)
@@ -162,19 +270,28 @@ struct TaskRow: View {
     let now: Date
     let isSaving: Bool
     let canEdit: Bool
+    /// Off where the list says the project already.
+    var namesProject = true
+    /// Nil outside of a selection.
+    var isChosen: Bool?
     let move: (PlanTask.State) -> Void
     let open: () -> Void
 
     var body: some View {
         HStack(spacing: SjelSpacing.s) {
-            Button { move(task.state == .idea ? .open : task.state.isClosed ? .open : .done) } label: {
-                Image(systemName: symbol).font(.title3).foregroundStyle(task.state == .doing || task.state == .done ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(SjelText.secondary))
-                    .contentTransition(.symbolEffect(.replace)).frame(width: 36, height: 44).contentShape(.rect)
+            if let isChosen {
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle.dashed").font(.title3).foregroundStyle(isChosen ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(SjelText.secondary))
+                    .contentTransition(.symbolEffect(.replace)).frame(width: 36, height: 44).accessibilityHidden(true)
+            } else {
+                Button { move(task.state == .idea ? .open : task.state.isClosed ? .open : .done) } label: {
+                    Image(systemName: symbol).font(.title3).foregroundStyle(task.state == .doing || task.state == .done ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(SjelText.secondary))
+                        .contentTransition(.symbolEffect(.replace)).frame(width: 36, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(SjelPress())
+                .disabled(!canEdit || isSaving)
+                .accessibilityLabel(task.state == .idea ? "Make \(task.title) a task" : task.state.isClosed ? "Open \(task.title) again" : "Finish \(task.title)")
+                .accessibilityIdentifier("sjel.tasks.tick.\(task.title)")
             }
-            .buttonStyle(SjelPress())
-            .disabled(!canEdit || isSaving)
-            .accessibilityLabel(task.state == .idea ? "Make \(task.title) a task" : task.state.isClosed ? "Open \(task.title) again" : "Finish \(task.title)")
-            .accessibilityIdentifier("sjel.tasks.tick.\(task.title)")
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title).font(.body.weight(.medium)).strikethrough(task.state.isClosed).foregroundStyle(task.state.isClosed ? AnyShapeStyle(SjelText.secondary) : AnyShapeStyle(.primary))
@@ -190,7 +307,8 @@ struct TaskRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens it")
+            .accessibilityHint(isChosen == nil ? "Opens it" : "Selects it")
+            .accessibilityAddTraits(isChosen == true ? .isSelected : [])
             .accessibilityIdentifier("sjel.tasks.open.\(task.title)")
         }
         .opacity(isSaving ? 0.5 : 1)
@@ -208,7 +326,7 @@ struct TaskRow: View {
 
     private var details: String {
         if task.state.isClosed { return [task.closedOn.map { PlanDate.label($0, now: now) }, task.project].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ") }
-        return [task.dueText(now), task.minutes.map(sjelDuration), task.project].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
+        return [task.dueText(now), task.minutes.map(sjelDuration), namesProject ? task.project : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

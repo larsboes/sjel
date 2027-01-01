@@ -13,6 +13,8 @@ public final class SampleRecordServer: Sendable {
         public var schema = 1
         public var requests: [String] = []
         public var notModified = 0
+        /// What the web app says about tasks that may be about the same thing.
+        public var similar: [String: [String]]?
         /// The large copies of the board, by their ID.
         public var pictures: [String: Data] = [:]
         /// The records before the last change, for undo.
@@ -54,7 +56,7 @@ public final class SampleRecordServer: Sendable {
         }
     }
 
-    private struct All: Encodable { let schema: Int; let kind: String; let editable: Bool; let records: [SharedRecord] }
+    private struct All: Encodable { let schema: Int; let kind: String; let editable: Bool; let records: [SharedRecord]; let similar: [String: [String]]? }
     private struct Edits: Decodable {
         struct Edit: Decodable { let id, revision: String; let values: [String: RecordValue]; let name, text: String? }
         let edits: [Edit]
@@ -65,7 +67,7 @@ public final class SampleRecordServer: Sendable {
         func refuse(_ status: Int, _ message: String) throws -> (Int, Data) { (status, try JSONEncoder().encode(["error": message])) }
         let id = request.url!.lastPathComponent
         if method == "GET" {
-            if RecordKind(rawValue: id) != nil { return (200, try JSONEncoder().encode(All(schema: state.schema, kind: id, editable: state.editable, records: state.records))) }
+            if RecordKind(rawValue: id) != nil { return (200, try JSONEncoder().encode(All(schema: state.schema, kind: id, editable: state.editable, records: state.records, similar: state.similar))) }
             return try state.records.first { $0.id == id }.map { (200, try JSONEncoder().encode($0)) } ?? refuse(404, "gone")
         }
         guard request.value(forHTTPHeaderField: "X-Sjel") == "1" else { return try refuse(403, "The header X-Sjel is missing.") }

@@ -24,6 +24,108 @@ import Testing
         #expect(lists.now[0].dueText(now, calendar)?.hasPrefix("Overdue") == true)
     }
 
+    @Test func laterStandsByProjectAndOnlyTasksWithoutADayWait() {
+        let lists = TaskLists([
+            Self.task("1", "Lens"), Self.task("2", "Roof", ["project": "home"]), Self.task("3", "Bench", ["project": "Garden"]),
+            Self.task("4", "Seeds", ["project": "Garden", "due": "2027-03-01"])
+        ], now: now, calendar: calendar)
+        #expect(lists.laterByProject.map(\.project) == ["Garden", "home", ""])
+        #expect(Set(lists.laterByProject[0].tasks.map(\.title)) == ["Bench", "Seeds"])
+        #expect(Set(lists.unsorted.map(\.title)) == ["Lens", "Roof", "Bench"])
+    }
+
+    /// The same table as `moves.test.ts` of the web app.
+    @Test(arguments: [[:], ["status": "doing"], ["priority": "now", "due": "2027-01-01"], ["status": "idea"], ["due": "2027-01-08", "remind_at": "2027-01-08T09:00"]] as [[String: RecordValue]])
+    func eachMoveReachesItsList(_ fields: [String: RecordValue]) async throws {
+        for (move, list) in [(PlanMove.now, \TaskLists.now), (.next, \.next), (.later, \.later), (.done, \.closed), (.idea, \.ideas), (.cancel, \.closed)] as [(PlanMove, KeyPath<TaskLists, [PlanTask]>)] {
+            // An idea has no list of the open tasks until it is a task.
+            if fields["status"] == "idea", PlanMove.lists.contains(move) { continue }
+            let server = SampleRecordServer(Self.task("1", "Water", fields)), book = RecordBook(.tasks, store: server.store())
+            await book.open()
+            let task = PlanTask(book.records[0])!
+            #expect(await book.move([task], move, now: now, calendar: calendar) != nil)
+            #expect(TaskLists(book.records, now: now, calendar: calendar)[keyPath: list].count == 1, "\(move) of \(fields)")
+        }
+        let task = PlanTask(Self.task("1", "Water", fields))!
+        #expect(PlanMove.week.change(task, now: now, calendar: calendar).values["due"] == .text(PlanDate.text(day: calendar.date(byAdding: .day, value: 7, to: now)!, calendar)))
+    }
+
+    @Test func severalTasksMoveTogetherWithOneUndoAlsoWithoutAConnection() async throws {
+        for line in [SampleRecordServer.Line.up, .down] {
+            let server = SampleRecordServer(Self.task("1", "Water", ["project": "Home"]), Self.task("2", "Sow", ["priority": "soon"]), Self.task("3", "Rake"))
+            let book = RecordBook(.tasks, store: server.store())
+            await book.open()
+            server.set { $0.line = line }
+            let tasks = book.records.compactMap { PlanTask($0) }.filter { $0.id != "3" }
+            await book.move(tasks, .now)
+            #expect(book.last?.text == "Now: 2 tasks")
+            #expect(book.records.filter { $0.fields["priority"] == "now" }.count == 2)
+            await book.undo()
+            #expect(book.record("1")?.fields["priority"]?.text?.nonEmpty == nil)
+            #expect(book.record("2")?.fields["priority"] == "soon")
+            await book.assign(tasks, to: "Garden")
+            #expect(book.records.filter { $0.fields["project"] == "Garden" }.map(\.id).sorted() == ["1", "2"])
+        }
+    }
+
+    @Test func aTaskThatChangedMeanwhileKeepsAllOfThemAsTheyWere() async throws {
+        let server = SampleRecordServer(Self.task("1", "Water"), Self.task("2", "Sow"))
+        let book = RecordBook(.tasks, store: server.store())
+        await book.open()
+        let tasks = book.records.compactMap { PlanTask($0) }
+        server.change("2", ["status": "doing"])
+        #expect(await book.move(tasks, .done) == nil)
+        #expect(book.problem != nil)
+        #expect(server.record("1")?.fields["status"] == nil)
+    }
+
+    @Test func theSortingGoesOnAndBack() async throws {
+        let server = SampleRecordServer(Self.task("1", "Water"), Self.task("2", "Sow"), Self.task("3", "Rake")), book = RecordBook(.tasks, store: server.store())
+        let defaults = UserDefaults(suiteName: "sort-\(UUID().uuidString)")!
+        await book.open()
+        let tasks = ["1", "2", "3"].map { PlanTask(book.record($0)!)! }
+        let sort = TaskSort(book, tasks: tasks, defaults: defaults)
+        #expect(sort.task?.id == "1" && sort.last == nil)
+        sort.answer(.next)
+        sort.answer(.later)
+        #expect(sort.task?.id == "3" && sort.left == 1)
+        await sort.undo()
+        #expect(sort.task?.id == "2")
+        await sort.undo()
+        #expect(sort.task?.id == "1" && sort.last == nil)
+        #expect(server.record("1")?.fields["priority"]?.text?.nonEmpty == nil)
+        sort.answer(.later)
+        // What stays under Later does not come again on this device. With nothing left, all of them do.
+        #expect(TaskSort(book, tasks: tasks, defaults: defaults).task?.id == "2")
+        #expect(TaskSort(book, tasks: [tasks[0]], defaults: defaults).task?.id == "1")
+    }
+
+    @Test func anAnswerThatWasNotSavedComesAgain() async throws {
+        let server = SampleRecordServer(Self.task("1", "Water"), Self.task("2", "Sow")), book = RecordBook(.tasks, store: server.store())
+        await book.open()
+        let sort = TaskSort(book, tasks: ["1", "2"].map { PlanTask(book.record($0)!)! }, defaults: UserDefaults(suiteName: "sort-\(UUID().uuidString)")!)
+        server.change("1", ["status": "doing"])
+        sort.answer(.done)
+        for _ in 0..<200 where sort.left != 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(sort.task?.id == "2" && sort.left == 2 && sort.last == nil)
+        sort.answer(.later)
+        sort.answer(.done)
+        for _ in 0..<200 where server.record("1")?.fields["status"] != "done" { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(server.record("1")?.fields["status"] == "done")
+    }
+
+    @Test func theHintOfTheWebAppStaysWithoutAConnection() async throws {
+        let server = SampleRecordServer(Self.task("1", "Water"))
+        server.set { $0.similar = ["1": ["2"]] }
+        let store = server.store(), book = RecordBook(.tasks, store: store)
+        await book.open()
+        #expect(book.similar == ["1": ["2"]])
+        server.set { $0.line = .down }
+        let later = RecordBook(.tasks, store: store)
+        await later.open()
+        #expect(later.similar == ["1": ["2"]])
+    }
+
     @Test func aTaskKnowsItsNextTimeInTheCalendar() {
         let id = PlanSample.id(1), link = SjelRoute.task(id).url, hour = 3600.0
         let times = DeviceCalendar.plannedTasks([

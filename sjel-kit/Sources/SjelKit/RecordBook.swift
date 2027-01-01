@@ -7,16 +7,26 @@ public typealias RecordUndo = @Sendable () async throws -> Void
 extension RecordStore {
     /// Changes one record. The way back is a batch of the web app, or the old values when the change had to wait.
     public func save(_ kind: RecordKind, _ record: SharedRecord, values: [String: RecordValue] = [:], name: String? = nil, text: String? = nil) async throws -> RecordUndo {
-        switch try await change(kind, [RecordChange(record, values: values, name: name, text: text)]) {
+        try await save(kind, [RecordChange(record, values: values, name: name, text: text)])
+    }
+
+    /// Changes several records together, with one way back for all of them.
+    public func save(_ kind: RecordKind, _ changes: [RecordChange]) async throws -> RecordUndo {
+        switch try await change(kind, changes) {
         case .saved(let batch):
             // Without a batch nothing was different.
             return { if !batch.isEmpty, try await self.undo(kind, batch: batch) > 0 { throw Failure.stale } }
         case .waiting:
             // It can be on its way by then, so the way back starts from the newest copy.
-            let before = values.reduce(into: [String: RecordValue]()) { $0[$1.key] = record.fields[$1.key]?.asSent ?? "" }
             return {
-                guard let now = try await self.records(kind).first(where: { $0.id == record.id }) else { throw Failure.stale }
-                _ = try await self.change(kind, [RecordChange(now, values: before, name: name.map { _ in record.name }, text: text.map { _ in record.text })])
+                let newest = try await self.records(kind)
+                let back = try changes.map { change in
+                    let old = change.record
+                    guard let now = newest.first(where: { $0.id == old.id }) else { throw Failure.stale }
+                    let before = change.values.reduce(into: [String: RecordValue]()) { $0[$1.key] = old.fields[$1.key]?.asSent ?? "" }
+                    return RecordChange(now, values: before, name: change.name.map { _ in old.name }, text: change.text.map { _ in old.text })
+                }
+                _ = try await self.change(kind, back)
             }
         }
     }
@@ -48,7 +58,7 @@ extension RecordValue {
 /// The records of one kind for the screens: the copy at once, then the newest ones, with one way to change them and to take the last change back.
 @MainActor @Observable
 public final class RecordBook {
-    /// What the bar at the bottom says.
+    /// What the bar at the bottom says, and the way back of that change.
     public struct Done: Equatable, Sendable, Identifiable {
         public let id = UUID()
         public let text: String
@@ -59,6 +69,8 @@ public final class RecordBook {
 
     public let kind: RecordKind
     public private(set) var records: [SharedRecord] = []
+    /// For a task the IDs of the ones that may be about the same thing.
+    public private(set) var similar: [String: [String]] = [:]
     /// False until the copy was read once.
     public private(set) var isLoaded = false
     public private(set) var isEditable = false
@@ -99,6 +111,8 @@ public final class RecordBook {
             (isEditable, waiting) = (await store.canEdit(kind), try await store.waitingCount())
             refused = try await store.problems().filter { $0.kind == kind }
             if found != records { records = found }
+            let alike = await store.similar(kind)
+            if alike != similar { similar = alike }
             changed?(found)
         } catch { problem = error.localizedDescription }
         isLoaded = true
@@ -109,27 +123,41 @@ public final class RecordBook {
     /// - Parameter done: what the bar says, such as `Done: Call the harbour`.
     @discardableResult
     public func save(_ record: SharedRecord, values: [String: RecordValue] = [:], name: String? = nil, text: String? = nil, done: String) async -> Bool {
-        await run(record.id, done: done) { [kind] store in try await store.save(kind, record, values: values, name: name, text: text) }
+        await save([RecordChange(record, values: values, name: name, text: text)], done: done) != nil
+    }
+
+    /// Changes all of these records or none. The answer takes exactly this change back with `undo`, also after later ones.
+    @discardableResult
+    public func save(_ changes: [RecordChange], done: String) async -> Done? {
+        await run(changes.map(\.record.id), done: done) { [kind] store in try await store.save(kind, changes) }
     }
 
     @discardableResult
     public func add(name: String, values: [String: RecordValue] = [:], text: String = "", id: UUID = UUID(), done: String) async -> Bool {
-        await run(id.uuidString.lowercased(), done: done) { [kind] store in try await store.create(kind, name: name, values: values, text: text, id: id) }
+        await run([id.uuidString.lowercased()], done: done) { [kind] store in try await store.create(kind, name: name, values: values, text: text, id: id) } != nil
     }
 
     @discardableResult
     public func delete(_ record: SharedRecord) async -> Bool {
-        await run(record.id, done: "Deleted: \(record.name)") { [kind] store in
+        await run([record.id], done: "Deleted: \(record.name)") { [kind] store in
             guard case .saved(let batch) = try await store.delete(kind, record) else { return {} }
             return { if try await store.undo(kind, batch: batch) > 0 { throw RecordStore.Failure.stale } }
-        }
+        } != nil
     }
 
     public func undo() async {
-        guard let undo = last?.undo else { return }
-        last = nil
-        do { try await undo() } catch { problem = error.localizedDescription }
+        if let last { await undo(last) }
+    }
+
+    /// Takes one change back. False when it could not.
+    @discardableResult
+    public func undo(_ done: Done) async -> Bool {
+        guard let undo = done.undo else { return false }
+        if last == done { last = nil }
+        var worked = true
+        do { try await undo() } catch { (problem, worked) = (error.localizedDescription, false) }
         await read()
+        return worked
     }
 
     public func dismiss() { (last, problem) = (nil, nil) }
@@ -142,18 +170,21 @@ public final class RecordBook {
     }
 
     /// One change of a record at a time, because each one starts from the revision that the one before made.
-    private func run(_ id: String, done: String, _ work: @Sendable (RecordStore) async throws -> RecordUndo) async -> Bool {
-        guard let store, saving.insert(id).inserted else { return false }
-        defer { saving.remove(id) }
+    private func run(_ ids: [String], done: String, _ work: @Sendable (RecordStore) async throws -> RecordUndo) async -> Done? {
+        guard let store, !ids.isEmpty, saving.isDisjoint(with: ids) else { return nil }
+        saving.formUnion(ids)
+        defer { saving.subtract(ids) }
         do {
-            let undo = try await work(store)
-            (last, problem) = (Done(text: done, undo: undo), nil)
+            let change = Done(text: done, undo: try await work(store))
+            (last, problem) = (change, nil)
             await read()
-            return true
+            return change
         } catch {
             (last, problem) = (nil, error.localizedDescription)
+            // Without the version of the other device, a second try would fail the same way.
+            if case RecordStore.Failure.stale = error { try? await store.refresh(kind) }
             await read()
-            return false
+            return nil
         }
     }
 }

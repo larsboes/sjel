@@ -72,7 +72,7 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
 
 [`Plan/`](Sources/SjelKit/Plan) holds the pages for tasks, events, goals and the week review, with their rules. Both apps show the same views.
 
-- **`RecordBook`** holds the records of one kind for a screen. Each change says what it did, and the bar offers **Undo**. **`PlanBooks`** holds one book for each kind.
+- **`RecordBook`** holds the records of one kind for a screen. Each change says what it did, and the bar offers **Undo**. Several records can change together, with one undo. **`PlanBooks`** holds one book for each kind.
 - **`PlanHours`** is when the owner works and has time, from the web app's [`/api/calendar/hours`](../web/README.md#hours) with a copy on the device. **`FreeTime`** looks only inside
   it, for **Find Free Time** and the Week Review. A task of the job can go into the work hours instead. **Change My Hours** opens the page.
 - **`PlanCapture`** reads a day, a time, a reminder and a link from the words of a capture field. The owner sees the result as chips before saving.
@@ -82,6 +82,8 @@ SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerT
   - **A hint needs a ground:** similar events with a verdict (the same venue, kind or words of the title), a clash, or a limit. Without one the line says "Too little to judge".
   - **Go also needs a free calendar.** One similar event is never enough for it. The distance is a straight line, not a travel time.
   - **The reason of a Not counts:** "too far", "too expensive" or "no time" says nothing about the taste. The first two set a limit for later events. `Obstacle` lists the words.
+- **`TasksPage`** works as [the page of the web app](../web/README.md#tasks): **Later** by project, **Sort**, **Select** and the same quick changes (`PlanMove`, the same table as [moves.ts](../web/src/lib/tasks/moves.ts)).
+  A project in the menu shows its next step above its tasks. The hint about similar tasks comes from the web app and stays in the copy.
 - **`LifeGoals`** chooses the next step: the task in progress, else the first active one. At most `LifeGoal.mostInFocus` goals are in focus.
   A card in focus names the project of that step and its time in the calendar, or offers **Find Free Time**.
   `DeviceCalendar.plannedTasks` finds the time by the link that `SlotSheet` writes into the event.

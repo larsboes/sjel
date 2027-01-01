@@ -169,6 +169,8 @@ public actor RecordStore {
         let schema: Int
         let editable: Bool
         let records: [SharedRecord]
+        /// Only the tasks have it, and a web app from before 2027 does not send it.
+        let similar: [String: [String]]?
     }
     /// A new record, or the change of one record. The web app can have a new record already when its answer was lost.
     /// So a later change waits beside it and not in it.
@@ -218,6 +220,8 @@ public actor RecordStore {
         return (saved + new).map { changes[$0.id]?.applied(to: $0) ?? $0 }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// For a task the IDs of the open ones that may be about the same thing, from the web app.
+    public func similar(_ kind: RecordKind) -> [String: [String]] { copy(kind)?.similar ?? [:] }
     /// False until the first refresh, and while the vault still owns the kind.
     public func canEdit(_ kind: RecordKind) -> Bool { copy(kind)?.editable == true }
     public func waitingCount() throws -> Int { try outbox().waiting.count }

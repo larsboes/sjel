@@ -14,7 +14,8 @@ import Testing
             task("Write the opening scene", ["status": "doing", "minutes": 90, "project": "Salt Coast film"]),
             task("Call the harbour office", ["due": day(0), "remind_at": .text("\(PlanDate.text(day: now.addingTimeInterval(86_400)))T09:00")]),
             task("Book the ferry", ["due": day(3), "project": "Trip"]), task("Sort the tide photos", ["priority": "soon"]),
-            task("Oil the bench", ["project": "Home"]), task("Read about lenses", [:]),
+            task("Oil the bench", ["project": "Home", "minutes": 30, "summary": "The dry side first, then the legs."]), task("Oil the garden bench", ["project": "Garden"]), task("Read about lenses", [:]),
+            task("Paint the door", ["project": "Home"]), task("Order the seeds", ["project": "Garden", "due": day(40)]),
             task("A map of every lighthouse", ["status": "idea"]), task("Film the storm from the pier", ["status": "idea", "project": "Salt Coast film"]),
             task("Return the lamp", ["status": "done", "closed_on": day(-1)])
         ]
@@ -22,10 +23,19 @@ import Testing
 
     @Test(arguments: [ColorScheme.light, .dark]) func tasks(_ scheme: ColorScheme) async throws {
         let store = SampleRecordServer()
-        store.set { $0.records = Self.records() }
+        store.set { ($0.records, $0.similar) = (Self.records(), ["Oil the bench": ["Oil the garden bench"]]) }
         let book = RecordBook(.tasks, store: store.store())
         await book.open()
         try await picture("tasks", scheme, size: CGSize(width: 420, height: 860)) { NavigationStack { TasksPage(book, hour: 9, note: { _ in }) } }
+        let projects = SampleRecordServer(SharedRecord(id: "home", name: "Home", revision: "1", fields: ["next": "Measure the shelf for the hall."]))
+        let projectBook = RecordBook(.projects, store: projects.store())
+        await projectBook.open()
+        try await picture("tasks-project", scheme, size: CGSize(width: 420, height: 620)) { NavigationStack { TasksPage(book, projects: projectBook, project: "Home", hour: 9, note: { _ in }) } }
+        try await picture("tasks-select", scheme, size: CGSize(width: 420, height: 860)) { NavigationStack { TasksPage(book, project: nil, openProject: "Home", selection: ["Oil the bench", "Book the ferry"], hour: 9, note: { _ in }) } }
+        let defaults = UserDefaults(suiteName: "pictures-\(UUID().uuidString)")!
+        try await picture("tasks-sort", scheme, size: CGSize(width: 480, height: 560)) {
+            TaskSortSheet(book, tasks: TaskLists(book.records, now: .now).unsorted, goals: [], hour: 9, defaults: defaults)
+        }
         let record = book.records.first { $0.name == "Call the harbour office" }!
         try await picture("task", scheme, size: CGSize(width: 480, height: 640)) {
             NavigationStack { RecordForm(RecordDraft(.tasks, record: record), book: book, first: ["status", "priority", "due", "remind_at", "minutes", "project", "goal"], hidden: ["closed_on"], noun: "Task", hour: 9) }

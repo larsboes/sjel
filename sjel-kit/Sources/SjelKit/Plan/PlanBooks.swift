@@ -7,7 +7,7 @@ import Synchronization
 /// The records about time and choices, one book for each kind, for all screens of an app.
 @MainActor @Observable
 public final class PlanBooks {
-    public let tasks, events, goals, pins, outfits, items, places: RecordBook
+    public let tasks, projects, events, goals, pins, outfits, items, places: RecordBook
     /// The record that a link names. Its page opens it once.
     public var chosenTask: String?
     public var chosenEvent: String?
@@ -35,7 +35,7 @@ public final class PlanBooks {
         self.store = store
         self.hours = SavedAnswerModel(hours)
         func book(_ kind: RecordKind) -> RecordBook { RecordBook(kind, store: store) }
-        (tasks, events, goals, pins, outfits, items, places) = (book(.tasks), book(.events), book(.goals), book(.pins), book(.outfits), book(.items), book(.places))
+        (tasks, projects, events, goals, pins, outfits, items, places) = (book(.tasks), book(.projects), book(.events), book(.goals), book(.pins), book(.outfits), book(.items), book(.places))
     }
 
     /// Sends what the share sheet could not send. The screens load after it, so they show the new records.
