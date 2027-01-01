@@ -79,8 +79,9 @@ def _points(value):
     return f"{value.quantize(Decimal('0.1')) + ZERO:.1f}"
 
 
-def _classes(held, targets, total):
+def _classes(held, targets, total, *, exact_drift=False):
     """One row per class: those of the plan in its order, then the others by value."""
+    format_drift = str if exact_drift else _points
     values, counts = dict.fromkeys(targets or {}, ZERO), {}
     for row in held:
         if name := row["class"]:
@@ -101,7 +102,7 @@ def _classes(held, targets, total):
                 "positions": counts.get(name, 0),
                 "actual_pct": None if actual is None else _points(actual),
                 "target_pct": None if target is None else _points(target),
-                "drift_pp": _points(actual - target) if known else None,
+                "drift_pp": format_drift(actual - target) if known else None,
             }
         )
     return rows
@@ -150,8 +151,8 @@ def _cost(held, total):
     }  # fmt: skip
 
 
-def targets(accounts_path, ledger_dir, today, worth=None):
-    """`worth` is the detailed report of `net_worth`, when the caller already has it."""
+def targets(accounts_path, ledger_dir, today, worth=None, *, exact_drift=False):
+    """Reuse the detailed net worth report. The band check needs class drift before display rounding."""
     config, _ = accounts_file.load(accounts_path)
     known = load_instruments(config.get("instruments", []))
     worth = worth or net_worth(accounts_path, ledger_dir, today, detail=True)
@@ -175,7 +176,7 @@ def targets(accounts_path, ledger_dir, today, worth=None):
             problems.append(str(exc) or "The target weights are not numbers.")
 
     classed = sum((row["value"] for row in held if row["class"]), ZERO)
-    rows = _classes(held, weights, total)
+    rows = _classes(held, weights, total, exact_drift=exact_drift)
     drifts = [abs(Decimal(row["drift_pp"])) for row in rows if row["drift_pp"]]
     complete = bool(held) and classed == total
     company = next((row for row in report["companies"] if not row["fund"]), None)

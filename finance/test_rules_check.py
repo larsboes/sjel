@@ -165,6 +165,20 @@ class RulesCheck(Case):
         self.write(rules=RULES.replace("limit_pct", "band_pp = 4.9\nlimit_pct"))
         self.assertEqual(self.states("band"), ["reached", "reached"])
 
+    def test_rounding_cannot_move_a_class_to_the_limit(self):
+        for offset, state, drift in ((-4, "reached", "5.04"), (4, "ok", "4.96")):
+            with self.subTest(offset):
+                self.write(
+                    ACCOUNTS.replace(
+                        "value_eur = 1000,", f"value_eur = {1000 + offset},"
+                    ).replace("value_eur = 8500,", f"value_eur = {8500 - offset},")
+                )
+                shares, bonds = self.rows("band")
+                self.assertEqual([shares["state"], bonds["state"]], [state, state])
+                self.assertEqual(
+                    [shares["value"], bonds["value"]], [f"-{drift}", f"+{drift}"]
+                )
+
     def test_a_missing_class_or_an_old_depot_cannot_say(self):
         self.write(ACCOUNTS.replace(f'isin = "{BETA}"\nclass = "bonds"\n', f'isin = "{BETA}"\n'))  # fmt: skip
         rows = self.rows("band")

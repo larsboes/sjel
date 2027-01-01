@@ -54,6 +54,24 @@ test('without a trip for its days, a ticket makes one, and the way back in it be
 	expect(listTrips(db)).toHaveLength(1);
 });
 
+test('a new PDF joins a confirmed journey once, even when no field is missing', () => {
+	const { trip_id } = takeTicket(db, ticket(1));
+	const file = 'Atlas/Events/Trips/Tickets/b.pdf';
+	expect(takeTicket(db, ticket(2, undefined, { file })).changed).toBe(true);
+	expect(takeTicket(db, ticket(3, undefined, { file })).changed).toBe(false);
+	expect(items(trip_id).map((item) => item.source_ids)).toEqual([[`ticket-${uuid(1)}`, `ticket-${uuid(2)}`]]);
+	expect(readTrip(db, trip_id).plan.sources.map((s) => s.notes)).toEqual(['Tickets/a.pdf', file]);
+});
+
+test('an overnight ticket needs both dates in an automatic match and extends a named trip', () => {
+	const short = createTrip(db, { ...WEEK, end: '2031-03-02' }), long = createTrip(db, WEEK);
+	const night = { departs: '2031-03-02T22:40+01:00', arrives: '2031-03-03T02:10+01:00' };
+	expect(takeTicket(db, ticket(1, [leg(101, night)])).trip_id).toBe(long);
+	takeTicket(db, ticket(2, [leg(102, { ...night, title: 'Train ICE 102' })], { trip: short }));
+	expect(readTrip(db, short).plan.end).toBe('2031-03-03');
+	expect(items(short)).toMatchObject([{ date: '2031-03-02', end_days: 1 }]);
+});
+
 test('a journey that the plan has without times gets them, and what the owner wrote stays', () => {
 	const id = createTrip(db, WEEK);
 	const day = readTrip(db, id).plan.days[1]!.id;

@@ -424,9 +424,9 @@ The [Mail page of the Mac](../mac/Sjel/README.md#mail) sends one operation in `P
 - **`POST /api/trips/tickets`** adds each leg as a confirmed item. The PDF stays in the vault. The trip gets only its path.
   - **Its PDF:** wherever the source shows, it is a `sjel://ticket` link ([ticket.ts](src/lib/trips/ticket.ts)). Sjel opens the file from the vault of that device,
     also offline. A browser on a device without Sjel cannot open it.
-  - `trip` is the ID of a trip, `new` or `auto`. A named trip grows by the days of the ticket. `auto` takes the trip that already has the journey, then the shortest one with all days, then a new one.
+  - `trip` is the ID of a trip, `new` or `auto`. A named trip grows to include each departure and arrival date. `auto` takes the trip that already has the journey, then the shortest one covering those dates, then a new one.
   - **Same journey:** the same train or flight number on that day, or the same minute without a number. It gets only the fields that it does not have.
-    `other_times` in the answer marks a leg whose times differ. The times of the trip stay.
+    `other_times` in the answer marks a leg whose times differ. The times of the trip stay. Each distinct PDF path links to the journey once, even when all other fields are complete.
   - **Once:** the ID of the ticket is the ID of the change. The same ticket again changes nothing, also after an undo.
   - **Clock:** the zone of the trip or of the phone, when it fits the time of the ticket. Otherwise a zone with only the distance to UTC, such as `GMT+9`.
 - **`POST /api/trips/arrivals`** keeps when a leg arrived, beside the plan, so the revision stays. The item shows "Arrived 12:22, 12 min late".

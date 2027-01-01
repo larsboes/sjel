@@ -14,7 +14,7 @@ import type { Ticket, TicketLeg } from './shapes.js';
 export type TicketAnswer = {
 	trip_id: string;
 	title: string;
-	/** False when the trip had every journey already. */
+	/** False when the trip already had every journey, date and source. */
 	changed: boolean;
 	/** `item_id` is null when the owner removed the journey since. `other_times` says that the plan keeps times that the ticket does not have. */
 	legs: { id: string; item_id: string | null; other_times: boolean }[];
@@ -52,6 +52,7 @@ function sameJourney(day: Day | undefined, leg: TicketLeg, time: string | null):
 	return day?.items.find((item) => item.kind === 'transport' && item.alternative_to === null && (code ? codeIn(item.title) === code : item.time !== null && item.time === time));
 }
 const dayOn = (plan: Plan, date: string) => plan.days.find((day) => day.date === date);
+const legDates = ({ date, end_days }: Times) => [date, addDays(date, end_days)];
 
 export function takeTicket(db: Database, ticket: Ticket): TicketAnswer {
 	return db.transaction(() => {
@@ -59,7 +60,7 @@ export function takeTicket(db: Database, ticket: Ticket): TicketAnswer {
 		if (earlier) return answerFor(db, earlier.trip_id, ticket, false);
 
 		const open = bookingTrips(db);
-		const datesIn = (trip: BookingTrip) => ticket.legs.map((leg) => timesOf(leg, trip.timezone, ticket.timezone).date);
+		const datesIn = (zone: string) => ticket.legs.flatMap((leg) => legDates(timesOf(leg, zone, ticket.timezone)));
 		const holding = open.find((trip) => {
 			const { plan } = readTrip(db, trip.id);
 			return ticket.legs.some((leg) => {
@@ -68,13 +69,12 @@ export function takeTicket(db: Database, ticket: Ticket): TicketAnswer {
 			});
 		});
 		const days = (trip: BookingTrip) => daysBetween(trip.start, trip.end);
-		const fitting = open.filter((trip) => datesIn(trip).every((date) => trip.start <= date && date <= trip.end)).sort((a, b) => days(a) - days(b) || a.start.localeCompare(b.start))[0];
+		const fitting = open.filter((trip) => datesIn(trip.timezone).every((date) => trip.start <= date && date <= trip.end)).sort((a, b) => days(a) - days(b) || a.start.localeCompare(b.start))[0];
 
 		if (ticket.trip === 'new' || (ticket.trip === 'auto' && !holding && !fitting)) {
 			if (holding) throw new RequestError(422, 'This journey is already in another trip.');
-			const times = ticket.legs.map((leg) => timesOf(leg, ticket.timezone, ticket.timezone));
-			const start = times.map((t) => t.date).sort()[0]!, end = times.map((t) => addDays(t.date, t.end_days)).sort().at(-1)!;
-			const id = createTrip(db, { title: ticket.title, start, end: end < start ? start : end, timezone: ticket.timezone, currency: ticket.currency });
+			const dates = datesIn(ticket.timezone).sort();
+			const id = createTrip(db, { title: ticket.title, start: dates[0]!, end: dates.at(-1)!, timezone: ticket.timezone, currency: ticket.currency });
 			return add(db, id, ticket);
 		}
 		if (ticket.trip === 'auto') return add(db, (holding ?? fitting)!.id, ticket);
@@ -87,34 +87,37 @@ export function takeTicket(db: Database, ticket: Ticket): TicketAnswer {
 function add(db: Database, id: string, ticket: Ticket): TicketAnswer {
 	const { plan: old, revision } = readTrip(db, id);
 	const legs = ticket.legs.map((leg) => ({ leg, ...timesOf(leg, old.timezone, ticket.timezone) }));
-	const dates = [old.start!, old.end!, ...legs.map(({ date }) => date)].sort();
+	const dates = [old.start!, old.end!, ...legs.flatMap(legDates)].sort();
 	const operations: Operation[] = [];
 	// The owner chose this trip, so it grows by the days of the ticket.
 	if (dates[0] !== old.start || dates.at(-1) !== old.end) operations.push({ type: 'set_dates', start: dates[0]!, end: dates.at(-1)!, move_days: false });
 	const plan = operations.length ? previewChange(db, id, { base_revision: revision, summary: '', operations }) : old;
 
-	const source = `ticket-${ticket.id}`, writes: Operation[] = [];
+	const existing = plan.sources.find((s) => ticket.file && !s.url && s.notes === ticket.file);
+	const source = existing?.id ?? `ticket-${ticket.id}`, writes: Operation[] = [];
 	for (const { leg, date, ...times } of legs) {
 		const day = dayOn(plan, date);
 		if (!day) throw new RequestError(422, 'This trip has no day on the date of the ticket.');
 		const known = sameJourney(day, leg, times.time);
 		if (known) {
-			const changes = missing(known, leg, times, source);
+			const changes = missing(known, leg, times);
+			if ((ticket.file || Object.keys(changes).length) && !known.source_ids.includes(source)) changes.source_ids = [...known.source_ids, source];
 			if (Object.keys(changes).length) writes.push({ type: 'update_item', item_id: known.id, changes });
 		} else {
 			const fields: ItemChanges = { kind: 'transport', title: leg.title, location: leg.from, destination: leg.to, ...times, booking: leg.booking, notes: leg.notes, state: 'confirmed', source_ids: [source] };
 			writes.push({ type: 'add_item', day_id: day.id, item: blankItem(leg.id, plan, fields) });
 		}
 	}
-	if (!writes.length) return answerFor(db, id, ticket, false);
-	operations.push({ type: 'add_source', source: { id: source, title: `Ticket ${codeIn(ticket.legs[0]!.title) ?? ''}`.trim(), url: '', notes: ticket.file } }, ...writes);
+	if (!writes.length && !operations.length) return answerFor(db, id, ticket, false);
+	if (writes.length && !existing) operations.push({ type: 'add_source', source: { id: source, title: `Ticket ${codeIn(ticket.legs[0]!.title) ?? ''}`.trim(), url: '', notes: ticket.file } });
+	operations.push(...writes);
 	const [first] = ticket.legs, more = ticket.legs.length - 1;
 	changeTrip(db, id, { base_revision: revision, summary: `Ticket ${first!.title}${more ? ` and ${more} more` : ''}`.slice(0, 200), operations, change_id: ticket.id });
 	return answerFor(db, id, ticket, true);
 }
 
 /** Only what the plan does not know. What the owner wrote stays. */
-function missing(item: Item, leg: TicketLeg, times: Omit<Times, 'date'>, source: string): ItemChanges {
+function missing(item: Item, leg: TicketLeg, times: Omit<Times, 'date'>): ItemChanges {
 	const changes: ItemChanges = {};
 	if (item.time === null && item.end_time === null) Object.assign(changes, times);
 	if (!item.booking && leg.booking) changes.booking = leg.booking;
@@ -122,7 +125,6 @@ function missing(item: Item, leg: TicketLeg, times: Omit<Times, 'date'>, source:
 	if (!item.destination) changes.destination = leg.to;
 	if (!item.notes && leg.notes) changes.notes = leg.notes;
 	if (item.state !== 'confirmed') changes.state = 'confirmed';
-	if (Object.keys(changes).length) changes.source_ids = [...item.source_ids, source];
 	return changes;
 }
 

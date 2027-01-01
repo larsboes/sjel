@@ -930,7 +930,7 @@ state = "proposed"              # proposed, decided or done
 | Exemption order of one bank | `[[tax]]` in `accounts.toml` | It is used up. **Soon** starts at `NEAR_ORDER_PCT` percent |
 | All exemption orders | `allowance_eur` in `accounts.toml` | They exceed the allowance |
 
-- A value exactly at the limit still holds. A price step is reached at its exact price. Percentages compare as shown, with one decimal.
+- A value exactly at the limit still holds. A price step is reached at its exact price. Company shares compare at one decimal. Class differences compare before rounding. They show extra digits when rounding would hide which side of the limit they are on.
 - **Cannot say:** old, missing or incomplete data never counts as within a rule. The row keeps its value and names the reason.
   Accounts and exemption orders are old after `STALE_DAYS` days in [overview.py](overview.py), and prices after `STALE_DAYS` in [guide.py](guide.py).
 - **Not set:** a rule that you did not write gets no verdict. It is listed once with the place to set it.

@@ -64,6 +64,15 @@ def _joined(texts):
     return " ".join(texts) or None
 
 
+def _drift_text(drift, limit):
+    """Show enough digits to keep the value on the correct side of the limit."""
+    side = abs(drift).compare(limit)
+    places = 1
+    while abs(shown := round(drift, places)).compare(limit) != side:
+        places += 1
+    return f"{shown:+f}" if shown else "0.0"
+
+
 def _classes(mix, band, gaps):
     """One row per class. A class outside the plan has the target 0."""
     rows = []
@@ -72,10 +81,11 @@ def _classes(mix, band, gaps):
     for item in mix["classes"]:
         drift, target = item["drift_pp"], item["target_pct"]
         state = "unknown"
-        if drift is not None and not gaps:
-            state = "reached" if abs(Decimal(drift)) > Decimal(band) else "ok"
-        if drift is not None and Decimal(drift) > 0:
-            drift = f"+{drift}"
+        if drift is not None:
+            value, limit = Decimal(drift), Decimal(band)
+            if not gaps:
+                state = "reached" if abs(value) > limit else "ok"
+            drift = _drift_text(value, limit)
         name = item["name"][:1].upper() + item["name"][1:]
         rule = f"{name} at most {{limit}} away from your target of {target.removesuffix('.0')}%"
         rows.append(
@@ -235,7 +245,7 @@ def _orders(tax, today):
 
 def rules_check(guide_path, accounts_path, ledger_dir, today, market):
     worth = net_worth(accounts_path, ledger_dir, today, detail=True)
-    mix = targets(accounts_path, ledger_dir, today, worth)
+    mix = targets(accounts_path, ledger_dir, today, worth, exact_drift=True)
     guided = guide(guide_path, accounts_path, ledger_dir, today, market)
     tax = tax_year(accounts_path, ledger_dir, today.year, today)
     policy = policy_beside(accounts_path)
