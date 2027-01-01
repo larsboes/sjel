@@ -88,11 +88,11 @@ private struct SjelWebPage: View {
             #if os(macOS)
             .webZoom(zoom)
             #endif
-            .opacity(model.state == .shown ? 1 : 0)
+            .opacity(model.isVisible ? 1 : 0)
             .overlay {
                 switch model.state {
-                case .loading: ProgressView()
-                case .shown: EmptyView()
+                case .loading where !model.isVisible: ProgressView()
+                case .loading, .shown: EmptyView()
                 case .problem(let problem):
                     ContentUnavailableView {
                         Label(problem.title, systemImage: "wifi.exclamationmark")
@@ -192,6 +192,8 @@ private struct SjelWebPage: View {
     enum Way: Equatable { case page, outside, nowhere }
 
     private(set) var state = State.loading
+    /// True once the response commits so content draws before every subresource finishes.
+    private(set) var isVisible = false
     @ObservationIgnored let page: WebPage
     @ObservationIgnored var openOutside: (URL) -> Void = { _ in }
     @ObservationIgnored let server: URL
@@ -251,19 +253,28 @@ private struct SjelWebPage: View {
             do {
                 if await !isHere() {
                     state = .loading
+                    isVisible = false
                     stopped = nil
-                    for try await event in page.load(URLRequest(url: wanted, timeoutInterval: 15)) where event == .finished { break }
+                    for try await event in page.load(URLRequest(url: wanted, timeoutInterval: 15)) {
+                        if event == .committed { isVisible = true }
+                        if event == .finished { break }
+                    }
                     guard !Task.isCancelled else { return }
+                    isVisible = true
                     state = .shown
                 }
                 try await follow()
             } catch WebPage.NavigationError.webContentProcessTerminated {
                 // iOS ends the process of a page in the background to free memory. Load it again.
                 wanted = shownPage ?? wanted
+                isVisible = false
                 state = .loading
                 continue
             } catch {
-                if !Task.isCancelled { state = .problem(stopped ?? .away) }
+                if !Task.isCancelled {
+                    isVisible = false
+                    state = .problem(stopped ?? .away)
+                }
                 return
             }
         }

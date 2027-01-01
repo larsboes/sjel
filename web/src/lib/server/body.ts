@@ -44,6 +44,14 @@ export function parseJson(bytes: Uint8Array): unknown {
 	}
 }
 
+/** Sends JSON with a content ETag, or 304 when the caller already has it. Pass `key` to exclude volatile fields such as `saved_at`. */
+export function jsonWithETag(request: Request, data: unknown, key: unknown = data): Response {
+	const etag = `"${new Bun.CryptoHasher('sha256').update(JSON.stringify(key)).digest('hex').slice(0, 32)}"`;
+	const headers = { ETag: etag };
+	if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers });
+	return Response.json(data, { headers });
+}
+
 /** Runs a write and turns its known errors into an answer. */
 export async function answer(work: () => Promise<unknown>): Promise<Response> {
 	try {

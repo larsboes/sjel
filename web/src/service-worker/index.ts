@@ -11,15 +11,30 @@ import { COPY_PATH, decodeCopy, OFFLINE_PAGE } from '../lib/trips/offline.js';
 /** A new version of the app starts with its own cache and drops the old one. */
 const OWN = 'sjel-';
 const CACHE = OWN + version;
+/** Goal pictures are content-addressed, so they stay across releases and still clear on lost access (403). */
+const PICTURES_CACHE = OWN + 'pictures';
 const files = new Set(immutable.map(({ path }) => new URL(path, self.location.origin).pathname));
 const TIMEOUT = 8000;
 const DATA = '/__data.json';
 const PICTURES = '/api/life/pictures/';
 /** Bytes of one file. Only the 3D view of a room has larger ones, and it needs the server anyway. */
 const LARGEST = 400_000;
+const APP_CONCURRENCY = 6;
+const PICTURE_CONCURRENCY = 4;
 
 /** The answers with personal data, each with the check that it must pass. */
 const copies: Record<string, (value: unknown) => unknown> = { [COPY_PATH]: decodeCopy, [LIFE_COPY]: decodeLife };
+
+async function runLimit<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+	let next = 0;
+	const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+		while (next < items.length) {
+			const item = items[next++]!;
+			await work(item);
+		}
+	});
+	await Promise.all(workers);
+}
 
 async function store(path: string, response?: Response): Promise<void> {
 	response ??= await fetch(path, { cache: 'no-store' });
@@ -27,47 +42,72 @@ async function store(path: string, response?: Response): Promise<void> {
 	if (copies[path] && !copies[path](await response.clone().json())) throw new Error(`Unsupported format of ${path}.`);
 	await (await caches.open(CACHE)).put(path, response);
 }
+async function wantedPictures(): Promise<Set<string>> {
+	const cache = await caches.open(CACHE);
+	const copy = decodeLife(await (await cache.match(LIFE_COPY))?.json());
+	return new Set(copy ? picturesOf(copy) : []);
+}
 /** The small pictures of the goals in the copy, and no others. An ID always means the same picture. */
 async function storePictures(): Promise<void> {
-	const cache = await caches.open(CACHE);
-	const goals = async () => {
-		const copy = decodeLife(await (await cache.match(LIFE_COPY))?.json());
-		return new Set(copy ? picturesOf(copy) : []);
-	};
-	const wanted = await goals();
+	const cache = await caches.open(PICTURES_CACHE);
+	const wanted = await wantedPictures();
 	const held = new Set((await cache.keys()).map(({ url }) => new URL(url)).filter(({ pathname }) => pathname.startsWith(PICTURES)).map(({ pathname, search }) => pathname + search));
 	await Promise.all([...held].filter((path) => !wanted.has(path)).map((path) => cache.delete(path)));
-	for (const path of wanted) {
-		if (held.has(path)) continue;
+	const missing = [...wanted].filter((path) => !held.has(path));
+	if (!missing.length) return;
+	let refused = false;
+	const fetched: [string, Response][] = [];
+	await runLimit(missing, PICTURE_CONCURRENCY, async (path) => {
+		if (refused) return;
 		const response = await fetch(path).catch(() => null);
-		if (response?.status === 403) return drop();
-		// A newer copy or lost access can have removed the goal in the meantime.
-		if (response?.ok && (await goals()).has(path)) await cache.put(path, response);
-	}
+		if (response?.status === 403) {
+			refused = true;
+			await drop();
+			return;
+		}
+		if (response?.ok) fetched.push([path, response]);
+	});
+	if (refused || !fetched.length) return;
+	// Re-check once so a newer copy or lost access does not leave a removed goal's picture behind.
+	const current = await wantedPictures();
+	await Promise.all(fetched.filter(([path]) => current.has(path)).map(([path, response]) => cache.put(path, response)));
 }
-/** Everything but the copies. After lost access it is missing, and the next good answer brings it back. */
+/** Everything but the copies. Reuses unchanged immutable files from prior caches. */
 async function storeApp(): Promise<void> {
 	const cache = await caches.open(CACHE);
-	await Promise.all(
-		[...files].map(async (path) => {
-			const response = await fetch(path);
-			if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-			// The server does not tell the size of a large file, so the reading stops when it is too much.
-			const parts: Uint8Array<ArrayBuffer>[] = [];
-			const reader = response.body!.getReader();
-			for (let size = 0, part = await reader.read(); !part.done; part = await reader.read()) {
-				size += part.value.byteLength;
-				if (size > LARGEST) return reader.cancel();
-				parts.push(part.value);
+	const priorNames = (await caches.keys()).filter((key) => key.startsWith(OWN) && key !== CACHE && key !== PICTURES_CACHE);
+	const priorCaches = await Promise.all(priorNames.map((key) => caches.open(key)));
+	await runLimit([...files], APP_CONCURRENCY, async (path) => {
+		for (const prior of priorCaches) {
+			const hit = await prior.match(path);
+			if (hit) {
+				await cache.put(path, hit.clone());
+				return;
 			}
-			await cache.put(path, new Response(new Blob(parts), { headers: { 'Content-Type': response.headers.get('Content-Type') ?? '' } }));
-		})
-	);
+		}
+		const response = await fetch(path);
+		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+		// Skip oversized files before reading their body when the header reports the size.
+		const declared = Number(response.headers.get('Content-Length'));
+		if (declared > LARGEST) {
+			await response.body?.cancel();
+			return;
+		}
+		// The server may omit Content-Length on compressed answers, so stop reading once past the limit.
+		const parts: Uint8Array<ArrayBuffer>[] = [];
+		const reader = response.body!.getReader();
+		for (let size = 0, part = await reader.read(); !part.done; part = await reader.read()) {
+			size += part.value.byteLength;
+			if (size > LARGEST) return reader.cancel();
+			parts.push(part.value);
+		}
+		await cache.put(path, new Response(new Blob(parts), { headers: { 'Content-Type': response.headers.get('Content-Type') ?? '' } }));
+	});
 	await Promise.all([store(OFFLINE_PAGE), store(LIFE_PAGE)]);
 }
 /** Only the caches of this worker. The map keeps its public tiles in another one, over releases (`PARTS` in explore/map/parts.ts). */
-async function drop(keep?: string): Promise<void> {
-	await Promise.all((await caches.keys()).filter((key) => key.startsWith(OWN) && key !== keep).map((key) => caches.delete(key)));
+async function drop(keep: string[] = []): Promise<void> {
+	await Promise.all((await caches.keys()).filter((key) => key.startsWith(OWN) && !keep.includes(key)).map((key) => caches.delete(key)));
 }
 
 self.addEventListener('install', (event) => {
@@ -81,7 +121,7 @@ self.addEventListener('install', (event) => {
 	);
 });
 self.addEventListener('activate', (event) => {
-	event.waitUntil(drop(CACHE).then(() => self.clients.claim()));
+	event.waitUntil(drop([CACHE, PICTURES_CACHE]).then(() => self.clients.claim()));
 });
 
 /** The answer of the server, or null when it cannot be reached. The proxy answers 502 to 504 for a stopped app. */
@@ -145,5 +185,5 @@ self.addEventListener('fetch', (event) => {
 		event.respondWith(answer);
 		// The page does not wait for the pictures.
 		event.waitUntil(answer.then(storePictures).catch(() => {}));
-	} else if (pathname.startsWith(PICTURES)) event.respondWith(caches.match(pathname + search).then((found) => found ?? fetch(request)));
+	} else if (pathname.startsWith(PICTURES)) event.respondWith(caches.open(PICTURES_CACHE).then((c) => c.match(pathname + search)).then((found) => found ?? fetch(request)));
 });

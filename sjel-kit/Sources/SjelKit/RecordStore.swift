@@ -183,6 +183,18 @@ public actor RecordStore {
         let records: [SharedRecord]
         /// Only the tasks have it, and a web app from before 2027 does not send it.
         let similar: [String: [String]]?
+
+        enum CodingKeys: String, CodingKey { case state, schema, editable, records, similar }
+
+        init(from decoder: any Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            schema = try box.decode(Int.self, forKey: .schema)
+            guard schema <= RecordStore.format else { throw Failure.newerFormat }
+            state = try box.decodeIfPresent(String.self, forKey: .state)
+            editable = try box.decode(Bool.self, forKey: .editable)
+            records = try box.decode([SharedRecord].self, forKey: .records)
+            similar = try box.decodeIfPresent([String: [String]].self, forKey: .similar)
+        }
     }
     /// A new record, or the change of one record. The web app can have a new record already when its answer was lost.
     /// So a later change waits beside it and not in it.
@@ -199,7 +211,16 @@ public actor RecordStore {
     private let server: URL
     private let folder: URL
     private let transport: Send
+    private struct OutboxStamp: Equatable {
+        let inode: UInt64, size: off_t, sec: Int, nsec: Int
+        static func of(_ url: URL) -> OutboxStamp? {
+            var info = stat()
+            guard stat(url.path, &info) == 0 else { return nil }
+            return OutboxStamp(inode: info.st_ino, size: info.st_size, sec: info.st_mtimespec.tv_sec, nsec: info.st_mtimespec.tv_nsec)
+        }
+    }
     private var copies: [RecordKind: Copy] = [:]
+    private var cachedOutbox: (stamp: OutboxStamp, value: Outbox)?
     private var last: Task<Void, Never>?
 
     /// - Parameters:
@@ -462,11 +483,15 @@ public actor RecordStore {
         if let state = copy(kind)?.state { request.setValue(state, forHTTPHeaderField: "If-None-Match") }
         let (data, status, state) = try await answer(request)
         if status == 304 { return }
-        struct Version: Decodable { let schema: Int }
-        let decoder = JSONDecoder()
-        guard status == 200, let version = try? decoder.decode(Version.self, from: data) else { throw Failure.unreachable }
-        guard version.schema <= Self.format else { throw Failure.newerFormat }
-        guard var copy = try? decoder.decode(Copy.self, from: data) else { throw Failure.unreachable }
+        guard status == 200 else { throw Failure.unreachable }
+        var copy: Copy
+        do {
+            copy = try JSONDecoder().decode(Copy.self, from: data)
+        } catch Failure.newerFormat {
+            throw Failure.newerFormat
+        } catch {
+            throw Failure.unreachable
+        }
         copy.state = state
         try write(copy, to: kind.rawValue)
         copies[kind] = copy
@@ -522,14 +547,21 @@ public actor RecordStore {
     /// An unreadable outbox throws, because only this device has these changes.
     private func outbox() throws -> Outbox {
         let url = file("outbox")
-        guard FileManager.default.fileExists(atPath: url.path) else { return Outbox() }
-        return try JSONDecoder().decode(Outbox.self, from: Data(contentsOf: url))
+        guard let stamp = OutboxStamp.of(url) else {
+            cachedOutbox = nil
+            return Outbox()
+        }
+        if let cachedOutbox, cachedOutbox.stamp == stamp { return cachedOutbox.value }
+        let decoded = try JSONDecoder().decode(Outbox.self, from: Data(contentsOf: url))
+        cachedOutbox = (stamp, decoded)
+        return decoded
     }
 
     private func updateOutbox(_ change: (inout Outbox) -> Void) throws {
         var outbox = try outbox()
         change(&outbox)
         try write(outbox, to: "outbox")
+        cachedOutbox = OutboxStamp.of(file("outbox")).map { ($0, outbox) }
     }
 
     private func write(_ value: some Encodable, to name: String) throws {

@@ -11,8 +11,8 @@ import { notePage } from '../overview/notes.js';
 import { openProjects } from '../projects/all.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
-import { splatOf } from '../rooms/splats.js';
-import { listTrips, readTrip } from '../trips/service.js';
+import { splatNames } from '../rooms/splats.js';
+import { listTrips, readTripsForExplore } from '../trips/service.js';
 import { placeOf } from '../trips/vault.js';
 import { geography, type TripText } from './geography.js';
 import { proposals } from './proposals.js';
@@ -75,6 +75,8 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '',
 		if (nodes.has(to)) links.push({ from, to, relation: 'about', source: 'Confirmed', label: 'Related tool' });
 	}
 	// One advisory is one record, however many places it was found in.
+	const findingLinks = new Set<string>();
+	for (const l of links) findingLinks.add(l.from + '\n' + l.to);
 	for (const t of sources.stack?.technologies ?? []) {
 		const technology = nodeId('technology', t.name);
 		const packages = Map.groupBy((sources.stars?.packages ?? []).filter((p) => p.technology === t.name), (p) => p.name);
@@ -86,8 +88,11 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '',
 			const same = packages.get(name) ?? [];
 			const to = same.length === 1 ? nodeId('package', same[0]!.id) : '';
 			const add = (target: string, relation: 'affects' | 'foundIn') => {
-				if (nodes.has(target) && !links.some((l) => l.from === id && l.to === target))
+				const key = id + '\n' + target;
+				if (nodes.has(target) && !findingLinks.has(key)) {
+					findingLinks.add(key);
 					links.push({ from: id, to: target, relation, source: 'Inventory', label: join(relations[relation].label, version) });
+				}
 			};
 			add(nodes.has(to) ? to : technology, 'affects');
 			add(placeId(place), 'foundIn');
@@ -111,6 +116,8 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '',
 export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	const nodes = new Map<string, ExploreNode>();
 	const edges: ExploreLink[] = [];
+	const edgePairs = new Set<string>();
+	const looseByTrip = new Map<string, string[]>();
 	const circles = new Map<string, { name: string; label: string; members: Set<string> }>();
 	const targets = new Map<string, string>();
 	const imported: [string, string][] = [];
@@ -123,6 +130,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		return id;
 	}
 	function link(from: string, to: string, relation: Relation, label: string, more: Partial<ExploreLink> = {}) {
+		edgePairs.add(from + '\n' + to);
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
 	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
@@ -179,6 +187,14 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				targets.set(row.id, id);
 				imported.push([id, row.links]);
 			}
+			if (table === 'places') {
+				for (const ref of JSON.parse(row.links) as { id?: string; in: string }[]) {
+					if (ref.in !== 'trips' || !ref.id) continue;
+					const list = looseByTrip.get(ref.id);
+					if (list) list.push(row.id);
+					else looseByTrip.set(ref.id, [row.id]);
+				}
+			}
 			if (kind === 'task' && asText(f.project))
 				link(id, add('project', asText(f.project), asText(f.project), 'Task project'), 'project', 'Part of');
 			if (kind === 'task' && f.goal) link(id, 'goal:' + asText(f.goal), 'goal', 'Step towards');
@@ -199,7 +215,9 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		for (const member of circle.members) link(member, id, 'circle', circle.label);
 	}
 	const tripText = new Map<string, TripText>();
-	for (const trip of listTrips(db)) {
+	const trips = listTrips(db);
+	const tripData = readTripsForExplore(db, trips.filter((t) => !t.newer).map((t) => t.id));
+	for (const trip of trips) {
 		const id = add('trip', trip.id, trip.title, join(trip.sample ? 'Example trip' : '', trip.start ?? '', trip.status), {
 			sample: trip.sample,
 			href: '/trips/' + url(trip.id),
@@ -209,24 +227,27 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		});
 		targets.set(trip.id, id);
 		if (trip.newer) continue;
-		const { plan, loose, packing } = readTrip(db, trip.id);
+		const { plan, packingItemIds } = tripData.get(trip.id)!;
 		const items = plan.days.flatMap(d => d.items.filter(i=>!i.alternative_to));
 		tripText.set(id, {
 			names:items.flatMap(i=>[i.title,i.location,i.destination]),
 			notes:[plan.notes,...plan.days.flatMap(d=>[d.title,d.notes])]
 		});
+		const scheduledPlaces = new Set<string>();
 		let order = 0;
 		for (const day of plan.days)
 			for (const item of day.items) {
 				if (!item.place_id) continue;
+				scheduledPlaces.add(item.place_id);
 				const date = { day: day.date ?? undefined };
 				const place = nodes.get('place:' + item.place_id);
 				if (item.kind === 'stay' && place) place.use ??= 'stay';
 				if (item.alternative_to) link(id, 'place:' + item.place_id, 'alternative', 'Alternative', date);
 				else link(id, 'place:' + item.place_id, 'stop', 'Stop ' + ++order, { ...date, order });
 			}
-		for (const place of loose) link(id, 'place:' + place, 'saved', 'Saved for trip');
-		for (const line of packing) if (line.item_id) link(id, 'gear:' + line.item_id, 'packing', 'Packing list');
+		for (const place of looseByTrip.get(trip.id) ?? [])
+			if (!scheduledPlaces.has(place)) link(id, 'place:' + place, 'saved', 'Saved for trip');
+		for (const itemId of packingItemIds) link(id, 'gear:' + itemId, 'packing', 'Packing list');
 	}
 	for (const { id, links } of db
 		.query<{ id: string; links: string }, []>(
@@ -254,8 +275,9 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 	}
 	for (const { id, links } of db.query<{ id: string; links: string }, []>('select id, links from items').all())
 		imported.push(['gear:' + id, links]);
+	const splats = splatNames(db);
 	for (const { flat, stamp } of scanNames(db)) {
-		const photo = splatOf(db, flat, stamp);
+		const photo = splats.has(flat + '/' + stamp);
 		const scan = add('scan', flat + '/' + stamp, flat + ' · ' + stamp, photo ? 'Gaussian splat' : '3D scan', {
 			href: '/rooms/' + url(flat) + '/' + url(stamp)
 		});
@@ -288,7 +310,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			if (!to || ref.in === 'home_base' || ref.in === 'container' || (ref.in === 'trips' && from.startsWith('place:')))
 				continue;
 			if (from.startsWith('trip:') && to.startsWith('place:')) {
-				if (!edges.some(e=>e.from===from && e.to===to)) link(from,to,'mentions','Place mentioned',{source:'Imported link'});
+				if (!edgePairs.has(from + '\n' + to)) link(from,to,'mentions','Place mentioned',{source:'Imported link'});
 				continue;
 			}
 			link(from, to, 'reference', 'Referenced', { source: 'Imported link' });
@@ -322,7 +344,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		}
 	const seen = new Set<string>();
 	const links = edges.filter((e) => {
-		const key = JSON.stringify([e.from, e.to, e.relation, e.order, e.day]);
+		const key = `${e.from}\0${e.to}\0${e.relation}\0${e.order ?? ''}\0${e.day ?? ''}`;
 		if (e.from === e.to || !nodes.has(e.from) || !nodes.has(e.to) || seen.has(key)) return false;
 		seen.add(key);
 		return true;

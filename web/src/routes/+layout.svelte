@@ -58,10 +58,25 @@
 	async function visibilityChanged() {
 		sky = skyNow();
 		if (document.hidden) hiddenAt = Date.now();
-		else if (!(await renew()) && old()) void reload();
+		else await resume();
 	}
 	/** Something was typed or chosen on this page and may not be saved. */
 	let typed = false;
+	/** Runs the version and reachability checks in parallel when returning to the page. */
+	async function resume(): Promise<void> {
+		const checkOld = old();
+		const [isNew, reached] = await Promise.all([
+			updated.check().catch(() => false),
+			checkOld ? fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false) : Promise.resolve(false)
+		]);
+		if (isNew && !typed && !document.querySelector('dialog[open]')) {
+			location.reload();
+			return;
+		}
+		if (!checkOld) return;
+		noteAnswer(reached);
+		if (reached) await refreshAll();
+	}
 	/** Loads the new version after a release, when the owner comes back. Never over input: then the next page does it. */
 	async function renew(): Promise<boolean> {
 		const isNew = await updated.check().catch(() => false);

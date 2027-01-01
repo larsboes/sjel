@@ -11,7 +11,7 @@ export function compress(request: Request, response: Response): Response {
 	if (
 		request.method !== 'GET' ||
 		!response.body ||
-		!/^(text\/|application\/json)/.test(type) ||
+		!/^(text\/|application\/(json|geo\+json)|image\/svg\+xml)/.test(type) ||
 		!request.headers.get('accept-encoding')?.includes('gzip')
 	)
 		return response;

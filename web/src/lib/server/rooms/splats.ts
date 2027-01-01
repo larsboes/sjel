@@ -34,6 +34,12 @@ function parseStart(text: string): Photoreal['start'] {
 	return { x, y, z, yaw, pitch };
 }
 
+export function splatNames(db: Database): Set<string> {
+	return new Set(
+		db.query<{ flat: string; stamp: string }, []>('select flat, stamp from room_splats').all().map((r) => r.flat + '/' + r.stamp)
+	);
+}
+
 /** `start` has the form that `parseStart` reads, so that the Mac can compare it with its own. */
 export function listSplats(db: Database): { flat: string; stamp: string; source: string; start: string }[] {
 	return db

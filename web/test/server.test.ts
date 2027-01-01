@@ -443,6 +443,13 @@ test('the map screen needs a login and the map knows the verdicts', async () => 
 	const { nodes } = (await (await get('/api/map', { headers: ME })).json()) as { nodes: { kind: string; verdict?: string }[] };
 	expect(nodes.some(({ kind, verdict }) => kind === 'technology' && verdict)).toBe(true);
 	expect(nodes.every(({ kind, verdict }) => kind === 'technology' || verdict === undefined)).toBe(true);
+	for (const path of ['/api/map', '/api/explore', '/api/today']) {
+		const first = await get(path, { headers: ME });
+		const etag = first.headers.get('etag');
+		expect([first.status, Boolean(etag)]).toEqual([200, true]);
+		const second = await get(path, { headers: { ...ME, 'If-None-Match': etag! } });
+		expect(second.status).toBe(304);
+	}
 });
 
 test('gear is read-only while the vault owns it, and then takes a change with the right revision', async () => {
@@ -481,7 +488,11 @@ test('gear is read-only while the vault owns it, and then takes a change with th
 	expect((await put(new TextEncoder().encode('<svg></svg>'))).status).toBe(422);
 	expect((await get('/gear/item-1/picture', { headers: ME })).status).toBe(404);
 	expect((await put(png)).status).toBe(200);
-	expect((await get('/gear/item-1/picture', { headers: ME })).headers.get('content-type')).toBe('image/png');
+	const gearPic = await get('/gear/item-1/picture', { headers: ME });
+	expect([gearPic.headers.get('content-type'), gearPic.headers.get('cache-control')]).toEqual(['image/png', 'private, no-cache']);
+	const picTag = gearPic.headers.get('etag');
+	expect(Boolean(picTag)).toBe(true);
+	expect((await get('/gear/item-1/picture', { headers: { ...ME, 'If-None-Match': picTag! } })).status).toBe(304);
 	database.query("update record_owners set owner = 'vault' where kind = 'items'").run();
 	database.close();
 });

@@ -162,6 +162,39 @@ export function readTrip(db: Database, id: string): TripView {
 	};
 }
 
+/** Plans and packed item IDs for the given readable trips in two batched queries, without places, gear details or arrivals. */
+export function readTripsForExplore(db: Database, ids: string[]): Map<string, { plan: Plan; packingItemIds: string[] }> {
+	const result = new Map<string, { plan: Plan; packingItemIds: string[] }>();
+	if (!ids.length) return result;
+	const wanted = new Set(ids);
+	const locked = vaultOwns(db);
+	const stored = new Map<string, Plan>();
+	if (!locked) {
+		for (const row of db
+			.query<PlanRow, []>(
+				`select trip_id, revision, plan from trip_plans as p
+				where revision = (select max(revision) from trip_plans where trip_id = p.trip_id)`
+			)
+			.all()) {
+			if (wanted.has(row.trip_id)) stored.set(row.trip_id, readPlan(row.plan));
+		}
+	}
+	const packingByTrip = new Map<string, string[]>();
+	for (const row of db
+		.query<{ trip_id: string; item_id: string }, []>('select trip_id, item_id from trip_packing where item_id is not null')
+		.all()) {
+		if (!wanted.has(row.trip_id)) continue;
+		const list = packingByTrip.get(row.trip_id);
+		if (list) list.push(row.item_id);
+		else packingByTrip.set(row.trip_id, [row.item_id]);
+	}
+	for (const id of ids) {
+		const plan = stored.get(id) ?? current(db, id).plan;
+		result.set(id, { plan, packingItemIds: packingByTrip.get(id) ?? [] });
+	}
+	return result;
+}
+
 export function readOriginal(db: Database, id: string): Original | null {
 	const record = tripRecord(db, id);
 	return record && originalOf(db, record);

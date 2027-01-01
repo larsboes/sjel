@@ -51,3 +51,12 @@ test('pictures, writes and clients without gzip get the answer as it is', () => 
 	expect(compress(new Request('http://sjel/'), plain)).toBe(plain);
 	expect(compress(new Request('http://sjel/', { method: 'POST', headers: asks.headers }), plain)).toBe(plain);
 });
+
+test('geojson and svg answers are compressed', async () => {
+	const text = '{"type":"FeatureCollection","features":[]}'.repeat(100);
+	for (const type of ['application/geo+json', 'image/svg+xml']) {
+		const answer = compress(asks, new Response(text, { headers: { 'Content-Type': type } }));
+		expect(answer.headers.get('content-encoding')).toBe('gzip');
+		expect(new TextDecoder().decode(Bun.gunzipSync(await answer.bytes()))).toBe(text);
+	}
+});
