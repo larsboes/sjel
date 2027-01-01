@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
 import { syncPath } from '../database.js';
+import { isPictureId, type Size } from '../life/pictures.js';
+import type { GearItem } from './items.js';
 
 /** Photos of items are copies. The vault keeps the originals. */
 export const MAX_PICTURE_BYTES = 3 * 1024 * 1024;
@@ -22,11 +24,19 @@ const folderIn = (dataDir: string) => join(dataDir, 'media', 'gear');
 /** An ID comes from outside, so it is never part of a path. */
 const fileName = (id: string) => new Bun.CryptoHasher('sha256').update(id).digest('hex');
 
-/** The address of the picture of each item, or an empty text. */
-export function pictures(dataDir: string): (id: string) => string {
+/**
+ * The address of the picture of each item, or an empty text. The field of the record wins. A file from before the
+ * field has no revision and no small copy.
+ */
+export function pictures(dataDir: string, items: GearItem[], size: Size = 'small'): (id: string) => string {
 	const folder = folderIn(dataDir);
 	const files = new Set(existsSync(folder) ? readdirSync(folder) : []);
-	return (id) => (files.size && files.has(fileName(id)) ? `/gear/${encodeURIComponent(id)}/picture` : '');
+	const named = new Map(items.map((item) => [item.id, item.picture]));
+	return (id) => {
+		const picture = named.get(id) ?? '';
+		if (isPictureId(picture)) return `/api/life/pictures/${picture}${size === 'small' ? '?size=small' : ''}`;
+		return files.size && files.has(fileName(id)) ? `/gear/${encodeURIComponent(id)}/picture` : '';
+	};
 }
 
 export async function readPicture(dataDir: string, id: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {

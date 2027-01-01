@@ -7,7 +7,7 @@ import { canEdit } from '#lib/server/records/edit.js';
 export function load() {
 	const { db, dataDir } = getApp();
 	const items = readItems(db);
-	const picture = pictures(dataDir);
+	const picture = pictures(dataDir, items);
 	return {
 		items,
 		pictures: Object.fromEntries(items.map(({ id }) => [id, picture(id)]).filter(([, address]) => address)) as Record<string, string>,

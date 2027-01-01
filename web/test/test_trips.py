@@ -7,11 +7,13 @@ import importlib.machinery
 import importlib.util
 import json
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
+import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -442,6 +444,28 @@ class RecordCommandTests(unittest.TestCase):
             [("/api/life/pictures", None), ("/api/life/pictures/p1", "PUT")],
         )
         self.assertEqual(self.sent[2][1]["values"], {"name": "Lamp", "picture": "p1"})
+
+    @unittest.skipUnless(sys.platform == "darwin", "ImageIO is a part of macOS")
+    def test_a_transparent_picture_gets_a_white_ground(self):
+        def chunk(name, data):
+            check = struct.pack(">I", zlib.crc32(name + data))
+            return struct.pack(">I", len(data)) + name + data + check
+
+        size = struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)
+        rows = zlib.compress((b"\0" + bytes(4 * 16)) * 16)
+        with tempfile.TemporaryDirectory() as folder:
+            clear, flat = Path(folder) / "clear.png", Path(folder) / "flat.bmp"
+            clear.write_bytes(
+                b"\x89PNG\r\n\x1a\n"
+                + chunk(b"IHDR", size)
+                + chunk(b"IDAT", rows)
+                + chunk(b"IEND", b"")
+            )
+            copy = Path(folder) / "copy.jpg"
+            copy.write_bytes(self.record.smaller(clear, 1600))
+            to_bmp = ["sips", "-s", "format", "bmp", str(copy), "--out", str(flat)]
+            subprocess.run(to_bmp, capture_output=True, check=True)
+            self.assertEqual(set(flat.read_bytes()[-12:]), {255})
 
     def test_a_file_that_is_no_picture_sends_nothing(self):
         code, _, err = self.run_main("add", "pins", "Lamp", f"picture={__file__}")

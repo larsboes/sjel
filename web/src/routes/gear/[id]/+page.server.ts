@@ -13,10 +13,12 @@ export const load: PageServerLoad = ({ params }) => {
 	const { db, dataDir } = getApp();
 	const record = readRecord(db, params.id);
 	if (!record) error(404, 'This item does not exist.');
+	const items = readItems(db);
 	const { status, packable, pack_location } = FIELDS.items;
 	return {
 		scans: thingsToTry(db, params.id).length ? scanNames(db) : [],
-		...itemPage(readItems(db), record, pictures(dataDir)),
+		...itemPage(items, record, pictures(dataDir, items)),
+		picture: pictures(dataDir, items, 'large')(params.id),
 		options: { status: status!.choices!, packable: packable!.choices!, pack_location: pack_location!.choices! },
 		/** What the form for the packing and the place does not have. */
 		more: formOf('items', record.fields, ['summary', 'model', 'material', 'quantity', 'barcode', 'purchased_at', 'price_eur']),

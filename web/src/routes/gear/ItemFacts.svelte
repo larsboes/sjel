@@ -29,7 +29,12 @@
 </script>
 
 <div class={['about', data.picture && !narrow && 'pictured']}>
-{#if data.picture}<img src={data.picture} alt="" />{/if}
+{#if data.picture}
+	<figure class={{ product: item.pictureSource }}>
+		<img src={data.picture} alt="" />
+		{#if item.pictureSource}<figcaption>Picture from <a href={item.pictureSource} rel="noreferrer">{new URL(item.pictureSource).hostname.replace(/^www\./, '')}</a></figcaption>{/if}
+	</figure>
+{/if}
 <div class="words">
 {#if wanted}
 	<section class="panel block">
@@ -124,6 +129,22 @@
 		aspect-ratio: 4 / 3;
 		border-radius: var(--radius);
 		object-fit: cover;
+	}
+	figure {
+		display: grid;
+		align-content: start;
+		gap: 0.375rem;
+		margin: 0;
+	}
+	/* A shop shows the whole product on white, so nothing is cut off. */
+	.product img {
+		background: white;
+		object-fit: contain;
+	}
+	figcaption {
+		color: var(--muted);
+		font-size: 0.8125rem;
+		overflow-wrap: anywhere;
 	}
 	.actions {
 		display: flex;

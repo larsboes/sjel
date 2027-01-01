@@ -58,6 +58,8 @@ extension RecordKind {
             RecordField("priority", "Buy next", .whole),
             RecordField("shop_url", "Shop", .address),
             RecordField("compare_url", "Compare", .address),
+            RecordField("picture", "Picture", .picture),
+            RecordField("picture_source", "Picture from", .address),
         ],
         .places: [
             RecordField("summary", "Summary", .long),

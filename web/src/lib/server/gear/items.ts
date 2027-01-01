@@ -26,6 +26,9 @@ export type GearItem = {
 	/** The name of the shelf or box that holds the item. */
 	container: string;
 	scanObject: string;
+	/** The ID of a stored picture, and the page that it came from. */
+	picture: string;
+	pictureSource: string;
 	packing: Packing;
 	wish: Wish;
 };
@@ -100,6 +103,8 @@ export function toItem(row: { id: string; name: string; hash: string }, fields: 
 		location: linkTarget(fields.location),
 		container: linkTarget(fields.container),
 		scanObject: asText(fields.scan_object),
+		picture: asText(fields.picture),
+		pictureSource: webAddress(fields.picture_source),
 		packing: {
 			packable: word(fields.packable),
 			bag: word(fields.pack_location),

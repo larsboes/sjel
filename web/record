@@ -50,13 +50,23 @@ LARGE, SMALL = 1600, 480
 # ImageIO of macOS. `sips` leaves a photo of the iPhone on its side, and the app removes the note that says so.
 SHRINK = """
 ObjC.import('ImageIO')
+ObjC.import('CoreGraphics')
 function run([from, to, longest]) {
     const source = $.CGImageSourceCreateWithURL($.NSURL.fileURLWithPath(from), $())
-    const image = $.CGImageSourceCreateThumbnailAtIndex(source, 0, $({
+    let image = $.CGImageSourceCreateThumbnailAtIndex(source, 0, $({
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: Number(longest)
     }))
+    // A JPEG has no transparency. Without a white ground, the cut-out of a shop would stand on black.
+    if ([1, 2, 3, 4].includes($.CGImageGetAlphaInfo(image))) {
+        const [width, height] = [$.CGImageGetWidth(image), $.CGImageGetHeight(image)], whole = $.CGRectMake(0, 0, width, height)
+        const ground = $.CGBitmapContextCreate($(), width, height, 8, 0, $.CGColorSpaceCreateWithName($.kCGColorSpaceSRGB), 5)
+        $.CGContextSetRGBFillColor(ground, 1, 1, 1, 1)
+        $.CGContextFillRect(ground, whole)
+        $.CGContextDrawImage(ground, whole, image)
+        image = $.CGBitmapContextCreateImage(ground)
+    }
     const target = $.CGImageDestinationCreateWithURL($.NSURL.fileURLWithPath(to), $('public.jpeg'), 1, $())
     $.CGImageDestinationAddImage(target, image, $({ kCGImageDestinationLossyCompressionQuality: 0.85 }))
     if (!$.CGImageDestinationFinalize(target)) throw new Error('No picture came out.')

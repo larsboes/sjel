@@ -255,9 +255,22 @@ test('a picture needs a known item and a real picture', async () => {
 	const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
 	expect(() => storePicture(db, folder, 'id-none', png)).toThrow(RequestError);
 	expect(() => storePicture(db, folder, 'id-Radio', Buffer.from('<svg onload="x">'))).toThrow(RequestError);
-	expect(pictures(folder)('id-Radio')).toBe('');
+	expect(pictures(folder, readItems(db))('id-Radio')).toBe('');
 	storePicture(db, folder, 'id-Radio', png);
-	expect(pictures(folder)('id-Radio')).toBe('/gear/id-Radio/picture');
+	expect(pictures(folder, readItems(db))('id-Radio')).toBe('/gear/id-Radio/picture');
 	expect((await readPicture(folder, 'id-Radio'))!.type).toBe('image/png');
 	expect(await readPicture(folder, '../../sjel.sqlite')).toBeNull();
+});
+
+test('the picture of the record wins over an earlier file, and undo brings the file back', () => {
+	own();
+	const id = 'a'.repeat(64);
+	storePicture(db, folder, 'id-Radio', Buffer.from('89504e470d0a1a0a00000000', 'hex'));
+	const { batch } = change(edit('Radio', { picture: id, picture_source: 'https://maker.example/radio' }));
+	expect(read('Radio').item).toMatchObject({ picture: id, pictureSource: 'https://maker.example/radio' });
+	expect(pictures(folder, readItems(db))('id-Radio')).toBe(`/api/life/pictures/${id}?size=small`);
+	expect(pictures(folder, readItems(db), 'large')('id-Radio')).toBe(`/api/life/pictures/${id}`);
+	refused(422, () => change(edit('Radio', { picture: '../secret' })));
+	undoChange(db, 'me@example.com', batch);
+	expect(pictures(folder, readItems(db))('id-Radio')).toBe('/gear/id-Radio/picture');
 });

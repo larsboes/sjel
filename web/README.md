@@ -917,7 +917,8 @@ web/record list tasks priority=now
 
 - **`fields <kind>`** lists the fields and their choices. `show <kind> <name>` prints one record. The kinds and fields come from the app, so a new kind needs no change here.
 - **`set <kind> <name> <field>=<value>`** saves at once. It prints the old values and the command for undo. `--preview` saves nothing.
-- **`add <kind> <name> [<field>=<value> ...]`** makes a new record. `picture=<file>` uploads smaller copies, such as for a pin on the board.
+- **`add <kind> <name> [<field>=<value> ...]`** makes a new record. `picture=<file>` uploads smaller copies, such as for a pin on the board or an item.
+  A transparent picture gets a white ground.
   With `--id <UUID>`, a second run changes nothing, so an import can repeat.
 - **A refusal:** it needs the whole name of a record, and an ID when two have the same name. A record that changed in between stays as it is.
 - **People are not there,** because their records must not reach a cloud model.
@@ -1045,7 +1046,16 @@ for each item. [items.ts](src/lib/server/gear/items.ts) reads the same fields as
 
 **Filter** also holds the grouping, the pictures view and **Move items**. The number of items shows while a search or a filter is on.
 
-Items change through the [shared editor](#records). One address is only for gear:
+Items change through the [shared editor](#records).
+
+**Pictures:** the field `picture` holds the ID of a [stored picture](#goals-and-the-board), so a new one has a revision and an undo. `picture_source` holds the page that it came from,
+and the page of the item names that site. A picture from a shop shows whole, without a cut. To add one from a file:
+
+```sh
+web/record set items "Head torch" picture=torch.jpg picture_source=https://maker.example/torch
+```
+
+An earlier picture is a file without the field. It shows until the field has a value. One address is only for such files:
 
 | Write | Body |
 |---|---|
@@ -1230,8 +1240,8 @@ To restore for real, use a new private folder:
 | `sjel.sqlite` | The records, trip plans, packing lists, settings, and the answers to decisions and next steps that wait for the Mac |
 | `snapshots/` | The last valid `decisions`, `stack`, `stars` and optional `tasks` |
 | `backups/` | A checked copy of the database from before each migration, each import that adds or replaces records, each move of the trips and each `POST /api/backups`. Nothing deletes them. |
-| `media/gear/` | Pictures of items. They are copies. |
-| `media/life/` | Pictures of the board, each with a small copy. The originals stay in Photos. |
+| `media/gear/` | Pictures of items from before the field `picture`. They are copies. |
+| `media/life/` | Pictures of the board and of items, each with a small copy. The originals of my photos stay in Photos. |
 
 ## Access
 

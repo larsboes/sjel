@@ -86,7 +86,10 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		next: { label: 'Next step', type: 'text' },
 		priority: { label: 'Buy next', type: 'whole' },
 		shop_url: { label: 'Shop', type: 'address' },
-		compare_url: { label: 'Compare', type: 'address' }
+		compare_url: { label: 'Compare', type: 'address' },
+		picture: { label: 'Picture', type: 'picture' },
+		/** The page that the picture came from. Empty for a photo of my own. */
+		picture_source: { label: 'Picture from', type: 'address' }
 	},
 	places: {
 		summary,
