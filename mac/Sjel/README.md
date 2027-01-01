@@ -944,6 +944,10 @@ the code of the Debug app (`Sjel.debug.dylib`) and does not launch Sjel. Add a t
 `@Test` function in `Tests/`. A new file needs `@testable import Sjel`; no file list to update. Run `bash build.sh` to build the Release
 app and widget before you call a UI change done.
 
+Run `bash build.sh --test MailKeyboardTests` in `mac/Sjel` to check Mail shortcuts.
+The tests send keys to a hidden window with the [sample inbox](../../mail-triage/tests/sample-queue.json).
+They check typing, Escape, list navigation and draft retention without Gmail.
+
 `MusicInboxTests.liveMusicLibrary` reads the real Music library and is skipped by default.
 Run it with `TEST_RUNNER_SJEL_MUSIC_LIVE=1` (or a Spotify link as the value) in front of the
 `xcodebuild … -only-testing:SjelTests/MusicInboxTests test` command from `build.py`.
