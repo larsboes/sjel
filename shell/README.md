@@ -214,7 +214,7 @@ Keep command-line secrets in the local Keychain through [`keys`](#api-keys). Kee
 
 ### API keys
 
-`shell/keys list` shows each key, whether it is saved and since when. **Sjel › Settings… → Keys** is the same list with buttons.
+`shell/keys list` shows each key, whether it is saved and since when. **Sjel › Settings… → Connections** includes the same list.
 
 ```sh
 shell/keys set discord-bot   # a key of a tool. It asks for the value
