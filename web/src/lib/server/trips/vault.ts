@@ -176,8 +176,9 @@ export function searchPlaces(db: Database, search: string, limit = 8): Place[] {
 	return db
 		.query<PlaceRow, []>('select id, name, fields from places order by name')
 		.all()
-		.filter((row) => parts.every((p) => plain(row.name).includes(p)))
-		.sort((a, b) => Number(plain(b.name).startsWith(parts[0]!)) - Number(plain(a.name).startsWith(parts[0]!)))
+		.map((row) => ({ row, key: plain(row.name) }))
+		.filter(({ key }) => parts.every((p) => key.includes(p)))
+		.sort((a, b) => Number(b.key.startsWith(parts[0]!)) - Number(a.key.startsWith(parts[0]!)))
 		.slice(0, limit)
-		.map(placeOf);
+		.map(({ row }) => placeOf(row));
 }

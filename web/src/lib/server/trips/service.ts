@@ -126,20 +126,33 @@ function summaries(db: Database, deleted: boolean): TripSummary[] {
 		.all();
 	for (const row of rows) {
 		if (locked && all.has(row.trip_id)) continue;
-		all.set(row.trip_id, summaryOf(row));
+		all.set(row.trip_id, summaryOf(db, row));
 	}
 	const gone = new Set(db.query<{ trip_id: string }, []>('select trip_id from trip_deleted').all().map((r) => r.trip_id));
 	return [...all.values()].filter((trip) => gone.has(trip.id) === deleted);
 }
-function summaryOf(row: PlanRow): TripSummary {
+const summaryCache = new WeakMap<Database, Map<string, TripSummary>>();
+const SUMMARY_CACHE_LIMIT = 256;
+
+function summaryOf(db: Database, row: PlanRow): TripSummary {
+	let cache = summaryCache.get(db);
+	if (!cache) summaryCache.set(db, (cache = new Map()));
+	const key = `${row.trip_id}\n${row.revision}\n${Bun.hash(row.plan)}`;
+	const hit = cache.get(key);
+	if (hit) return hit;
 	const plan = JSON.parse(row.plan) as Plan;
+	let summary: TripSummary;
 	if (plan.format !== 1) {
 		// Only the name is read, because the rest can have another meaning.
 		const title = typeof plan.title === 'string' && plan.title ? plan.title : 'Trip without a readable name';
-		return { id: row.trip_id, title, status: '', start: null, end: null, timezone: 'UTC', days: 0, home: 'app', windows: [], length: null, sample: false, picture: '', newer: true };
+		summary = { id: row.trip_id, title, status: '', start: null, end: null, timezone: 'UTC', days: 0, home: 'app', windows: [], length: null, sample: false, picture: '', newer: true };
+	} else {
+		const { title, status, start, end, timezone, days, windows, length, sample, picture, custom } = completePlan(plan);
+		summary = { id: row.trip_id, title, status, start, end, timezone, days: days.length, home: 'app', windows, length, sample, picture, newer: false, ideasHidden: custom.hidden.includes('ideas') };
 	}
-	const { title, status, start, end, timezone, days, windows, length, sample, picture, custom } = completePlan(plan);
-	return { id: row.trip_id, title, status, start, end, timezone, days: days.length, home: 'app', windows, length, sample, picture, newer: false, ideasHidden: custom.hidden.includes('ideas') };
+	if (cache.size >= SUMMARY_CACHE_LIMIT) cache.clear();
+	cache.set(key, summary);
+	return summary;
 }
 
 export function readTrip(db: Database, id: string): TripView {

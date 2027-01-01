@@ -40,7 +40,7 @@ function pointOf(row: Row): { lat?: number; lon?: number } {
  * Without `every`, only packages with a finding are in it, and the one that `keep` names. There are hundreds of others.
  */
 export function technology(snapshots: SnapshotStore, { every = false, keep = '', db }: { every?: boolean; keep?: string; db?: Database } = {}) {
-	const sources = loadAll(snapshots);
+	const sources = loadAll(snapshots, [], ['stack', 'stars', 'decisions']);
 	const inventory = graph(sources);
 	const verdicts = new Map(sources.stack?.technologies.map((t) => [t.name, t.proposed ? 'To confirm' : t.verdict]));
 	// The map keeps one version for each link. A project can have a package in several.

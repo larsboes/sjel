@@ -29,11 +29,20 @@ export function geography(
 	const saved = places.filter(located);
 	const locations = directory.filter((d) => Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180);
 	const cities = locations.filter((d) => d.level === 'city');
-	const linked = new Set(edges.map((e) => JSON.stringify([e.from, e.to])));
+	const linked = new Set(edges.map((e) => `${e.from}\0${e.to}`));
+	const byCity = new Map<string, Set<string>>();
+	for (const e of edges) {
+		if (e.relation !== 'city') continue;
+		let ids = byCity.get(e.to);
+		if (!ids) byCity.set(e.to, (ids = new Set()));
+		ids.add(e.from);
+	}
 	const names = new Map<string, string[]>();
 	for (const place of places) {
 		const term = key(place.label);
-		names.set(term, [...(names.get(term) ?? []), place.id]);
+		const list = names.get(term);
+		if (list) list.push(place.id);
+		else names.set(term, [place.id]);
 	}
 	function destination(d: Location) {
 		const id = 'destination:' + d.id;
@@ -61,12 +70,15 @@ export function geography(
 	for (const n of all) {
 		if (n.kind === 'city') {
 			// Require geographic agreement as well as a name before joining saved records to a city.
-			const ids = new Set(edges.filter((e) => e.to === n.id && e.relation === 'city').map((e) => e.from));
-			const matches = cities.filter(
-				(d) =>
-					(key(d.name) === key(n.label) || d.terms.includes(key(n.label))) &&
-					saved.some((p) => ids.has(p.id) && distance(p, d) < 30)
-			);
+			const ids = byCity.get(n.id);
+			const cityKey = key(n.label);
+			const matches = ids
+				? cities.filter(
+						(d) =>
+							(key(d.name) === cityKey || d.terms.includes(cityKey)) &&
+							saved.some((p) => ids.has(p.id) && distance(p, d) < 30)
+					)
+				: [];
 			if (matches.length === 1)
 				edges.push({
 					from: n.id,
@@ -125,7 +137,7 @@ export function geography(
 		}
 		if (n.sample) continue;
 		for (const [name, ids] of names) {
-			if (ids.length !== 1 || name.length < 4 || linked.has(JSON.stringify([n.id, ids[0]]))) continue;
+			if (ids.length !== 1 || name.length < 4 || linked.has(`${n.id}\0${ids[0]}`)) continue;
 			const source = labels.includes(name)
 				? 'Itinerary field'
 				: name.length >= 7 && name.includes(' ') && notes.some((t) => contains(t, name))

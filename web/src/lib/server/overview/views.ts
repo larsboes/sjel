@@ -78,30 +78,33 @@ export function freshness(
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
 /** The journal is private and has its own page, so no list of the other pages gets it. */
 export type Shared = Exclude<Measured, 'journal'>;
-export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = []) {
-	const [decisions, stack, stars, tasks, notes, nightly, finance, machine, storage] = [
-		snapshots.get('decisions'),
-		snapshots.get('stack'),
-		snapshots.get('stars'),
-		snapshots.get('tasks'),
-		snapshots.get('notes'),
-		snapshots.get('nightly'),
-		snapshots.get('finance'),
-		snapshots.get('machine'),
-		snapshots.get('storage')
-	];
+const ALL_SHARED: Shared[] = ['decisions', 'stack', 'stars', 'tasks', 'notes', 'nightly', 'finance', 'machine', 'storage'];
+
+export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = [], only: readonly Shared[] = ALL_SHARED) {
+	const wanted = new Set(only);
+	const pick = <N extends Shared>(name: N): Loaded<Snapshot<N>> => (wanted.has(name) ? snapshots.get(name) : { state: 'missing' });
+	const loaded = {
+		decisions: pick('decisions'),
+		stack: pick('stack'),
+		stars: pick('stars'),
+		tasks: pick('tasks'),
+		notes: pick('notes'),
+		nightly: pick('nightly'),
+		finance: pick('finance'),
+		machine: pick('machine'),
+		storage: pick('storage')
+	};
 	return {
-		decisions: decisions.state === 'ok' ? decisions.data : null,
-		stack: stack.state === 'ok' ? stack.data : null,
-		tasks: tasks.state === 'ok' ? { ...tasks.data, tasks: [...tasks.data.tasks, ...own] } : own.length ? { schema_version: 1 as const, generated: '', tasks: own } : null,
-		notes: notes.state === 'ok' ? notes.data : null,
-		nightly: nightly.state === 'ok' ? nightly.data : null,
-		stars: stars.state === 'ok' ? stars.data : null,
-		finance: finance.state === 'ok' ? finance.data : null,
-		machine: machine.state === 'ok' ? machine.data : null,
-		storage: storage.state === 'ok' ? storage.data : null,
-		freshness: (name: Shared) =>
-			freshness(name, { decisions, stack, stars, tasks, notes, nightly, finance, machine, storage }[name], Date.now())
+		decisions: loaded.decisions.state === 'ok' ? loaded.decisions.data : null,
+		stack: loaded.stack.state === 'ok' ? loaded.stack.data : null,
+		tasks: loaded.tasks.state === 'ok' ? { ...loaded.tasks.data, tasks: [...loaded.tasks.data.tasks, ...own] } : own.length ? { schema_version: 1 as const, generated: '', tasks: own } : null,
+		notes: loaded.notes.state === 'ok' ? loaded.notes.data : null,
+		nightly: loaded.nightly.state === 'ok' ? loaded.nightly.data : null,
+		stars: loaded.stars.state === 'ok' ? loaded.stars.data : null,
+		finance: loaded.finance.state === 'ok' ? loaded.finance.data : null,
+		machine: loaded.machine.state === 'ok' ? loaded.machine.data : null,
+		storage: loaded.storage.state === 'ok' ? loaded.storage.data : null,
+		freshness: (name: Shared) => freshness(name, loaded[name], Date.now())
 	};
 }
 

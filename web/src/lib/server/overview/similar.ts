@@ -35,18 +35,39 @@ export function similarTasks(records: SharedRecord[]): Record<string, string[]> 
 	const uses = new Map<string, number>();
 	for (const { words } of open) for (const word of words) uses.set(word, (uses.get(word) ?? 0) + 1);
 	/** A word in many tasks, such as the name of an app, says little. */
-	const weight = (word: string) => Math.log(1 + open.length / uses.get(word)!);
-	const sum = (words: string[]) => words.reduce((total, word) => total + weight(word), 0);
+	const weights = new Map<string, number>();
+	for (const [word, count] of uses) weights.set(word, Math.log(1 + open.length / count));
+	const prepared = open.map(({ id, name, words }) => {
+		const wordSet = new Set(words);
+		let total = 0;
+		for (const word of words) total += weights.get(word)!;
+		return { id, name, words, wordSet, total };
+	});
+	const sharedWeight = (from: (typeof prepared)[number], against: (typeof prepared)[number]) => {
+		let total = 0;
+		for (const word of from.words) {
+			if (against.wordSet.has(word) || (word.length >= LONG && against.words.some((other) => same(word, other))))
+				total += weights.get(word)!;
+		}
+		return total;
+	};
 	const found = new Map<string, { id: string; name: string; score: number }[]>();
-	const add = (to: string, id: string, name: string, score: number) => void found.set(to, [...(found.get(to) ?? []), { id, name, score }]);
-	for (const [i, a] of open.entries())
-		for (const b of open.slice(i + 1)) {
-			const shared = sum(a.words.filter((word) => b.words.some((other) => same(word, other)))) + sum(b.words.filter((word) => a.words.some((other) => same(word, other))));
-			const score = shared / (sum(a.words) + sum(b.words));
+	const add = (to: string, id: string, name: string, score: number) => {
+		const list = found.get(to);
+		if (list) list.push({ id, name, score });
+		else found.set(to, [{ id, name, score }]);
+	};
+	for (let i = 0; i < prepared.length; i++) {
+		const a = prepared[i]!;
+		for (let j = i + 1; j < prepared.length; j++) {
+			const b = prepared[j]!;
+			const shared = sharedWeight(a, b) + sharedWeight(b, a);
+			const score = shared / (a.total + b.total);
 			if (score < ENOUGH) continue;
 			add(a.id, b.id, b.name, score);
 			add(b.id, a.id, a.name, score);
 		}
+	}
 	return Object.fromEntries([...found].map(([id, list]) => [id, list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en')).slice(0, MOST).map((one) => one.id)]));
 }
 

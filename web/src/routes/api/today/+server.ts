@@ -21,12 +21,13 @@ async function todayCalendar(date: string) {
 	if (cachedCalendar?.key === key && now - cachedCalendar.at < CALENDAR_TTL) return cachedCalendar.value;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const fresh = await Promise.race([
-		calendar(date, 2),
+		calendar(date, 7),
 		new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), CALENDAR_WAIT)))
 	]).finally(() => clearTimeout(timer));
 	if (fresh && fresh.status === 200) {
-		cachedCalendar = { key, at: now, value: fresh };
-		return fresh;
+		const twoDays = fresh.days ? { ...fresh, days: fresh.days.slice(0, 2) } : fresh;
+		cachedCalendar = { key, at: now, value: twoDays };
+		return twoDays;
 	}
 	if (cachedCalendar?.key === key && now - cachedCalendar.at < CALENDAR_STALE) return cachedCalendar.value;
 	return fresh;
@@ -34,7 +35,7 @@ async function todayCalendar(date: string) {
 
 export async function GET({ url, request }) {
 	const events = await todayCalendar(localTime(Date.now(), ZONE).date);
-	const answer = today({ now: Date.now(), snapshots: loadAll(getApp().snapshots, recordTasks(getApp().db, url.origin)), answered: answerTo(getApp().db), health: health(), calendar: events });
+	const answer = today({ now: Date.now(), snapshots: loadAll(getApp().snapshots, recordTasks(getApp().db, url.origin), ['decisions', 'tasks', 'nightly']), answered: answerTo(getApp().db), health: health(), calendar: events });
 	const key = { ...answer, saved_at: 0, jobs: { ...answer.jobs, at: 0 }, calendar: { ...answer.calendar, at: answer.calendar.at === null ? null : 0 } };
 	return jsonWithETag(request, answer, key);
 }

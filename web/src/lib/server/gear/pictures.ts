@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
@@ -24,17 +24,33 @@ const folderIn = (dataDir: string) => join(dataDir, 'media', 'gear');
 /** An ID comes from outside, so it is never part of a path. */
 const fileName = (id: string) => new Bun.CryptoHasher('sha256').update(id).digest('hex');
 
+const folderCache = new Map<string, { stamp: string; files: Set<string> }>();
+function legacyFiles(folder: string): Set<string> {
+	const stat = statSync(folder, { throwIfNoEntry: false });
+	if (!stat) {
+		folderCache.delete(folder);
+		return new Set();
+	}
+	const stamp = `${stat.ino} ${stat.mtimeMs} ${stat.size}`;
+	const hit = folderCache.get(folder);
+	if (hit?.stamp === stamp) return hit.files;
+	const files = new Set(readdirSync(folder));
+	folderCache.set(folder, { stamp, files });
+	return files;
+}
+
 /**
  * The address of the picture of each item, or an empty text. The field of the record wins. A file from before the
  * field has no revision and no small copy.
  */
 export function pictures(dataDir: string, items: GearItem[], size: Size = 'small'): (id: string) => string {
 	const folder = folderIn(dataDir);
-	const files = new Set(existsSync(folder) ? readdirSync(folder) : []);
 	const named = new Map(items.map((item) => [item.id, item.picture]));
+	let files: Set<string> | undefined;
 	return (id) => {
 		const picture = named.get(id) ?? '';
 		if (isPictureId(picture)) return `/api/life/pictures/${picture}${size === 'small' ? '?size=small' : ''}`;
+		files ??= legacyFiles(folder);
 		return files.size && files.has(fileName(id)) ? `/gear/${encodeURIComponent(id)}/picture` : '';
 	};
 }
@@ -58,6 +74,7 @@ export function storePicture(db: Database, dataDir: string, id: string, bytes: U
 		writeFileSync(staged, bytes);
 		syncPath(staged);
 		renameSync(staged, join(folder, fileName(id)));
+		folderCache.delete(folder);
 		syncPath(folder);
 	} finally {
 		rmSync(staged, { force: true });
