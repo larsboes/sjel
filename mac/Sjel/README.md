@@ -395,6 +395,7 @@ prepares the list with fixed rules, and you confirm each action.
    **Move to Trash** is in the **More** menu and says why it is closed for a mail.
 4. **Archive** confirms one Inbox label change per selected message. **Undo Archive** confirms the reverse for messages that moved.
    Neither choice grants lasting permission. If an action fails, the error names the last step you can undo.
+   After **Load Again**, undoing an archive checks the restored mail for existing records before offering to save it.
 
 | Key | Action |
 | --- | --- |

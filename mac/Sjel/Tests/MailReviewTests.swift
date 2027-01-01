@@ -12,13 +12,13 @@ import Testing
         let calls = Mutex<[[String]]>([])
         /// The next answer to `apply`, instead of moving everything.
         let answer = Mutex<Result<Data, MailProblem>?>(nil)
-        let queue: Result<Data, MailProblem>
+        let queue: Mutex<Result<Data, MailProblem>>
 
-        init(_ queue: Result<Data, MailProblem>) { self.queue = queue }
+        init(_ queue: Result<Data, MailProblem>) { self.queue = Mutex(queue) }
         var tool: MailTool {
             MailTool { arguments in
                 self.calls.withLock { $0.append(arguments) }
-                if arguments[0] == "queue" { return self.queue }
+                if arguments[0] == "queue" { return self.queue.withLock { $0 } }
                 if let answer = self.answer.withLock({ value in defer { value = nil }; return value }) { return answer }
                 let ids = arguments.indices.filter { arguments[$0] == "--message" }.map { "\"\(arguments[$0 + 1])\"" }
                 return .success(Data("{\"changed\": [\(ids.joined(separator: ","))], \"error\": null}".utf8))
@@ -210,6 +210,23 @@ import Testing
         await review.undo()
         #expect(made.desk.moves == ["trash t8", "untrash t8"] && review.selected == jobs)
         #expect(!made.desk.calls.withLock { $0.contains { $0.contains("--approve-inbox-once") } })
+    }
+
+    @Test func undoArchiveAfterReloadKeepsTheTaskUntilItsOwnUndo() async throws {
+        let made = try Self.setup(), review = made.review
+        await review.load()
+        let mail = try made.mail("form for berth 12")
+        await review.save(mail)
+        await review.archive(mail)
+        made.desk.queue.withLock { $0 = .success(Data(#"{"mails":[]}"#.utf8)) }
+        await review.load()
+        #expect(review.mails.isEmpty)
+        await review.undo()
+        #expect(review.selected == mail && review.saved[mail.id] == "Task" && !review.canSave(mail))
+        await review.save(mail)
+        #expect(made.books.tasks.records.count == 1)
+        await review.undo()
+        #expect(made.books.tasks.records.isEmpty && review.canSave(mail))
     }
 
     @Test func aFailedArchiveStillOffersUndoSaveTask() async throws {

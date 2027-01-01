@@ -111,17 +111,17 @@ final class MailReview {
             mails = found
             (decisions, saved, booked) = ([:], [:], [:])
             forms = Dictionary(uniqueKeysWithValues: found.map { ($0.id, MailForm($0)) })
-            phase = .loaded
+            for book in [books.tasks, books.events, books.items] { await book.open() }
+            findSaved(in: found)
             selection = order.first?.id
-            await findSaved()
+            phase = .loaded
         }
     }
 
     /// A mail that already has a record says so, so that a second look adds nothing twice.
-    private func findSaved() async {
+    private func findSaved(in mails: [ReviewMail]) {
         for mail in mails { if let added = BookingDesk.added(mail.link, in: trips) { note(added, for: mail.id) } }
         for (book, title) in [(books.tasks, "Task"), (books.events, "Event"), (books.items, "Gear")] {
-            await book.open()
             for mail in mails where saved[mail.id] == nil {
                 let link = mail.link.absoluteString
                 if book.records.contains(where: { $0.fields["url"]?.text == link || $0.text.contains("(\(link))") }) { saved[mail.id] = title }
@@ -303,6 +303,7 @@ final class MailReview {
         if !mails.contains(where: { $0.id == mail.id }) {
             mails.append(mail)
             forms[mail.id] = MailForm(mail)
+            findSaved(in: [mail])
         }
         decisions[mail.id] = nil
         selection = mail.id
