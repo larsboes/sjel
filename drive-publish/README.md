@@ -114,7 +114,7 @@ a moved file then opens it in Drive, on the Mac and the phone.
    Another file at that place stops the run.
 2. It waits until Drive holds the same bytes (MD5). If some are late, nothing leaves the vault. Run it again later.
 3. It changes the links in all notes of the vault and of `link_folders`, and keeps each changed note as it was in `documents-before/` of the state directory.
-4. It moves the originals to the Trash and removes empty folders.
+4. It moves the originals to the Trash as one folder, with their old paths, and removes empty folders.
 
 - **What stays:** pictures that a note shows, files on a canvas, notes, bases and what `--skip` names.
 - **A link to a page** opens the whole file, and the page stays as words, because a Drive link cannot name a page of a PDF.

@@ -348,9 +348,8 @@ def cmd_documents(
 
     found = {m.source: (m.target, ids[m.source]) for m in plan.moves}
     links = Links(vault, list(found))
-    before = (
-        state_path.parent / "documents-before" / f"{datetime.now():%Y-%m-%d %H%M%S}"
-    )
+    stamp = f"{datetime.now():%Y-%m-%d %H%M%S}"
+    before = state_path.parent / "documents-before" / stamp
     changed = 0
     for note in notes:
         if note.suffix != ".md":
@@ -368,8 +367,17 @@ def cmd_documents(
     for move in plan.moves:
         if digest(vault / move.source) != digest(documents / move.target):
             raise PublishError(f"{move.source} changed during the move. It stays.")
-        trash(vault / move.source)
+    # macOS lets no command line tool use the Trash of iCloud. So the originals leave iCloud as one folder first.
+    leaving = state_path.parent / f"{Path(folder).name} from the vault {stamp}"
+    for move in plan.moves:
+        place = leaving / move.source
+        place.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(vault / move.source, place)
     remove_empty(vault / folder)
+    try:
+        trash(leaving)
+    except (OSError, subprocess.CalledProcessError):
+        print(f"The Trash refused. The originals are in {leaving}.", file=out)
     print(
         f"Moved {len(plan.moves)}. Changed {changed} notes, and kept them as they were in {before}.",
         file=out,

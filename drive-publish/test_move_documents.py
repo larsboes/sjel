@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,8 +86,8 @@ class MoveDocuments(unittest.TestCase):
         path.write_text(text)
 
     def trash(self, path: Path) -> None:
-        self.trashed.append(path.name)
-        path.unlink()
+        self.trashed += sorted(p.name for p in path.rglob("*") if p.is_file())
+        shutil.rmtree(path)
 
     def run_it(self, *more: str) -> tuple[int, str]:
         args = dp.build_parser().parse_args(
@@ -152,6 +153,15 @@ class MoveDocuments(unittest.TestCase):
         self.drive.late = set()
         self.assertEqual(self.run_it("--write")[0], 0)
         self.assertEqual(len(self.trashed), 2)
+
+    def test_says_where_the_originals_are_when_the_trash_refuses(self) -> None:
+        with patch.object(self, "trash", side_effect=OSError):
+            code, text = self.run_it("--write")
+        self.assertEqual(code, 0)
+        self.assertIn("The originals are in", text)
+        self.assertEqual(
+            [p.read_text() for p in self.state.glob(f"Home from*/{LEASE}")], ["lease"]
+        )
 
     def test_stops_when_another_file_has_the_place(self) -> None:
         place = self.documents / "Home/Undated/Guide.pdf"
