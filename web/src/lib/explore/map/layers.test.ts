@@ -96,3 +96,9 @@ test('the address keeps the view and never a person', () => {
 	expect(mapHref('circle:x')).toBe('/explore/map');
 	expect(mapHref('place:a')).toBe('/explore/map?at=place:a');
 });
+test('a section stays the same text when it opens again, also where the number of digits changes', () => {
+	for (let zoom = 0; zoom <= 22; zoom += 0.013) {
+		const text = writeView({ camera: { lat: 60.6049, lon: 6.3951, zoom }, on: usual(), at: '', year: '' });
+		expect(writeView(readView(new URLSearchParams(text)))).toBe(text);
+	}
+});

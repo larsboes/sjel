@@ -29,8 +29,10 @@ const digits = (zoom: number) => Math.max(1, Math.min(5, Math.round(zoom / 3)));
 export function writeView({ camera, on, at, year }: View): string {
 	const query = new URLSearchParams();
 	if (camera) {
-		const n = digits(camera.zoom);
-		query.set('c', [camera.lat.toFixed(n), camera.lon.toFixed(n), camera.zoom.toFixed(1)].join(','));
+		const zoom = camera.zoom.toFixed(1);
+		// From the written zoom, so that the address stays the same when the map opens with it.
+		const n = digits(Number(zoom));
+		query.set('c', [camera.lat.toFixed(n), camera.lon.toFixed(n), zoom].join(','));
 	}
 	const shown = layers.map((layer) => layer.id).filter((id) => on.has(id) && !asked.has(id));
 	const normal = usual();
