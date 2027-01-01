@@ -287,7 +287,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
 
 [pages.ts](src/lib/memory/pages.ts) keeps the last answers of the page loads in the memory of the open page. A visited page shows its last content at once and then reads it again.
 
-- **Never on disk:** a reload or a closed tab empties it. Only the [offline copies](#offline-copy) are stored in the browser.
+- **Never on disk:** a reload or a closed tab empties it. Only the [offline copies](#offline-copy), the public [map tiles](#the-map) and the trained splat of a room are stored in the browser.
 - **Changes:** a write empties it, and an answer that started before the write is not kept. So an old copy never replaces a newer edit.
 - **Denied access** empties it.
 - **Filters:** Gear, Wishlist, Packing, Places, People and Projects filter the loaded list in the browser. The address still holds the filter.
@@ -694,6 +694,9 @@ On the node, put them in `/var/lib/sjel-web/maps` with the folder at mode 755 an
 rsync --chmod=D755,F644 world.pmtiles europe.pmtiles <node>:/var/lib/sjel-web/maps/
 ```
 
+**On the device:** WebKit caches no partial answer, so [parts.ts](src/lib/explore/map/parts.ts) stores each part that the map reads in a cache of its own, up to `MOST_BYTES`.
+The version of the file is in the key. A new release keeps the tiles, and a new map file replaces them.
+
 To see it with the sample records: `SJEL_MAPS_DIR=<folder> bun run demo`.
 
 ### Graph
@@ -850,6 +853,9 @@ Not shown in the apps, because native is as good or better: Home, Tools, Reposit
 - **Without the menu:** the apps add `SjelScreen/` to their user agent. The [layout](src/routes/+layout.svelte) then leaves out the menu, the search
   and the choice of light or dark ([embedded.ts](src/lib/screens/embedded.ts)). A browser and an app from before 2026-12-30 get the menu.
   So release the web app before an app that shows a new page.
+- **Kept open:** [`SjelWebPages`](../sjel-kit/Sources/SjelKit/SjelWebPages.swift) keeps the last pages of an area alive after their view went, so they show again without a load.
+  The map goes last. All go when the system needs the memory. A page reads its records again each time it shows.
+- **Record on the map:** the app sends the event `sjel-map-record` to the open map. When the map does not know the record, the app loads `?at=<record>`.
 - **Start:** each page opens where the owner left it, until the app quits. A page of another area, which a link opened, is not remembered.
   A link to a record, such as a trip, always opens that record.
 - **After a release** the layout loads the new version when the owner comes back to the window, or with the next page.
@@ -1189,6 +1195,7 @@ The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geo
 - **Solid colours:** the scene leaves out transparency. Give it no colour from `--fill`.
 - **Splat:** `PUT /api/rooms/splats/<flat>/<stamp>?source=<SHA-256 of splat.ply>&start=<x,y,z,yaw,pitch>` takes a SOG file, version 2.
   [Spark](https://github.com/sparkjsdev/spark) (MIT) draws it and does not read version 3. The file is in `media/rooms`, so the backup has it.
+  The browser keeps the file of a training (`SPLAT_ROUTE` in [policy.ts](src/lib/server/rooms/policy.ts)). A new training has another address.
 - **Policy:** only the page of a room may run WebAssembly and start a worker from a blob ([policy.ts](src/lib/server/rooms/policy.ts)).
   Links to it are full page loads, because a page keeps the policy that it was loaded with.
 - **Offline:** the 3D code is larger than the rest of the app, so the [service worker](src/service-worker/index.ts) leaves it out of the offline copy.

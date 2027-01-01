@@ -52,11 +52,13 @@
 
 	// The phone keeps the page open for days. It loads the data again when the owner comes back to it.
 	const RELOAD_AFTER = 60_000;
+	/** The apps keep a page while another screen of theirs shows, and the owner can change the same record there. */
+	const old = () => Date.now() - hiddenAt > (data.screen ? 0 : RELOAD_AFTER);
 	let hiddenAt = 0;
 	async function visibilityChanged() {
 		sky = skyNow();
 		if (document.hidden) hiddenAt = Date.now();
-		else if (!(await renew()) && Date.now() - hiddenAt > RELOAD_AFTER) void reload();
+		else if (!(await renew()) && old()) void reload();
 	}
 	/** Something was typed or chosen on this page and may not be saved. */
 	let typed = false;

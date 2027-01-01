@@ -126,6 +126,13 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			const without = tab.getByText('This browser cannot draw the map');
 			await map.or(without).first().waitFor();
 			if (await without.count()) return;
+			// The apps keep the page open and name a record. An unknown one is not taken, so that the app loads the page with it.
+			const isLeft = (id) => tab.evaluate((detail) => document.dispatchEvent(new CustomEvent('sjel-map-record', { detail, cancelable: true })), id);
+			is('an unknown record is left to the app', await isLeft('trip:none'), true);
+			is('the open map takes a record', await isLeft('trip:' + trip.split('/').at(-1)), false);
+			await tab.getByRole('complementary', { name: 'Details' }).waitFor();
+			await tab.keyboard.press('Escape');
+			await tab.getByRole('complementary', { name: 'Details' }).waitFor({ state: 'detached' });
 			const find = tab.getByRole('combobox', { name: 'Find on the map' });
 			await find.fill('fjords by');
 			await tab.getByRole('option', { name: /Fjords by train/ }).waitFor();

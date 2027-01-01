@@ -1,5 +1,6 @@
 import type * as MapLibre from 'maplibre-gl';
 import { PMTiles } from 'pmtiles';
+import { openParts, StoredSource, tidy } from './parts.js';
 
 /** The base maps of the homelab as one set of tiles. */
 export type Tiles = { address: string; minzoom: number; maxzoom: number };
@@ -10,10 +11,13 @@ const SCHEME = 'sjel-tiles';
  * world shows first. Where no file has a closer tile, the 404 and `sparse` in the style make MapLibre enlarge the one above it. Null: no file is usable.
  */
 export async function openTiles(files: { href: string }[], gl: typeof MapLibre): Promise<Tiles | null> {
+	const store = await openParts();
+	const urls = files.map(({ href }) => new URL(href, location.href).href);
+	if (store) void tidy(store, urls).catch(() => {});
 	const opened = await Promise.all(
-		files.map(async ({ href }) => {
+		urls.map(async (url) => {
 			try {
-				const archive = new PMTiles(new URL(href, location.href).href);
+				const archive = new PMTiles(new StoredSource(url, store));
 				const header = await archive.getHeader();
 				return [{ archive, ...header }];
 			} catch (error) {

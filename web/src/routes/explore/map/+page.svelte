@@ -245,6 +245,14 @@
 		const look = () => (dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : scheme.matches);
 		const size = () => (wide = width.matches);
 		const theme = new MutationObserver(look);
+		// The apps keep this page, and another screen of theirs can name a record. Without an answer the app loads the page with it.
+		const named = (event: Event) => {
+			const { detail } = event as CustomEvent<string>;
+			if (!world.byId.has(detail)) return;
+			event.preventDefault();
+			// A page that just came back has no size yet. The second frame has one.
+			requestAnimationFrame(() => requestAnimationFrame(() => (stop(), choose(detail))));
+		};
 		const leave = () => (document.hidden ? (forget(), stop()) : undefined);
 		look();
 		size();
@@ -259,6 +267,7 @@
 		width.addEventListener('change', size);
 		theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 		document.addEventListener('visibilitychange', leave);
+		document.addEventListener('sjel-map-record', named);
 		addEventListener('pagehide', forget);
 		return () => {
 			clearTimeout(timer);
@@ -268,6 +277,7 @@
 			width.removeEventListener('change', size);
 			theme.disconnect();
 			document.removeEventListener('visibilitychange', leave);
+			document.removeEventListener('sjel-map-record', named);
 			removeEventListener('pagehide', forget);
 		};
 	});

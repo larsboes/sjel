@@ -83,9 +83,13 @@ import WebKit
     }
 
     @Test func theMapOpensWithARecordAndNeverWithAPersonInItsAddress() {
-        func address(_ record: String?) -> String { SjelWebModel(server: Self.server, start: .area(.world, record: record)).wanted.absoluteString }
+        func address(_ record: String) -> String {
+            let model = SjelWebModel(server: Self.server, start: .area(.world))
+            model.choose(record)
+            return model.wanted.absoluteString
+        }
         #expect(address("event:42").hasSuffix("/explore/map?at=event:42"))
-        for hidden in [nil, "person:7", "circle:7"] { #expect(address(hidden).hasSuffix("/explore/map")) }
+        for hidden in ["person:7", "circle:7"] { #expect(address(hidden).hasSuffix("/explore/map")) }
     }
 
     @Test func showsThatTheHomelabIsAway() async throws {

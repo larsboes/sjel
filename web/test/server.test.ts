@@ -555,6 +555,11 @@ test('a room gets its photoreal view, and a new training replaces the file', asy
 	const file = await get(`/rooms/${room}/splat`, { headers: ME });
 	expect(file.headers.get('content-type')).toBe('application/octet-stream');
 	expect(await file.bytes()).toEqual(zip('two'));
+	// The browser keeps a training, but never the file of another one under its address.
+	const kept = async (v: string) => (await get(`/rooms/${room}/splat?v=${v}`, { headers: ME })).headers.get('cache-control');
+	expect(await kept(second)).toBe('private, max-age=31536000, immutable');
+	expect(await kept(first)).toBe('private, no-store');
+	expect(file.headers.get('cache-control')).toBe('private, no-store');
 	// Only this page may run WebAssembly and start a worker from a blob.
 	const policy = async (path: string) => (await get(path, { headers: ME })).headers.get('content-security-policy')!;
 	expect(await policy(`/rooms/${room}`)).toMatch(/script-src 'self' 'nonce-[^;]+' 'wasm-unsafe-eval';.*worker-src 'self' blob:$/);

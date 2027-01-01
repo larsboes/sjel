@@ -9,7 +9,8 @@ import { decodeLife, LIFE_COPY, LIFE_PAGE, picturesOf } from '../lib/life/offlin
 import { COPY_PATH, decodeCopy, OFFLINE_PAGE } from '../lib/trips/offline.js';
 
 /** A new version of the app starts with its own cache and drops the old one. */
-const CACHE = `sjel-${version}`;
+const OWN = 'sjel-';
+const CACHE = OWN + version;
 const files = new Set(immutable.map(({ path }) => new URL(path, self.location.origin).pathname));
 const TIMEOUT = 8000;
 const DATA = '/__data.json';
@@ -64,8 +65,9 @@ async function storeApp(): Promise<void> {
 	);
 	await Promise.all([store(OFFLINE_PAGE), store(LIFE_PAGE)]);
 }
+/** Only the caches of this worker. The map keeps its public tiles in another one, over releases (`PARTS` in explore/map/parts.ts). */
 async function drop(keep?: string): Promise<void> {
-	await Promise.all((await caches.keys()).filter((key) => key !== keep).map((key) => caches.delete(key)));
+	await Promise.all((await caches.keys()).filter((key) => key.startsWith(OWN) && key !== keep).map((key) => caches.delete(key)));
 }
 
 self.addEventListener('install', (event) => {

@@ -125,6 +125,8 @@
 	}
 	/** One place needs its surroundings. Several need the space between them. */
 	const closest = (edges: Edges) => (isOne(edges) ? 9.5 : 11.5);
+	/** The places that the camera flies to now, or could not reach because the map was too small. */
+	let flight: Parameters<typeof show> | undefined;
 	/** Moves the camera to the places. `gentle` stays when all of them are in the free part already. */
 	export function show(points: Pick<Point, 'lat' | 'lon'>[], gentle = false) {
 		const edges = boxOf(points);
@@ -137,8 +139,11 @@
 			});
 			if (inside) return;
 		}
+		flight = [points];
 		if (isOne(edges)) map.flyTo({ ...around(edges, Math.max(closest(edges), map.getZoom())), duration: 1100, essential: false });
 		else map.fitBounds(edges, { padding: roomy(56), maxZoom: closest(edges), duration: 1100, essential: false });
+		// The end of the flight before also clears it.
+		if (map.isMoving()) flight = [points];
 	}
 	export const zoomBy = (levels: number) => map?.easeTo({ zoom: map.getZoom() + levels, duration: 260 });
 	export const focusMap = () => map?.getCanvas().focus();
@@ -177,6 +182,7 @@
 			map.on('mouseout', () => (asked++, onpoint(null)));
 			map.on('movestart', () => (asked++, onpoint(null), onmoving(true)));
 			map.on('moveend', () => {
+				flight = undefined;
 				onmoving(false);
 				const { lng, lat } = map!.getCenter();
 				onmove({ lat, lon: lng, zoom: map!.getZoom() });
@@ -195,7 +201,11 @@
 		// MapLibre skips the first change of size that it sees. The app hides its bar at that moment, and the map would stay too short.
 		const size = new ResizeObserver(() => {
 			const canvas = map?.getCanvas();
-			if (canvas && (canvas.clientHeight !== box.clientHeight || canvas.clientWidth !== box.clientWidth)) map!.resize();
+			if (canvas && (canvas.clientHeight !== box.clientHeight || canvas.clientWidth !== box.clientWidth)) {
+				map!.resize();
+				// The flight was worked out for the old size. An app gives a kept page its size only when it shows again.
+				if (flight) show(...flight);
+			}
 		});
 		size.observe(box);
 		return () => {

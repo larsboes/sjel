@@ -6,7 +6,7 @@ import { compress } from '#lib/server/compress.js';
 import { trains } from '#lib/server/journeys/rail.js';
 import { PICTURE_ROUTE } from '#lib/server/life/pictures.js';
 import { MAP_FILE_ROUTE } from '#lib/server/maps/files.js';
-import { ROOM_ROUTE, roomPolicy } from '#lib/server/rooms/policy.js';
+import { ROOM_ROUTE, roomPolicy, SPLAT_ROUTE } from '#lib/server/rooms/policy.js';
 import { mapSettings } from '#lib/server/settings/map.js';
 import { MAP_ROUTE, mapPolicy } from '#lib/server/trips/google.js';
 import { injectThemeBootstrap } from '#lib/ui/theme.js';
@@ -53,6 +53,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// The ID is the hash of the picture, so the browser can keep it.
 	if (event.route.id === PICTURE_ROUTE && response.status === 200 && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
 	if (event.route.id === MAP_FILE_ROUTE && response.ok) response.headers.set('Cache-Control', event.url.searchParams.has('v') ? 'private, max-age=31536000, immutable' : 'private, no-cache');
+	if (event.route.id === SPLAT_ROUTE && response.ok && response.headers.get('ETag') === `"${event.url.searchParams.get('v')}"`) response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
 	if (event.route.id === MAP_ROUTE && response.ok && mapSettings(getApp().db)) {
 		const policy = response.headers.get('Content-Security-Policy');
 		if (policy) response.headers.set('Content-Security-Policy', mapPolicy(policy));

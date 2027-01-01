@@ -11,13 +11,15 @@ public struct SjelWebScreen: View {
     let server: URL?
 
     private let start: SjelWebModel.Start
+    private let record: Binding<String?>
     private let onAway: (() -> Void)?
 
-    /// An area. It opens again on the last page that belongs to it, until the app quits. `record` opens it with that record chosen.
+    /// An area. It opens again on the last page that belongs to it, until the app quits. `record` names one to choose there. The screen takes it and sets it to nil.
     /// `onAway` runs instead of the message when the homelab does not answer, for a page with a native stand-in.
-    public init(server: URL?, area: SjelWebArea, record: String? = nil, onAway: (() -> Void)? = nil) {
+    public init(server: URL?, area: SjelWebArea, record: Binding<String?> = .constant(nil), onAway: (() -> Void)? = nil) {
         self.server = server
-        start = .area(area, record: record)
+        start = .area(area)
+        self.record = record
         self.onAway = onAway
     }
 
@@ -25,15 +27,46 @@ public struct SjelWebScreen: View {
     public init(server: URL?, record path: [String]) {
         self.server = server
         start = .record(path)
+        record = .constant(nil)
         onAway = nil
     }
 
     public var body: some View {
         if let server {
             // A link can replace one page by another at the same place. The model belongs to its first page.
-            SjelWebPage(server: server, start: start, onAway: onAway).id(start)
+            SjelWebSlot(server: server, start: start, record: record, onAway: onAway).id(start)
         } else {
             ContentUnavailableView("No Web Address", systemImage: "globe", description: Text("This device has no address of the web app."))
+        }
+    }
+}
+
+/// Takes the page when the view appears and gives it back when the view goes.
+private struct SjelWebSlot: View {
+    let server: URL
+    let start: SjelWebModel.Start
+    let record: Binding<String?>
+    let onAway: (() -> Void)?
+    @State private var model: SjelWebModel?
+    /// Whether the page filled the screen when its tab went. A bar that comes back in between leaves its room at the top of the page.
+    @State private var filled = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let model { SjelWebPage(model: model, record: record, onAway: onAway) }
+        }
+        #if os(iOS)
+        .toolbarVisibility(model?.fillsScreen ?? filled ? .hidden : .automatic, for: .navigationBar)
+        #endif
+        .onAppear {
+            if let model { model.isOpen = true } else { model = SjelWebPages.shared.open(server: server, start: start) }
+        }
+        .onDisappear {
+            // A tab keeps its state. Without this, two views could hold one page.
+            guard let model else { return }
+            filled = model.fillsScreen
+            if SjelWebPages.shared.close(model) { self.model = nil }
         }
     }
 }
@@ -44,14 +77,10 @@ private struct SjelWebPage: View {
     #if os(macOS)
     @Environment(\.sjelPageZoom) private var zoom
     #endif
-    @State private var model: SjelWebModel
+    let model: SjelWebModel
+    @Binding var record: String?
+    let onAway: (() -> Void)?
     @State private var attempt = 0
-    private let onAway: (() -> Void)?
-
-    init(server: URL, start: SjelWebModel.Start, onAway: (() -> Void)?) {
-        self.onAway = onAway
-        _model = State(initialValue: SjelWebModel(server: server, start: start))
-    }
 
     var body: some View {
         WebView(model.page)
@@ -77,8 +106,10 @@ private struct SjelWebPage: View {
             }
             .task(id: attempt) {
                 model.openOutside = { openURL($0) }
+                takeRecord()
                 await model.run()
             }
+            .onChange(of: record) { takeRecord() }
             .onChange(of: model.state) { _, state in
                 if state == .problem(.away) { onAway?() }
             }
@@ -90,7 +121,6 @@ private struct SjelWebPage: View {
             .onReceive(NotificationCenter.default.publisher(for: SharedItemQueue.readingSaved)) { _ in
                 Task { await model.notifyReading() }
             }
-            .onDisappear { model.remember() }
             .toolbar {
                 #if os(macOS)
                 ToolbarItemGroup(placement: .navigation) {
@@ -104,12 +134,15 @@ private struct SjelWebPage: View {
                 }
                 #endif
             }
-            #if os(iOS)
-            .toolbarVisibility(model.fillsScreen ? .hidden : .automatic, for: .navigationBar)
-            #endif
             // The page has no sky of its own here, so the background of the app shows behind it and behind the bars.
             .sjelBackdrop(hour: Calendar.current.component(.hour, from: .now))
             .accessibilityIdentifier("sjel.web")
+    }
+
+    private func takeRecord() {
+        guard let named = record else { return }
+        record = nil
+        model.choose(named)
     }
 
     /// Back inside the web app. The chevrons beside it belong to the app itself.
@@ -161,13 +194,16 @@ private struct SjelWebPage: View {
     private(set) var state = State.loading
     @ObservationIgnored let page: WebPage
     @ObservationIgnored var openOutside: (URL) -> Void = { _ in }
-    @ObservationIgnored private let server: URL
+    @ObservationIgnored let server: URL
+    @ObservationIgnored let start: Start
+    /// A view shows the page now.
+    @ObservationIgnored var isOpen = false
     /// The page to load again after a problem.
     @ObservationIgnored private(set) var wanted: URL
     /// The answer that stopped the last load.
     @ObservationIgnored private var stopped: Problem?
 
-    enum Start: Hashable { case area(SjelWebArea, record: String? = nil), record([String]) }
+    enum Start: Hashable { case area(SjelWebArea), record([String]) }
 
     /// The web app leaves out its menu for this name in the user agent: `isScreen` in `web/src/lib/screens/embedded.ts`.
     static let agent = "SjelScreen/1"
@@ -184,16 +220,15 @@ private struct SjelWebPage: View {
 
     init(server: URL, start: Start) {
         self.server = server
+        self.start = start
         func address(_ path: [String]) -> URL { path.reduce(server) { $0.appending(component: $1) } }
         switch start {
-        case .area(let area, let record):
+        case .area(let area):
             let first = address(area.path)
             self.area = area
             areaStart = first
             fillingPath = area.fillsScreen ? first.path() : nil
-            // A person never stands in an address.
-            let named = record.flatMap { ["person", "circle"].contains($0.prefix { $0 != ":" }) ? nil : $0 }
-            wanted = named.map { first.appending(queryItems: [URLQueryItem(name: "at", value: $0)]) } ?? Self.last[first] ?? first
+            wanted = Self.last[first] ?? first
         case .record(let path):
             area = nil
             areaStart = nil
@@ -213,22 +248,53 @@ private struct SjelWebPage: View {
     /// Runs until the view goes, or until a problem that the owner has to see.
     func run() async {
         while !Task.isCancelled {
-            state = .loading
-            stopped = nil
             do {
-                for try await event in page.load(URLRequest(url: wanted, timeoutInterval: 15)) where event == .finished { break }
-                guard !Task.isCancelled else { return }
-                state = .shown
+                if await !isHere() {
+                    state = .loading
+                    stopped = nil
+                    for try await event in page.load(URLRequest(url: wanted, timeoutInterval: 15)) where event == .finished { break }
+                    guard !Task.isCancelled else { return }
+                    state = .shown
+                }
                 try await follow()
             } catch WebPage.NavigationError.webContentProcessTerminated {
                 // iOS ends the process of a page in the background to free memory. Load it again.
                 wanted = shownPage ?? wanted
+                state = .loading
                 continue
             } catch {
                 if !Task.isCancelled { state = .problem(stopped ?? .away) }
                 return
             }
         }
+    }
+
+    /// Whether the page is still open from the last time. The system can end its process while another screen shows.
+    private func isHere() async -> Bool {
+        guard state == .shown else { return false }
+        let address = try? await page.callJavaScript("return location.origin + location.pathname") as? String
+        if address.flatMap(URL.init(string:)).map({ Self.way(to: $0, from: server, tapped: false) == .page }) == true { return true }
+        if !Task.isCancelled { wanted = shownPage ?? wanted }
+        return false
+    }
+
+    /// Chooses a record on the page of this area. The open map answers the event when it knows the record. Otherwise the page loads with it.
+    func choose(_ record: String) {
+        // A person never stands in an address.
+        guard let areaStart, !["person", "circle"].contains(record.prefix { $0 != ":" }) else { return }
+        let address = areaStart.appending(queryItems: [URLQueryItem(name: "at", value: record)])
+        guard state == .shown, shownPage?.path() == areaStart.path() else { return load(address) }
+        Task {
+            let js = "return document.dispatchEvent(new CustomEvent('sjel-map-record', { detail: record, cancelable: true }))"
+            let isIgnored = try? await page.callJavaScript(js, arguments: ["record": record]) as? Bool
+            if isIgnored != false { load(address) }
+        }
+    }
+
+    /// Before the first load, `run` takes the address.
+    private func load(_ address: URL) {
+        wanted = address
+        if state == .shown { page.load(URLRequest(url: address, timeoutInterval: 15)) }
     }
 
     /// Waits for a failure of a later page. A load that another one replaced, or that opened outside, is no failure.
