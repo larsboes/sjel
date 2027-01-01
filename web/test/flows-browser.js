@@ -152,7 +152,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			if (!(await layers.count())) await tab.getByRole('button', { name: 'Layers', exact: true }).click();
 			const hosts = layers.getByRole('switch', { name: /People who host me/ });
 			is('people are off', await hosts.isChecked(), false);
-			const loaded = tab.waitForResponse((answer) => answer.url().endsWith('/api/records/people/explore'));
+			const loaded = answerOf(tab, (answer) => answer.url().endsWith('/api/records/people/explore'));
 			await hosts.click();
 			is('people came', (await loaded).status(), 200);
 			await layers.getByText('People go away when you leave this page.').waitFor();
@@ -472,7 +472,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 				await tab.request.patch(`${origin}/api/records/tasks/${id}`, { headers: { 'X-Sjel': '1', Origin: origin }, data: { revision, values } });
 			};
 			const { fields } = await stored();
-			const saved = tab.waitForResponse((answer) => answer.request().method() === 'PATCH');
+			const saved = answerOf(tab, (answer) => answer.request().method() === 'PATCH');
 			await sheet.getByRole('button', { name: 'Next' }).click();
 			await saved;
 			await write({ due: '2099-01-01' });
@@ -632,7 +632,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			const old = (await (await tab.request.get(`${origin}/api${trip}`)).json()).plan.picture;
 			await tab.getByRole('button', { name: 'Edit the trip' }).click();
 			// First the two copies go up, then the trip changes.
-			const change = tab.waitForResponse((r) => r.url().endsWith('/changes'));
+			const change = answerOf(tab, (r) => r.url().endsWith('/changes'));
 			await tab.getByLabel('Change the picture').evaluate(async (input) => {
 				const canvas = new OffscreenCanvas(40, 30);
 				canvas.getContext('2d').fillRect(0, 0, 40, 30);
@@ -814,7 +814,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('the address holds the filter', new URL(tab.url()).searchParams.get('q'), 'jacket');
 			is('requests for the letters', asked.filter((path) => path.includes('__data')).length, 0);
 			// The first visit has no copy until the page is left, so its copy has to arrive first.
-			const copy = tab.waitForResponse((response) => new URL(response.url()).pathname === '/gear/__data.json');
+			const copy = answerOf(tab, (response) => new URL(response.url()).pathname === '/gear/__data.json');
 			await tab.getByRole('link', { name: 'Rain Jacket' }).click();
 			await tab.getByRole('heading', { level: 1, name: 'Rain Jacket' }).waitFor();
 			await (await copy).finished();
@@ -1127,6 +1127,22 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await saved(tab, () => tab.getByRole('button', { name: 'Undo review' }).tap());
 			await card.getByText(/changes since .* the last seven days/).waitFor();
 		},
+		async 'stay on the next card when the browser moves the row back'(tab) {
+			await tab.goto(`${origin}/life/week`);
+			await tab.locator('.track.ready').waitFor();
+			// On a busy device the smooth scroll starts late, and the browser can snap to the card before. That is no swipe.
+			await tab.evaluate(() => {
+				const track = document.querySelector('.track');
+				let times = 2;
+				track.addEventListener('scroll', () => {
+					if (times && track.scrollLeft > track.clientWidth / 2) (times--, track.scrollTo({ left: 0, behavior: 'instant' }));
+				});
+			});
+			await tab.getByRole('button', { name: 'Next', exact: true }).tap();
+			await tab.waitForTimeout(1200);
+			is('the card', await tab.locator('.card:not([inert]) h2').innerText(), 'What is late?');
+			is('the row rests on it', await tab.locator('.card:not([inert])').evaluate((card) => Math.abs(card.offsetLeft - card.parentElement.children[0].offsetLeft - card.parentElement.scrollLeft) <= 2), true);
+		},
 		async 'work on a goal'(tab) {
 			await tab.goto(`${origin}/life`);
 			const step = tab.getByRole('checkbox', { name: 'Finish Book the first two huts' });
@@ -1351,9 +1367,18 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('heading', { level: 1, name: 'Invented layout' }).waitFor();
 		}
 	};
+	/**
+	 * Waits for an answer that a later step causes. When that step fails, this wait fails too, with nobody listening yet. Without the
+	 * empty `catch` that would end the whole run, and no report would name the flow.
+	 */
+	function answerOf(tab, matches) {
+		const answer = tab.waitForResponse(matches);
+		answer.catch(() => {});
+		return answer;
+	}
 	/** Does something and waits for the answer of the app to its write. */
 	async function saved(tab, act) {
-		const answer = tab.waitForResponse((r) => r.request().method() !== 'GET' && r.url().startsWith(`${origin}/api/`));
+		const answer = answerOf(tab, (r) => r.request().method() !== 'GET' && r.url().startsWith(`${origin}/api/`));
 		await act();
 		is('the status of the write', (await answer).status(), 200);
 	}

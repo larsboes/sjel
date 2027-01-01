@@ -50,13 +50,15 @@
 	const last = $derived(at === ids.length - 1);
 	let track = $state<HTMLElement>();
 	let ready = $state(false);
-	/** While the page itself scrolls to a card, the places in between do not count. */
+	/** While the page itself scrolls to a card, other places do not count. It ends when the row rests on that card. */
 	let going = false;
 	/** Only after a move, so a screen reader does not hear the first card twice. */
 	let said = $state('');
 
 	const left = (index: number) => (track?.children[index] as HTMLElement | undefined)?.offsetLeft ?? 0;
 	const align = (behavior: ScrollBehavior) => track?.scrollTo({ left: left(at) - left(0), behavior });
+	/** The places are whole pixels and the scroll is not. */
+	const rests = () => Math.abs(track!.scrollLeft - left(at) + left(0)) <= 2;
 	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	function choose(id: Card['id']) {
@@ -91,12 +93,15 @@
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			if (!track) return;
+			if (going) {
+				// A busy device starts the scroll late, and the browser can then snap back to the card before. So look again after each correction.
+				going = !rests();
+				if (going) (align('instant'), settle());
+				return;
+			}
 			const step = track.children.length > 1 ? left(1) - left(0) : track.clientWidth;
 			const near = ids[Math.round(track.scrollLeft / step)];
-			if (going) {
-				going = false;
-				if (near !== current) align('instant');
-			} else if (near) choose(near);
+			if (near) choose(near);
 		}, 120);
 	}
 	// A card that comes or goes, and a new width, move the places of the cards.
