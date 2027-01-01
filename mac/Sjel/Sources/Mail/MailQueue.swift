@@ -161,16 +161,48 @@ enum MailProblem: Error, Equatable {
 struct MailTool: Sendable {
     var run: @Sendable ([String]) async -> Result<Data, MailProblem>
 
-    static let live = MailTool { arguments in
-        // As for the web app: an app with a test vault never meets the real data.
-        guard ProcessInfo.processInfo.environment["SJEL_VAULT"]?.isEmpty != false else { return .failure(.failed("An app with a test vault reads no mail.")) }
+    static let live = authorized(session: .shared) { arguments, input in
         guard let uv = SjelPaths.uv else { return .failure(.missing("uv is not installed (brew install uv).")) }
         let folder = SjelPaths.repoRoot.appending(path: "mail-triage").path
+        let environment = ["HOME": URL.homeDirectory.path, "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+                           "GWSCLI_TELEMETRY_ENABLED": "false"]
         return await Task.detached(priority: .userInitiated) {
             do {
-                return interpret(try Subprocess.run(uv, arguments: ["run", "--locked", "--quiet", "--directory", folder, "mail-triage"] + arguments))
-            } catch { return .failure(.failed(error.localizedDescription)) }
+                let output = try Subprocess.run(uv, arguments: ["run", "--locked", "--quiet", "--directory", folder,
+                                                               "mail-triage", "--gmail-token-stdin"] + arguments,
+                                                environment: environment, input: input)
+                return interpret(output)
+            } catch { return .failure(.failed("Couldn’t run the mail tool.")) }
         }.value
+    }
+
+    static func authorized(session: GmailSession,
+                           invoke: @escaping @Sendable ([String], Data) async -> Result<Data, MailProblem>) -> MailTool {
+        MailTool { arguments in
+            do {
+                if arguments == ["connection"] {
+                    struct Account: Encodable { let state: String, account: String? }
+                    let email = try await session.account()
+                    return .success(try JSONEncoder().encode(Account(state: email == nil ? "access" : "unchecked", account: email)))
+                }
+                let token = try await session.accessToken()
+                let result = await invoke(arguments, Data(token.utf8))
+                // Never replay a mail action, even when a grant has expired.
+                if case .failure(.access) = result { await session.invalidate(token) }
+                if arguments.first == "apply", case .success(let data) = result,
+                   let moved = try? JSONDecoder().decode(Moved.self, from: data), moved.error != nil {
+                    await session.invalidate(token)
+                }
+                if arguments == ["connection", "--check"], case .success(let data) = result {
+                    struct Answer: Decodable { let state: String }
+                    if try JSONDecoder().decode(Answer.self, from: data).state == "access" { await session.invalidate(token) }
+                }
+                return result
+            } catch GmailSession.Failure.offline { return .failure(.offline) }
+            catch let failure as GmailSession.Failure {
+                return .failure(.access(failure.localizedDescription))
+            } catch { return .failure(.failed("Couldn’t read the Gmail connection.")) }
+        }
     }
 
     static func interpret(_ output: Subprocess.Output) -> Result<Data, MailProblem> {

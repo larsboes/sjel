@@ -78,8 +78,8 @@ commands. Sjel does not guess a serial channel or send v1 commands to v2-only de
 
 **Check** beside the web app tests the configured server at `/healthz`. It does not read your records.
 **Open Settings** opens the server’s own page for the Google Maps key. The key stays on the server.
-Gmail shows the local Google account when the Workspace CLI identifies it. **Check** tests read access without loading messages.
-See [Mail](#mail) to reconnect.
+Gmail shows the verified Google account saved in Keychain. **Check** tests read access without loading messages.
+See [Mail](#mail) to connect or sign out.
 
 ## Permissions
 
@@ -406,9 +406,20 @@ prepares the list with fixed rules, and you confirm each action.
 A mail shows as plain text, without pictures and links. A login mail shows no text at all. When a record already has the link of a mail, the page says so and saves
 no second one. Without the homelab, a record waits on this Mac and goes out with the next connection.
 
-If Gmail needs a login, choose **Open Connections** and then **Reconnect…**.
-Follow the sign-in link in Rex. Review Google's request for Gmail access to read, archive, trash and restore messages.
-Return to Sjel for a [read-only check](../../mail-triage/README.md#mail-review). If you returned early, choose **Check** after signing in.
+Choose **Settings → Connections → Sign In…**. Allow Sjel to use the Google Desktop client in Keychain.
+Choose the Google account in your browser and review access to your email address and Gmail.
+Google's [modify permission](https://developers.google.com/workspace/gmail/api/auth/scopes) includes sending. Sjel only reads, labels, archives, trashes and restores mail.
+Sjel checks the browser reply and account, saves the refresh token in the local Keychain and [checks read access](../../mail-triage/README.md#mail-review).
+No terminal needs to stay open. The app renews access when needed. **Reconnect…** keeps the saved account.
+**Sign Out…** removes this app's sign-in and clears the review and its undo history. Google retains the grant.
+
+For initial setup, use a [Desktop OAuth client for the Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli).
+Keep its secret in a local generic password item in Keychain.
+In `~/.config/sjel/gmail-client.json`, set `clientID` to the public Desktop client ID.
+Set `service` and `account` to that item's Keychain identifiers. Keep the secret out of the file.
+The [browser flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses PKCE and a temporary loopback listener.
+Sjel passes only a short-lived access token through a pipe. The terminal CLI keeps its own sign-in.
+
 Choose **Load Mail** in Mail when ready. The sender rules must be in `~/.config/sjel/mail-triage.json`.
 
 ### Bookings

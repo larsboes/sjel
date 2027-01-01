@@ -11,13 +11,13 @@ import Foundation
     }
 
     private static func callback() throws {
-        let code = CalendarLoopback.callback("GET /?state=test-state&code=local%2Bfixture HTTP/1.1\r\n", state: "test-state")
+        let code = GoogleLoopback.callback("GET /?state=test-state&code=local%2Bfixture HTTP/1.1\r\n", state: "test-state")
         precondition(code?.code == "local+fixture" && code?.denied == false)
-        precondition(CalendarLoopback.callback("GET /?state=bad&code=fixture HTTP/1.1", state: "test-state") == nil)
-        precondition(CalendarLoopback.callback("GET /?state=test-state&state=other&code=fixture HTTP/1.1", state: "test-state") == nil)
-        precondition(CalendarLoopback.callback("GET /?state=test-state&code=two&code=codes HTTP/1.1", state: "test-state") == nil)
-        precondition(CalendarLoopback.callback("GET /?state=test-state&error=access_denied HTTP/1.1", state: "test-state")?.denied == true)
-        precondition(CalendarLoopback.callback("POST /?state=test-state&code=fixture HTTP/1.1", state: "test-state") == nil)
+        precondition(GoogleLoopback.callback("GET /?state=bad&code=fixture HTTP/1.1", state: "test-state") == nil)
+        precondition(GoogleLoopback.callback("GET /?state=test-state&state=other&code=fixture HTTP/1.1", state: "test-state") == nil)
+        precondition(GoogleLoopback.callback("GET /?state=test-state&code=two&code=codes HTTP/1.1", state: "test-state") == nil)
+        precondition(GoogleLoopback.callback("GET /?state=test-state&error=access_denied HTTP/1.1", state: "test-state")?.denied == true)
+        precondition(GoogleLoopback.callback("POST /?state=test-state&code=fixture HTTP/1.1", state: "test-state") == nil)
         precondition(CalendarOAuth.scopes.count == 3 && !CalendarOAuth.scopes.contains("https://www.googleapis.com/auth/calendar.events"))
         precondition(CalendarOAuth.isClientID("123-fixture.apps.googleusercontent.com"))
         precondition(!CalendarOAuth.isClientID("YOUR_CLIENT_ID.apps.googleusercontent.com"))
@@ -25,10 +25,10 @@ import Foundation
     }
 
     private static func loopback() async throws {
-        let listener = try CalendarLoopback()
+        let listener = try GoogleLoopback()
         let callback = URL(string: "http://127.0.0.1:\(listener.port)/?state=fixture-state&code=fixture-code")!
         let read = Task.detached { try listener.authorizationCode(state: "fixture-state") }
-        let (data, status) = try await calendarHTTPS(URLRequest(url: callback))
+        let (data, status) = try await googleHTTPS(URLRequest(url: callback))
         let code = try await read.value
         precondition(status == 200 && code == "fixture-code" && !String(decoding: data, as: UTF8.self).contains(code))
     }

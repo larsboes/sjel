@@ -4,7 +4,7 @@ set -euo pipefail
 invocation_dir="$PWD"
 cd "$(dirname "$0")"
 shared=(Sources/Calendar/CalendarReview.swift Sources/Calendar/CalendarExportComparison.swift)
-core=(Tools/GoogleCalendar/OAuth.swift Tools/GoogleCalendar/GoogleCalendar.swift)
+core=(Sources/App/GoogleDesktopOAuth.swift Tools/GoogleCalendar/OAuth.swift Tools/GoogleCalendar/GoogleCalendar.swift)
 cache="$PWD/.build"
 mkdir -p "$cache"
 if [[ "${1:-}" == --test ]]; then

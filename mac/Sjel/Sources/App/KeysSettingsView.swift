@@ -69,10 +69,7 @@ struct KeysSettingsView: View {
 
     var body: some View {
         form
-            .task { await settings.readAccount(check: settings.gmail == .waiting) }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                if settings.gmail == .waiting { Task { await settings.readAccount(check: true) } }
-            }
+            .task { await settings.readAccount(check: false) }
             .task { if model.keys == nil { await model.load() } }
             .sheet(item: $editing) { KeyEditor(key: $0, model: model) }
             .confirmationDialog("Remove \(removing?.title ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

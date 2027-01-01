@@ -141,7 +141,7 @@ struct GoogleCalendar: Sendable {
     private let token: String
     private let transport: @Sendable (URLRequest) async throws -> (Data, Int)
 
-    init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, Int) = calendarHTTPS) {
+    init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, Int) = googleHTTPS) {
         self.token = token
         self.transport = transport
     }

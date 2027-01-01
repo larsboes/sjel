@@ -8,7 +8,7 @@ final class ConnectionSettings {
     enum Tab { case general, appearance, today, screens, calendars, connections }
     enum State: String, Decodable {
         case unchecked, access, offline, missing, failed, connected
-        case waiting, unavailable
+        case waiting
 
         var symbol: String {
             switch self {
@@ -27,8 +27,7 @@ final class ConnectionSettings {
             case .offline: "No response. Check your connection."
             case .missing: "A required tool is missing."
             case .failed: "The check failed."
-            case .waiting: "Finish signing in through Rex, then return to Sjel."
-            case .unavailable: "Couldn’t open Rex. Check that Rex is installed."
+            case .waiting: "Finish signing in with Google in your browser."
             }
         }
     }
@@ -43,12 +42,11 @@ final class ConnectionSettings {
     let server: URL?
     var webSettings: URL? { server?.appending(path: "settings") }
     private let tool: MailTool
-    private let launch: @Sendable ([String]) throws -> Void
+    private let session: GmailSession
+    private var login: Task<Void, Never>?
 
-    init(tool: MailTool = .live, server: URL? = SjelPaths.webApp, launch: @escaping @Sendable ([String]) throws -> Void = { command in
-        guard ProcessInfo.processInfo.environment["SJEL_VAULT"]?.isEmpty != false else { throw CancellationError() }
-        try RexPane.open(command)
-    }) {
+    init(tool: MailTool = .live, server: URL? = SjelPaths.webApp, session: GmailSession = .shared) {
+        self.session = session
         self.tool = tool
         self.server = server.flatMap { url in
             guard var base = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -59,7 +57,6 @@ final class ConnectionSettings {
             base.fragment = nil
             return base.url
         }
-        self.launch = launch
     }
 
     func open(_ destination: Tab, using action: OpenSettingsAction) {
@@ -67,37 +64,71 @@ final class ConnectionSettings {
         action()
     }
 
-    func needsLogin() { gmail = .access }
+    func needsLogin() { if !checkingMail { gmail = .access } }
 
     func reconnect() async {
-        guard !checkingMail, gmail != .waiting else { return }
+        guard !checkingMail else { return }
+        checkingMail = true
+        missing = nil
+        gmail = .waiting
+        defer { checkingMail = false; login = nil }
+        login = Task {
+            do {
+                try await session.connect()
+                await inspect(check: false)
+                await inspect(check: true)
+            } catch is CancellationError {
+                await inspect(check: false)
+            } catch {
+                gmail = .access
+                missing = (error as? GmailSession.Failure)?.localizedDescription
+                    ?? (error as? GoogleOAuthError)?.message ?? "Couldn’t sign in. Try again."
+            }
+        }
+        await login?.value
+    }
+
+    func cancel() { login?.cancel() }
+
+    func disconnect(review: MailReview = .shared) async {
+        guard !checkingMail else { return }
+        guard review.canSignOut else { missing = "Wait for the current mail action to finish."; return }
         checkingMail = true
         defer { checkingMail = false }
         do {
-            try await Task.detached { [launch] in
-                try launch(["gwscli", "auth", "login", "gmail search_threads", "gmail get_thread",
-                            "gmail update_message_labels", "gmail trash_message", "gmail untrash_message"])
-            }.value
-            gmail = .waiting
-        } catch { gmail = .unavailable }
+            try await session.disconnect()
+            review.clearAccount()
+            account = nil
+            missing = nil
+            gmail = .access
+        } catch { missing = "Couldn’t remove the sign-in. Check Keychain and try again." }
     }
 
     func readAccount(check: Bool) async {
         guard !checkingMail else { return }
         checkingMail = true
         defer { checkingMail = false }
+        await inspect(check: check)
+    }
+
+    private func inspect(check: Bool) async {
         struct Answer: Decodable { let state: State, account: String? }
         missing = nil
         switch await tool.run(check ? ["connection", "--check"] : ["connection"]) {
         case .failure(.missing(let message)):
             gmail = .missing
             missing = message
+        case .failure(.access(let message)):
+            gmail = .access
+            missing = message
+        case .failure(.offline): gmail = .offline
         case .failure: gmail = .failed
         case .success(let data):
             guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { gmail = .failed; return }
-            account = answer.account
+            if !check, gmail == .connected, answer.state == .unchecked, answer.account == account { return }
+            if !check || answer.account != nil { account = answer.account }
             // Seeing an account does not resolve a denied Gmail grant.
-            if !check, answer.state == .unchecked, gmail == .access { return }
+            if !check, answer.state == .unchecked, gmail == .access, login == nil { return }
             gmail = answer.state
             if gmail == .missing { missing = "Install gwscli to connect Gmail." }
         }
@@ -122,25 +153,39 @@ final class ConnectionSettings {
 
 struct ConnectionSection: View {
     let settings: ConnectionSettings
+    @State private var removing = false
 
     var body: some View {
         Section("Accounts and services") {
             LabeledContent {
                 HStack {
-                    if settings.checkingMail { ProgressView().controlSize(.small) }
-                    if settings.gmail == .access || settings.gmail == .unavailable {
-                        Button("Reconnect…") { Task { await settings.reconnect() } }
-                            .accessibilityIdentifier("sjel.gmail.reconnect")
+                    if settings.gmail == .waiting {
+                        Button("Cancel") { settings.cancel() }
+                    } else if settings.checkingMail {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        if settings.gmail == .access || settings.gmail == .failed {
+                            Button(settings.account == nil ? "Sign In…" : "Reconnect…") { Task { await settings.reconnect() } }
+                                .accessibilityIdentifier("sjel.gmail.reconnect")
+                        }
+                        if settings.account != nil {
+                            Button("Check") { Task { await settings.readAccount(check: true) } }
+                                .accessibilityLabel("Check Gmail")
+                            Button("Sign Out…") { removing = true }
+                                .confirmationDialog("Remove this Gmail sign-in from Sjel?", isPresented: $removing) {
+                                    Button("Sign Out", role: .destructive) { Task { await settings.disconnect() } }
+                                } message: {
+                                    Text("This clears the current mail review and its undo history. Google keeps the grant.")
+                                }
+                        }
                     }
-                    Button("Check") { Task { await settings.readAccount(check: true) } }
-                        .accessibilityLabel("Check Gmail")
                 }
-                .disabled(settings.checkingMail)
             } label: {
-                label("Gmail", detail: settings.account, state: settings.gmail, summary: settings.missing)
+                label("Gmail", detail: settings.account, state: settings.gmail, summary: settings.missing ??
+                      (settings.account != nil && settings.gmail == .unchecked ? "Signed in. Check to verify access." : nil))
             }
-            if settings.gmail == .access || settings.gmail == .waiting {
-                Text("Google asks for access to read mail, change labels and move messages to Trash. Sjel checks access when you return.")
+            if settings.gmail == .access {
+                Text("Sjel saves your sign-in in Keychain. It reads mail, changes labels and moves messages to and from Trash. Google’s permission also allows sending. Sjel never sends mail.")
                     .font(.callout).foregroundStyle(SjelText.secondary)
             }
             LabeledContent {

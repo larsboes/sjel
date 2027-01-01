@@ -83,6 +83,20 @@ final class MailReview {
 
     // MARK: Load
 
+    var canSignOut: Bool { phase != .loading && working.isEmpty && !isUndoing }
+
+    func clearAccount() {
+        phase = .idle
+        mails = []
+        selection = nil
+        forms = [:]
+        decisions = [:]
+        saved = [:]
+        booked = [:]
+        steps = []
+        dismiss()
+    }
+
     /// Reads Gmail. It runs only after a click.
     func load() async {
         guard phase != .loading, working.isEmpty, !isUndoing else { return }

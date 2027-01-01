@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import Testing
-import Synchronization
 @testable import Sjel
 
 @MainActor @Suite("Keys in the settings")
@@ -71,36 +70,13 @@ struct KeysSettingsTests {
         }
     }
 
-    @Test("Only a check reads Gmail. Login asks for exactly the commands used by Mail.")
-    func reconnect() async {
-        let calls = Mutex<[[String]]>([])
-        let settings = ConnectionSettings(tool: MailTool { arguments in
-            calls.withLock { $0.append(arguments) }
-            return .success(Data((arguments.contains("--check")
-                ? #"{"state":"connected","account":"mail@example.org"}"#
-                : #"{"state":"access","account":null}"#).utf8))
-        }, server: nil, launch: { arguments in calls.withLock { $0.append(arguments) } })
-        await settings.readAccount(check: false)
-        #expect(settings.gmail == .access)
-        await settings.reconnect()
-        await settings.reconnect()
-        #expect(settings.gmail == .waiting)
-        await settings.readAccount(check: true)
-        #expect(settings.gmail == .connected && settings.account == "mail@example.org")
-        #expect(calls.withLock { $0 } == [
-            ["connection"],
-            ["gwscli", "auth", "login", "gmail search_threads", "gmail get_thread",
-             "gmail update_message_labels", "gmail trash_message", "gmail untrash_message"],
-            ["connection", "--check"],
-        ])
-    }
-
-    @Test("A missing pane, failed status or unknown answer never proves access")
+    @Test("Failed sign-in and invalid status never prove access")
     func failure() async {
-        let settings = ConnectionSettings(tool: MailTool { _ in .success(Data("{}".utf8)) }, server: nil,
-                                          launch: { _ in throw RexPane.Failure(errorDescription: "private") })
+        let session = GmailSession(store: .init(client: { throw GoogleOAuthError("Check your client.") },
+                                                read: { nil }, write: { _ in Issue.record("Unexpected write") }))
+        let settings = ConnectionSettings(tool: MailTool { _ in .success(Data("{}".utf8)) }, server: nil, session: session)
         await settings.reconnect()
-        #expect(settings.gmail == .unavailable && !settings.gmail.summary.contains("private"))
+        #expect(settings.gmail == .access && settings.missing == "Check your client.")
         await settings.readAccount(check: true)
         #expect(settings.gmail == .failed)
         settings.needsLogin()
