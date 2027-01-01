@@ -68,6 +68,11 @@ enum PhotoDocumentIntelligenceTests {
         #expect(healthSuggestion.date == "2026-05-01")
         #expect(healthSuggestion.targetFolder == "~/Documents/Health", "Got \(healthSuggestion.targetFolder)")
 
+        let payslip = MacOnDeviceIntelligence.fallbackDocumentFiling(
+            from: "Beispiel GmbH\nEntgeltabrechnung Mai 2026\nLohnsteuer, Versicherung, IBAN", currentFilename: "doc.pdf"
+        )
+        #expect(payslip.targetFolder == "Areas/Work", "Got \(payslip.targetFolder)")
+
         for (raw, folder) in [
             "~/Documents/Health/2026": "~/Documents/Health", "Areas/Finance": "~/Documents/Finance", "travel": "~/Documents/Travel",
             "Areas/Work": "Areas/Work", "Identity": "Identity",

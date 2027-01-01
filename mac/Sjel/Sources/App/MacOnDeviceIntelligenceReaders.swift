@@ -247,7 +247,15 @@ extension MacOnDeviceIntelligence {
             })
     }
 
+    /// Papers of an employer stay in the vault, and `~/Documents` uploads at once. So clear words decide before the model does.
+    static func employerFolder(for text: String) -> String? {
+        let lower = text.lowercased()
+        let words = ["arbeitsvertrag", "lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "arbeitszeugnis", "employment contract", "payslip"]
+        return words.contains(where: lower.contains) ? FilingReview.folder(forArea: "Work") : nil
+    }
+
     static func inferDocumentFolder(from ocrText: String) -> String {
+        if let employer = employerFolder(for: ocrText) { return employer }
         let lower = ocrText.lowercased()
         let tokens = Set(lower.split { !$0.isLetter && !$0.isNumber }.map(String.init))
         let rules: [(folder: String, keywords: [String])] = [

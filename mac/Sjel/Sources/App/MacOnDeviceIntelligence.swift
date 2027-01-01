@@ -56,6 +56,18 @@ enum MacOnDeviceIntelligence {
         ["Finance", "Contracts", "Housing", "Health", "Work", "Education", "Travel"].map(FilingReview.folder(forArea:))
             + ["Library", "Identity", "Inbox"]
 
+    /// What belongs where. Without it the model files a job contract under Contracts.
+    private static let documentFolderGuide = [
+        ("Work", "every paper from an employer, such as an employment contract, a payslip, a reference or an application"),
+        ("Contracts", "mobile, internet, energy and membership contracts"),
+        ("Finance", "bank, tax, insurance and invoices"),
+        ("Housing", "flat and rent"),
+        ("Health", "doctor and health insurer"),
+        ("Education", "school and university"),
+        ("Travel", "tickets and bookings"),
+    ].map { "\(FilingReview.folder(forArea: $0.0)): \($0.1)." }.joined(separator: " ")
+        + " Identity: passport, ID card, certificates of birth or residence. Library: manuals and articles. Inbox: anything else."
+
     static var isAvailable: Bool {
         #if canImport(FoundationModels)
         if case .available = SystemLanguageModel.default.availability {
@@ -174,6 +186,7 @@ enum MacOnDeviceIntelligence {
                 instructions: """
                 You suggest personal document filing metadata from scanned PDF text. \
                 Choose targetFolder only from: \(allowedDocumentFolders.joined(separator: ", ")). \
+                \(documentFolderGuide) \
                 Never invent dates or organizations not supported by the text.
                 """
             )
@@ -184,7 +197,7 @@ enum MacOnDeviceIntelligence {
             let date = normalizedISODate(response.content.date) ?? fallback.date
             let counterparty = cleanInlineField(response.content.counterparty, maxLength: 60)
             let resolvedCounterparty = counterparty.isEmpty ? fallback.counterparty : counterparty
-            let targetFolder = normalizeDocumentFolder(response.content.targetFolder) ?? fallback.targetFolder
+            let targetFolder = employerFolder(for: trimmed) ?? normalizeDocumentFolder(response.content.targetFolder) ?? fallback.targetFolder
             let suggestedFilename = sanitizePDFFilename(response.content.suggestedFilename) ?? fallback.suggestedFilename
             let summary = collapseWhitespace(response.content.summary)
             return DocumentFilingSuggestion(
