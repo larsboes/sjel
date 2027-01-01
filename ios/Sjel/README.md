@@ -1,7 +1,7 @@
 # Sjel for iPhone and Watch
 
 The iPhone app scans rooms and items, captures notes and photos, and plays Soundscape with the
-sleep alarm. Capture writes straight into the Obsidian vault in iCloud Drive; there is no server.
+sleep alarm. Notes go to the Obsidian vault in iCloud Drive. Tasks and ideas sync with the web app.
 The Watch companion handles wrist motion, heart rate and wake taps.
 
 The iPhone has its own uses and does not mirror the Mac. Mac security, packages and decisions
@@ -25,8 +25,8 @@ stay on the Mac.
 - **Settings** on Today: appearance, vault folder, calendars, Apple Health, reminders and homelab alerts.
 - **Inbox** files, archives or deletes notes, and each action has **Undo**. A deleted note goes to `.trash/` in the vault, below its old path.
   **Recently Deleted** brings it back. The note that collects the quick captures can only be read there.
-- **Tasks:** the circle beside a task on Today sets `status: done` in its note, with **Undo**. The list of the homelab learns it later from the
-  vault, so Sjel hides the task until then (`TaskTicks`). The widgets still show it for that time.
+- **Tasks:** the circle on Today finishes the task in the saved copy, even offline. Sjel sends it when connected.
+  **Undo** reverses that tick even if another screen made a later change.
 - **Needs You:** a decision with [answers](../../security/README.md#answers) has a button for each, with **Undo** (`DecisionAnswers`). The Mac applies
   the answer within the hour while it is awake. If it refuses, the decision is back with the reason.
 - **Links:** `SjelRoute.place` (`AppNavigator.swift`) maps each [`sjel://` link](../../sjel-kit/README.md#routes) to a tab, page or sheet. A link for a
@@ -133,12 +133,12 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   arrival, during the bedtime wind-down, and for an active Flow focus block. The app plans these
   windows (`Sources/App/RelevanceDonations.swift`) and saves them to the App Group for the widget.
 
-- **Capture** and **Log:** two actions for Shortcuts, the Action button, Control Center and Siri.
-  Neither opens an app. **Capture to Inbox** adds a bullet under `## Quick capture` in
+- **Capture:** the Control Center widget opens the capture field. Shortcuts and the Action button can save directly.
+  Say “New idea in Sjel” to file the answer as an idea. “Capture in Sjel” reads the kind from the words.
+  **Capture to Inbox** adds a bullet under `## Quick capture` in
   `Inbox/Inbox.md`. **Log to Journal** adds `- HH:mm text` under `## Log` in
   `Journal/Monthly/<yyyy-MM>.md`. If that month's note is missing, it first creates the note from
-  `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
-  and `tests/CaptureIntentsTests.swift`.
+  `Resources/Templates/Monthly.md`. See [capture rules](../../sjel-kit/README.md#plan).
 
 - The **Map** tab shows [the map of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records, also at **More Screens → Offline Map**. There: Filter by year or search by name.
   The chips over the map show or hide places, trips, films, events and people. Close pins become one circle with a number.

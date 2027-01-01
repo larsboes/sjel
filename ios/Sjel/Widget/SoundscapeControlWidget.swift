@@ -1,4 +1,5 @@
 import AppIntents
+import SjelKit
 import SoundscapeKit
 import SoundscapeUI
 import SwiftUI
@@ -76,7 +77,7 @@ struct OpenCaptureControlIntent: AppIntent {
     static let openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult & OpensIntent {
-        .result(opensIntent: OpenURLIntent(URL(string: "sjel://capture")!))
+        .result(opensIntent: OpenURLIntent(SjelRoute.capture.url))
     }
 }
 

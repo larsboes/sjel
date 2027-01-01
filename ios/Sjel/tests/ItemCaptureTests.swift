@@ -139,6 +139,33 @@ final class ItemCaptureTests: XCTestCase {
     }
 
     @MainActor
+    func testTodayUndoesOnlyItsOwnTickAfterSync() async throws {
+        let name = "ticks-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let id = UUID().uuidString.lowercased()
+        let task = TodayFeed.Task(title: "Seed tray", project: "Garden", url: URL(string: "https://sjel.example/tasks/\(id)"))
+        for offline in [true, false] {
+            let server = SampleRecordServer(SharedRecord(id: id, name: task.title, revision: "1", fields: ["status": "doing"]))
+            let book = RecordBook(.tasks, store: server.store())
+            let ticks = TaskTicks(defaults: defaults, book: book)
+            await book.open()
+            if offline { server.set { $0.line = .down } }
+            await ticks.finish(task, in: vault())
+            XCTAssertEqual(book.waiting, offline ? 1 : 0)
+            server.set { $0.line = .up }
+            await book.refresh()
+            XCTAssertEqual(server.record(id)?.fields["status"], "done")
+            // Scheduling a task also leaves an Undo button on the same book.
+            book.report("Calendar event added") { XCTFail("The calendar entry must stay") }
+            let later = book.last
+            await ticks.undo(in: vault())
+            XCTAssertNil(ticks.problem)
+            XCTAssertEqual(server.record(id)?.fields["status"], "doing")
+            XCTAssertEqual(book.last, later)
+        }
+    }
+
+    @MainActor
     func testAFinishedTaskIsWrittenHiddenAndTakenBack() async throws {
         let path = "Projects/Garden/Tasks/Seeds.md", note = root.appending(path: path), text = "---\ntype: task\nstatus: doing\n---\nbody\n"
         try FileManager.default.createDirectory(at: note.deletingLastPathComponent(), withIntermediateDirectories: true)

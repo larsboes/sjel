@@ -218,6 +218,23 @@ import Testing
         #expect(server.state.withLock { $0.records.count } == 2)
     }
 
+    @Test func spokenKindsApplyToUnprefixedTextOffline() async throws {
+        let server = SampleRecordServer(), store = server.store()
+        try await store.refresh(.tasks)
+        server.set { $0.line = .down }
+        var notes: [String] = []
+        for kind in PlanCapture.Kind.allCases {
+            _ = try await PlanBooks.capture("Plant \(kind.rawValue)", kind: kind, store: store) { notes.append($0) }
+        }
+        #expect(notes == ["Plant note"])
+        server.set { $0.line = .up }
+        try await store.refresh(.tasks)
+        let tasks = try await store.records(.tasks).compactMap { PlanTask($0) }
+        #expect(tasks.count == 2)
+        #expect(tasks.first { $0.title == "Plant idea" }?.state == .idea)
+        #expect(tasks.first { $0.title == "Plant task" }?.state == .open)
+    }
+
     @Test func aCaptureGoesIntoTheProjectOnTheScreenUnlessItNamesOne() async throws {
         let server = SampleRecordServer(), book = RecordBook(.tasks, store: server.store())
         await book.open()
@@ -233,6 +250,21 @@ import Testing
         #expect(book.records.map(\.name) == ["Sow"])
         await book.undo()
         #expect(book.records.count == 2)
+    }
+
+    @Test func aHiddenDestinationStillBlocksANewConflict() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "calendar-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let choice = CalendarChoice(shown: ["plan": false, "other": false])
+        choice.save(customDirectory: folder)
+        let slot = try #require(FreeTime().offers([], minutes: 30, now: now, calendar: calendar).first)
+        let busy = TodayFeed.Event(title: "Delivery", start: slot.start, end: slot.end, allDay: false)
+        let planning = CalendarChoice.load(customDirectory: folder, including: "plan")
+        let events = planning.shows("plan", isBirthdays: false) ? [busy] : []
+        #expect(FreeTime.conflict(slot, in: events) == busy)
+        #expect(!FreeTime().offers(events, minutes: 30, now: now, calendar: calendar).contains(slot))
+        #expect(!planning.shows("other", isBirthdays: false))
+        #expect(CalendarChoice.load(customDirectory: folder) == choice)
     }
 
     @Test func freeTimeKeepsAPauseAndNeverOffersThePast() {

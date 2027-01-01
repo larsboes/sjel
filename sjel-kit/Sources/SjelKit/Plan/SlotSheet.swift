@@ -85,15 +85,19 @@ public struct SlotSheet: View {
         .onChange(of: minutes) { chosen = nil }
         .onChange(of: part) { chosen = nil }
         .onChange(of: hours.answer) { chosen = nil }
+        .onChange(of: calendarID) {
+            chosen = nil
+            load()
+        }
     }
 
     private func load() {
-        events = DeviceCalendar.shared.events(days: 7)
         calendars = DeviceCalendar.shared.writable
         if !calendars.contains(where: { $0.id == calendarID }) {
             // Planned work has a calendar of its own when the owner made one.
             calendarID = (calendars.first { $0.name.lowercased() == "plan" } ?? calendars.first(where: \.isOn) ?? calendars.first)?.id ?? ""
         }
+        events = DeviceCalendar.shared.events(days: 7, including: calendarID)
         knowsAccess = true
     }
 
