@@ -38,6 +38,7 @@ final class AppNavigatorTests: XCTestCase {
 
     /// `SjelRoute.place` has no default case, so a new route does not compile without a place. This table says which one.
     func testEveryRouteLeadsToItsPlace() {
+        XCTAssertEqual(SjelRoute(url: SjelRoute.capture.url)?.place, SjelPlace(sheet: .quick))
         let needs = SjelPlace(tab: .today, page: .todayList(.needs))
         let places: [(SjelRoute, SjelPlace?)] = [
             (.today, SjelPlace(tab: .today)),

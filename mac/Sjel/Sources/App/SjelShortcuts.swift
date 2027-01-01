@@ -79,7 +79,7 @@ struct LogToJournalIntent: AppIntent {
 struct SjelShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CaptureIntent(),
-                    phrases: ["Capture in \(.applicationName)", "New task in \(.applicationName)", "New idea in \(.applicationName)"],
+                    phrases: ["Capture in \(.applicationName)", "New \(\.$kind) in \(.applicationName)"],
                     shortTitle: "Capture", systemImageName: "plus.circle")
         AppShortcut(intent: LogToJournalIntent(),
                     phrases: ["Log in \(.applicationName)", "Log to \(.applicationName) journal"],

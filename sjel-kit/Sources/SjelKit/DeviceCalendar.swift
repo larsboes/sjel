@@ -18,12 +18,12 @@ public final class DeviceCalendar {
     public func ask() async { _ = try? await store.requestFullAccessToEvents() }
 
     /// Today and tomorrow, so that a widget passes midnight without a new load. Nil without access. Never asks.
-    /// Leaves out hidden calendars, cancelled events and the ones that the owner declined.
-    public func events(now: Date = .now, days: Int = 2, calendar: Calendar = .current) -> [TodayFeed.Event]? {
+    /// Scheduling includes the destination even when hidden. Cancelled and declined events stay out.
+    public func events(now: Date = .now, days: Int = 2, calendar: Calendar = .current, including destination: String? = nil) -> [TodayFeed.Event]? {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
         let start = calendar.startOfDay(for: now)
         guard let end = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
-        let choice = CalendarChoice.load()
+        let choice = CalendarChoice.load(including: destination)
         let found = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)).filter(choice.shows)
         return TodayFeed.Event.inOrder(found.map { .init(title: $0.title ?? "Event", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay) })
     }
@@ -79,7 +79,7 @@ public final class DeviceCalendar {
     /// - Returns: the way back, which removes only this event.
     public func add(_ title: String, _ slot: DateInterval, allDay: Bool = false, place: String? = nil, link: URL? = nil, to id: String, force: Bool = false) throws -> @MainActor @Sendable () throws -> Void {
         store.refreshSourcesIfNecessary()
-        guard let events = events(now: slot.start, days: 2) else { throw AddFailure.noAccess }
+        guard let events = events(now: slot.start, days: 2, including: id) else { throw AddFailure.noAccess }
         if !force, !allDay, let taken = FreeTime.conflict(slot, in: events) { throw AddFailure.taken(taken.title) }
         guard let calendar = store.calendar(withIdentifier: id), calendar.allowsContentModifications else { throw AddFailure.noCalendar }
         let event = EKEvent(eventStore: store)
@@ -112,8 +112,10 @@ public struct CalendarChoice: Codable, Equatable, Sendable {
     static let fileName = "calendars.json"
     var shown: [String: Bool] = [:]
 
-    public static func load(customDirectory: URL? = nil) -> CalendarChoice {
-        SjelWidgetStore.load(Self.self, fileName: fileName, fallback: CalendarChoice(), customDirectory: customDirectory)
+    public static func load(customDirectory: URL? = nil, including destination: String? = nil) -> CalendarChoice {
+        var choice = SjelWidgetStore.load(Self.self, fileName: fileName, fallback: CalendarChoice(), customDirectory: customDirectory)
+        if let destination { choice.shown[destination] = true }
+        return choice
     }
 
     func save(customDirectory: URL? = nil) {

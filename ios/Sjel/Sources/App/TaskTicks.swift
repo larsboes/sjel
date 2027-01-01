@@ -4,14 +4,16 @@ import RoomsKit
 import SjelKit
 import SwiftUI
 
-/// Finishes a task on Today: writes `status: done` into its note in the vault, and can take that back.
-/// The homelab learns it minutes later from the vault, so the task stays hidden here until then.
+/// Today keeps the undo for its own tick even if another screen makes a later change.
 @MainActor @Observable
 final class TaskTicks {
     struct Finished {
         let task: TodayFeed.Task
-        /// Nil for a task of the web app, whose book takes the change back.
-        let previous: TaskNoteEdit.Fields?
+        enum Previous {
+            case note(TaskNoteEdit.Fields)
+            case record(RecordBook.Done)
+        }
+        let previous: Previous
     }
 
     /// The change that **Undo** takes back.
@@ -58,7 +60,7 @@ final class TaskTicks {
         // Older entries have reached the homelab long ago.
         finished = finished.filter { now.timeIntervalSince($0.value) < 7 * 86_400 }
         finished[task.id] = now
-        last = Finished(task: task, previous: previous)
+        last = Finished(task: task, previous: .note(previous))
     }
 
     private func finish(_ task: TodayFeed.Task, id: String, in book: RecordBook) async {
@@ -66,20 +68,24 @@ final class TaskTicks {
         defer { writing.remove(task.id) }
         if book.record(id) == nil { await book.open() }
         guard let known = book.record(id).flatMap({ PlanTask($0) }) else { return (last, problem) = (nil, "This task is not on this iPhone yet. Try again with a connection.") }
-        await book.move(known, to: .done)
-        (last, problem) = (book.problem == nil ? Finished(task: task, previous: nil) : nil, book.problem)
+        let change = await book.move([known], .done)
+        last = change.map { Finished(task: task, previous: .record($0)) }
+        problem = book.problem
     }
 
     func undo(in vault: Vault) async {
         guard let last else { return }
-        guard let previous = last.previous else {
-            await book?.undo()
-            return (self.last, problem) = (nil, book?.problem)
+        switch last.previous {
+        case .record(let change):
+            self.last = nil
+            await book?.undo(change)
+            problem = book?.problem
+        case .note(let previous):
+            guard let note = last.task.note else { return }
+            guard await write(previous, expecting: Self.done, note: note, id: last.task.id, vault: vault) != nil else { return }
+            finished[last.task.id] = nil
+            self.last = nil
         }
-        guard let note = last.task.note else { return }
-        guard await write(previous, expecting: Self.done, note: note, id: last.task.id, vault: vault) != nil else { return }
-        finished[last.task.id] = nil
-        self.last = nil
     }
 
     func dismiss() { (last, problem) = (nil, nil) }
