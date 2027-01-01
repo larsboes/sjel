@@ -298,7 +298,7 @@ The code is in [FinanceView](Sources/App/FinanceView.swift) and the `Finance*Tab
    Compare plays available video and Live Photo motion inline. If necessary, opt in to
    **Fetch iCloud previews** and reload. For screenshots and reference images, **Extract Reference
    to Vault** runs accurate Apple Vision OCR, drafts a title, summary and tags on-device via
-   `FoundationModels` (with a local fallback), saves a Markdown note to `Resources/Inbox/` without
+   `FoundationModels` (with a local fallback), saves a Markdown note to `Inbox/` without
    overwriting existing notes, and can mark the photo `Discard?` in the active batch.
 4. Open **Review Later…** to revisit temporary keeps from any batch. Give an item an optional
    review date to move it into **Due for review** on that day, or leave it in **No date set**.

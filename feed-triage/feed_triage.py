@@ -4,7 +4,7 @@
 Fetches RSS 2.0 and Atom feeds, ranks unseen items against a Markdown interest
 profile and local keep/dismiss feedback using pure-Python TF-IDF cosine
 similarity + Naive Bayes log-odds, and writes explicitly saved items as
-Markdown notes into $SJEL_VAULT/Resources/Inbox/ without ever overwriting.
+Markdown notes into $SJEL_VAULT/Inbox/ without ever overwriting.
 """
 
 from __future__ import annotations
@@ -977,7 +977,7 @@ def rank_items(
 
 
 # ---------------------------------------------------------------------------
-# Vault note saving (Resources/Inbox/, never overwriting)
+# Vault note saving (Inbox/, never overwriting)
 # ---------------------------------------------------------------------------
 
 
@@ -1242,7 +1242,7 @@ def cmd_save(args: argparse.Namespace, store: StateStore) -> int:
         return 2
 
     vault_path = Path(vault_raw).expanduser()
-    inbox_dir = vault_path / "Resources" / "Inbox"
+    inbox_dir = vault_path / "Inbox"
 
     items_map = store.load_items()
     feedback = store.load_feedback()
@@ -1655,7 +1655,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_save = sub.add_parser(
         "save",
         parents=[sub_common],
-        help="Save kept items to $SJEL_VAULT/Resources/Inbox/",
+        help="Save kept items to $SJEL_VAULT/Inbox/",
     )
     p_save.add_argument("--vault", help="Vault root path (defaults to $SJEL_VAULT)")
     p_save.add_argument(

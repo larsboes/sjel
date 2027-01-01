@@ -40,11 +40,11 @@ final class ItemCaptureTests: XCTestCase {
 
     @MainActor
     func testArchivingKeepsAnArchivedNoteWithTheSameName() throws {
-        let archive = root.appending(path: "Resources/Archive"), inbox = root.appending(path: "Resources/Inbox")
+        let archive = root.appending(path: "Resources/Archive"), inbox = root.appending(path: "Inbox")
         for folder in [archive, inbox] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         try "old".write(to: archive.appending(path: "Idea.md"), atomically: true, encoding: .utf8)
         try "new".write(to: inbox.appending(path: "Idea.md"), atomically: true, encoding: .utf8)
-        try vault().moveInboxItem("Resources/Inbox/Idea.md", .archive)
+        try vault().moveInboxItem("Inbox/Idea.md", .archive)
         XCTAssertEqual(try String(contentsOf: archive.appending(path: "Idea.md"), encoding: .utf8), "old")
         XCTAssertEqual(try String(contentsOf: archive.appending(path: "Idea 2.md"), encoding: .utf8), "new")
         XCTAssertFalse(FileManager.default.fileExists(atPath: inbox.appending(path: "Idea.md").path))
@@ -52,7 +52,7 @@ final class ItemCaptureTests: XCTestCase {
 
     /// Inbox notes with invented text in the temporary vault.
     private func writeInbox(_ notes: [String: String]) throws -> URL {
-        let inbox = root.appending(path: "Resources/Inbox")
+        let inbox = root.appending(path: "Inbox")
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         for (name, text) in notes { try text.write(to: inbox.appending(path: name), atomically: true, encoding: .utf8) }
         return inbox
@@ -64,7 +64,7 @@ final class ItemCaptureTests: XCTestCase {
         let note = inbox.appending(path: "Inbox.md"), before = try Data(contentsOf: note)
         try FileManager.default.createSymbolicLink(at: root.appending(path: "Link"), withDestinationURL: inbox)
         let vault = vault()
-        for path in [VaultCapture.inboxNote, "Resources/Inbox/./Inbox.md", "Resources/Inbox/Reels/../Inbox.md", "/Resources//Inbox/Inbox.md", "resources/inbox/INBOX.md", "Link/Inbox.md"] {
+        for path in [VaultCapture.inboxNote, "Inbox/./Inbox.md", "Inbox/Reels/../Inbox.md", "//Inbox//Inbox.md", "inbox/INBOX.md", "Link/Inbox.md"] {
             let calls: [(String, () throws -> Void)] = [
                 ("archive", { try vault.moveInboxItem(path, .archive) }),
                 ("file", { try vault.moveInboxItem(path, .file(folder: "Atlas/Notes", title: "Moved", tags: ["x"])) }),
@@ -92,10 +92,10 @@ final class ItemCaptureTests: XCTestCase {
         try FileManager.default.createDirectory(at: inbox.appending(path: "Reels"), withIntermediateDirectories: true)
         try "reel".write(to: inbox.appending(path: "Reels/Inbox.md"), atomically: true, encoding: .utf8)
         let vault = vault()
-        try vault.moveInboxItem("Resources/Inbox/A.md", .archive)
-        let filed = try vault.moveInboxItem("Resources/Inbox/B.md", .file(folder: "Atlas/Notes", title: "B", tags: []))
-        try vault.moveInboxItem("Resources/Inbox/C.md", .delete)
-        try vault.moveInboxItem("Resources/Inbox/Reels/Inbox.md", .archive)
+        try vault.moveInboxItem("Inbox/A.md", .archive)
+        let filed = try vault.moveInboxItem("Inbox/B.md", .file(folder: "Atlas/Notes", title: "B", tags: []))
+        try vault.moveInboxItem("Inbox/C.md", .delete)
+        try vault.moveInboxItem("Inbox/Reels/Inbox.md", .archive)
         XCTAssertEqual(try String(contentsOf: root.appending(path: "Resources/Archive/A.md"), encoding: .utf8), "a")
         XCTAssertEqual(try String(contentsOf: root.appending(path: "Resources/Archive/Inbox.md"), encoding: .utf8), "reel")
         XCTAssertTrue(try String(contentsOf: root.appending(path: filed.to), encoding: .utf8).contains("b"), filed.to)
@@ -104,7 +104,7 @@ final class ItemCaptureTests: XCTestCase {
 
     @MainActor
     func testEveryInboxMoveCanBeTakenBack() throws {
-        let inbox = try writeInbox(["A.md": "---\ntype: note\n---\ntext\n"]), path = "Resources/Inbox/A.md"
+        let inbox = try writeInbox(["A.md": "---\ntype: note\n---\ntext\n"]), path = "Inbox/A.md"
         let note = inbox.appending(path: "A.md"), before = try Data(contentsOf: note), vault = vault()
         for action in [Vault.InboxAction.archive, .delete, .file(folder: "Atlas/Notes", title: "Better name", tags: ["herbs"])] {
             let change = try vault.moveInboxItem(path, action)
@@ -115,10 +115,10 @@ final class ItemCaptureTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: change.to).path), change.to)
         }
         // A second deleted note with the same name does not replace the first one.
-        XCTAssertEqual(try vault.moveInboxItem(path, .delete).to, ".trash/Resources/Inbox/A.md")
+        XCTAssertEqual(try vault.moveInboxItem(path, .delete).to, ".trash/Inbox/A.md")
         try Data("new".utf8).write(to: note)
         let second = try vault.moveInboxItem(path, .delete)
-        XCTAssertEqual(second.to, ".trash/Resources/Inbox/A 2.md")
+        XCTAssertEqual(second.to, ".trash/Inbox/A 2.md")
         // Neither does Undo replace a new note, and an edit after the move stays.
         try Data("newest".utf8).write(to: note)
         XCTAssertThrowsError(try Vault.undoInboxMove(second, root: root))
@@ -133,9 +133,8 @@ final class ItemCaptureTests: XCTestCase {
     @MainActor
     func testAnInboxThatCannotBeReadIsNotEmpty() throws {
         XCTAssertEqual(try vault().inboxItems(), [], "a vault without an inbox folder has no notes")
-        let folder = root.appending(path: "Resources")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("a file, not a folder".utf8).write(to: folder.appending(path: "Inbox"))
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("a file, not a folder".utf8).write(to: root.appending(path: "Inbox"))
         XCTAssertThrowsError(try vault().inboxItems())
     }
 

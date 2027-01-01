@@ -34,8 +34,8 @@ FOLDERS = {
     "trips": "Atlas/Events/Trips",
 }
 TYPES = {"items": "item", "places": "place", "people": "person", "trips": "event"}
-# Never listed. It holds unsorted captures and the folder that agents may not read.
-SKIPPED = "Resources/Inbox"
+# Never listed: unsorted captures, and the old inbox with the folder that agents may not read.
+SKIPPED = {"Inbox", "Resources/Inbox"}
 # Fixed forever: another value gives every note without a `sjel_id` a new ID.
 NAMESPACE = uuid.UUID("5b0d6c1e-3f55-4c0e-9a57-0f6f2f6f7a11")
 
@@ -216,7 +216,7 @@ def scan(vault: Vault) -> None:
         folders[:] = sorted(
             name
             for name in folders
-            if not name.startswith(".") and nfc(str(relative / name)) != SKIPPED
+            if not name.startswith(".") and nfc(str(relative / name)) not in SKIPPED
         )
         for name in folders:
             source = nfc(str(relative / name))

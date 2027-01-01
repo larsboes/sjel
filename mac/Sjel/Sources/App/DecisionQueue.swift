@@ -64,7 +64,7 @@ enum DecisionQueue {
             case .backup: "A snapshot ran in the last 7 days."
             case .photos: "No Review Later items are due."
             case .photoBatch: "No unfinished Photo Review batch."
-            case .vaultInbox: "Resources/Inbox is empty."
+            case .vaultInbox: "Inbox is empty."
             case .projectUpdates: "No project updates ready."
             }
         }
@@ -148,7 +148,7 @@ enum DecisionQueue {
         }
         if let inbox = facts.vaultInboxCount, inbox > 0 {
             items.append(Item(source: .vaultInbox, id: "vault-inbox", title: "Vault inbox",
-                              detail: "\(inbox) item\(inbox == 1 ? "" : "s") in Resources/Inbox", count: inbox,
+                              detail: "\(inbox) item\(inbox == 1 ? "" : "s") in Inbox", count: inbox,
                               urgent: false, canSnooze: true))
         }
         if let updates = facts.projectUpdates, updates > 0 {

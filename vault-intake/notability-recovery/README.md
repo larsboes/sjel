@@ -152,7 +152,7 @@ uv run --offline --script stage.py --vault "$VAULT" \
 ```
 
 The staging command copies original PDFs and PDF derivatives whose text layer still passes
-verification to a new `Resources/Inbox/Documents/Notability Recovery/` folder. It deduplicates
+verification to a new `Inbox/Documents/Notability Recovery/` folder. It deduplicates
 by bytes and source asset, links existing PDFs by hash, and creates subject indexes. Review
 images, obvious redirects and access-sensitive records are not imported. A notebook without
 an eligible attachment is recorded in the index; its notebook content is not reconstructed

@@ -1053,7 +1053,7 @@ private struct ReviewCardItemView: View {
                                 Button("Extract to Vault…", systemImage: "doc.text.viewfinder", action: onExtractReference)
                                     .controlSize(.small)
                                     .buttonStyle(.glass)
-                                    .help("Run Vision OCR and save a Markdown note to Resources/Inbox/.")
+                                    .help("Run Vision OCR and save a Markdown note to Inbox/.")
                             }
                         }
                     }

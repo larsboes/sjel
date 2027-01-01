@@ -354,7 +354,7 @@ final class CaptureTrayTests: XCTestCase {
         await tray.save(tray.savableIDs, to: vaultRoot, gear: gear, day: "2026-01-02")
 
         XCTAssertEqual(names(), ["Lamp", "Mug"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: vaultRoot.appending(path: "Resources/Inbox/Documents/Sample Warranty.pdf").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vaultRoot.appending(path: "Inbox/Documents/Sample Warranty.pdf").path))
         XCTAssertEqual(tray.drafts.map(\.id), [broken.id])
         XCTAssertEqual(tray.drafts[0].problem, "Photo 1 could not be read.")
         XCTAssertFalse(tray.drafts[0].isSaving)

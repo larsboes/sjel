@@ -92,7 +92,7 @@ class ReadingJobs(unittest.TestCase):
             "Areas/Secrets/x",
             "Archive/x",
             "Projects/.hidden/x",
-            "Resources/Library/ok",
+            "Library/ok",
             "Projects/y",
         ):
             path = self.base / (name + ".PDF")

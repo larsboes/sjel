@@ -38,7 +38,7 @@ enum QuickNoteDraft {
     }
 }
 
-/// 1-tap Voice or Text quick capture straight into `Resources/Inbox/`.
+/// 1-tap Voice or Text quick capture straight into `Inbox/`.
 struct QuickNoteView: View {
     /// Opened with Dictate in the Capture menu.
     var startsDictation = false
@@ -201,7 +201,7 @@ struct QuickNoteView: View {
         } else {
             "\ntags:\n" + suggestedTags.map { "  - \($0)" }.joined(separator: "\n")
         }
-        let path = "Resources/Inbox/\(stamp) \(safeTitle).md"
+        let path = "Inbox/\(stamp) \(safeTitle).md"
         let content = """
         ---
         type: note

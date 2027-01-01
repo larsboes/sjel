@@ -5,9 +5,9 @@ the link. `normalize.py` adds the front matter the Reels Base reads: `type: reel
 first line), `topic`, `source` (the link without tracking parameters), `captured`, `status: inbox`.
 Longer notes also get a short `reel_note` excerpt for the Saved note column; the body is preserved.
 New captures appear under **Unsorted** until you assign a topic. Vault side:
-`Resources/Inbox/Reels/Reels.md`.
+`Inbox/Reels/Reels.md`.
 
-The launch agent `local.sjel.reels` runs it whenever `Resources/Inbox/Reels/` changes
+The launch agent `local.sjel.reels` runs it whenever `Inbox/Reels/` changes
 (launchd `WatchPaths`, through `/bin/sh`, which has Full Disk Access). Log:
 `~/Library/Logs/sjel-reels.log`.
 

@@ -22,7 +22,7 @@ from drive_publish import (
     save_state,
 )
 
-INBOX = "Resources/Inbox"
+INBOX = "Inbox"
 # The newest files first, so a full folder never hides a new one.
 MAX_FILES = 100
 MAX_CHARS = 1_000_000

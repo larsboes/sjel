@@ -80,7 +80,7 @@ enum VaultPhotoExporter {
     ) throws -> String {
         let day = itemDay(from: date)
         let shortID = String(shotID.prefix(8)).replacing("/", with: "_")
-        let folderRel = "Resources/Inbox/PhotoIntake"
+        let folderRel = "Inbox/PhotoIntake"
         let folderURL = vaultRoot.appending(path: folderRel)
         try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
         let fileName = "\(day)-\(shortID).jpg"
@@ -136,12 +136,12 @@ struct VaultPhotoHandoff: View {
                 Button("Extract to Vault…", systemImage: "doc.text.viewfinder") {
                     showReferenceSheet = true
                 }
-                .help("Run accurate Vision OCR and save a Markdown note to Resources/Inbox/.")
+                .help("Run accurate Vision OCR and save a Markdown note to Inbox/.")
                 if focused.isReferenceCandidate {
                     Button("Stage for Intake", systemImage: "tray.and.arrow.down") {
                         stageFocused(focused)
                     }
-                    .help("Export to Resources/Inbox/PhotoIntake for vault-intake sorting.")
+                    .help("Export to Inbox/PhotoIntake for vault-intake sorting.")
                 }
                 Button("To Item…", systemImage: "shippingbox") {
                     showItemSheet = true

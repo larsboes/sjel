@@ -97,7 +97,7 @@ For source review, pass the same Gmail MIME input used by `check-bodies`.
 
 ```sh
 uv run --locked --project mail-triage mail-triage extract-sources \
-  --library "/path/to/Vault/Resources/Library" < messages.json
+  --library "/path/to/Vault/Library" < messages.json
 ```
 
 The scan handles plain text, HTML and base64url MIME bodies. It returns candidate URLs,
@@ -118,7 +118,7 @@ and `payload`.
 
 ```sh
 uv run --locked --project mail-triage mail-triage scan-review \
-  --library /path/to/Vault/Resources/Library < review-input.json
+  --library /path/to/Vault/Library < review-input.json
 ```
 
 Review `cleanup_groups` by sender and use `individual_review` for follow-ups and

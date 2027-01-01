@@ -47,7 +47,7 @@ KNOWN_SERVICES: dict[str, dict[str, str]] = {
         "title": "Sjel Reels Watcher",
         "owner": "sjel",
         "sjel_source": "reels/normalize.py",
-        "explanation": "Watches Vault/Resources/Inbox/Reels/ and turns Reels shared from your iPhone into clean Obsidian notes.",
+        "explanation": "Watches Vault/Inbox/Reels/ and turns Reels shared from your iPhone into clean Obsidian notes.",
         "consequence": "New Reels shared from iPhone will stay raw in the inbox until you reload this agent.",
     },
     "local.sjel.vault-backup": {

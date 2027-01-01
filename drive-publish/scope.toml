@@ -6,5 +6,10 @@ exclude_git_dir = "~/Developer/.vault-history.git"
 
 include = [
   "Knowledge/",
-  "Resources/Library/",
+  "Library/",
+]
+
+# Folders inside them that stay out.
+exclude = [
+  "Knowledge/Coursework/",
 ]

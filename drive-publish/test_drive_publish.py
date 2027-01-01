@@ -180,10 +180,9 @@ class ScopeTest(unittest.TestCase):
             config = Path(tmp) / "drive-publish.json"
             config.write_text('{"folder_id":"F"}')
             with patch.object(dp, "CONFIG", config):
-                self.assertEqual(
-                    dp.load_scope(scope).include,
-                    ["Knowledge/", "Resources/Library/"],
-                )
+                loaded = dp.load_scope(scope)
+            self.assertEqual(loaded.include, ["Knowledge/", "Library/"])
+            self.assertEqual(loaded.exclude, ("Knowledge/Coursework/",))
 
     def test_exclude_list_and_scope_apply(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,6 +191,9 @@ class ScopeTest(unittest.TestCase):
             env.write("Atlas/Places/.hidden/Note.md", "x")
             env.write("Atlas/People/Someone.md", "x")
             env.write("Atlas/Places/photo.jpg", "x")
+            env.write("Atlas/Places/Course/Lecture.md", "x")
+            with env.scope.open("a") as file:
+                file.write('exclude = ["Atlas/Places/Course/"]\n')
             self.assertEqual(
                 dp.scoped_notes(env.vault, dp.load_scope(env.scope)),
                 ["Atlas/Places/Museum.md"],

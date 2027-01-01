@@ -20,7 +20,7 @@ import unicodedata
 from recover import MIN_WORDS, WORDS, allowed, command, filename
 
 HUB = "Notability Recovery"
-STAGING = Path("Resources/Inbox/Documents") / HUB
+STAGING = Path("Inbox/Documents") / HUB
 VAULT_ROOTS = (
     "Archive",
     "Areas",

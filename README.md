@@ -181,7 +181,7 @@ Private media, app state and machine reports stay outside Git. Secrets stay in t
    | `Atlas/Events/Trips` | One folder for each trip |
    | `Areas/Finance`, `Areas/Housing`, `Areas/Digital/Security` | Ledger and statements, flats and room scans, security reports |
    | `Journal/Mood`, `Journal/Monthly`, `Journal/Reflections` | Check-ins and reviews |
-   | `Resources/Inbox` | New captures that are not sorted |
+   | `Inbox` | New captures that are not sorted |
    | `Projects` | Projects and their tasks |
 
 4. **App identity.** Apple ties an app ID to one developer account. Before you build the apps, replace the owner's ID and team everywhere:

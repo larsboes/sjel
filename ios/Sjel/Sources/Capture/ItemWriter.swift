@@ -16,7 +16,7 @@ struct SavedCapture: Equatable, Sendable {
 }
 
 extension VaultFiles {
-    static let documentInbox = "Resources/Inbox/Documents"
+    static let documentInbox = "Inbox/Documents"
     /// Longer sides of a document page are scaled down to this. An A4 page then has about 220 dpi.
     private static let pagePixels = 2600
 

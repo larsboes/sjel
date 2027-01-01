@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn Reels shared from the iPhone into Reel notes.
 
-The Obsidian share sheet saves a note in `Resources/Inbox/Reels/` that holds only my text and
+The Obsidian share sheet saves a note in `Inbox/Reels/` that holds only my text and
 the shared link, `[title](https://www.instagram.com/reel/...)`. This script adds the front
 matter the Reels Base reads (vault decision 2026-11-23, `Projects/Reels/Reels.md`):
 
@@ -27,7 +27,7 @@ from pathlib import Path
 DEFAULT_VAULT = (
     Path.home() / "Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
 )
-FOLDER = "Resources/Inbox/Reels"
+FOLDER = "Inbox/Reels"
 LAUNCH_AGENT = "local.sjel.reels"
 LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)|(https?://\S+)")
 COMMENT = re.compile(r"<!--.*?-->", re.S)

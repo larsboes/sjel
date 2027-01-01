@@ -5,7 +5,7 @@ The bundle follows the contract in Homelab web (private notes).
 
 - It never writes to the vault, never downloads a note from iCloud and never sends anything.
 - It prints totals only, because the notes describe other people. The names go to the file of `--details`.
-- It does not list `Resources/Inbox`. A link to a note there counts as unresolved.
+- It does not list `Inbox` and the old `Resources/Inbox`. A link to a note there counts as unresolved.
 
 ## Use
 

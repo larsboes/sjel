@@ -530,10 +530,10 @@ class EndToEndCLITests(unittest.TestCase):
             self.assertEqual(rc, 0)
             dry_data = json.loads(out)
             self.assertEqual(len(dry_data["saved"]), 1)
-            self.assertFalse((vault_dir / "Resources" / "Inbox").exists())
+            self.assertFalse((vault_dir / "Inbox").exists())
 
             # 5. Pre-create a colliding file to verify non-overwrite behavior
-            inbox_dir = vault_dir / "Resources" / "Inbox"
+            inbox_dir = vault_dir / "Inbox"
             inbox_dir.mkdir(parents=True)
             intended = Path(dry_data["saved"][0]["path"])
             intended.write_text("existing user note\n", encoding="utf-8")
@@ -606,7 +606,7 @@ class EndToEndCLITests(unittest.TestCase):
             self.assertEqual(rc, 0)
             saved_path = Path(json.loads(out)["saved"][0]["path"])
             self.assertTrue(saved_path.exists())
-            self.assertEqual(saved_path.parent, vault_dir / "Resources" / "Inbox")
+            self.assertEqual(saved_path.parent, vault_dir / "Inbox")
 
 
 if __name__ == "__main__":

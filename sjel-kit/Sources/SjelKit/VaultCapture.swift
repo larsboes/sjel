@@ -6,7 +6,7 @@ import Foundation
 /// line to `## Log` in this month's journal note and creates the note from
 /// `Resources/Templates/Monthly.md` first, so it keeps its properties.
 public enum VaultCapture {
-    public static let inboxNote = "Resources/Inbox/Inbox.md"
+    public static let inboxNote = "Inbox/Inbox.md"
     public static let inboxSection = "Quick capture"
     public static let logSection = "Log"
     public static let monthlyTemplate = "Resources/Templates/Monthly.md"

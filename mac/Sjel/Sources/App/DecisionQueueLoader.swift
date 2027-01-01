@@ -24,7 +24,7 @@ struct DecisionQueueSnapshot: Sendable {
             facts.backupCompletedAt = lastBackupCompleted()
             facts.photosDueLater = countDueReviewLater(at: SjelPaths.photoReviewState.appending(path: "review-later.json"))
             facts.photosBatchRemaining = session.map { max(0, $0.page.ids.count - $0.marks.count) } ?? 0
-            if weekly { facts.vaultInboxCount = countVaultInbox(vault.appending(path: "Resources/Inbox")) }
+            if weekly { facts.vaultInboxCount = countVaultInbox(vault.appending(path: "Inbox")) }
             return Self(security: security, reviewSession: session, facts: facts)
         }.value
         guard weekly else { return local }
@@ -48,7 +48,7 @@ struct DecisionQueueSnapshot: Sendable {
         }
     }
 
-    /// Files in `Resources/Inbox`, plus list lines in its `Inbox.md`. Nil when the folder is unreadable.
+    /// Files in `Inbox`, plus list lines in its `Inbox.md`. Nil when the folder is unreadable.
     nonisolated static func countVaultInbox(_ folder: URL) -> Int? {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
@@ -141,7 +141,7 @@ struct DecisionQueueActions {
             var components = URLComponents(string: "obsidian://open")
             components?.queryItems = [
                 URLQueryItem(name: "vault", value: SjelPaths.vault.lastPathComponent),
-                URLQueryItem(name: "file", value: "Resources/Inbox/Inbox"),
+                URLQueryItem(name: "file", value: "Inbox/Inbox"),
             ]
             if let url = components?.url { NSWorkspace.shared.open(url) }
         }

@@ -312,6 +312,7 @@ class RecordsExportTests(unittest.TestCase):
         self.assertIn(("unreadable", "Places"), self.problems())
 
     def test_the_inbox_is_never_listed(self):
+        self.write("Inbox/Private/Hidden.md", "")
         self.write("Resources/Inbox/Private/Hidden.md", "")
         listed = []
         real = os.scandir

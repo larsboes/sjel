@@ -119,7 +119,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 
 - **Quick Note:** type a note or dictate in English, German, or the device language. Tap
   **Stop & Transcribe** to append the transcript to the draft, then review it before saving to
-  `Resources/Inbox/`. Apple SpeechAnalyzer runs on-device. The first use of a language may
+  `Inbox/`. Apple SpeechAnalyzer runs on-device. The first use of a language may
   download its model; the app does not upload your audio. Temporary recordings are removed
   after transcription or cancellation. Typing always works without microphone permission.
 
@@ -135,7 +135,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
 
 - **Capture** and **Log:** two actions for Shortcuts, the Action button, Control Center and Siri.
   Neither opens an app. **Capture to Inbox** adds a bullet under `## Quick capture` in
-  `Resources/Inbox/Inbox.md`. **Log to Journal** adds `- HH:mm text` under `## Log` in
+  `Inbox/Inbox.md`. **Log to Journal** adds `- HH:mm text` under `## Log` in
   `Journal/Monthly/<yyyy-MM>.md`. If that month's note is missing, it first creates the note from
   `Resources/Templates/Monthly.md`. The text rules are in `Sources/Capture/CaptureIntents.swift`
   and `tests/CaptureIntentsTests.swift`.
@@ -186,7 +186,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
     pass without a web service gives the schedule only. Code: `Sources/Transit/BoardingPass.swift`.
 
 - **Save Reel:** share a link and type a short note. Saves a Markdown note with its properties
-  in `Resources/Inbox/Reels/`, without opening Obsidian.
+  in `Inbox/Reels/`, without opening Obsidian.
 
 The private note `Projects/LifeOS/Vault/Vault.md` sets where a scan goes. Both scans
 need an iPhone with LiDAR (a Pro model).
@@ -222,7 +222,7 @@ One screen for everything that a camera can capture. Open it from Capture (+), o
 |---|---|
 | Item, code | A new item in Gear, with the photo in `Atlas/Items/Assets/<name>/` |
 | Shelf | The same. **Split into Items** makes a row for each item on it, and those items get the shelf as their `container`. |
-| Document | A PDF in `Resources/Inbox/Documents/`. **Add to Existing Item** puts it on an item instead. |
+| Document | A PDF in `Inbox/Documents/`. **Add to Existing Item** puts it on an item instead. |
 
 - **A check mark** needs a label that Vision gives with high precision, a name made only of words seen in the photo, and one object.
   Everything else says that it is a guess. A photo without any result says so and gets a dated name.

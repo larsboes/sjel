@@ -146,7 +146,7 @@ def score(name: str, text: str, sjel: str):
 
 def plan(folder, vault, state):
     vault = vault.expanduser().resolve()
-    inbox = vault / "Resources/Inbox/Documents"
+    inbox = vault / "Inbox/Documents"
     stage = inbox / folder
     if not folder or Path(folder).name != folder or folder.startswith((".", "_")):
         raise SystemExit("Select one non-private staging subfolder by name")

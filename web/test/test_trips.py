@@ -528,7 +528,7 @@ class RecordCommandTests(unittest.TestCase):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         vault = Path(root.name)
-        self.library = vault / "Resources/Library"
+        self.library = vault / "Library"
         (self.library / "Tools").mkdir(parents=True)
         (self.library / "Research").mkdir()
         self.records["reading"] = [
@@ -572,7 +572,7 @@ class RecordCommandTests(unittest.TestCase):
         code, out, _ = self.run_main(*command, "Research", "--write", "--json")
         self.assertEqual(code, 0)
         self.assertEqual(
-            json.loads(out)["path"], str(path.relative_to(self.library.parents[1]))
+            json.loads(out)["path"], str(path.relative_to(self.library.parent))
         )
         self.assertEqual(self.checked.call_count, 2)
         self.assertEqual(list(self.library.rglob("*.md")), [path])

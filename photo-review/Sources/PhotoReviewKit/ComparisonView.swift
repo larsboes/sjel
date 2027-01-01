@@ -887,7 +887,7 @@ struct ComparisonView: View {
                             onExtractReference(shot)
                         }
                         .controlSize(.small)
-                        .help("Run Vision OCR and save a Markdown reference note to Resources/Inbox/.")
+                        .help("Run Vision OCR and save a Markdown reference note to Inbox/.")
                     }
                 }
             }

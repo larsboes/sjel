@@ -22,7 +22,7 @@ uv run python -m unittest discover -s drive-publish
 
 ## What goes to Drive
 
-The default scope covers `Knowledge/` and `Resources/Library/`. Places now live in Sjel. Do not publish the archived place notes or the app records.
+The default scope covers `Knowledge/` without its `Coursework/`, and `Library/`. Places now live in Sjel. Do not publish the archived place notes or the app records.
 Documents already on Drive stay there until separately reviewed.
 
 `~/.config/sjel/drive-publish.json` holds the two Drive folder IDs. An ID is the last part of the folder's URL. Copy
@@ -90,7 +90,7 @@ A run stops when the login fails, when the folder is in the trash, and after `MA
 ## From Drive to the vault inbox
 
 An agent saves a learning as a Google Doc, `.md` or `.txt` file in the folder `inbox_folder_id`. `collect` adds each one as a
-note to `Resources/Inbox/`, with its link and a warning that nobody checked it. The owner files it.
+note to `Inbox/`, with its link and a warning that nobody checked it. The owner files it.
 
 - It never changes an existing note and changes nothing in Drive. You can empty the folder at any time.
 - A file that was edited later comes as a second note. `collected.json` in the state directory remembers what arrived.

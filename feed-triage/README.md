@@ -1,6 +1,6 @@
 # Feed triage
 
-Zero-daemon RSS 2.0 and Atom triage CLI. Fetches feeds on demand, ranks unseen items against a Markdown interest profile and local keep/dismiss history using pure-Python TF-IDF cosine similarity + Naive Bayes log-odds, and writes explicitly saved items into `$SJEL_VAULT/Resources/Inbox/`.
+Zero-daemon RSS 2.0 and Atom triage CLI. Fetches feeds on demand, ranks unseen items against a Markdown interest profile and local keep/dismiss history using pure-Python TF-IDF cosine similarity + Naive Bayes log-odds, and writes explicitly saved items into `$SJEL_VAULT/Inbox/`.
 
 Local commands use the Python standard library. Both `reading` and `sync` use [web/record](../web/record) and its configured Sjel address. Local state stays in `~/.local/state/sjel/feed-triage/` (override with `--state-dir` or `FEED_TRIAGE_STATE_DIR`). Vault files are only written when you run `save`, and existing files are never overwritten.
 
@@ -20,7 +20,7 @@ Local commands use the Python standard library. Both `reading` and `sync` use [w
 # Record keep / dismiss decisions (immediately improves future rankings)
 ./feed-triage/feed-triage decide --keep a1b2c3d4e5f6 --dismiss 9876543210ab
 
-# Write kept items as Markdown notes into $SJEL_VAULT/Resources/Inbox/
+# Write kept items as Markdown notes into $SJEL_VAULT/Inbox/
 ./feed-triage/feed-triage save --dry-run
 ./feed-triage/feed-triage save
 ```
@@ -99,7 +99,7 @@ After a failure repeat the write command. It retries pending links even after th
 
 ## Vault writes
 
-`save` writes Markdown notes with YAML frontmatter (`title`, `source`, `feed`, `published`, `saved`, `feed_triage_id`, `status: inbox`, `tags`) into `<vault>/Resources/Inbox/<YYYY-MM-DD>-<slug>.md`. On filename collision, it appends the item ID suffix and uses exclusive file creation (`x` mode) so existing notes are never overwritten.
+`save` writes Markdown notes with YAML frontmatter (`title`, `source`, `feed`, `published`, `saved`, `feed_triage_id`, `status: inbox`, `tags`) into `<vault>/Inbox/<YYYY-MM-DD>-<slug>.md`. On filename collision, it appends the item ID suffix and uses exclusive file creation (`x` mode) so existing notes are never overwritten.
 
 ## Tests
 

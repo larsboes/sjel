@@ -97,9 +97,9 @@ enum PhotoDocumentIntelligenceTests {
         let second = try VaultReferenceNote.write(input, vaultRoot: vaultRoot, createdAt: fixedDate, timeZone: utc)
         let third = try VaultReferenceNote.write(input, vaultRoot: vaultRoot, createdAt: fixedDate, timeZone: utc)
 
-        #expect(first.relativePath == "Resources/Inbox/2026-03-31 Book Deep Work Notes.md", "Got \(first.relativePath)")
-        #expect(second.relativePath == "Resources/Inbox/2026-03-31 Book Deep Work Notes 2.md", "Got \(second.relativePath)")
-        #expect(third.relativePath == "Resources/Inbox/2026-03-31 Book Deep Work Notes 3.md", "Got \(third.relativePath)")
+        #expect(first.relativePath == "Inbox/2026-03-31 Book Deep Work Notes.md", "Got \(first.relativePath)")
+        #expect(second.relativePath == "Inbox/2026-03-31 Book Deep Work Notes 2.md", "Got \(second.relativePath)")
+        #expect(third.relativePath == "Inbox/2026-03-31 Book Deep Work Notes 3.md", "Got \(third.relativePath)")
 
         let savedFirst = try String(contentsOf: first.url, encoding: .utf8)
         #expect(savedFirst == markdown)

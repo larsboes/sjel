@@ -77,7 +77,7 @@ public enum FilingReview {
         guard let (area, hits, index) = ranks.first, hits >= 2,
               hits > (ranks.dropFirst().first?.1 ?? 0) else { return nil }
         let destination = switch area {
-        case "Library": "Resources/Library (choose a topic)"
+        case "Library": "Library (choose a topic)"
         case "Identity": "Identity (handle privately)"
         default: "Areas/\(area)"
         }

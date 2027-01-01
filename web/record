@@ -409,7 +409,7 @@ def cmd_bookmark(records: Records, args: argparse.Namespace) -> int:
     record = records.find("reading", args.id)
     fields = record["fields"]
     vault = Path(os.environ.get("SJEL_VAULT") or VAULT).expanduser().absolute()
-    library = vault / "Resources/Library"
+    library = vault / "Library"
     folder = library / topic
     try:
         if (
@@ -423,7 +423,7 @@ def cmd_bookmark(records: Records, args: argparse.Namespace) -> int:
         note = (
             "---\ntype: source\ncapture: bookmark\n"
             f"summary: {json.dumps('Bookmark for ' + title + '.', ensure_ascii=False)}\n"
-            'categories:\n  - "[[Resources/Library/Library]]"\n'
+            'categories:\n  - "[[Library/Library]]"\n'
             f"sources:\n  - {json.dumps(link)}\n---\n\n[Open source]({link})\n"
         )
         # Serialize retries even if another command chose a different topic.
@@ -538,7 +538,7 @@ def parser() -> argparse.ArgumentParser:
     add("show", cmd_show, "kind", "name")
     bookmark = add("bookmark", cmd_bookmark, "id")
     bookmark.add_argument(
-        "--topic", required=True, help="an existing folder under Resources/Library"
+        "--topic", required=True, help="an existing folder under Library"
     )
     bookmark.add_argument(
         "--write", action="store_true", help="save the bookmark on this Mac"

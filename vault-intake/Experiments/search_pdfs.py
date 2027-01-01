@@ -19,7 +19,7 @@ import unicodedata
 import reading_jobs as jobs
 
 DEFAULT = Path.home() / "Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
-FILED = ("Areas", "Atlas", "Knowledge", "Projects", "Resources/Library")
+FILED = ("Areas", "Atlas", "Knowledge", "Projects", "Library")
 DENIED = {"_private", "secret", "secrets", "vaultwarden"}
 IDLE_SECONDS = 60
 DEFAULT_CPU_PERCENT = 10

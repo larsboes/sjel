@@ -31,9 +31,9 @@ struct VaultReferenceNoteReceipt: Equatable, Sendable {
     let filename: String
 }
 
-/// Pure-Swift formatter and non-overwriting writer for OCR reference notes in `$VAULT/Resources/Inbox/`.
+/// Pure-Swift formatter and non-overwriting writer for OCR reference notes in `$VAULT/Inbox/`.
 enum VaultReferenceNote {
-    static let inboxRelativeFolder = "Resources/Inbox"
+    static let inboxRelativeFolder = "Inbox"
 
     static func sanitizeFilename(_ raw: String, fallback: String = "Extracted Reference") -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:#^[]|?*\"<>\r\n\t")

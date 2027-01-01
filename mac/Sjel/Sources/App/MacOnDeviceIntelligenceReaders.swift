@@ -254,10 +254,10 @@ extension MacOnDeviceIntelligence {
             ("Areas/Work", ["arbeitsvertrag", "gehalt", "lohnabrechnung", "entgeltabrechnung", "bewerbung", "lebenslauf", "zeugnis", "arbeitgeber", "employment"]),
             ("Areas/Education", ["hochschule", "universität", "university", "semester", "immatrikulation", "klausur", "vorlesung", "transcript", "notenspiegel", "bachelor", "studiengang", "prüfung"]),
             ("Areas/Travel", ["flug", "flight", "boarding", "bahn", "fernverkehr", "ticket", "fahrkarte", "buchung", "booking", "hotel", "airbnb", "itinerary", "lufthansa", "bahncard"]),
-            ("Resources/Library", ["handbuch", "manual", "whitepaper", "arxiv", "documentation", "datasheet", "abstract", "proceedings", "tutorial", "preprint"])
+            ("Library", ["handbuch", "manual", "whitepaper", "arxiv", "documentation", "datasheet", "abstract", "proceedings", "tutorial", "preprint"])
         ]
 
-        var bestFolder = "Resources/Inbox"
+        var bestFolder = "Inbox"
         var bestScore = 0
         for rule in rules {
             let hits = rule.keywords.count { keyword in
@@ -268,7 +268,7 @@ extension MacOnDeviceIntelligence {
                 bestFolder = rule.folder
             }
         }
-        return bestScore >= 1 ? bestFolder : "Resources/Inbox"
+        return bestScore >= 1 ? bestFolder : "Inbox"
     }
 
     static func inferDocumentLabel(from ocrText: String) -> String? {

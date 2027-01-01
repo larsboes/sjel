@@ -93,6 +93,7 @@ class Scope:
     folder_id: str
     include: list[str]
     exclude_git_dir: Path
+    exclude: tuple[str, ...] = ()
 
 
 def config_folder_id(key: str = "folder_id") -> str:
@@ -116,15 +117,21 @@ def load_scope(path: Path = SCOPE_FILE) -> Scope:
     include = [str(p) for p in data.get("include", [])]
     if not include:
         raise PublishError(f"{path}: set at least one include folder")
-    bad = [p for p in include if not p.endswith("/") or p.startswith("/") or ".." in p]
+    exclude = [str(p) for p in data.get("exclude", [])]
+    bad = [
+        p
+        for p in include + exclude
+        if not p.endswith("/") or p.startswith("/") or ".." in p
+    ]
     if bad:
         raise PublishError(
-            f"{path}: include entries must be vault-relative folders ending in '/': {bad}"
+            f"{path}: entries must be vault-relative folders ending in '/': {bad}"
         )
     return Scope(
         str(data.get("folder_id") or config_folder_id()),
         include,
         Path(os.path.expanduser(str(data["exclude_git_dir"]))),
+        tuple(exclude),
     )
 
 
@@ -164,7 +171,7 @@ def scoped_notes(vault: Path, scope: Scope) -> list[str]:
             for p in root.rglob("*.md")
             if not any(part.startswith(".") for part in p.relative_to(vault).parts)
         )
-    paths = sorted(found)
+    paths = sorted(p for p in found if not p.startswith(scope.exclude))
     skip = excluded(vault, scope.exclude_git_dir, paths)
     return [p for p in paths if p not in skip]
 

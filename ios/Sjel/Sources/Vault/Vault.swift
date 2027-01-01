@@ -153,7 +153,7 @@ final class Vault {
         let base = fm.temporaryDirectory.appendingPathComponent("sjel-ui-fixture-vault", isDirectory: true)
         let flatDir = base.appendingPathComponent("Areas/Housing/Fixture-Flat", isDirectory: true)
         let itemsDir = base.appendingPathComponent("Atlas/Items", isDirectory: true)
-        let inboxDir = base.appendingPathComponent("Resources/Inbox", isDirectory: true)
+        let inboxDir = base.appendingPathComponent("Inbox", isDirectory: true)
         // Items that an earlier test saved would be duplicates in the next one.
         if !ProcessInfo.processInfo.arguments.contains("--ui-keep-drafts") { try? fm.removeItem(at: itemsDir) }
         try? fm.createDirectory(at: flatDir.appendingPathComponent("Scans", isDirectory: true), withIntermediateDirectories: true)
@@ -179,7 +179,7 @@ final class Vault {
             try? text.write(to: url, atomically: true, encoding: .utf8)
         }
         // An earlier test can have moved this note.
-        let idea = "Resources/Inbox/Idea for the balcony.md"
+        let idea = "Inbox/Idea for the balcony.md"
         for folder in ["\(trashFolder)/Resources", "Resources/Archive"] { try? fm.removeItem(at: base.appending(path: folder)) }
         if ProcessInfo.processInfo.arguments.contains("--ui-inbox") {
             try? "# Idea for the balcony\n\nTwo boxes with herbs.\n".write(to: base.appending(path: idea), atomically: true, encoding: .utf8)
@@ -273,7 +273,7 @@ final class Vault {
         try appendLine(line, section: "Scans", toNote: note)
     }
 
-    /// Write a Reel note to `Resources/Inbox/Reels/` in the shape the Reels Base reads
+    /// Write a Reel note to `Inbox/Reels/` in the shape the Reels Base reads
     /// (`Projects/Reels/Reels.md`). File name: the first words of the note, else the time.
     @discardableResult
     func saveReel(link: URL, note: String) throws -> String {
@@ -303,8 +303,8 @@ final class Vault {
 
         """
         var name = base, n = 2
-        while noteExists("Resources/Inbox/Reels/\(name).md") { name = "\(base) \(n)"; n += 1 }
-        try createNote("Resources/Inbox/Reels/\(name).md", text: body)
+        while noteExists("Inbox/Reels/\(name).md") { name = "\(base) \(n)"; n += 1 }
+        try createNote("Inbox/Reels/\(name).md", text: body)
         return name
     }
 
@@ -333,7 +333,7 @@ final class Vault {
     }
 
     /// Lightweight inbox metadata scan for launch/tab badges: reads only directory entries and mtimes,
-    /// avoiding full file-body UTF-8 reads across every note in `Resources/Inbox/` and `Resources/Inbox/Reels/`.
+    /// avoiding full file-body UTF-8 reads across every note in `Inbox/` and `Inbox/Reels/`.
     func inboxSummaryAsync() async -> InboxSummary {
         guard let root else { return InboxSummary(count: 0, newestTitle: nil) }
         return await Task.detached(priority: .utility) { Self.readInboxSummary(root: root) }.value
@@ -342,7 +342,7 @@ final class Vault {
     /// The notes that can be sorted, so without the one that collects the quick captures.
     nonisolated static func readInboxSummary(root: URL) -> InboxSummary {
         (try? withAccess(root: root) { root in
-            let folders = ["Resources/Inbox", "Resources/Inbox/Reels"]
+            let folders = ["Inbox", "Inbox/Reels"]
             var count = 0
             var newestDate: Date = .distantPast
             var newestTitle: String?
@@ -383,7 +383,7 @@ final class Vault {
         }.value
     }
 
-    private nonisolated static let inboxFolders = ["Resources/Inbox", "Resources/Inbox/Reels"]
+    private nonisolated static let inboxFolders = ["Inbox", "Inbox/Reels"]
     /// Obsidian's own trash folder in the vault. A deleted note keeps its path below it.
     nonisolated static let trashFolder = ".trash"
 

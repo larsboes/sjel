@@ -59,7 +59,7 @@ final class InboxModel {
     }
 }
 
-/// Fast triage for notes in `Resources/Inbox/` and `Resources/Inbox/Reels/`.
+/// Fast triage for notes in `Inbox/` and `Inbox/Reels/`.
 struct InboxTriageView: View {
     @Environment(Vault.self) private var vault
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -59,9 +59,9 @@ enum MacOnDeviceIntelligence {
         "Areas/Work",
         "Areas/Education",
         "Areas/Travel",
-        "Resources/Library",
+        "Library",
         "Identity",
-        "Resources/Inbox"
+        "Inbox"
     ]
 
     static var isAvailable: Bool {
@@ -98,7 +98,7 @@ enum MacOnDeviceIntelligence {
         var counterparty: String
         @Guide(description: "Clean descriptive filename without path separators, ending in .pdf, e.g. '2026-03-14 Beispiel Rechnung.pdf'.")
         var suggestedFilename: String
-        @Guide(description: "Best target vault folder from: Areas/Finance, Areas/Contracts, Areas/Housing, Areas/Health, Areas/Work, Areas/Education, Areas/Travel, Resources/Library, Identity, Resources/Inbox.")
+        @Guide(description: "Best target vault folder from: Areas/Finance, Areas/Contracts, Areas/Housing, Areas/Health, Areas/Work, Areas/Education, Areas/Travel, Library, Identity, Inbox.")
         var targetFolder: String
         @Guide(description: "One concise sentence summarizing what this document is.")
         var summary: String
@@ -182,7 +182,7 @@ enum MacOnDeviceIntelligence {
                 instructions: """
                 You suggest personal document filing metadata from scanned PDF text. \
                 Choose targetFolder only from: Areas/Finance, Areas/Contracts, Areas/Housing, Areas/Health, \
-                Areas/Work, Areas/Education, Areas/Travel, Resources/Library, Identity, Resources/Inbox. \
+                Areas/Work, Areas/Education, Areas/Travel, Library, Identity, Inbox. \
                 Never invent dates or organizations not supported by the text.
                 """
             )
