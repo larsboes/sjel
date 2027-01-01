@@ -7,25 +7,26 @@ struct MacSettingsView: View {
     let openSonyHeadphones: () -> Void
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { SystemPermissionsView(openSonyHeadphones: openSonyHeadphones) }
-            Tab("Appearance", systemImage: "paintbrush") {
+        @Bindable var settings = ConnectionSettings.shared
+        TabView(selection: $settings.tab) {
+            Tab("General", systemImage: "gearshape", value: .general) { SystemPermissionsView(openSonyHeadphones: openSonyHeadphones) }
+            Tab("Appearance", systemImage: "paintbrush", value: .appearance) {
                 Form { AppearanceSettingsSection() }
                     .formStyle(.grouped)
             }
-            Tab("Today", systemImage: "slider.horizontal.3") {
+            Tab("Today", systemImage: "slider.horizontal.3", value: .today) {
                 Form { SjelPreferencesSections(store: preferences) }
                     .formStyle(.grouped)
             }
-            Tab("Screens", systemImage: "square.grid.2x2") { ScreensSettings() }
-            Tab("Calendars", systemImage: "calendar") {
+            Tab("Screens", systemImage: "square.grid.2x2", value: .screens) { ScreensSettings() }
+            Tab("Calendars", systemImage: "calendar", value: .calendars) {
                 Form {
                     CalendarChoiceSections()
                     Section {} footer: { Text("Today and its widget show these calendars. The iPhone has its own choice.") }
                 }
                 .formStyle(.grouped)
             }
-            Tab("Keys", systemImage: "key") { KeysSettingsView() }
+            Tab("Connections", systemImage: "key", value: .connections) { KeysSettingsView() }
         }
     }
 }

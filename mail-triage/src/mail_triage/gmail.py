@@ -14,7 +14,7 @@ import subprocess
 SEARCH_PATH = f"{os.environ.get('PATH', '')}:/opt/homebrew/bin:/usr/local/bin"
 SECONDS = 60
 NO_ACCESS = re.compile(
-    r"\b(?:auth\w*|log ?in|sign ?in|credentials?|permission|scopes?|invalid_grant|unauthenticated|401|403)\b",
+    r"\b(?:auth\w*|log ?in|sign ?in|credentials?|permission|scopes?|invalid_grant|unauthenticated|401|403|no valid cached token|no logged in user)\b",
     re.I,
 )
 OFFLINE = re.compile(
@@ -33,14 +33,14 @@ class GmailError(Exception):
         self.kind = kind
 
 
-def run(arguments):
-    """The one call to `gwscli gmail`. Tests replace it. Returns the JSON answer."""
+def workspace(arguments):
+    """Keep terminal instructions and private error details out of the app."""
     tool = shutil.which("gwscli", path=SEARCH_PATH)
     if not tool:
         raise GmailError("missing", "gwscli is not installed.")
     try:
         done = subprocess.run(
-            [tool, "gmail", *arguments],
+            [tool, *arguments],
             capture_output=True,
             text=True,
             timeout=SECONDS,
@@ -49,18 +49,23 @@ def run(arguments):
     except subprocess.TimeoutExpired:
         raise GmailError("offline", "Gmail did not answer in time.") from None
     if done.returncode:
-        lines = (done.stderr or done.stdout).strip().splitlines()
-        message = lines[-1][:200] if lines else f"gwscli exited with {done.returncode}."
-        kind = (
-            "offline"
-            if OFFLINE.search(message)
-            else "access"
-            if NO_ACCESS.search(message)
-            else "failed"
-        )
-        raise GmailError(kind, message)
+        message = done.stderr or done.stdout
+        if OFFLINE.search(message):
+            raise GmailError("offline", "Gmail did not answer.")
+        if NO_ACCESS.search(message):
+            raise GmailError("access", "Reconnect Gmail in Settings → Connections.")
+        raise GmailError("failed", f"gwscli exited with {done.returncode}.")
+    return done
+
+
+def run(arguments):
+    """The one call to Gmail. Tests replace it. Returns the JSON answer."""
+    done = workspace(["gmail", *arguments])
     try:
-        return json.loads(done.stdout or "{}")
+        # A mutation can return no body. A successful search always returns JSON.
+        return json.loads(
+            done.stdout if arguments[0] == "search_threads" else done.stdout or "{}"
+        )
     except ValueError:
         raise GmailError("failed", "gwscli printed no JSON.") from None
 
@@ -99,16 +104,46 @@ def thread(thread_id, message_format):
     return messages
 
 
-def inbox(limit):
-    """The messages of the newest inbox threads, with their plain text."""
+def inbox_ids(limit):
     answer = run(
         ["search_threads", "--query", "in:inbox", "--pageSize", str(limit)]
         + ["--view", "THREAD_VIEW_IDS_ONLY"]
     )
     # An empty object means no match. Any other answer without threads is a format that this tool does not know.
-    if answer and "threads" not in answer:
+    if not isinstance(answer, dict) or (answer and "threads" not in answer):
         raise GmailError("failed", "Gmail answered in an unknown format.")
-    ids = [row["id"] for row in answer.get("threads", [])][:limit]
+    rows = answer.get("threads", [])
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]
+        for row in rows
+    ):
+        raise GmailError("failed", "Gmail gave an invalid thread list.")
+    return [row["id"] for row in rows[:limit]]
+
+
+def connection(check):
+    """Account metadata only by default. A check requests one ID and discards it."""
+    account = None
+    try:
+        status = workspace(["auth", "status"])
+        text = f"{status.stdout}\n{status.stderr}"
+        # A signed-out CLI also exits successfully.
+        if "no logged in user" in text.lower():
+            return {"state": "access", "account": None}
+        addresses = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text))
+        if len(addresses) == 1:
+            account = addresses.pop()
+        if check:
+            inbox_ids(1)
+        state = "connected" if check else "unchecked"
+    except GmailError as error:
+        state = error.kind
+    return {"state": state, "account": account}
+
+
+def inbox(limit):
+    """The messages of the newest inbox threads, with their plain text."""
+    ids = inbox_ids(limit)
     try:
         with ThreadPoolExecutor(4) as pool:
             threads = list(pool.map(lambda key: thread(key, "PLAIN_TEXT"), ids))

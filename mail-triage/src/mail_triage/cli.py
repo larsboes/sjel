@@ -312,6 +312,14 @@ def main():
         action="store_true",
         help="Include model scores for all messages for comparison with the rule-filtered ranking",
     )
+    connection = subcommands.add_parser(
+        "connection", help="Show the local Gmail account and connection state"
+    )
+    connection.add_argument(
+        "--check",
+        action="store_true",
+        help="Check read access without loading messages",
+    )
     queue_command = subcommands.add_parser(
         "queue", help="Prepare the mail review of the Sjel app as JSON"
     )
@@ -334,7 +342,9 @@ def main():
     )
     args = parser.parse_args()
     try:
-        if args.command == "queue":
+        if args.command == "connection":
+            result = gmail.connection(args.check)
+        elif args.command == "queue":
             # The missing rules must show before anything is read from Gmail.
             load_sender_rules(rules.CONFIG)
             messages = (

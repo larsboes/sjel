@@ -74,7 +74,12 @@ commands. Sjel does not guess a serial channel or send v1 commands to v2-only de
 - **Today:** Today spacing, accent, backdrop and adaptivity settings.
 - **Screens:** which tools the sidebar, the tabs in the toolbar and the menu-bar popover list. Rare ones start switched off. `SjelTool` has the table.
 - **Calendars:** which calendars Today and its widget show. A new calendar shows by itself. Birthdays start switched off. The iPhone has its own choice in **Settings → Calendars**.
-- **Keys:** the API keys of the tools and of the terminal, through [`shell/keys`](../../shell/README.md#api-keys). The app never gets a saved value back.
+- **Connections:** Gmail, the Sjel web app and [API keys](../../shell/README.md#api-keys) for Sjel, terminals and agents. Press ⌘K and choose **Connections & Keys**. A saved key stays in Keychain. Sjel never reads its value back.
+
+**Check** beside the web app tests the configured server at `/healthz`. It does not read your records.
+**Open Settings** opens the server’s own page for the Google Maps key. The key stays on the server.
+Gmail shows the local Google account when the Workspace CLI identifies it. **Check** tests read access without loading messages.
+See [Mail](#mail) to reconnect.
 
 ## Permissions
 
@@ -382,7 +387,7 @@ searchable copies or copies without added OCR; the original stays put. See
 **Review → Mail** turns mails into records and clears the inbox. `sjel://mail` opens it. [`mail-triage`](../../mail-triage/README.md#mail-review)
 prepares the list with fixed rules, and you confirm each action.
 
-1. Choose **Load Mail**. Sjel reads the newest `MailReview.limit` inbox threads with their text through `gwscli`. Before that click it reads nothing.
+1. Choose **Load Mail**. Sjel reads the newest `MailReview.limit` inbox threads with their text through `gwscli`. Only this action loads messages.
    The mails stay in memory. Sjel sends them to no model and never sends a mail.
 2. Check the suggested result: **Task**, **Event**, **Gear**, **Booking**, **Note** or **Nothing**. Correct the fields and save.
    A task and an event keep the mail as their link. Gear and a note keep it in the text. A booking [goes into a trip](#bookings).
@@ -401,7 +406,10 @@ prepares the list with fixed rules, and you confirm each action.
 A mail shows as plain text, without pictures and links. A login mail shows no text at all. When a record already has the link of a mail, the page says so and saves
 no second one. Without the homelab, a record waits on this Mac and goes out with the next connection.
 
-If access fails, run `gwscli auth login` in a terminal. The sender rules must be in `~/.config/sjel/mail-triage.json`.
+If Gmail needs a login, choose **Open Connections** and then **Reconnect…**.
+Follow the sign-in link in Rex. Review Google's request for Gmail access to read, archive, trash and restore messages.
+Return to Sjel for a [read-only check](../../mail-triage/README.md#mail-review). If you returned early, choose **Check** after signing in.
+Choose **Load Mail** in Mail when ready. The sender rules must be in `~/.config/sjel/mail-triage.json`.
 
 ### Bookings
 

@@ -46,7 +46,11 @@ extension SjelWindow {
                 appInventoryTab = .storage
                 tool = .appsInventory
             },
-            openAction(.soundscape), openAction(.sonyHeadphones), openAction(.systemPermissions),
+            openAction(.soundscape), openAction(.sonyHeadphones),
+            PaletteAction(id: "nav.connections", title: "Connections & Keys", subtitle: "Check Gmail and the web app, reconnect or manage API keys", systemImage: "key", category: "Navigation") {
+                ConnectionSettings.shared.open(.connections, using: openSettings)
+            },
+            openAction(.systemPermissions),
             PaletteAction(id: "sound.toggle", title: soundscape.isPlaying ? "Pause Soundscape" : "Play Soundscape", subtitle: "Current sound: \(soundscape.soundTitle)", systemImage: soundscape.isPlaying ? "pause.circle" : "play.circle", category: "Soundscape", shortcut: SjelShortcut.playPause.label) { soundscape.togglePlayPause() },
             PaletteAction(id: "sound.popout", title: "Pop Out Soundscape", subtitle: "Open a separate player window", systemImage: "macwindow", category: "Soundscape", shortcut: SjelShortcut.popOut.label) { onPopOutSoundscape() },
             PaletteAction(id: "sound.flow", title: soundscape.flowCycle.isEnabled ? "Stop Flow 25/5" : "Start Flow 25/5", subtitle: "Pomodoro focus timer", systemImage: "timer", category: "Soundscape", shortcut: SjelShortcut.flow.label) { soundscape.toggleFlowCycle() },
@@ -104,7 +108,7 @@ extension SjelWindow {
         let info = target.info, entry = info.palette
         return PaletteAction(id: entry.id ?? "nav.\(info.name)", title: entry.title ?? info.title, subtitle: entry.subtitle,
                              systemImage: entry.symbol ?? info.symbol, category: "Navigation", shortcut: info.shortcut?.label) {
-            if target == .systemPermissions { openSettings() } else { tool = target }
+            if target == .systemPermissions { ConnectionSettings.shared.open(.general, using: openSettings) } else { tool = target }
         }
     }
 }
