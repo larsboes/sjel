@@ -109,6 +109,7 @@ Several sessions work on this Mac at the same time. These rules keep their build
   `EXCLUDE` removes paths from both the list and the sandbox. A page edit leaves the Python tests of `web/scripts` current.
   An edit to a Python-only command such as `web/send-scans` leaves the web build and browser checks current.
   Editing only `web/README.md` keeps the web and script results current. Spelling, links and the README index still run.
+  GitHub uses the same exclusions through `shell/affected --files web BASE`. Replace `BASE` with the last tested commit.
   Both checks use `web/smoke`, `web/load-trips` and the sample trips. Keep new commands in both lists until their uses are known.
   A check with a list runs in a sandbox that refuses all other files of the repository. So a gap in its list fails the check with `Operation not permitted`.
   `UNCONFINED` names the checks that cannot run in one. Only a complete run shows a gap in their list. A package that you change by hand in `node_modules` is not noticed.

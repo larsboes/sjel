@@ -145,7 +145,8 @@ class Affected(unittest.TestCase):
             output = io.StringIO()
             changed = mock.patch.object(affected, "changed_files", lambda *_: None)
             passed = mock.patch.object(affected, "has_passed", lambda *_, **__: False)
-            with changed, passed, contextlib.redirect_stdout(output):
+            tools = mock.patch.object(affected, "tool_versions", return_value="test")
+            with changed, passed, tools, contextlib.redirect_stdout(output):
                 self.assertEqual(affected.main(list(argv)), 0)
             return output.getvalue().split()
 
@@ -289,6 +290,19 @@ class Remembered(unittest.TestCase):
                 != affected.mark(self.root, name, self.tools, after)
             }
             self.assertEqual(changed, want, path)
+            if path not in affected.GATE:
+                # GitHub uses --files to decide whether to build the web app.
+                output = io.StringIO()
+                with (
+                    mock.patch.object(affected, "changed_files", return_value=[path]),
+                    contextlib.redirect_stdout(output),
+                ):
+                    self.assertEqual(affected.main(["--files", "web"]), 0)
+                self.assertEqual(
+                    output.getvalue().splitlines(),
+                    [path] if "web" in want else [],
+                    path,
+                )
 
     def test_standalone_results_travel_between_checkouts_but_never_clear_the_gate(self):
         self.assertEqual(affected.record(self.root, "rooms", ["true"], single=True), 0)

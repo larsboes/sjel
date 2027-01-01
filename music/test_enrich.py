@@ -101,8 +101,9 @@ class IsolatedStartTest(unittest.TestCase):
                 "sys.argv = ['music', 'fetch', 'https://youtu.be/x', sys.argv[2]];"
                 "m['main']()"
             )
+            python = "/usr/bin/python3" if sys.platform == "darwin" else sys.executable
             done = subprocess.run(
-                ["/usr/bin/python3", "-I", "-c", code, str(script), f"{folder}/a.m4a"],
+                [python, "-I", "-c", code, str(script), f"{folder}/a.m4a"],
                 capture_output=True,
                 text=True,
                 env={"PATH": f"{folder}:/usr/bin:/bin"},

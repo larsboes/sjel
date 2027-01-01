@@ -1,5 +1,6 @@
 import os
 import plistlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -48,8 +49,13 @@ class LaunchAgentTests(unittest.TestCase):
         program = agent["ProgramArguments"]
         waiting = [part for part in program if part.startswith("/bin/sleep 5; ")]
         self.assertEqual(len(waiting), 1)
+        command = waiting[0].removeprefix("/bin/sleep 5; ")
+        self.assertEqual(command, 'exec /usr/bin/python3 -I "$@"')
+        if sys.platform != "darwin":
+            command = command.replace("/usr/bin/python3", shlex.quote(sys.executable))
+        program[program.index(waiting[0])] = command
         subprocess.run(
-            [part.replace("/bin/sleep 5", "/bin/sleep 0") for part in program],
+            program,
             env=self.env,
             cwd="/",
             check=True,

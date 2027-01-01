@@ -556,21 +556,27 @@ def within(name: str, watched: set[str]) -> bool:
     return any(name == w or name.startswith(w + "/") for w in watched)
 
 
+def suite_input(suite: str, name: str, watched: set[str]) -> bool:
+    """Keep hosted test selection and local cache inputs in sync."""
+    exclude = EXCLUDE.get(suite)
+    return (
+        within(name, watched)
+        and (suite in CHECKS or build_input(name))
+        and not (exclude and re.fullmatch(exclude, name))
+    )
+
+
 def suite_contents(
     root: Path, suite: str, files: dict[str, str] | None = None
 ) -> dict[str, str]:
     """A hash for each file that the suite is built from or reads, and for the gate. `files` is a snapshot to use."""
     watched = read_by(root, suite) | GATE
-    exclude = EXCLUDE.get(suite)
     if files is None:
         files = contents(root, watched)
-    # Light checks also include files outside the Swift graph.
     return {
         name: value
         for name, value in files.items()
-        if within(name, watched)
-        and (suite in CHECKS or build_input(name))
-        and not (exclude and re.fullmatch(exclude, name))
+        if suite_input(suite, name, watched)
     }
 
 
@@ -756,11 +762,7 @@ def main(argv: list[str]) -> int:
             print(f"No merge base with {since}.", file=sys.stderr)
             return 1
         watched = read_by(ROOT, argv[1])
-        lines = [
-            name
-            for name in changed
-            if (argv[1] in CHECKS or build_input(name)) and within(name, watched)
-        ]
+        lines = [name for name in changed if suite_input(argv[1], name, watched)]
     elif argv[:1] == ["--same"]:
         lines = same_checks(ROOT, json.loads(Path(argv[1]).read_text()))
     elif argv[:1] == ["--since"]:

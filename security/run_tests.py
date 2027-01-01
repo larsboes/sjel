@@ -45,8 +45,17 @@ def main() -> int:
     names = list(
         dict.fromkeys(f"{type(c).__module__}.{type(c).__qualname__}" for c in found)
     )
-    with ProcessPoolExecutor(WORKERS) as pool:
-        results = list(pool.map(run, names))
+    try:
+        pool = ProcessPoolExecutor(WORKERS)
+    except PermissionError:
+        # Some Linux sandboxes deny the shared semaphores used by process pools.
+        print(
+            "Process pool unavailable. Running each class in sequence.", file=sys.stderr
+        )
+        results = [run(name) for name in names]
+    else:
+        with pool:
+            results = list(pool.map(run, names))
     for _, _, passed, report in results:
         if not passed:
             print(report, file=sys.stderr)

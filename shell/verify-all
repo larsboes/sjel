@@ -145,7 +145,8 @@ portable_check() {
         --portable-python/mail-triage | --portable-python/finance | --portable-python/feed-triage | \
         --portable-python/reels | --portable-python/music | --portable-python/travel | \
         --portable-python/discord | --portable-python/item-records | --portable-python/records-export | \
-        --portable-python/people-contacts | --portable-python/shell/lane | --portable-web/web) ;;
+        --portable-python/people-contacts | --portable-python/shell/affected | --portable-python/shell/lane | \
+        --portable-web/web) ;;
         *) return 0 ;;
     esac
     printf 'Checking %s\n' "$name"
