@@ -61,11 +61,12 @@ of the [web app's records](../web/README.md#records). Mac security and project s
   A change that had to wait then goes to `problems`, for the owner to decide.
 - **A lost answer** is safe. The same change or new record is never saved twice.
 
-The contract test needs the web app with sample data. In `web/`, run `bun run build`, `bun test/demo.ts <new folder>` and
-`bun test/serve.ts <folder> 4190`. Then, in the repo root:
+The [contract check](../shell/record-contract) starts a temporary web app with sample data and runs `RecordStoreServerTests`.
+From the repo root, build the web app if its code changed. Then run the check.
 
 ```sh
-SJEL_RECORDS_SERVER=http://127.0.0.1:4190 swift test --filter RecordStoreServerTests
+shell/build-slot bash -c 'cd web && bun run build'
+shell/build-slot shell/record-contract
 ```
 
 ## Plan
@@ -139,7 +140,8 @@ copy, and the answer 403 deletes it. A failed request leaves the copy, whose `sa
 - **`DecisionControl`** sends the answer to a decision, or takes it back. The [web app](../web/README.md#answers-to-decisions) keeps it for the Mac.
 - **Same rules as the web app:** the search ranking, the neighbours on the map and the lists of tools are tested with the cases in `web/test/phone`.
 
-`HomelabServerTests` needs the [server of the records test](#records).
+For a new `HomelabAnswer`, read the real response in [`everyAnswerOfTheWebAppFitsItsReader`](Tests/SjelKitTests/RecordStoreTests.swift).
+Add the route to `STARTS` in [`shell/affected`](../shell/affected) so a server edit selects the [contract check](#records).
 
 ## Section use
 

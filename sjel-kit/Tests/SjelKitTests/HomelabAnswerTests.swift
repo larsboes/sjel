@@ -219,20 +219,3 @@ private let server = URL(string: "https://sjel.example")!
         #expect(answer.savedAt == Date(timeIntervalSince1970: 1_909_130_400))
     }
 }
-
-/// Reads the web app with invented data. `sjel-kit/README.md#homelab` has the commands. It sends no action.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVER"] != nil)) struct HomelabServerTests {
-    @Test func theRunningWebAppAnswersInTheseFormats() async throws {
-        let address = try #require(ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVER"].flatMap(URL.init))
-        try #require(address.host() == "127.0.0.1")
-        let folder = FileManager.default.temporaryDirectory.appending(path: "live-\(UUID().uuidString)")
-        let projects = try await SavedAnswer<HomelabProjects>(server: address, folder: folder).refresh()
-        #expect(projects.projects.contains { $0.name == "own/auto" })
-        let search = try await SavedAnswer<HomelabSearch>(server: address, folder: folder).refresh()
-        #expect(search.find("salt house").first?.entries.first?.title == "Salt House")
-        let map = try await SavedAnswer<HomelabMap>(server: address, folder: folder).refresh()
-        #expect(!map.neighbours(of: "project:own/auto").isEmpty)
-        let tools = try await SavedAnswer<HomelabTools>(server: address, folder: folder).refresh()
-        #expect(tools.technology("Alpha/UI")?.findings.isEmpty == false)
-    }
-}

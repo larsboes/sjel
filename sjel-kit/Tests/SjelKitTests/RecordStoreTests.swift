@@ -140,9 +140,17 @@ private let testServer = ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVE
 
 /// The same store against the real web app. `sjel-kit/README.md` says how to start it with sample data.
 @Suite(.serialized, .enabled(if: testServer != nil)) struct RecordStoreServerTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "records-\(UUID().uuidString)")
+    private let server: URL
+
+    init() throws {
+        server = try #require(testServer)
+        try #require(server.host() == "127.0.0.1")
+    }
+
     @Test func theWebAppAnswersAsTheStoreExpects() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "records-\(UUID().uuidString)")
-        let store = RecordStore(server: try #require(testServer), folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = RecordStore(server: server, folder: folder)
         for kind in RecordKind.allCases { try await store.refresh(kind) }
         #expect(try await store.records(.people).isEmpty == false)
 
@@ -173,12 +181,22 @@ private let testServer = ProcessInfo.processInfo.environment["SJEL_RECORDS_SERVE
 
     /// `SampleHomelabServer` imitates some of these answers. This keeps the readers right when the web app changes one.
     @Test func everyAnswerOfTheWebAppFitsItsReader() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
         func read<Answer: HomelabAnswer>(_: Answer.Type) async throws -> Answer {
-            try await SavedAnswer<Answer>(server: try #require(testServer), folder: .temporaryDirectory.appending(path: "answers-\(UUID().uuidString)")).refresh()
+            try await SavedAnswer<Answer>(server: server, folder: folder).refresh()
         }
-        #expect(try await read(HomelabProjects.self).projects.isEmpty == false)
-        #expect(try await read(HomelabTools.self).technologies?.isEmpty == false)
-        #expect(try await read(HomelabMap.self).nodes.isEmpty == false)
+        let projects = try await read(HomelabProjects.self)
+        #expect(projects.projects.contains { $0.name == "own/auto" })
+        let search = try await read(HomelabSearch.self)
+        #expect(search.find("salt house").first?.entries.first?.title == "Salt House")
+        let map = try await read(HomelabMap.self)
+        #expect(!map.neighbours(of: "project:own/auto").isEmpty)
+        let tools = try await read(HomelabTools.self)
+        #expect(tools.technology("Alpha/UI")?.findings.isEmpty == false)
+        let hours = try await read(PlanHours.self)
+        #expect(hours.knowsWork)
+        let first = try #require(hours.days.first)
+        #expect(hours.ranges(.free, on: first.date)?.isEmpty == false)
         _ = try await (read(HomelabMapScreen.self), read(TodayFeed.self), read(TripCopy.self), read(ExploreSnapshot.self))
     }
 }

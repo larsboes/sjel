@@ -78,10 +78,14 @@ class Affected(unittest.TestCase):
         self.assertEqual(reach("security/remediate.py"), {"mac/Sjel"})
 
     def test_the_web_app_reaches_the_contract_with_the_record_store(self):
-        self.assertEqual(reach("web/src/hooks.server.ts"), {"record-contract"})
-        self.assertEqual(
-            reach("web/src/routes/api/records/+server.ts"), {"record-contract"}
-        )
+        for path in (
+            "web/src/hooks.server.ts",
+            "web/src/routes/api/records/[kind]/+server.ts",
+            "web/src/routes/api/calendar/hours/+server.ts",
+            "web/src/routes/api/search/+server.ts",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(reach(path), {"record-contract"})
 
     def test_the_contract_follows_the_imports_of_the_web_app(self):
         self.assertEqual(reach("web/src/lib/server/database.ts"), {"record-contract"})

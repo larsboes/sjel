@@ -65,7 +65,9 @@ STARTS = {
             f"web/src/routes/api/{one}"
             for one in (
                 "records",
+                "calendar/hours",
                 "projects",
+                "search",
                 "tools",
                 "map",
                 "screens",
