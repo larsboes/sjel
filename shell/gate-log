@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show which checks of verify-all are unstable or slow, and what the build slot costs.
 
-    shell/gate-log [--days N]    the last 7 days without a number
+    shell/gate-log [--compare] [--days N]    the last 7 days without a number
 
 An unstable check failed and passed with the same files. Its failure is a real finding until its cause is known.
 verify-all adds each run with `--add RESULTS MODE` and shows what this prints.
@@ -141,9 +141,54 @@ def add(results: Path, mode: str) -> None:
         print("\n".join(describe(*row) for row in found))
 
 
-def show(days: int) -> None:
+def compare(runs: list[dict]) -> None:
+    """Pair each full run with the latest unused earlier pass on the same commit and files."""
+    ready = defaultdict(list)
+    unmatched = 0
+    pairs = []
+    # Process full runs first on ties. The timestamps only resolve whole seconds.
+    for run in sorted(runs, key=lambda r: (r["at"], r.get("mode") != "--all")):
+        key = run.get("commit"), run.get("content")
+        if run.get("mode") == "--changed" and all(key):
+            if all(c["status"] == 0 for c in run["checks"].values()):
+                ready[key].append(run)
+        elif run.get("mode") == "--all":
+            if ready[key]:
+                pairs.append((ready[key].pop(), run))
+            else:
+                unmatched += 1
+
+    print(f"Matched pairs {len(pairs)}, unmatched full runs {unmatched}.")
+    if not pairs:
+        return
+    print(
+        "Totals include timed local checks in matched pairs. Parallel checks overlap in wall time."
+    )
+    for mode, group in zip(("--changed", "--all"), zip(*pairs)):
+        seconds = sum(c.get("seconds", 0) for r in group for c in r["checks"].values())
+        waits = sum(r.get("waited", 0) for r in group)
+        print(f"  {mode}  checks {seconds} s, slot waits {waits} s")
+    print("Failures seen only in the full run of a pair:")
+    failures = []
+    for changed, full in pairs:
+        for name, check in full["checks"].items():
+            if check["status"]:
+                earlier = (
+                    "passed locally" if name in changed["checks"] else "no local result"
+                )
+                failures.append(f"  {full['at']} {name} (--changed: {earlier})")
+    print("\n".join(failures) or "  none")
+    print(
+        "Deferred flows, cached checks and hosted runs can be absent from local results."
+    )
+
+
+def show(days: int, comparison: bool = False) -> None:
     runs = [r for r in read_lines(STATE / "gates.jsonl") if r["at"] >= since(days)]
     print(f"{len(runs)} gate runs in {days} days.")
+    if comparison:
+        compare(runs)
+        return
     print("\nUnstable, failed and passed with the same files:")
     print("\n".join(describe(*row) for row in unstable(runs)) or "  none")
     seconds, failures = defaultdict(list), defaultdict(int)
@@ -177,12 +222,18 @@ def main(argv: list[str]) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--days", type=int, default=7)
-    parser.add_argument("--add", nargs=2, help=argparse.SUPPRESS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--compare",
+        action="store_true",
+        help="Compare earlier successful --changed runs with --all on identical commits and files.",
+    )
+    mode.add_argument("--add", nargs=2, help=argparse.SUPPRESS)
     options = parser.parse_args(argv)
     if options.add:
         add(Path(options.add[0]), options.add[1])
     else:
-        show(options.days)
+        show(options.days, options.compare)
     return 0
 
 

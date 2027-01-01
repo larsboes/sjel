@@ -51,15 +51,15 @@ class LogTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def save(self, content, status, at=None):
+    def save(self, content, status, at=None, **extra):
         check = {"status": status, "seconds": 5}
         run = {"content": content, "load": 3, "checks": {"rail": check}}
-        gate_log.save(run | {"at": at or gate_log.since(0)})
+        gate_log.save(run | {"at": at or gate_log.since(0)} | extra)
 
-    def shown(self):
+    def shown(self, *args):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            gate_log.show(7)
+            gate_log.main(list(args))
         return output.getvalue()
 
     def test_only_the_same_known_files_make_a_check_unstable(self):
@@ -85,6 +85,45 @@ class LogTests(unittest.TestCase):
             json.dumps(run) + "\n" + json.dumps(run | {"nested": True}) + "\n"
         )
         self.assertIn("1 commands ran 1.0 h", self.shown())
+
+    def test_compare_uses_the_latest_unused_pass_and_names_full_run_failures(self):
+        self.save("a", 0, gate_log.since(3), mode="--changed", commit="x", waited=20)
+        self.save("a", 0, gate_log.since(2), mode="--changed", commit="x", waited=3)
+        self.save(
+            "a",
+            0,
+            gate_log.since(1),
+            mode="--all",
+            commit="x",
+            waited=7,
+            checks={"rail": {"status": 1, "seconds": 9}, "ios/flows": {"status": 1}},
+        )
+        output = self.shown("--compare")
+        self.assertIn("Matched pairs 1, unmatched full runs 0", output)
+        self.assertIn("--changed  checks 5 s, slot waits 3 s", output)
+        self.assertIn("--all  checks 9 s, slot waits 7 s", output)
+        self.assertIn("rail (--changed: passed locally)", output)
+        self.assertIn("ios/flows (--changed: no local result)", output)
+        for _ in range(2):
+            self.save("a", 0, mode="--all", commit="x")
+        self.assertIn("Matched pairs 2, unmatched full runs 1", self.shown("--compare"))
+
+    def test_compare_needs_a_prior_pass_on_the_same_commit_and_files(self):
+        before, now = gate_log.since(1), gate_log.since(0)
+        self.save("a", 0, gate_log.since(5), mode="--changed", commit="x")
+        self.save("a", 0, before, mode="--release", commit="x")
+        self.save("a", 1, before, mode="--changed", commit="x")
+        self.save("a", 0, before, mode="--changed", commit="y")
+        self.save("b", 0, before, mode="--changed", commit="x")
+        self.save("a", 0, now, mode="--changed", commit="x")
+        self.save("a", 0, now, mode="--all", commit="x")
+        for content in ("", None):
+            self.save(content, 0, before, mode="--changed", commit="x")
+            self.save(content, 0, now, mode="--all", commit="x")
+        self.assertIn(
+            "Matched pairs 0, unmatched full runs 3",
+            self.shown("--compare", "--days", "4"),
+        )
 
 
 class GateTests(unittest.TestCase):
