@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import _test_home  # noqa: F401  (first: points HOME at a temp folder)
+import plistlib
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +14,53 @@ import services
 
 
 class ServicesTest(unittest.TestCase):
+    def test_only_empty_dictionaries_are_hidden_from_services(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            agents = home / "Library/LaunchAgents"
+            agents.mkdir(parents=True)
+            empty = agents / "com.google.keystone.agent.plist"
+            empty.write_bytes(plistlib.dumps({}))
+            (agents / "broken.plist").write_bytes(b"not a plist")
+            (agents / "real.plist").write_bytes(plistlib.dumps({"Label": "real"}))
+            scan = [
+                i for i in services.collect_persistence(home) if i.scope == "user-agent"
+            ]
+            visible = [
+                i
+                for i in services.collect_persistence(home, include_empty=False)
+                if i.scope == "user-agent"
+            ]
+            self.assertEqual(len(scan), 3)
+            self.assertTrue(next(i.sha256 for i in scan if i.path == str(empty)))
+            self.assertCountEqual([i.label for i in visible], ["broken", "real"])
+            self.assertEqual(plistlib.loads(empty.read_bytes()), {})
+
+    def test_helpers_share_a_group_but_keep_their_paths_and_actions(self) -> None:
+        home = Path.home()
+        jobs = [
+            services.PersistenceItem(
+                "user-agent",
+                label,
+                str(home / "Library/LaunchAgents" / f"{label}.plist"),
+                "/bin/sh -c true",
+                True,
+                False,
+                "",
+            )
+            for label in ["local.sjel.one", "local.sjel.two", "org.example.other"]
+        ]
+        with (
+            patch.object(services, "_collect_brew_services", return_value=[]),
+            patch.object(services, "_collect_docker_containers", return_value=[]),
+        ):
+            rows = services._build_service_items(
+                jobs, [], {j.label: (None, 0) for j in jobs}, home
+            )
+        self.assertEqual([r.helper_group for r in rows], ["sh", "sh", ""])
+        self.assertEqual(len({r.id for r in rows}), len(jobs))
+        self.assertEqual([r.stop_action.target for r in rows], [j.path for j in jobs])
+
     def test_classify_host_exposure(self) -> None:
         self.assertEqual(services.classify_host_exposure("127.0.0.1"), "loopback")
         self.assertEqual(services.classify_host_exposure("::1"), "loopback")

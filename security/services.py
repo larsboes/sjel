@@ -257,9 +257,16 @@ KNOWN_SERVICES: dict[str, dict[str, str]] = {
     },
     "com.google.googleupdater.wake": {
         "title": "Google Updater",
+        "helper_group": "Google Updater",
         "owner": "third-party",
         "explanation": "Periodic updater for Google Chrome.",
         "consequence": "Stops automatic background Chrome updates until Chrome re-registers it.",
+    },
+    "com.google.googleupdater.wake.system": {
+        "title": "Google Updater (system)",
+        "helper_group": "Google Updater",
+        "owner": "third-party",
+        "explanation": "Checks for updates to Google software installed for all users.",
     },
     "com.google.keystone.agent": {
         "title": "Google Keystone Updater",
@@ -367,6 +374,7 @@ class ServiceItem:
     owner: str  # sjel | macos | third-party | dev
     path: str
     explanation: str
+    helper_group: str = ""
     sjel_source: str = ""
     attention: bool = False
     stop_action: StopAction | None = None
@@ -948,9 +956,8 @@ def _build_service_items(
         seen_labels.add(label.lower())
         pid, _status = launchctl_jobs.get(label, (None, None))
         is_loaded = label in launchctl_jobs
-        known = _lookup_known(
-            [label, Path(p.program.split()[0]).name if p.program else ""]
-        )
+        runner = Path(p.program.split()[0]).name if p.program.strip() else ""
+        known = _lookup_known([label, runner])
         owner = known.get("owner") or _classify_process(label, p.program, label)
         kind = "launch-daemon" if p.scope == "system-daemon" else "launch-agent"
         state = "running" if pid is not None else ("loaded" if is_loaded else "stopped")
@@ -980,7 +987,10 @@ def _build_service_items(
 
         items.append(
             ServiceItem(
-                id=f"plist-{label}",
+                id=f"plist-{p.path}",
+                helper_group=known.get(
+                    "helper_group", runner if owner == "sjel" else ""
+                ),
                 title=known.get("title") or label,
                 label=label,
                 kind=kind,
@@ -1214,7 +1224,7 @@ def collect_snapshot(
         )
         udp_fut = pool.submit(_run, ["lsof", "-nP", "-iUDP"], timeout=10)
         launchctl_fut = pool.submit(_parse_launchctl_list)
-        persistence_fut = pool.submit(collect_persistence, home)
+        persistence_fut = pool.submit(collect_persistence, home, include_empty=False)
         login_fut = pool.submit(_login_items)
         running_fut = pool.submit(collect_running, self_pid)
 

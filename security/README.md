@@ -54,6 +54,10 @@ This can prompt for Automation access. The result excludes background permission
 Check those in **System Settings → General → Login Items** under **Background App Activity**.
 The JSON field `login_items` supplies the Settings link and reports limited or unavailable results.
 
+The [Mac Services list](../mac/Sjel/README.md#ports--services) skips empty launch plist dictionaries.
+These include [Google Keystone placeholders](https://chromium.googlesource.com/chromium/src/%2B/main/chrome/updater/mac/setup/keystone.mm#193).
+The security scan still fingerprints those files. Malformed files remain visible for review.
+
 grype matches binaries and lockfiles against its vulnerability database
 ([anchore/grype](https://github.com/anchore/grype)). CycloneDX output gives the component count with
 the matches. A target with 2 or fewer components has nothing grype can read, for example a Swift app

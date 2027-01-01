@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import SjelKit
 
@@ -22,8 +23,18 @@ struct ServicesSnapshot: Decodable, Sendable {
     let loginItems: LoginItems
     let summary: Summary
     let ports: [PortItem]
-    let services: [ServiceItem]
+    var services: [ServiceItem]
     let running: RunningSnapshot?
+
+    @concurrent static func read(_ data: Data) async throws -> Self {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var snapshot = try decoder.decode(Self.self, from: data)
+        for index in snapshot.services.indices {
+            snapshot.services[index].readPermission { SMAppService.statusForLegacyPlist(at: $0) }
+        }
+        return snapshot
+    }
 }
 
 /// Processes grouped by app, and processes that need a decision. `services.py` finds and flags them.
@@ -97,6 +108,23 @@ struct PortItem: Decodable, Sendable, Identifiable, Hashable {
     let stopAction: StopAction?
 }
 
+enum BackgroundPermission: String, Decodable, Sendable {
+    case allowed = "Allowed"
+    case approval = "Needs approval"
+    case unregistered = "Not registered"
+    case unknown = "Permission unknown"
+
+    init(_ status: SMAppService.Status) {
+        switch status {
+        case .enabled: self = .allowed
+        case .requiresApproval: self = .approval
+        case .notRegistered: self = .unregistered
+        case .notFound: self = .unknown
+        @unknown default: self = .unknown
+        }
+    }
+}
+
 struct ServiceItem: Decodable, Sendable, Identifiable, Hashable {
     let id: String
     let title: String
@@ -110,6 +138,13 @@ struct ServiceItem: Decodable, Sendable, Identifiable, Hashable {
     let sjelSource: String
     let attention: Bool
     let stopAction: StopAction?
+    let helperGroup: String
+    private(set) var permission: BackgroundPermission?
+
+    mutating func readPermission(_ status: (URL) -> SMAppService.Status) {
+        guard kind == "launch-agent" || kind == "launch-daemon" else { return }
+        permission = BackgroundPermission(status(URL(filePath: path)))
+    }
 }
 
 private struct StopResponse: Decodable, Sendable {
@@ -117,7 +152,7 @@ private struct StopResponse: Decodable, Sendable {
     let message: String
 }
 
-/// Runs `security/services.py` on demand. Python owns discovery and stop allowlists; Swift only renders and confirms.
+/// Python owns discovery and stop allowlists. The Mac reads permission once per refresh.
 @MainActor @Observable
 final class LocalServicesStore {
     private(set) var snapshot: ServicesSnapshot?
@@ -145,9 +180,7 @@ final class LocalServicesStore {
                 errorMessage = output.stderrText.isEmpty ? "Services scan failed (exit \(output.exitCode))." : output.stderrText
                 return
             }
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            snapshot = try decoder.decode(ServicesSnapshot.self, from: output.stdout)
+            snapshot = try await ServicesSnapshot.read(output.stdout)
             errorMessage = nil
         } catch {
             errorMessage = "Could not load ports and services: \(error.localizedDescription)"
@@ -271,7 +304,8 @@ struct ServicesView: View {
             }
         }
         let services = (store.snapshot?.services ?? []).filter { item in
-            let texts = [item.title, item.label, item.owner, item.kind, item.state, item.explanation, item.path, item.sjelSource]
+            let texts = [item.title, item.label, item.owner, item.kind, item.state, item.explanation,
+                         item.path, item.sjelSource, item.helperGroup, item.permission?.rawValue ?? ""]
             guard matches(texts) else { return false }
             switch filter {
             case .all, .background: return true
@@ -375,12 +409,8 @@ struct ServicesView: View {
                 if !sections.sjelServices.isEmpty {
                     SjelCard {
                         sectionHeader("Sjel Services", count: sections.sjelServices.count, tint: .teal)
-                        ForEach(sections.sjelServices) { item in
-                            ServiceRow(item: item, stoppingID: store.stoppingID) { action in
-                                triggerStop(title: item.title, action: action)
-                            }
-                            if item.id != sections.sjelServices.last?.id { Divider() }
-                        }
+                        ServiceRows(items: sections.sjelServices, searching: !sections.query.isEmpty,
+                                    stoppingID: store.stoppingID, onStop: triggerStop)
                     }
                 }
 
@@ -399,12 +429,8 @@ struct ServicesView: View {
                 if !sections.otherServices.isEmpty {
                     SjelCard {
                         sectionHeader("Background Services & Login Items", count: sections.otherServices.count, tint: .secondary)
-                        ForEach(sections.otherServices) { item in
-                            ServiceRow(item: item, stoppingID: store.stoppingID) { action in
-                                triggerStop(title: item.title, action: action)
-                            }
-                            if item.id != sections.otherServices.last?.id { Divider() }
-                        }
+                        ServiceRows(items: sections.otherServices, searching: !sections.query.isEmpty,
+                                    stoppingID: store.stoppingID, onStop: triggerStop)
                     }
                 }
 
@@ -747,6 +773,64 @@ private struct AppUsageRow: View {
     }
 }
 
+struct ServiceRows: View {
+    let items: [ServiceItem]
+    let searching: Bool
+    let stoppingID: String?
+    let onStop: (String, StopAction) -> Void
+
+    // Keep the scanner's order. Search shows matching rows without another click.
+    var groups: [[ServiceItem]] {
+        var index: [String: Int] = [:]
+        var result: [[ServiceItem]] = []
+        for item in items {
+            if searching || item.helperGroup.isEmpty {
+                result.append([item])
+            } else if let i = index[item.helperGroup] {
+                result[i].append(item)
+            } else {
+                index[item.helperGroup] = result.count
+                result.append([item])
+            }
+        }
+        return result
+    }
+
+    var body: some View {
+        let rows = groups
+        ForEach(rows, id: \.first?.id) { group in
+            if let first = group.first {
+                if group.count > 1 {
+                    DisclosureGroup {
+                        ForEach(group) { item in
+                            row(item).padding(.vertical, SjelSpacing.s)
+                            if item.id != group.last?.id { Divider() }
+                        }
+                    } label: {
+                        HStack {
+                            Text(first.helperGroup).font(.headline)
+                            Text("\(group.count) helpers · \(group.filter { $0.state == "running" }.count) running")
+                                .foregroundStyle(SjelText.secondary)
+                            Spacer()
+                            let allowed = group.filter { $0.permission == .allowed }.count
+                            let unknown = group.filter { $0.permission == .unknown }.count
+                            SjelStatusPill(text: unknown > 0 ? "\(allowed) allowed · \(unknown) unknown" : "\(allowed) of \(group.count) allowed",
+                                           tint: allowed == group.count ? .teal : .orange)
+                        }
+                    }
+                } else {
+                    row(first)
+                }
+                if first.id != rows.last?.first?.id { Divider() }
+            }
+        }
+    }
+
+    private func row(_ item: ServiceItem) -> some View {
+        ServiceRow(item: item, stoppingID: stoppingID) { onStop(item.title, $0) }
+    }
+}
+
 private struct ServiceRow: View {
     let item: ServiceItem
     let stoppingID: String?
@@ -757,11 +841,16 @@ private struct ServiceRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).font(.subheadline.weight(.semibold))
                     HStack(spacing: 6) {
-                        Text(item.title).font(.subheadline.weight(.semibold))
                         ownerPill(item.owner)
                         statePill(item.state, pid: item.pid)
                         SjelStatusPill(text: kindLabel(item.kind), tint: .secondary)
+                        if let permission = item.permission {
+                            SjelStatusPill(text: permission.rawValue,
+                                           tint: permission == .allowed ? .teal : .orange)
+                                .help("Background permission from macOS, independent of whether the helper is running.")
+                        }
                     }
 
                     Text(item.explanation)

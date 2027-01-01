@@ -893,7 +893,9 @@ def plist_fingerprint(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
-def collect_persistence(home: Path) -> list[PersistenceItem]:
+def collect_persistence(
+    home: Path, *, include_empty: bool = True
+) -> list[PersistenceItem]:
     """Inventory LaunchAgents and LaunchDaemons with plist SHA-256 hashes for drift detection."""
     dirs = [
         ("user-agent", home / "Library" / "LaunchAgents"),
@@ -920,6 +922,10 @@ def collect_persistence(home: Path) -> list[PersistenceItem]:
             keep_alive = False
             try:
                 data = plistlib.loads(raw)
+                # Empty dictionaries reserve filenames, but define no job.
+                # The security scan still fingerprints them for drift detection.
+                if not include_empty and data == {}:
+                    continue
                 if isinstance(data, dict):
                     label = str(data.get("Label") or label)
                     args = data.get("ProgramArguments")

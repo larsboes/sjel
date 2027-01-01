@@ -758,6 +758,13 @@ shows the next one.
 
 **Ports & Services** runs [`security/services.py`](../../security/services.py) on open and on ⌘R. It lists
 listening ports, launch agents, Login Items and Homebrew services, and the processes that are running.
+
+Each refresh reads [macOS authorization](https://developer.apple.com/documentation/servicemanagement/smappservice/statusforlegacyplist%28at%3A%29)
+for launch agents and daemons. **Allowed** can appear beside **Stopped**. Permission and activity are independent.
+**Permission unknown** means macOS could not identify the service or returned an unfamiliar status.
+Expand a helper group to inspect individual paths and actions. Searching shows matching helpers directly.
+Sjel groups its own jobs by the program that runs them. Group counts refer to jobs, not app switches.
+
 **Open Login Items** opens System Settings even when Sjel cannot list Login Items.
 If macOS restricts the [background inventory](../../security/README.md), Sjel asks System Events for **Open at Login**.
 If you denied access, enable System Events for Sjel in **Privacy & Security → Automation**, then press ⌘R.
