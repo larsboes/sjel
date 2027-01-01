@@ -19,13 +19,14 @@ const COLOURS = {
 	glass: '#a9cdd6'
 };
 type Paint = keyof typeof COLOURS;
-const materials = new Map<Paint, THREE.MeshStandardMaterial>();
-function paint(name: Paint): THREE.MeshStandardMaterial {
-	let found = materials.get(name);
+const materials = new Map<string, THREE.MeshStandardMaterial>();
+function paint(name: Paint, color: string): THREE.MeshStandardMaterial {
+	const key = `${name} ${color}`;
+	let found = materials.get(key);
 	if (!found) {
 		const metal = name === 'steel';
-		found = new THREE.MeshStandardMaterial({ color: COLOURS[name], roughness: metal || name === 'black' ? 0.35 : 0.8, metalness: metal ? 0.6 : 0 });
-		materials.set(name, found);
+		found = new THREE.MeshStandardMaterial({ color, roughness: metal || name === 'black' ? 0.35 : 0.8, metalness: metal ? 0.6 : 0 });
+		materials.set(key, found);
 	}
 	return found;
 }
@@ -33,14 +34,21 @@ function paint(name: Paint): THREE.MeshStandardMaterial {
 /** Builds inside a box that stands on zero. The front is at +z. */
 class Builder {
 	readonly group = new THREE.Group();
+	constructor(
+		private readonly main: Paint[],
+		private readonly tint: string
+	) {}
+	private paint(name: Paint) {
+		return paint(name, this.tint && this.main.includes(name) ? this.tint : COLOURS[name]);
+	}
 	/** `x` and `z` are the middle, and `y` is the lower edge. */
 	box(name: Paint, w: number, h: number, d: number, x = 0, y = 0, z = 0, round = 0.015): void {
 		const [a, b, c] = [w, h, d].map((n) => Math.max(0.004, n)) as [number, number, number];
 		const radius = Math.min(round, Math.min(a, b, c) * 0.45);
-		this.add(new THREE.Mesh(new RoundedBoxGeometry(a, b, c, 2, radius), paint(name)), x, y + b / 2, z);
+		this.add(new THREE.Mesh(new RoundedBoxGeometry(a, b, c, 2, radius), this.paint(name)), x, y + b / 2, z);
 	}
 	disc(name: Paint, radius: number, h: number, x: number, y: number, z: number, deep = 1): void {
-		const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 32), paint(name));
+		const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 32), this.paint(name));
 		mesh.scale.z = deep;
 		this.add(mesh, x, y + h / 2, z);
 	}
@@ -167,6 +175,19 @@ const MAKE: Record<string, Make> = {
 	}
 };
 
+/** What takes the colour of the thing. Its legs, handles and pillows keep theirs. */
+const MAIN: Record<string, Paint[]> = {
+	bed: ['wood'],
+	sofa: ['cloth', 'cushion'],
+	chair: ['wood'],
+	table: ['wood'],
+	storage: ['paint', 'white'],
+	screen: ['black'],
+	stove: ['black'],
+	'': ['cushion']
+};
+const APPLIANCE: Paint[] = ['white'];
+
 /** The words of RoomPlan, and common names of things that somebody tries out. */
 const WORDS: [RegExp, keyof typeof MAKE][] = [
 	[/\bbed\b|\bbett\b/, 'bed'],
@@ -186,13 +207,13 @@ const WORDS: [RegExp, keyof typeof MAKE][] = [
 export const kindOf = (label: string): string => WORDS.find(([word]) => word.test(label.toLowerCase()))?.[1] ?? '';
 
 const FLAT = 0.2;
-/** The body of a piece, standing on zero. A thing that nobody knows stays a soft block. */
-export function bodyOf(label: string, { w, d, h }: Size, hangs: boolean): THREE.Group {
-	const builder = new Builder();
+/** The body of a piece, standing on zero. A thing that nobody knows stays a soft block. Without a tint it has the colours of its kind. */
+export function bodyOf(label: string, { w, d, h }: Size, hangs: boolean, tint = ''): THREE.Group {
 	const kind = kindOf(label);
-	const make = MAKE[kind];
+	const make = h >= FLAT || kind === 'stove' ? MAKE[kind] : undefined;
+	const builder = new Builder(MAIN[make ? kind : ''] ?? APPLIANCE, tint);
 	// Something flat is a mat or a hob, and has no legs or doors.
-	if (make && (h >= FLAT || kind === 'stove')) make(builder, w, h, d, hangs);
+	if (make) make(builder, w, h, d, hangs);
 	else builder.box('cushion', w, h || 0.02, d, 0, 0, 0, 0.03);
 	return builder.group;
 }

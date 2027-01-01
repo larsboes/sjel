@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { Piece, Point } from '../../plan.js';
 	import type { Photoreal, Space } from '../../space.js';
-	import type { Colours, Look, RoomScene } from './scene.js';
+	import type { Colours, Look, RoomScene, Viewpoint } from './scene.js';
 
 	type Props = {
 		space: Space;
@@ -11,20 +11,27 @@
 		/** The furniture that differs from the scan. */
 		changed: Set<string>;
 		wrong: Set<string>;
+		/** The colour of an item or wish, by its ID. */
+		tints: Record<string, string>;
 		look: Look;
 		/** The address of the photoreal file, or an empty text. */
 		splat: string;
 		start: Photoreal['start'];
 		onselect: (id: string) => void;
-		ondrag: (id: string, to: Point) => void;
-		ondrop: () => void;
+		/** Without it, the room only shows. */
+		ondrag?: (id: string, to: Point) => void;
+		ondrop?: () => void;
+		/** A second room beside this one shares `inside` and follows the viewpoint. */
+		inside?: boolean;
+		onview?: (view: Viewpoint) => void;
+		tools?: boolean;
 	};
-	let { space, pieces, selected, changed, wrong, look, splat, start, onselect, ondrag, ondrop }: Props = $props();
+	let { space, pieces, selected, changed, wrong, tints, look, splat, start, onselect, ondrag, ondrop, inside = $bindable(look !== 'model'), onview, tools = true }: Props = $props();
 
+	const help = $props.id();
 	let canvas = $state<HTMLCanvasElement>();
 	let probe = $state<HTMLElement>();
 	let scene = $state.raw<RoomScene>();
-	let inside = $state(untrack(() => look !== 'model'));
 	let problem = $state('');
 	let loading = $state(false);
 	let asked = false;
@@ -65,8 +72,9 @@
 			if (gone) return;
 			scene = new RoomScene(canvas!, space, start, colours(), {
 				select: (id) => onselect(id),
-				drag: (id, to) => ondrag(id, to),
-				drop: () => ondrop()
+				drag: ondrag && ((id, to) => ondrag(id, to)),
+				drop: () => ondrop?.(),
+				view: onview && ((view) => onview(view))
 			});
 			dark.addEventListener('change', repaint);
 			theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
@@ -82,7 +90,7 @@
 		};
 	});
 
-	$effect(() => scene?.setFurniture(pieces, changed, wrong, selected));
+	$effect(() => scene?.setFurniture(pieces, changed, wrong, selected, tints));
 	/** The photos were taken inside, so from outside they are only a cloud. The model reads best from outside. */
 	let before = untrack(() => look);
 	$effect(() => {
@@ -107,12 +115,13 @@
 	});
 
 	export const nudgeOf = (way: Point): Point => scene?.nudgeOf(way) ?? way;
+	export const setView = (view: Viewpoint): void => scene?.setView(view);
 </script>
 
 <div class="stage" data-look={look} data-ready={scene && !problem && !unavailable && (look === 'model' || !loading) ? '' : undefined}>
 	<span bind:this={probe} hidden></span>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<canvas bind:this={canvas} tabindex="0" aria-label="The room in 3D" aria-describedby="space-help"></canvas>
+	<canvas bind:this={canvas} tabindex="0" aria-label="The room in 3D" aria-describedby={help}></canvas>
 	{#if problem}
 		<p class="notice over" role="alert">{problem}</p>
 	{:else if unavailable}
@@ -123,17 +132,19 @@
 	{:else if !scene || (loading && look !== 'model')}
 		<p class="over small muted" role="status">{look === 'model' ? 'Loading the room…' : 'Loading the Gaussian splat…'}</p>
 	{/if}
-	<div class="tools">
-		<button class="button quiet" aria-pressed={inside} onclick={() => (inside = !inside)}>{inside ? 'From outside' : 'Walk inside'}</button>
-		<button class="button icon" aria-label="Back to the start" onclick={() => scene?.reset()}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5" /></svg>
-		</button>
-	</div>
-	<p class="small hint">
-		{inside ? 'Drag to look around. Tap the floor to go there.' : 'Drag to turn, pinch or scroll to zoom.'}
-		{!inside && look !== 'photo' ? 'Tap a piece, then drag it.' : ''}
-	</p>
-	<p id="space-help" class="visually-hidden">
+	{#if tools}
+		<div class="tools">
+			<button class="button quiet" aria-pressed={inside} onclick={() => (inside = !inside)}>{inside ? 'From outside' : 'Walk inside'}</button>
+			<button class="button icon" aria-label="Back to the start" onclick={() => scene?.reset()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5" /></svg>
+			</button>
+		</div>
+		<p class="small hint">
+			{inside ? 'Drag to look around. Tap the floor to go there.' : 'Drag to turn, pinch or scroll to zoom.'}
+			{!inside && look !== 'photo' && ondrag ? 'Tap a piece, then drag it.' : ''}
+		</p>
+	{/if}
+	<p id={help} class="visually-hidden">
 		The arrow keys turn the room. Inside, they walk and turn, and W, A, S and D walk. The Plan view moves furniture with the keyboard.
 	</p>
 </div>

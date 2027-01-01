@@ -219,12 +219,13 @@ test('only things with a size can be tried, wishes first', () => {
 		db,
 		parseBundle({
 			...bundle(),
-			items: [b, item('Desk', { width_cm: 160, depth_cm: '80' }), item('Case', { width_cm: 120, depth_cm: 30, status: 'wishlist' }), item('Gone', { width_cm: 9, depth_cm: 9, status: 'Retired' })]
+			items: [b, item('Desk', { width_cm: 160, depth_cm: '80' }), item('Case', { width_cm: 120, depth_cm: 30, status: 'wishlist', color: 'black', material: 'oak', price_eur: '80' }), item('Gone', { width_cm: 9, depth_cm: 9, status: 'Retired' })]
 		}),
 		() => {}
 	);
 	expect(thingsToTry(db, 'Case').map((t) => t.id)).toEqual(['Case']);
 	expect(thingsToTry(db, 'Gone')).toEqual([]);
+	expect(thingsToTry(db).map((t) => [t.tint, t.price])).toEqual([['#26282a', 80], ['', null]]);
 	expect(thingsToTry(db).map((t) => [t.name, t.wish, t.w, t.d])).toEqual([['Case', true, 1.2, 0.3], ['Desk', false, 1.6, 0.8]]);
 });
 

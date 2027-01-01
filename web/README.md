@@ -1041,6 +1041,10 @@ agree on their tops and bases within 10 cm. The lowest top counts. The original 
 while the alternative stands on the floor. A dash means a measurement is missing. Measure tight fits on site,
 especially under beams or sloping ceilings.
 
+**Side by side** shows two saved layouts, or a layout and the scan, from one viewpoint. Turning or walking in one room moves the other.
+The address holds both: `?layout=<id>&with=<id or scan>`. **Cost** adds the prices of the wishes in the layout. Something owned costs nothing,
+and a piece without a price is counted beside the sum. The code is in [Compare.svelte](src/routes/rooms/[flat]/[stamp]/Compare.svelte) and [compare.ts](src/routes/rooms/compare.ts).
+
 `PUT /api/rooms/scans` takes one scan. [scan.ts](src/lib/server/rooms/scan.ts) checks it.
 
 | Field | Content |
@@ -1074,6 +1078,9 @@ The code is in [scene.ts](src/routes/rooms/[flat]/[stamp]/scene.ts), and the geo
 - **Same model as the Mac app:** the `.usdz` of a scan holds the walls and furniture as plain boxes. This page builds the same shapes at the same places from `plan`,
   so the file itself is not sent. [furniture.ts](src/routes/rooms/[flat]/[stamp]/furniture.ts) turns each box into furniture by its word and size.
   The scan does not say which way a piece looks, so `frontOf` in [plan.ts](src/routes/rooms/plan.ts) guesses it from the walls and the tables.
+- **Colour of an item or wish:** its body takes the first colour that its field Colour, Material or name gives, in this order.
+  [tint.ts](src/routes/rooms/tint.ts) knows woods and colours in English and German. A wood counts before a plain colour, and a value such as `#6f4c36` counts before both.
+  Without one, the piece has the colours of its kind. Furniture of the scan always does.
 - **Solid colours:** the scene leaves out transparency. Give it no colour from `--fill`.
 - **Splat:** `PUT /api/rooms/splats/<flat>/<stamp>?source=<SHA-256 of splat.ply>&start=<x,y,z,yaw,pitch>` takes a SOG file, version 2.
   [Spark](https://github.com/sparkjsdev/spark) (MIT) draws it and does not read version 3. The file is in `media/rooms`, so the backup has it.

@@ -1,4 +1,4 @@
-import { hit, rotate, type Piece, type Point, type Segment } from './plan.js';
+import { changesOf, hit, problems, rotate, type Piece, type Plan, type Point, type Segment } from './plan.js';
 
 /** What stands upright, from `low` to `high` in metres of the scan. */
 export type Upright = Segment & { low: number; high: number };
@@ -27,6 +27,27 @@ export function headroom(piece: Piece, space: Space, ceiling: number | null): nu
 	if (ceiling === null || !(piece.h > 0) || piece.away) return null;
 	const bottom = piece.added ? 0 : (space.low[piece.id] ?? 0);
 	return Math.round((ceiling - bottom - piece.h) * 100) || 0;
+}
+
+export function heightWarning(cm: number | null): string {
+	if (cm === null || cm > 5) return '';
+	if (cm < 0) return 'About ' + Math.abs(cm) + ' cm too tall for the scanned walls';
+	return 'Within 5 cm of the estimated ceiling. Measure before moving.';
+}
+
+/** What is wrong with each piece in the room, in the plan and in its height. */
+export function troublesOf(pieces: Piece[], plan: Plan, space: Space): { id: string; label: string; found: string[] }[] {
+	const ceiling = ceilingHeight(space);
+	return pieces
+		.filter((p) => !p.away)
+		.map((p) => ({ id: p.id, label: p.label, found: [...problems(p, plan, pieces), heightWarning(headroom(p, space, ceiling))].filter(Boolean) }))
+		.filter((t) => t.found.length);
+}
+
+/** The pieces that differ from the scan. The scan can already have furniture that touches, so only these are worth a warning. */
+export function changedIn(pieces: Piece[], scan: Piece[]): Set<string> {
+	const { moved, added } = changesOf(pieces, scan);
+	return new Set([...moved, ...added].map((p) => p.id));
 }
 
 /** The splat of a room. `start` is where one of its photos was taken, with the turns in radians. */

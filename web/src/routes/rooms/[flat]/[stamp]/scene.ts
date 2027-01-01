@@ -11,9 +11,14 @@ export type Look = 'model' | 'photo' | 'both';
 export type Colours = Record<'line' | 'accent' | 'danger' | 'text' | 'sign', string> & { dark: boolean };
 type Handlers = {
 	select: (id: string) => void;
-	drag: (id: string, to: Point) => void;
-	drop: () => void;
+	/** Without it, nothing can be dragged. */
+	drag?: (id: string, to: Point) => void;
+	drop?: () => void;
+	/** Where somebody looks from now, for a second room that follows. */
+	view?: (view: Viewpoint) => void;
 };
+export type Viewpoint = { inside: boolean; eye: Triple; target: Triple; yaw: number; pitch: number };
+type Triple = [number, number, number];
 
 const EYES = 1.6;
 /** Metres in a second. */
@@ -63,6 +68,10 @@ export class RoomScene {
 	private changed = new Set<string>();
 	private wrong = new Set<string>();
 	private selected = '';
+	private tints: Record<string, string> = {};
+	/** The last viewpoint that the other room knows. */
+	private told = '';
+	private follows = false;
 	private frame = 0;
 	private last = 0;
 	private framed = false;
@@ -136,8 +145,8 @@ export class RoomScene {
 
 	// --- What the page sets ---------------------------------------------------------------------------
 
-	setFurniture(pieces: Piece[], changed: Set<string>, wrong: Set<string>, selected: string): void {
-		Object.assign(this, { pieces, changed, wrong, selected });
+	setFurniture(pieces: Piece[], changed: Set<string>, wrong: Set<string>, selected: string, tints: Record<string, string>): void {
+		Object.assign(this, { pieces, changed, wrong, selected, tints });
 		this.buildFurniture();
 	}
 	setColours(colours: Colours): void {
@@ -159,6 +168,21 @@ export class RoomScene {
 		this.orbit.enabled = !inside;
 		this.held.clear();
 		this.reset();
+	}
+
+	/** Looks from where somebody looks in another room, and does not tell it back. */
+	setView(view: Viewpoint): void {
+		if (view.inside !== this.inside) return;
+		this.goal = null;
+		if (view.inside) {
+			this.eye.fromArray(view.eye);
+			[this.yaw, this.pitch] = [view.yaw, view.pitch];
+		} else {
+			this.camera.position.fromArray(view.eye);
+			this.orbit.target.fromArray(view.target);
+		}
+		this.follows = true;
+		this.draw();
 	}
 
 	/** Loads the renderer for splats and the file only when somebody looks at it. */
@@ -306,6 +330,8 @@ export class RoomScene {
 			const above = this.space.low[p.id] ?? 0;
 			// A thing without a height is a flat mat on the floor.
 			const height = p.h || 0.02;
+			const tint = this.tints[p.item] ?? '';
+			if (this.bodies.get(p.id)?.tint !== tint) this.drop(p.id);
 			let body = this.bodies.get(p.id);
 			if (!body) {
 				const box = new THREE.BoxGeometry(p.w, height, p.d);
@@ -313,14 +339,14 @@ export class RoomScene {
 				hull.name = p.id;
 				const turn = this.frontOf(p);
 				const across = Math.abs(Math.sin(turn)) > 0.5;
-				const form = bodyOf(p.label, across ? { w: p.d, d: p.w, h: height } : { w: p.w, d: p.d, h: height }, above > 0);
+				const form = bodyOf(p.label, across ? { w: p.d, d: p.w, h: height } : { w: p.w, d: p.d, h: height }, above > 0, tint);
 				form.rotation.y = turn;
 				form.position.y = -height / 2;
 				const frame = edges(box, colours.accent);
 				const sign = this.sign(p.label, height);
 				hull.add(form, frame, sign);
 				this.furniture.add(hull);
-				body = { hull, form, frame, sign };
+				body = { hull, form, frame, sign, tint };
 				this.bodies.set(p.id, body);
 			}
 			const { hull, form, frame, sign } = body;
@@ -396,15 +422,39 @@ export class RoomScene {
 			this.eye.set(x, y, z);
 			[this.yaw, this.pitch] = [yaw, pitch];
 		} else {
-			const far = Math.hypot(size.x, size.z) * 1.22 * Math.max(1, 1 / this.camera.aspect);
+			this.camera.fov = 45;
+			this.camera.updateProjectionMatrix();
 			const turn = -rad(this.angle) + rad(28);
 			this.orbit.target.set(middle.x, this.space.floor + 0.5, middle.z);
-			this.camera.position.set(middle.x + Math.sin(turn) * far * 0.6, this.space.floor + far * 0.8, middle.z + Math.cos(turn) * far * 0.6);
+			// A narrow picture needs more distance, until the whole room is in it.
+			for (let far = Math.hypot(size.x, size.z) * 1.22, tries = 0; tries < 40; far *= 1.05, tries++) {
+				this.camera.position.set(middle.x + Math.sin(turn) * far * 0.6, this.space.floor + far * 0.8, middle.z + Math.cos(turn) * far * 0.6);
+				this.camera.lookAt(this.orbit.target);
+				this.camera.updateMatrixWorld();
+				if (this.framesRoom()) break;
+			}
 		}
 		this.camera.fov = this.inside ? 70 : 45;
 		this.camera.updateProjectionMatrix();
 		this.orbit.update();
 		this.apply();
+	}
+
+	/** The walls towards the camera are folded away, so only their lower edge counts. */
+	private framesRoom(): boolean {
+		return this.space.walls.every((w, i) => {
+			const heights = this.hides(this.walls[i]!) ? [w.low] : [w.low, w.high];
+			return [[w.x1, w.y1], [w.x2, w.y2]].every(([x, z]) =>
+				heights.every((y) => {
+					const at = new THREE.Vector3(x, y, z).project(this.camera);
+					return Math.max(Math.abs(at.x), Math.abs(at.y)) < 0.96;
+				})
+			);
+		});
+	}
+	/** From outside, a wall in front of the room would cover it. */
+	private hides({ out, middle }: { out: THREE.Vector3 | null; middle: THREE.Vector3 }): boolean {
+		return !this.inside && out !== null && out.dot(this.camera.position.clone().sub(middle)) > 0;
 	}
 
 	private resize(): void {
@@ -430,8 +480,9 @@ export class RoomScene {
 		this.last = now;
 		if (this.inside) this.walk(seconds);
 		else this.orbit.update();
-		for (const { mesh, lines, middle, out } of this.walls) {
-			const hides = !this.inside && out !== null && out.dot(this.camera.position.clone().sub(middle)) > 0;
+		for (const wall of this.walls) {
+			const { mesh, lines } = wall;
+			const hides = this.hides(wall);
 			mesh.visible = !hides;
 			lines.visible = !hides || this.look === 'both';
 		}
@@ -443,6 +494,15 @@ export class RoomScene {
 			part.scale.set(wide * letter, tall * letter, 1);
 		});
 		this.renderer.render(this.scene, this.camera);
+		if (this.on.view) this.tell(this.on.view);
+	}
+	private tell(view: NonNullable<Handlers['view']>): void {
+		const [eye, target] = [this.camera.position, this.orbit.target].map((v) => v.toArray()) as [Triple, Triple];
+		const now: Viewpoint = { inside: this.inside, eye, target, yaw: this.yaw, pitch: this.pitch };
+		const key = JSON.stringify(now, (_, value) => (typeof value === 'number' ? value.toFixed(4) : value));
+		if (key !== this.told && !this.follows) view(now);
+		this.told = key;
+		this.follows = false;
 	}
 
 	private walk(seconds: number): void {
@@ -507,7 +567,7 @@ export class RoomScene {
 			y: event.clientY,
 			moved: false,
 			// The first tap selects. So a finger on a large bed still turns the room.
-			piece: piece && !this.inside ? piece.id : '',
+			piece: piece && !this.inside && this.on.drag ? piece.id : '',
 			grip: piece && at ? { x: piece.x - at.x, y: piece.y - at.z } : { x: 0, y: 0 },
 			height: at?.y ?? 0
 		};
@@ -523,7 +583,7 @@ export class RoomScene {
 		from.moved = true;
 		if (from.piece) {
 			const at = this.onLevel(event, from.height);
-			if (at) this.on.drag(from.piece, { x: at.x + from.grip.x, y: at.z + from.grip.y });
+			if (at) this.on.drag?.(from.piece, { x: at.x + from.grip.x, y: at.z + from.grip.y });
 		} else if (this.inside) {
 			// The room follows the finger.
 			const turn = rad(this.camera.fov) / this.canvas.clientHeight;
@@ -539,7 +599,7 @@ export class RoomScene {
 		this.pointer = null;
 		this.orbit.enabled = !this.inside;
 		if (from.moved) {
-			if (from.piece) this.on.drop();
+			if (from.piece) this.on.drop?.();
 			return;
 		}
 		if (!done) return;
@@ -581,6 +641,7 @@ type Body = {
 	form: THREE.Group;
 	frame: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
 	sign: THREE.Sprite;
+	tint: string;
 };
 
 /** Boards of 20 cm, drawn once. The same numbers give the same floor each time. */

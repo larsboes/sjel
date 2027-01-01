@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite';
 import type { Piece, Plan } from '../../../routes/rooms/plan.js';
 import type { Space } from '../../../routes/rooms/space.js';
+import type { Thing } from '../../../routes/rooms/compare.js';
+import { tintOf } from '../../../routes/rooms/tint.js';
 import { RequestError } from '../body.js';
 import { filled, flag, integer, list, number, object, ShapeError, text, type Shape } from '../shape.js';
 import { splatOf } from './splats.js';
@@ -62,17 +64,18 @@ export const listRooms = (db: Database) =>
 	});
 
 /** Measured things to try in a room: wishes first. The rooms read the records and not the gear pages. */
-export function thingsToTry(db: Database, item: string | null = null): { id: string; name: string; wish: boolean; w: number; d: number; h: number }[] {
-	type Row = { id: string; name: string; status: string | null; w: number; d: number; h: number | null };
+export function thingsToTry(db: Database, item: string | null = null): Thing[] {
+	type Row = { id: string; name: string; status: string | null; w: number; d: number; h: number | null; colour: string | null; material: string | null; price: number | null };
 	return db
 		.query<Row, [string | null]>(
 			`select id, name, lower(fields ->> 'status') as status, cast(fields ->> 'width_cm' as real) as w,
-				cast(fields ->> 'depth_cm' as real) as d, cast(fields ->> 'height_cm' as real) as h
+				cast(fields ->> 'depth_cm' as real) as d, cast(fields ->> 'height_cm' as real) as h,
+				fields ->> 'color' as colour, fields ->> 'material' as material, cast(fields ->> 'price_eur' as real) as price
 			from items where (?1 is null or id = ?1) and w between 1 and 2000 and d between 1 and 2000 and coalesce(status, '') <> 'retired'
 			order by coalesce(status, '') <> 'wishlist', name collate nocase`
 		)
 		.all(item)
-		.map((r) => ({ id: r.id, name: r.name, wish: r.status === 'wishlist', w: r.w / 100, d: r.d / 100, h: (r.h ?? 0) / 100 }));
+		.map((r) => ({ id: r.id, name: r.name, wish: r.status === 'wishlist', w: r.w / 100, d: r.d / 100, h: (r.h ?? 0) / 100, tint: tintOf(r.colour ?? '') || tintOf(r.material ?? '') || tintOf(r.name), price: r.price || null }));
 }
 
 // --- Layouts ---------------------------------------------------------------------------------------

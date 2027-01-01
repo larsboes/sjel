@@ -9,8 +9,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import { tintsOf } from '../../compare.js';
 	import { changesOf, compareGaps, freePlace, gapWords, normal, problems, snap, type Piece, type Point } from '../../plan.js';
-	import { ceilingHeight, headroom } from '../../space.js';
+	import { ceilingHeight, changedIn, headroom, heightWarning, troublesOf } from '../../space.js';
 	import { when } from '../../when.js';
 	import PlanView from './PlanView.svelte';
 	import Room3D from './Room3D.svelte';
@@ -61,23 +62,11 @@
 	const ceiling = $derived(ceilingHeight(data.space));
 	const above = (piece: Piece) => headroom(piece, data.space, ceiling);
 
-	function heightWarning(cm: number | null) {
-		if (cm === null || cm > 5) return '';
-		if (cm < 0) return 'About ' + Math.abs(cm) + ' cm too tall for the scanned walls';
-		return 'Within 5 cm of the estimated ceiling. Measure before moving.';
-	}
-
-	function checks(piece: Piece) {
-		const found = problems(piece, data.plan, pieces);
-		const warning = heightWarning(above(piece));
-		if (warning) found.push(warning);
-		return found;
-	}
-	const troubles = $derived(
-		here.map((p) => ({ id: p.id, label: p.label, found: checks(p) })).filter((t) => t.found.length)
-	);
-	/** The scan can already have furniture that touches. Only what this layout changed is worth a warning. */
-	const changed = $derived(new Set([...content.moved, ...content.added].map((p) => p.id)));
+	const troubles = $derived(troublesOf(pieces, data.plan, data.space));
+	const changed = $derived(changedIn(pieces, data.plan.pieces));
+	const tints = $derived(tintsOf(data.things));
+	/** Another layout says more than the scan. */
+	const beside = $derived(data.layouts.find((l) => l.id !== data.layout?.id)?.id ?? (data.layout ? 'scan' : ''));
 	const warnings = $derived(troubles.filter((t) => changed.has(t.id)));
 	const wrong = $derived(new Set(warnings.map((t) => t.id)));
 	const otherWarnings = $derived(warnings.filter((t) => t.id !== selected));
@@ -284,6 +273,10 @@
 			<button class="button" onclick={redo} disabled={!future.length}>Redo</button>
 		</div>
 	{/if}
+	<!-- Side by side shows what is saved. -->
+	{#if beside && !dirty}
+		<a class="button" href="{base}?{new URLSearchParams({ ...(data.layout && { layout: data.layout.id }), with: beside })}">Side by side</a>
+	{/if}
 </div>
 
 {#if data.trial && (!placed || selected !== placed.id)}
@@ -332,6 +325,7 @@
 				{selected}
 				{changed}
 				{wrong}
+				{tints}
 				look={shown}
 				splat={data.splat ? `${base}/splat?v=${data.splat.source}` : ''}
 				start={data.splat?.start ?? null}

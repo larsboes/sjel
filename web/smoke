@@ -104,7 +104,10 @@ EXAMPLES = {
         "/projects/plan/Auto/Roof",
     ],
     "/projects/client/[name]": ["/projects/client/bakery"],
-    "/rooms/[flat]/[stamp]": ["/rooms/Demo%20flat/2026-01-31_1830"],
+    "/rooms/[flat]/[stamp]": [
+        "/rooms/Demo%20flat/2026-01-31_1830",
+        "/rooms/Demo%20flat/2026-01-31_1830?with=scan",
+    ],
     "/tasks": ["/tasks?project=Demo"],
     "/tasks/[id]": ["/tasks/33333333-3333-4333-8333-333333333333"],
     "/tools/packages/[...id]": [

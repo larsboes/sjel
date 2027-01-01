@@ -1103,6 +1103,18 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.waitForURL(/layout=/);
 			await tab.goto(`${origin}/rooms/Demo%20flat/2026-01-31_1830`);
 			await tab.getByRole('list', { name: 'All layouts' }).getByText('Invented layout').waitFor();
+			await tab.getByRole('link', { name: 'Side by side' }).tap();
+			await tab.waitForURL(/with=/);
+			is('two rooms', await tab.locator('.stage').count(), 2);
+			for (const i of [0, 1]) await tab.locator('.stage[data-ready]').nth(i).waitFor();
+			is('the cost of each side', (await tab.getByRole('row', { name: /^Cost/ }).locator('td').allTextContents()).join(), '€0,€149');
+			await tab.getByLabel('First layout').selectOption({ label: 'Invented layout' });
+			await tab.waitForURL(/layout=/);
+			await tab.getByRole('row', { name: 'Cost €149 €149' }).waitFor();
+			await tab.getByRole('button', { name: 'Walk inside' }).tap();
+			await tab.getByRole('button', { name: 'From outside' }).waitFor();
+			await tab.getByRole('link', { name: 'Invented layout' }).first().tap();
+			await tab.getByRole('heading', { level: 1, name: 'Invented layout' }).waitFor();
 		}
 	};
 	/** Does something and waits for the answer of the app to its write. */
