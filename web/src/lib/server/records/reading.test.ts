@@ -102,6 +102,20 @@ test('an entry seen again in its feed keeps its state and joins a later manual s
 	expect(current().fields.captures.map((c) => c.source)).toEqual(['Feed', 'iPhone']);
 });
 
+test('a project source survives retries and never replaces an existing decision or reason', () => {
+	const commit_url = 'https://github.com/sample/list/commit/' + 'a'.repeat(40);
+	const entry = { url, source: 'Feed', feed_id: 'tools', entry_id: 'abc', commit_url };
+	const first = add(saved.values);
+	edit({ status: 'kept' });
+	for (const values of [{ url, commit_url }, { ...entry, url: 'https://example.org' }, { ...entry, commit_url: commit_url + '?token=private' }])
+		expect(() => add(values)).toThrow();
+	expect(add(entry).id).toBe(first.id);
+	expect(add(entry).batch).toBe('');
+	expect(current().fields).toMatchObject({ status: 'kept', reason: saved.values.reason });
+	expect(current().fields.captures.map((c) => c.commit_url)).toEqual([undefined, commit_url]);
+	expect(() => edit({ commit_url })).toThrow();
+});
+
 test('the shell action previews, creates, exports and restores a link with all its sources and undo history', () => {
 	const context = { db, login, people: false, graph: () => { throw new Error('No graph needed'); } };
 	const input = { kind: 'reading', id: saved.id, values: { url, name, reason: 'A project' } };

@@ -389,7 +389,7 @@ class RecordCommandTests(unittest.TestCase):
                     {
                         "records": "reading",
                         "fields": [status, {"name": "url", "type": "address"}],
-                        "onCreate": ["source", "feed_id", "entry_id"],
+                        "onCreate": ["source", "feed_id", "entry_id", "commit_url"],
                     },
                     {"records": "people", "fields": []},
                     {"records": None, "fields": []},
@@ -608,7 +608,8 @@ class RecordCommandTests(unittest.TestCase):
     def test_feed_sources_go_with_a_new_link_only(self):
         args = ["add", "--url", URL, "--json", "--id", "n1", "--", "reading", "- Title"]
         source = {
-            "url": "https://sample.example/about",
+            "url": "https://github.com/example/app",
+            "commit_url": "https://github.com/example/list/commit/" + "a" * 40,
             "source": "Feed",
             "feed_id": "blog",
             "entry_id": "abc",

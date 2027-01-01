@@ -224,12 +224,186 @@ class RankingTests(unittest.TestCase):
         self.assertIn("rust", ranked[0].why_matched)
 
 
+PROJECT_FEED = "https://github.com/example/tools/commits/main.atom"
+COMMIT = "https://github.com/example/tools/commit/" + "a" * 40
+REPO = "https://github.com/example/ink-pad"
+DIFF = f"+- [Ink Pad]({REPO}) by [owner](https://github.com/example)\n"
+
+
+class ProjectTests(unittest.TestCase):
+    def test_scoped_features_and_repository_names_in_commit_titles(self):
+        examples = {
+            "feat(apps): add Ink Pad to Productivity (#7)": "Ink Pad",
+            "feat: add example/ink-pad under Design": "example/ink-pad",
+            "Add Ink Pad under Tools": "Ink Pad",
+            "chore: add Ink Pad to the index": "",
+        }
+        for title, expected in examples.items():
+            item = ft.FeedItem("abc", title, COMMIT, "", "", "Tools", PROJECT_FEED)
+            self.assertEqual(ft.project_title(item), expected)
+        self.assertEqual(ft.added_repository(DIFF, "another/ink-pad"), "")
+        self.assertEqual(ft.added_repository(DIFF, "example/ink-pad"), REPO)
+        moved = f"-* [Ink Pad]({REPO}) under drawing\n+* [Ink Pad]({REPO}) under art"
+        self.assertEqual(ft.added_repository(moved, "Ink Pad"), "")
+
+    def test_json_listing_needs_no_licence_or_markdown(self):
+        body = f'+  "repo_url" : "{REPO}",\n+  "short_description" : "Draw a sketch",'
+        with patch.object(ft.urllib.request, "build_opener") as client:
+            response = client.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = body.encode()
+            self.assertEqual(
+                ft.project_entry(COMMIT, "Ink Pad"),
+                {"link": REPO, "reason": "Listing · Draw a sketch"},
+            )
+            response.read.return_value = body.replace(
+                ",\n", ",\n+  },\n+  {\n"
+            ).encode()
+            self.assertEqual(ft.project_entry(COMMIT, "Ink Pad"), {"link": REPO})
+
+    def test_listing_supplies_a_task_for_comparison_without_sending_the_commit_text(
+        self,
+    ):
+        body = (
+            "+++ b/README.md\n"
+            + DIFF.strip()
+            + " - Format source files. [Details](https://sample.example)\n+Other"
+        )
+        with patch.object(ft.urllib.request, "build_opener") as client:
+            client.return_value.open.return_value.__enter__.return_value.read.return_value = body.encode()
+            self.assertEqual(
+                ft.project_entry(COMMIT, "Ink Pad"),
+                {"link": REPO, "reason": "Listing · Format source files."},
+            )
+            self.assertEqual(
+                client.return_value.open.call_args.args[0].full_url, COMMIT + ".diff"
+            )
+
+    def test_only_one_new_matching_repository_qualifies(self):
+        self.assertEqual(ft.added_repository(DIFF * 2, "Ink Pad"), REPO)
+        self.assertEqual(
+            ft.added_repository(f'+  "repo_url" : "{REPO}",', "InkPad"), REPO
+        )
+        for diff in (
+            DIFF + DIFF.replace("example", "other"),
+            DIFF + DIFF.replace("+-", "--"),
+            DIFF.replace("https://github.com/", "https://else.example/"),
+            DIFF.replace(REPO, REPO + "/issues"),
+            DIFF.replace(REPO, REPO + "?key=unknown"),
+            DIFF.replace("ink-pad", "unrelated").replace("Ink Pad", "Another"),
+            DIFF.replace("+-", " -"),
+        ):
+            with self.subTest(diff=diff):
+                self.assertEqual(ft.added_repository(diff, "Ink Pad"), "")
+
+    def test_additions_must_belong_to_the_subscribed_project(self):
+        item = ft.FeedItem(
+            "abc", "Add resource: Ink Pad (#8)", COMMIT, "", "", "Tools", PROJECT_FEED
+        )
+        self.assertEqual(ft.project_title(item), "Ink Pad")
+        for link in (
+            COMMIT.replace("/tools/", "/else/"),
+            COMMIT + "?id=1",
+            COMMIT[:-1],
+        ):
+            item.link = link
+            self.assertEqual(ft.project_title(item), "")
+        item.link = COMMIT
+        for title in ("chore: publish", "Refresh", "Update Ink Pad", "Remove Ink Pad"):
+            item.title = title
+            self.assertEqual(ft.project_title(item), "")
+
+
 class EndToEndCLITests(unittest.TestCase):
     def _run_cli(self, argv: list[str]) -> tuple[int, str]:
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = ft.main(argv)
         return rc, buf.getvalue()
+
+    def test_project_preview_retries_and_pauses_without_sending_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            opml = root / "feeds.opml"
+            group = (
+                f'<outline text="Projects"><outline xmlUrl="{PROJECT_FEED}"/></outline>'
+            )
+            opml.write_text(f"<opml><body>{group}</body></opml>")
+            args = ["sync", "--json", "--feeds", str(opml), "--state-dir", tmp]
+            old = (
+                '<feed><entry><title>Add Old</title><link href="'
+                + COMMIT.replace("a" * 40, "b" * 40)
+                + '"/></entry></feed>'
+            )
+            fresh = f"""<feed>
+            <entry><title>chore: update</title><link href="{COMMIT.replace("a" * 40, "c" * 40)}"/></entry>
+            <entry><title>Add Ink Pad to Tools (#8)</title><link href="{COMMIT}"/></entry>
+            </feed>"""
+            with (
+                patch.object(
+                    ft, "fetch_url", side_effect=[old, fresh, fresh, old, old, old]
+                ),
+                patch.object(
+                    ft,
+                    "project_entry",
+                    side_effect=[{"link": REPO}, OSError(), {"link": REPO}],
+                ) as resolve,
+                patch.object(
+                    ft, "reading_records", return_value={"changes": [1]}
+                ) as remote,
+            ):
+                write = [*args, "--write"]
+                self.assertTrue(
+                    json.loads(self._run_cli(write)[1])["feeds"][0]["baseline"]
+                )
+                resolve.assert_not_called()
+                before = (root / "reading.json").read_bytes()
+                preview = json.loads(self._run_cli(args)[1])
+                self.assertEqual(preview["selected"], 1)
+                self.assertEqual(preview["projects"][0]["commit_url"], COMMIT)
+                self.assertEqual((root / "reading.json").read_bytes(), before)
+                self.assertEqual(self._run_cli(write)[0], 1)
+                opml.write_text(opml.read_text().replace("Projects", "Radar"))
+                self.assertEqual(self._run_cli(write)[0], 0)
+                remote.assert_not_called()
+                opml.write_text(opml.read_text().replace("Radar", "Projects"))
+                self.assertEqual(json.loads(self._run_cli(write)[1])["sent"], 1)
+                self.assertEqual(json.loads(self._run_cli(write)[1])["sent"], 0)
+                remote.assert_called_once()
+                self.assertIn(f"url={REPO}", remote.call_args.args)
+                self.assertIn(f"commit_url={COMMIT}", remote.call_args.args)
+                self.assertEqual(len(ft.StateStore(root).load_items()), 3)
+                self.assertEqual(resolve.call_count, 3)
+
+    def test_cached_projects_keep_the_original_entry_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ft.StateStore(Path(tmp))
+            feed = ft.feed_id(PROJECT_FEED)
+            items = [
+                ft.FeedItem(str(i), title, COMMIT, "", "", "Tools", PROJECT_FEED)
+                for i, title in enumerate(["Add Ink Pad", "Refresh", "Chore: update"])
+            ]
+            store.save_items({item.id: item for item in items})
+            args = ["reading", "--feed", feed, "--state-dir", tmp, "--json"]
+            known = {
+                "fields": {
+                    "status": "kept",
+                    "captures": [{"feed_id": feed, "entry_id": "0"}],
+                }
+            }
+            with (
+                patch.object(ft, "reading_records", return_value=[known]) as remote,
+                patch.object(ft, "project_entry", return_value={"link": REPO}),
+            ):
+                for command in (args, [*args, "--write"]):
+                    code, out = self._run_cli(command)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(
+                        [(r["id"], r["action"]) for r in json.loads(out)],
+                        [("0", "In Reading")],
+                    )
+                self.assertEqual(
+                    [c.args[1] for c in remote.call_args_list], ["list", "list"]
+                )
 
     def test_sync_separates_radar_and_baselines_each_new_subscription(self):
         with tempfile.TemporaryDirectory() as tmp:

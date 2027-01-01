@@ -1324,7 +1324,119 @@ def feed_id(url: str) -> str:
     return hashlib.sha256(url.encode()).hexdigest()[:16]
 
 
-def send_entry(url: str | None, feed: str, entry: str, title: str, link: str) -> bool:
+REPO = r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}"
+PROJECT_FEED = re.compile(rf"https://github\.com/({REPO})/commits/[\w./-]+\.atom")
+REPO_LINK = re.compile(rf'https://github\.com/({REPO})/?(?=[)"\s]|$)')
+
+
+def project_title(item: FeedItem) -> str:
+    """Only public commits in the subscribed repository can trigger a diff request."""
+    feed = PROJECT_FEED.fullmatch(item.feed_url)
+    if not feed or not re.fullmatch(
+        rf"https://github\.com/{re.escape(feed[1])}/commit/[0-9a-f]{{40}}", item.link
+    ):
+        return ""
+    addition = re.match(
+        r"(?:feat(?:\([\w.-]+\))?:\s*)?add (?:resource:\s*)?(.+)", item.title, re.I
+    )
+    if not addition:
+        return ""
+    return re.split(
+        r"\s+(?:(?:to|for|in|under) |[(-]|– )", addition[1], maxsplit=1, flags=re.I
+    )[0].strip()
+
+
+def project_entry(commit_url: str, title: str) -> dict[str, str]:
+    """Accept a single new repository matching the title. Ignore edits and ambiguous changes."""
+    if not re.fullmatch(
+        rf"https://github\.com/{REPO}/commit/[0-9a-f]{{40}}", commit_url
+    ):
+        raise ValueError("Invalid public commit address.")
+    request = urllib.request.Request(
+        commit_url + ".diff", headers={"User-Agent": USER_AGENT}
+    )
+    # Never follow a redirect from the public commit to another host.
+    with urllib.request.build_opener(NoRedirect()).open(
+        request, timeout=10
+    ) as response:
+        diff = response.read(1_000_001)
+    if len(diff) > 1_000_000:
+        return {}
+    patch = diff.decode("utf-8", errors="replace")
+    link = added_repository(patch, title)
+    if not link:
+        return {}
+    # Give the comparison a purpose even when the owner never requests GitHub metadata.
+    result = {"link": link}
+    readme = False
+    listing = False
+    for line in patch.splitlines():
+        if line.startswith("+++ "):
+            readme = line.lower() == "+++ b/readme.md"
+        if line.startswith(("+++", "@@")) or line[1:].strip().startswith(("{", "}")):
+            listing = False
+        if not line.startswith("+"):
+            continue
+        if re.match(r'^\+\s*"repo_url"\s*:', line):
+            listing = f'"{link}"' in line
+        if listing and re.match(r'^\+\s*"short_description"\s*:', line):
+            description = line.partition(":")[2].strip(' ",')
+        elif readme and line.startswith(("+* [", "+- [")) and link + ")" in line:
+            tail = line.partition(")")[2]
+            description = tail.partition(" - ")[2] or tail.lstrip(" -–")
+        else:
+            continue
+        text = re.split(r"[\[<!]|\bhttps?://", description)[0].strip()
+        if text:
+            result["reason"] = "Listing · " + text[:220]
+            break
+    return result
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object) -> None:
+        return None
+
+
+def added_repository(diff: str, title: str) -> str:
+    def key(name: str) -> str:
+        return re.sub(r"[\W_]", "", name.lower())
+
+    removed = set()
+    added = {}
+    for line in diff.splitlines():
+        if line.startswith("-"):
+            removed.update(
+                repo.lower().removesuffix(".git") for repo in REPO_LINK.findall(line)
+            )
+        elif line.startswith("+"):
+            for repo in REPO_LINK.findall(line):
+                repo = repo.removesuffix(".git")
+                if repo.split("/")[1] in ("", ".", ".."):
+                    continue
+                if "/" in title and title.lower() != repo.lower():
+                    continue
+                if key(repo.split("/")[1]) == key(title.split("/")[-1]) or re.search(
+                    rf"\[{re.escape(title)}\]\(https://github\.com/{re.escape(repo)}/?\)",
+                    line,
+                    re.I,
+                ):
+                    added[repo.lower()] = repo
+    matches = added.keys() - removed
+    if len(matches) != 1:
+        return ""
+    return "https://github.com/" + added[matches.pop()]
+
+
+def send_entry(
+    url: str | None,
+    feed: str,
+    entry: str,
+    title: str,
+    link: str,
+    commit_url: str = "",
+    reason: str = "",
+) -> bool:
     capture = uuid.uuid5(uuid.NAMESPACE_URL, f"sjel:feed:{feed}:{entry}")
     answer = reading_records(
         url,
@@ -1338,6 +1450,8 @@ def send_entry(url: str | None, feed: str, entry: str, title: str, link: str) ->
         "source=Feed",
         f"feed_id={feed}",
         f"entry_id={entry}",
+        *([f"commit_url={commit_url}"] if commit_url else []),
+        *([f"reason={reason}"] if reason else []),
     )
     return bool(answer["changes"])
 
@@ -1348,11 +1462,15 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
     try:
         sources = parse_opml(Path(args.feeds).expanduser().read_text(encoding="utf-8"))
         if not sources or any(
-            s.category not in ("Radar", "Reading")
+            s.category not in ("Radar", "Reading", "Projects")
             or not s.url.startswith(("http://", "https://"))
+            or (s.category == "Projects" and not PROJECT_FEED.fullmatch(s.url))
+            or (s.category == "Reading" and PROJECT_FEED.fullmatch(s.url))
             for s in sources
         ):
-            raise ValueError("Put HTTP feeds under Radar or Reading in the OPML file.")
+            raise ValueError(
+                "Use Reading for articles. Put public GitHub commit feeds under Projects or Radar."
+            )
         radar = store.load_items()
         state = (
             json.loads(path.read_text(encoding="utf-8"))
@@ -1363,7 +1481,7 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
         print(f"Cannot load subscriptions or local state. {exc}", file=sys.stderr)
         return 2
     seen, pending = state["seen"], state["pending"]
-    active = {feed_id(s.url) for s in sources if s.category == "Reading"}
+    active = {feed_id(s.url): s.category for s in sources}
     report, errors = [], []
     for source in sources:
         key = feed_id(source.url)
@@ -1377,10 +1495,10 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
             )
             errors.append(f"{key} fetch failed ({detail})")
             continue
-        baseline = source.category == "Reading" and key not in seen
-        if source.category == "Radar":
+        baseline = source.category != "Radar" and key not in seen
+        if source.category != "Reading":
             radar.update((item.id, item) for item in items)
-        else:
+        if source.category != "Radar":
             known = set(seen.get(key, []))
             for item in items:
                 if item.id in known or not item.link.startswith(
@@ -1388,7 +1506,19 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
                 ):
                     continue
                 known.add(item.id)
-                if not baseline:
+                if baseline:
+                    continue
+                if source.category == "Projects":
+                    if title := project_title(item):
+                        pending.append(
+                            dict(
+                                feed=key,
+                                entry=item.id,
+                                title=title,
+                                commit_url=item.link,
+                            )
+                        )
+                else:
                     pending.append(
                         dict(feed=key, entry=item.id, title=item.title, link=item.link)
                     )
@@ -1402,33 +1532,48 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
     def checkpoint() -> None:
         replace_file(path, json.dumps(state, ensure_ascii=False) + "\n")
 
-    batch = [p for p in pending if p["feed"] in active][:SYNC_LIMIT]
+    def enabled(p: dict) -> bool:
+        return active.get(p["feed"]) == ("Projects" if "commit_url" in p else "Reading")
+
+    batch = [p for p in pending if enabled(p)][:SYNC_LIMIT]
+    projects = []
     sent = 0
     if args.write:
-        if any(s.category == "Radar" for s in sources):
+        if any(s.category != "Reading" for s in sources):
             store.save_items(radar)
         else:
             store.ensure_dir()
         checkpoint()
-        for item in batch:
-            try:
+    for item in batch:
+        try:
+            if "commit_url" in item and "link" not in item:
+                project = project_entry(item["commit_url"], item["title"])
+                if not project:
+                    pending.remove(item)
+                    continue
+                item.update(project)
+            if "commit_url" in item:
+                projects.append(item)
+            if args.write:
                 sent += send_entry(None, **item)
-            except (ValueError, KeyError, OSError) as exc:
-                errors.append(
-                    f"{item['feed']}/{item['entry']} send failed ({type(exc).__name__})"
-                )
-                # Retry behind the rest so a rejected entry cannot block the queue.
-                pending.append(item)
+                pending.remove(item)
+        except (ValueError, KeyError, OSError, HTTPException) as exc:
+            errors.append(
+                f"{item['feed']}/{item['entry']} delivery failed ({type(exc).__name__})"
+            )
+            # Retry behind the rest so a rejected entry cannot block the queue.
             pending.remove(item)
-        if batch:
-            checkpoint()
+            pending.append(item)
+    if args.write and batch:
+        checkpoint()
 
     result = dict(
         preview=not args.write,
         feeds=report,
-        selected=len(batch),
+        selected=sum("link" in p for p in batch),
+        projects=projects,
         sent=sent,
-        pending=sum(p["feed"] in active for p in pending),
+        pending=sum(enabled(p) for p in pending),
         errors=errors,
     )
     if args.json:
@@ -1437,7 +1582,10 @@ def cmd_sync(args: argparse.Namespace, store: StateStore) -> int:
         if not args.write:
             print("Preview only. Nothing was written.")
             for item in batch:
-                print(f"[{item['entry']}] {item['title']}")
+                if "link" in item:
+                    print(f"[{item['entry']}] {item['title']}")
+                    if "commit_url" in item:
+                        print(f"    {item['link']} from {item['commit_url']}")
         print(f"{len(report)} feeds fetched, {sent} sent, {result['pending']} pending.")
         for error in errors:
             print(error, file=sys.stderr)
@@ -1463,6 +1611,8 @@ def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
             print(f"[{row['id']}] {row['action']} · {row['title']}")
             if row.get("why_matched"):
                 print("    " + ", ".join(row["why_matched"]))
+            if "commit_url" in row:
+                print(f"    {row['link']} from {row['commit_url']}")
 
     if not args.feed and not args.write and not args.feedback:
         show(
@@ -1504,12 +1654,14 @@ def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
             if args.write and rows:
                 store.save_feedback(feedback)
         else:
+            project_feed = PROJECT_FEED.fullmatch(feeds[args.feed][0].feed_url)
             candidates = [
                 i
                 for i in feeds[args.feed]
                 if i.id not in feedback
                 and i.link
                 and i.feed_url not in (i.link, i.title)
+                and (not project_feed or project_title(i))
             ]
             profile = (
                 parse_interest_profile(Path(args.interests)) if args.interests else None
@@ -1517,16 +1669,22 @@ def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
             # Cap first. Repeating the same command must not send the next page.
             for rank in rank_items(candidates, profile, feedback)[: args.limit]:
                 item = rank.item
+                title, details = item.title, {"link": item.link}
+                if project_feed:
+                    title = project_title(item)
+                    details = project_entry(item.link, title)
+                    if not details:
+                        continue
+                    details["commit_url"] = item.link
                 action = "In Reading" if item.id in known else "Send"
                 if args.write and item.id not in known:
-                    changed = send_entry(
-                        args.url, args.feed, item.id, item.title, item.link
-                    )
+                    changed = send_entry(args.url, args.feed, item.id, title, **details)
                     action = "Sent" if changed else "In Reading"
                 rows.append(
                     {
                         "id": item.id,
-                        "title": item.title,
+                        "title": title,
+                        **(details if project_feed else {}),
                         "action": action,
                         "score": rank.score,
                         "why_matched": rank.why_matched,
@@ -1534,7 +1692,7 @@ def cmd_reading(args: argparse.Namespace, store: StateStore) -> int:
                 )
         show(rows)
         return 0
-    except (ValueError, KeyError, OSError) as exc:
+    except (ValueError, KeyError, OSError, HTTPException) as exc:
         print(f"Reading failed. Preview again before retrying. {exc}", file=sys.stderr)
         return 2
 
@@ -1594,7 +1752,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     sync = sub.add_parser(
-        "sync", parents=[sub_common], help="Preview Radar feeds and new Reading links"
+        "sync",
+        parents=[sub_common],
+        help="Preview Radar feeds, new projects and Reading links",
     )
     sync.add_argument(
         "--feeds", required=True, help="OPML file with Radar and Reading folders"

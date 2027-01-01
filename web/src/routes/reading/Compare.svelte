@@ -114,8 +114,11 @@
 			{/if}
 		</form>
 		{#each fields.captures as capture}
-			<p class="small"><a href={capture.url} rel="noreferrer" target="_blank">{capture.name}</a> · {capture.source} · {day(capture.saved_at)}{capture.reason ? ' · ' + capture.reason : ''}</p>
+			<p class="small"><a href={capture.url} rel="noreferrer" target="_blank">{capture.name}</a> · {capture.source} · {day(capture.saved_at)}{capture.reason ? ' · ' + capture.reason : ''}
+				{#if capture.commit_url} · <a href={capture.commit_url} rel="noreferrer" target="_blank">Source commit</a>{/if}
+			</p>
 		{/each}
+		{#if record.text}<p class="small">{record.text}</p>{/if}
 	</details>
 	<Undo bind:message bind:batch />
 	{#if repo && !entry.privateRepo && fields.status !== 'dismissed'}
@@ -158,7 +161,7 @@
 			<select class="input" aria-label="Tool in your inventory" name="against" bind:value={choice}>
 				<option value="">Best matches</option>
 				{#each choices as option}
-					<option value={option.id}>{option.name}{option.inUse ? ' · In use' : ''}</option>
+					<option value={option.id}>{option.name}{option.usage ? ' · ' + option.usage : ''}</option>
 				{/each}
 			</select>
 			{#if !choices.length}<p class="small">No tool matches your search.</p>{/if}
