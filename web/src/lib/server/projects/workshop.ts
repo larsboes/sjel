@@ -2,11 +2,12 @@
 import { byArea, survey, templatesOf, toolsOf, type Survey, type Tool } from '#lib/explore/reach.js';
 import { packagePage } from '#lib/package-versions.js';
 import { findingsOf } from '../../../routes/api/projects/projects.js';
+import { activityOf } from '../activity/activity.js';
 import { technology } from '../explore/data.js';
 import { nodeId } from '../map/map.js';
 import type { Finding } from '../overview/copies.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
-import { placePages, projectRows, severityRank, type loadAll } from '../overview/views.js';
+import { placePages, projectRows, repositoryPage, severityRank, type loadAll } from '../overview/views.js';
 import type { Repositories } from './match.js';
 
 type All = ReturnType<typeof loadAll>;
@@ -15,7 +16,8 @@ type All = ReturnType<typeof loadAll>;
 export function repositoriesIn(all: All, snapshots: SnapshotStore): Repositories {
 	const list = snapshots.get('templates');
 	const templates = list.state === 'ok' ? list.data.templates.flatMap(({ projects }) => projects) : [];
-	return { names: [...new Set([...projectRows(all).map(({ name }) => name), ...templates])], groups: all.stars?.groups ?? {} };
+	const active = activityOf(snapshots).data?.repos.map(({ path }) => path) ?? [];
+	return { names: [...new Set([...projectRows(all).map(({ name }) => name), ...templates, ...active])], groups: all.stars?.groups ?? {} };
 }
 
 const unique = (list: string[]) => [...new Set(list.filter(Boolean))];
@@ -65,6 +67,7 @@ export function workshop(all: All, snapshots: SnapshotStore, repositories: strin
 	const s = survey(nodes, links);
 	const rows = new Map(projectRows(all).map((row) => [row.name, row]));
 	const pages = placePages(all);
+	const active = activityOf(snapshots);
 	const known = findingsOf(all);
 	const findings = repositories
 		.map((name): FindingGroup => ({ name, count: Math.max(rows.get(name)?.findings ?? 0, known.get(name)?.length ?? 0), items: known.get(name) ?? [] }))
@@ -75,7 +78,7 @@ export function workshop(all: All, snapshots: SnapshotStore, repositories: strin
 	const names = (list: Tool[]) => list.map(({ node }) => node.label);
 	return {
 		/** A project that only the list of templates names has no page. */
-		repositories: repositories.map((name) => ({ name, href: pages[name] ?? '', updates: rows.get(name)?.updates ?? 0, findings: findings.find((one) => one.name === name)?.count ?? 0 })),
+		repositories: repositories.map((name) => ({ name, href: pages[name] ?? (active.of([name]).length ? repositoryPage(name) : ''), updates: rows.get(name)?.updates ?? 0, findings: findings.find((one) => one.name === name)?.count ?? 0 })),
 		/** Null when the scan does not know the technologies of any of them. */
 		found: findings.length || repositories.some((name) => rows.get(name)?.technologies) ? findings.reduce((sum, { count }) => sum + count, 0) : null,
 		urgent: findings.reduce((sum, { items }) => sum + items.filter(({ urgent }) => urgent).length, 0),

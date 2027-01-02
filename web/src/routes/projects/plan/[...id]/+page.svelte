@@ -11,6 +11,7 @@
 	import { clientPage } from '#lib/explore/folders.js';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import DataAges from '#lib/ui/DataAges.svelte';
+	import Activity from '../../Activity.svelte';
 	import Findings from '../../Findings.svelte';
 	import Overview from '../../Overview.svelte';
 	import PlanRow from '../../PlanRow.svelte';
@@ -74,6 +75,7 @@
 {#key data.step.note}<NextStep was={data.step.was} waiting={data.step.waiting} spans={plan.next} tasks={plan.tasks.map(({ title }) => title)} onmake={makeTask} onsave={saveStep} />{/key}
 
 {#if work}<Overview tasks={plan.tasks.length} overdue={plan.tasks.filter(({ overdue }) => overdue).length} workshop={work} />{/if}
+<Activity of={data.repos} live={data.live} />
 
 {#if changing.length}<ChangeTasks tasks={changing} projects={suggested?.suggest ?? []} saved={notice} onclose={() => (changing = [])} />{/if}
 <Notice saved={notice} />
@@ -115,7 +117,7 @@
 {#if data.part}
 	<section class="block">
 		<h2>Part of</h2>
-		<ul class="rows" role="list"><RepositoryRow of={data.part} /></ul>
+		<ul class="rows" role="list"><RepositoryRow of={data.part} live={data.part.live} /></ul>
 	</section>
 {/if}
 

@@ -184,7 +184,42 @@ const storage = {
 		{ label: 'Documents', bytes: 18_000_000_000, group: 'Files', delta_bytes: 0 }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage }) as [SnapshotName, object][])
+const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
+/** What happens now. `own/shed` is only here, as a repository without a package is. */
+const repository = (path: string, more: object = {}) => ({ path, branch: 'main', commit: null, changed: 0, ahead: 0, agents: [], checks: null, release: null, ...more });
+const activity = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	problems: [],
+	repos: [
+		repository('own/auto', {
+			commit: { id: 'a1b2c3d', subject: 'Draw the dashboard without a flicker', at: minutesAgo(12) },
+			changed: 3,
+			ahead: 1,
+			agents: [
+				{ agent: 'claude', title: 'Repair the speedometer', turn: 'agent', live: true, at: minutesAgo(1) },
+				{ agent: 'pi', title: 'Name the parts of the engine', turn: 'yours', live: true, at: minutesAgo(25) },
+				{ agent: 'claude', title: 'Count the wheels', turn: 'yours', live: false, at: minutesAgo(90) }
+			],
+			checks: { state: 'passed', commit: 'a1b2c3d', at: minutesAgo(4), url: 'https://github.com/example/auto/commit/a1b2c3d/checks' },
+			release: { name: 'v2030.01.02', at: minutesAgo(60 * 20), url: 'https://github.com/example/auto/releases/tag/v2030.01.02' }
+		}),
+		repository('clients/bakery', {
+			commit: { id: 'b2c3d4e', subject: 'Show the opening hours', at: minutesAgo(60 * 5) },
+			checks: { state: 'failed', commit: 'b2c3d4e', at: minutesAgo(20), url: 'https://github.com/example/bakery/actions/runs/1' }
+		}),
+		repository('own/shed', {
+			commit: { id: 'c3d4e5f', subject: 'Hang the door', at: minutesAgo(3) },
+			checks: { state: 'running', commit: 'c3d4e5f', at: minutesAgo(1), url: 'https://github.com/example/shed/commit/c3d4e5f/checks' }
+		})
+	],
+	jobs: [{ name: 'web-snapshots', state: 'ok', exit: 0 }, { name: 'night-check', state: 'failed', exit: 1 }],
+	nodes: [
+		{ name: 'node-a', state: 'on', on_demand: false, generated: minutesAgo(2), alerts: 0, failed: 0, services: [{ name: 'sjel-web', state: 'active' }] },
+		{ name: 'pc', state: 'off', on_demand: true, generated: null, alerts: 0, failed: 0, services: [] }
+	]
+};
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

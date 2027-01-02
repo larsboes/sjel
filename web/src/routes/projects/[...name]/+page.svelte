@@ -6,6 +6,7 @@
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import Updates from '#lib/ui/Updates.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
+	import Activity from '../Activity.svelte';
 	import Findings from '../Findings.svelte';
 	import Overview from '../Overview.svelte';
 	import PlanRow from '../PlanRow.svelte';
@@ -32,6 +33,7 @@
 
 {#if lead}<Lead href={lead.href} picture={lead.picture} above="Next in {lead.name}" title={lead.next} />{/if}
 <Overview tasks={tasks.length} overdue={tasks.filter(({ overdue }) => overdue).length} workshop={work} at="updates" />
+<Activity of={data.repos} live={data.live} />
 
 {#if projects.length}
 	<section class="block">

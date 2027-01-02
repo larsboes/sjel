@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { clientOf } from '#lib/explore/folders.js';
+import { activityOf } from '#lib/server/activity/activity.js';
 import { getApp } from '#lib/server/app.js';
 import { recordContext } from '#lib/server/explore/neighbors.js';
 import { goalMarks } from '#lib/server/life/views.js';
@@ -14,7 +15,10 @@ import type { PageServerLoad } from './$types.js';
 export const load: PageServerLoad = ({ params }) => {
 	const { db, snapshots } = getApp();
 	const all = loadAll(snapshots, recordTasks(db));
-	const found = project(all, params.name);
+	const activity = activityOf(snapshots);
+	const repos = activity.of([params.name]);
+	/** A repository without a package is only in the activity. */
+	const found = project(all, params.name) ?? (repos.length ? { name: params.name, findings: null, technologies: [], packages: [], updates: null } : null);
 	if (!found) error(404, `The data has no project "${params.name}".`);
 	const repositories = repositoriesIn(all, snapshots);
 	const joined = match(projectsOf(db, all.notes?.notes ?? []), repositories);
@@ -31,6 +35,8 @@ export const load: PageServerLoad = ({ params }) => {
 		plan: outer && !projects.includes(outer) ? { name: outer.name, href: outer.href } : null,
 		client: clientOf(params.name, repositories.groups),
 		age: all.freshness('stack'),
+		repos,
+		live: activity.live,
 		ontology: recordContext(db, snapshots, `project:${params.name}`)
 	};
 };

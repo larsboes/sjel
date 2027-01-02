@@ -1,5 +1,6 @@
 import { complete, problems } from '#lib/atlas/model.js';
 import type { Atlas } from '#lib/atlas/types.js';
+import { activity } from '../activity/schema.js';
 import { combine, read } from '../atlas/parse.js';
 import { finance } from './finance.js';
 import { machine, storage } from './mac.js';
@@ -206,7 +207,7 @@ const films = object({
 	})), [])
 });
 
-export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage };
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

@@ -231,6 +231,28 @@ test('the pages say that data is missing, and then show it', async () => {
 	expect((await get('/tools/technology/Unknown', { headers: ME })).status).toBe(404);
 });
 
+test('Projects shows what happens now, and a session title only on the page of its repository', async () => {
+	const page = async (path: string) => (await get(path, { headers: ME })).text();
+	expect(await page('/projects')).toContain('No live activity yet.');
+	const commit = { id: 'aaaaaaa', subject: 'Hang the invented door', at: Date.now() };
+	const activity = {
+		schema_version: 1, generated: new Date().toISOString(), problems: [], jobs: [], nodes: [],
+		repos: [{ path: 'own/shed', branch: 'main', commit, changed: 0, ahead: 0, agents: [{ agent: 'claude', title: 'An invented title', turn: 'agent', live: true, at: Date.now() }], checks: { state: 'failed', commit: 'aaaaaaa', at: Date.now(), url: null }, release: null }]
+	};
+	expect((await send('PUT', '/api/snapshots/activity', activity)).status).toBe(200);
+	const list = await page('/projects');
+	for (const text of ['id="now"', 'Claude is working', 'checks failed', 'href="/projects/own/shed"']) expect(list).toContain(text);
+	expect(list).not.toContain('An invented title');
+	expect(list).not.toContain('No live activity yet.');
+	const shed = await page('/projects/own/shed');
+	for (const text of ['An invented title', 'Hang the invented door', 'Checks failed']) expect(shed).toContain(text);
+	expect((await send('PUT', '/api/snapshots/activity', { ...activity, generated: new Date(Date.now() - 3600_000).toISOString() })).status).toBe(200);
+	const old = await page('/projects');
+	expect(old).toContain('Live activity from the Mac: 1 hour ago.');
+	expect(old).not.toContain('id="now"');
+	expect((await get('/projects/own/nothing', { headers: ME })).status).toBe(404);
+});
+
 test('a journey search reaches the search service only with its header and a small body', async () => {
 	const wanted = { from: 'Köln Hbf', to: 'München Hbf', arrive_by: '2027-01-12T15:00' };
 	const page = async () => (await get('/journeys', { headers: ME })).text();

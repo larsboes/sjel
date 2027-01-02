@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { blocksOf, inApp } from '#lib/note/note.js';
+import { activityOf } from '#lib/server/activity/activity.js';
 import { getApp } from '#lib/server/app.js';
 import { goalsOf } from '#lib/server/life/views.js';
 import { notePlan } from '#lib/server/overview/notes.js';
@@ -31,6 +32,8 @@ export const load: PageServerLoad = ({ params }) => {
 	const repositories = repositoriesIn(all, snapshots);
 	const joined = match(projects, repositories);
 	const part = joined.partOf(found);
+	const activity = activityOf(snapshots);
+	const own = joined.repositoriesOf(found);
 	return {
 		plan: hasNote ? plan : { ...plan, blocks: blocksOf(body, inApp) },
 		text: note && !note.vault ? { note: note.id, was: note.body, waiting } : null,
@@ -42,9 +45,11 @@ export const load: PageServerLoad = ({ params }) => {
 		due: found.due,
 		goal: goal ? { name: goal.name, href: `/life/goals/${goal.id}` } : null,
 		client: joined.clientOfProject(found),
-		work: workshop(all, snapshots, joined.repositoriesOf(found)),
+		work: workshop(all, snapshots, own),
+		repos: activity.of(own),
+		live: activity.live,
 		/** The repository that this project shares with others. Its own page has the findings and tools. */
-		part: part && workshop(all, snapshots, [part])!.repositories[0]!,
+		part: part && { ...workshop(all, snapshots, [part])!.repositories[0]!, live: activity.glance([part]) },
 		edit: stored ? projectForm(db, stored, repositories.names) : null,
 		form: taskForm(db, projects.filter(({ closed }) => !closed)),
 		age: hasNote || all.freshness('notes').state !== 'ok' ? all.freshness('notes') : null

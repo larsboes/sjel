@@ -4,6 +4,7 @@ import type { OpenTask } from './tasks.js';
 import type { Loaded, SnapshotStore } from './snapshots.js';
 import { formatAge, formatTime, parseTime } from '#lib/overview-time.js';
 import { versionGroups } from '#lib/package-versions.js';
+import { LIVE_FOR } from '#lib/projects/live.js';
 import { projectList, type Project } from '#lib/projects.js';
 import { technologyList, type Technology } from '#lib/technologies.js';
 import { count, matcher, options } from '#lib/ui/filter.js';
@@ -26,7 +27,8 @@ const MAX_AGE: Record<Measured, number> = {
 	stars: 7 * 24 * HOUR,
 	finance: 24 * HOUR,
 	machine: 3 * HOUR,
-	storage: 48 * HOUR
+	storage: 48 * HOUR,
+	activity: LIVE_FOR
 };
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
@@ -38,7 +40,8 @@ const LABELS: Record<Measured, string> = {
 	stars: 'Repositories and packages',
 	finance: 'Finance ledger',
 	machine: 'Mac services & packages',
-	storage: 'Mac storage'
+	storage: 'Mac storage',
+	activity: 'Live activity'
 };
 export const isMeasured = (name: string): name is Measured => Object.hasOwn(MAX_AGE, name);
 /** The scopes that a full scan covers. A scan of one repository does not renew their times. */
@@ -77,8 +80,8 @@ export function freshness(
 }
 
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
-/** The journal is private and has its own page, so no list of the other pages gets it. */
-export type Shared = Exclude<Measured, 'journal'>;
+/** The journal is private and has its own page, so no list of the other pages gets it. `activityOf` reads the activity. */
+export type Shared = Exclude<Measured, 'journal' | 'activity'>;
 const ALL_SHARED: Shared[] = ['decisions', 'stack', 'stars', 'tasks', 'notes', 'nightly', 'finance', 'machine', 'storage'];
 
 export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = [], only: readonly Shared[] = ALL_SHARED) {
@@ -248,10 +251,11 @@ export function projectRows({ decisions, stack, stars }: All): Project[] {
 
 	return [...found.values()];
 }
+export const repositoryPage = (name: string) => `/projects/${name.split('/').map(encodeURIComponent).join('/')}`;
 /** The page of each place that a list names. A place that is no project, such as Homebrew, has none. */
 export const placePages = (all: All): Record<string, string> => ({
 	...Object.fromEntries(
-		projectRows(all).map(({ name }) => [name, `/projects/${name.split('/').map(encodeURIComponent).join('/')}`])
+		projectRows(all).map(({ name }) => [name, repositoryPage(name)])
 	),
 	[THIS_MAC]: `/map?at=${encodeURIComponent(`mac:${THIS_MAC}`)}`
 });

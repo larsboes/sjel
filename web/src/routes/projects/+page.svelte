@@ -7,7 +7,12 @@
 	import Undo from '#lib/records/Undo.svelte';
 	import { clientPage } from '#lib/explore/folders.js';
 	import { projectList } from '#lib/projects.js';
+	import { clock } from '#lib/projects/clock.js';
+	import { factsOf } from '#lib/projects/live.js';
+	import Facts from './Facts.svelte';
+	import LiveAge from './LiveAge.svelte';
 	import Mark from './Mark.svelte';
+	import Now from './Now.svelte';
 	import PlanRow from './PlanRow.svelte';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import DataAge from '#lib/ui/DataAge.svelte';
@@ -67,6 +72,8 @@
 </div>
 
 {#if data.notes.state !== 'ok'}<DataAge of={data.notes} />{/if}
+<LiveAge of={data.live} />
+<Now of={data.now} />
 
 {#if lead}
 	<div data-full><Lead href={lead.href} picture={data.pictures[lead.href] ?? ''} above="Next in {lead.name}" title={lead.next} /></div>
@@ -81,13 +88,13 @@
 	<div class="plans" data-full>
 		{#each plans as group (group.name)}
 			<ul class="rows" role="list">
-				{#if group.main}<PlanRow of={group.main} main picture={data.pictures[group.main.href]} led={group.main === lead} />{:else}<li class="head"><Mark name={group.name} picture="" /><h2>{group.name}</h2></li>{/if}
-				{#each group.active.slice(0, cut(group.active)) as row (row.href)}<PlanRow of={row} picture={data.pictures[row.href]} led={row === lead} />{/each}
+				{#if group.main}<PlanRow of={group.main} main picture={data.pictures[group.main.href]} live={data.glances[group.main.href]} led={group.main === lead} />{:else}<li class="head"><Mark name={group.name} picture="" /><h2>{group.name}</h2></li>{/if}
+				{#each group.active.slice(0, cut(group.active)) as row (row.href)}<PlanRow of={row} picture={data.pictures[row.href]} live={data.glances[row.href]} led={row === lead} />{/each}
 				{#if group.active.length > cut(group.active)}
 					<li>
 						<details>
 							<summary class="muted">{group.active.length - cut(group.active)} more</summary>
-							<ul class="rows later" role="list">{#each group.active.slice(cut(group.active)) as row (row.href)}<PlanRow of={row} picture={data.pictures[row.href]} />{/each}</ul>
+							<ul class="rows later" role="list">{#each group.active.slice(cut(group.active)) as row (row.href)}<PlanRow of={row} picture={data.pictures[row.href]} live={data.glances[row.href]} />{/each}</ul>
 						</details>
 					</li>
 				{/if}
@@ -95,7 +102,7 @@
 					<li>
 						<details>
 							<summary class="muted">Later <span class="number">{group.later.length}</span></summary>
-							<ul class="rows later" role="list">{#each group.later as row (row.href)}<PlanRow of={row} />{/each}</ul>
+							<ul class="rows later" role="list">{#each group.later as row (row.href)}<PlanRow of={row} live={data.glances[row.href]} />{/each}</ul>
 						</details>
 					</li>
 				{/if}
@@ -137,6 +144,7 @@
 				<h2>{group.name || 'Other'} <span class="count">{group.projects.length}</span></h2>
 				<ul class="rows columns" role="list">
 					{#each group.projects as project (project.name)}
+						{const live = $derived(data.glances[`/projects/${project.name}`])}
 						<li class="row opens">
 							<a class="name" href="/projects/{project.name}"
 								>{group.name ? project.name.slice(group.name.length + 1) : project.name}</a
@@ -149,6 +157,7 @@
 								{/if}
 								{#if project.packages}<span>{counted(project.packages, 'package')}</span>{/if}
 							</span>
+							{#if live}<Facts of={factsOf(live, clock.now)} />{/if}
 						</li>
 					{/each}
 				</ul>
