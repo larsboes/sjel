@@ -41,6 +41,21 @@ class Statements(unittest.TestCase):
             statements.document([self.row[0], "Tagesgeld", *self.row[2:]])
         )
 
+    def test_collect_keeps_older_year_files_and_files_new_copies_by_institution(self):
+        old = self.root / "2029/Statements/Scalable/2029-12-31 Statement.pdf"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b"first")
+        for content in [b"first", b"second"]:
+            statements.file_pdf(
+                self.ledger, content, self.today, "Scalable", "Statement"
+            )
+        new = self.root / "Statements/Scalable/2030-03-05 Scalable Statement.pdf"
+        self.assertCountEqual(statements.originals(self.ledger), [old, new])
+        self.assertEqual(new.read_bytes(), b"second")
+        self.assertEqual(old.read_bytes(), b"first")
+        summary = statements.statement_summary(self.ledger)
+        self.assertEqual((summary["count"], summary["latest"]), (2, "2030-03-05"))
+
     def test_duplicates_and_corrected_statements(self):
         for content in [b"first", b"first", b"correction", b"correction"]:
             statements.file_pdf(

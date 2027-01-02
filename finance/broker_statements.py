@@ -16,7 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from inbox import _content, _filed_already
-from ledger_store import default_ledger_dir, records_dir
+from ledger_store import default_ledger_dir, records_dir, statement_dir, statement_dirs
 from price_history import archive
 
 SETTING = Path.home() / ".config/sjel/finance-statements"
@@ -64,7 +64,8 @@ def state_path(ledger):
 
 
 def originals(ledger):
-    return records_dir(ledger).glob("[0-9][0-9][0-9][0-9]/Statements/Scalable/*.pdf")
+    for folder in statement_dirs(records_dir(ledger), "Scalable"):
+        yield from folder.glob("*.pdf")
 
 
 def statement_summary(ledger):
@@ -177,13 +178,10 @@ def issue_date(text, recipient, delivered, issuer, title):
 
 def file_pdf(ledger, content, issued, issuer, title):
     root = records_dir(ledger)
-    folder = root / str(issued.year) / "Statements/Scalable"
+    folder = statement_dir(root, "Scalable")
     if not folder.resolve().is_relative_to(root.resolve()):
         raise ValueError("Check statement destination.")
-    if any(
-        _filed_already(existing, content)
-        for existing in root.glob("[0-9][0-9][0-9][0-9]/Statements/Scalable")
-    ):
+    if _filed_already(root, "Scalable", content):
         return
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     name = f"{issued} {issuer} {title}"

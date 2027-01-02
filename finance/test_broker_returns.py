@@ -442,6 +442,9 @@ class BrokerReturns(unittest.TestCase):
                 daily(self.ledger, datetime(2030, 1, 3, tzinfo=BERLIN))["state"],
                 "saved",
             )
+            self.assertTrue(
+                (self.root / "Statements/Scalable/2030-01-03T130000").is_dir()
+            )
             self.assertEqual(
                 daily(self.ledger, datetime(2030, 1, 4, tzinfo=BERLIN))["state"],
                 "check",

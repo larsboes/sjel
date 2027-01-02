@@ -114,7 +114,7 @@ class InboxCase(TemporaryLedger):
     def filed(self):
         return sorted(
             p.relative_to(self.finance).as_posix()
-            for p in self.finance.glob("*/Statements/*/*")
+            for p in self.finance.glob("**/Statements/*/*")
         )
 
     def add(self, day, text, amount, account=BANK, key="old", category="expenses:x"):
@@ -141,11 +141,11 @@ class Bookings(InboxCase):
                 "new_count": 2,
                 "known_count": 0,
                 "uncategorized_count": 2,
-                "file_to": "Documents/Finance/2026/Statements/ING/2026-11 ING transactions.csv",
+                "file_to": "Documents/Finance/Statements/ING/2026-11 ING transactions.csv",
             },
         )  # fmt: skip
         self.assertEqual(sum(r.amount for r in self.rows()), D("40"))
-        self.assertEqual(self.filed(), ["2026/Statements/ING/2026-11 ING transactions.csv"])  # fmt: skip
+        self.assertEqual(self.filed(), ["Statements/ING/2026-11 ING transactions.csv"])  # fmt: skip
         self.assertTrue(Path(path).exists())
         change_id = self.report["change_id"]
         (found,) = self.run_inbox(path)
@@ -162,7 +162,7 @@ class Bookings(InboxCase):
         self.assertEqual(found[0]["known_count"], 1)
         self.assertEqual(len(self.rows()), 3)
         self.assertEqual(len(changes.history()), 1)
-        self.assertIn("2026/Statements/ING/2026-11 to 2026-12 ING transactions.csv", self.filed())  # fmt: skip
+        self.assertIn("Statements/ING/2026-11 to 2026-12 ING transactions.csv", self.filed())  # fmt: skip
 
     def test_rules_file_sets_categories(self):
         (self.ledger / "rules.toml").write_text(
@@ -315,8 +315,8 @@ class Amex(InboxCase):
         self.assertEqual(
             self.filed(),
             [
-                "2026/Statements/Amex/2026-09 to 2026-10 Amex Platinum statement.pdf",
-                "2026/Statements/Amex/2026-09 to 2026-10 Amex Platinum transactions.csv",
+                "Statements/Amex/2026-09 to 2026-10 Amex Platinum statement.pdf",
+                "Statements/Amex/2026-09 to 2026-10 Amex Platinum transactions.csv",
             ],
         )
 
@@ -384,8 +384,8 @@ class Documents(InboxCase):
         self.assertEqual(
             self.filed(),
             [
-                "2025/Statements/ING/2025 ING tax certificate.pdf",
-                "2025/Statements/Scalable/2025 Scalable depot statement.pdf",
+                "Statements/ING/2025 ING tax certificate.pdf",
+                "Statements/Scalable/2025 Scalable depot statement.pdf",
             ],
         )
         self.assertEqual(self.rows(), [])
@@ -402,13 +402,25 @@ class Documents(InboxCase):
         self.assertEqual(self.states(*files), ["unknown"] * len(texts))
         self.assertIsNone(self.report["change_id"])
 
+    def test_legacy_copy_in_another_year_is_reused_without_moving_it(self):
+        source = self.put("x.pdf", TAX)
+        old = self.finance / "2026/Statements/ING/2025 ING tax certificate.pdf"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(Path(source).read_bytes())
+        (found,) = self.run_inbox(source)
+        self.assertEqual(found["state"], "known")
+        self.assertEqual(
+            found["file_to"], f"Documents/Finance/{old.relative_to(self.finance)}"
+        )
+        self.assertEqual(self.filed(), [old.relative_to(self.finance).as_posix()])
+
     def test_collisions_and_repeats(self):
         first = self.put("x.pdf", TAX)
         self.assertEqual(self.states(first, self.put("twin.pdf", TAX)), ["filed", "known"])  # fmt: skip
         self.assertEqual(self.states(first), ["known"])
         (found,) = self.run_inbox(self.put("y.pdf", TAX + "Seite 2\n"))
         self.assertTrue(found["file_to"].endswith("2025 ING tax certificate 2.pdf"))
-        folder = self.finance / "2025/Statements/ING"
+        folder = self.finance / "Statements/ING"
         self.assertEqual((folder / "2025 ING tax certificate.pdf").read_bytes(), Path(first).read_bytes())  # fmt: skip
 
     def test_scalable_and_other_csv_are_not_imported(self):

@@ -186,7 +186,9 @@ Sjel picks a card only on evidence, and asks when the evidence is missing or dis
 
 ### Copies and undo
 
-Copies go to `~/Documents/Finance/<year>/Statements/<Institution>/`, for example `2026-11 ING transactions.csv`. The year is the last year of the period. A file with the same content is not copied again. Different content under the same name gets a number.
+Copies go to `~/Documents/Finance/Statements/<Institution>/`. The filename includes the period, for example `2026-11 ING transactions.csv`.
+Sjel checks both the institution folder and the previous year folders for identical content. It keeps older copies in place.
+Different content under the same name gets a number.
 
 One run is one change in [`changes.py`](changes.py). Files import in date order, and each is checked against the ledger plus the files before it. `finance edit undo` puts the ledger back and removes the copies.
 
@@ -232,7 +234,9 @@ Setup:
 ./finance/finance scalable-fetch
 ```
 
-Each run writes a new folder to `~/Documents/Finance/<year>/Statements/Scalable/`. It holds `holdings.json` and one folder each for the `broker` and `overnight` accounts, with the balance and all transaction pages. The command adds up each history and compares it with the balance. When they match, it prints the `ledger-import` preview command for that account. The output shows counts and totals only. The command calls read commands only. It exits 1 and keeps the files when a check fails.
+Each run writes a timestamped folder to `~/Documents/Finance/Statements/Scalable/`. Reports also read snapshots from older year folders.
+Each snapshot contains `holdings.json` and a folder for each account, `broker` and `overnight`.
+The account folders contain the balance and all transaction pages. The command adds up each history and compares it with the balance. When they match, it prints the `ledger-import` preview command for that account. The output shows counts and totals only. The command calls read commands only. It exits 1 and keeps the files when a check fails.
 
 - A session ends after 24 hours without a request, and after seven days at most ([limits](https://github.com/ScalableCapital/scalable-cli/blob/main/public-docs/automation.md)). Then repeat step 3.
 - `sc login` gives a session that can trade. The investing skill requires a preview and a separate yes for each order. This is an instruction to the agent, not a technical lock.
@@ -290,7 +294,7 @@ It uses the download controls for recognized account, tax, interest and securiti
 It skips overnight savings and individual trade confirmations. It stops after one successful check per Berlin day.
 A missing Safari connection can retry next hour. A stale broker quote does not block the mailbox.
 
-The job keeps the download and files a copy by issue date in the Finance year’s `Statements/Scalable` folder.
+The job keeps the download and files a copy in `Finance/Statements/Scalable`. Each filename starts with the issue date.
 It checks the issuer, recipient, type and date. Identical PDFs share one archive copy. Corrections get separate files.
 If a download is uncertain, check the mailbox and Downloads before running `./finance/finance broker-daily --retry-statements`.
 That command can repeat a download. It leaves valuations and the ledger alone.

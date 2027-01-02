@@ -17,7 +17,7 @@ from broker_returns import (
 )
 from broker_statements import configure, sync_statements
 from holdings import read_holdings
-from ledger_store import records_dir
+from ledger_store import records_dir, statement_dir
 from networth import latest_snapshot, snapshots
 from price_history import (
     BAD_DATA,
@@ -136,7 +136,7 @@ def capture(ledger, now, runner):
 
     # Validate outside the list of usable snapshots, in the private data: the folder of the statements syncs.
     # Retain rejected exports for inspection.
-    root = records_dir(ledger) / str(today.year) / "Statements" / "Scalable"
+    root = statement_dir(records_dir(ledger), "Scalable")
     pending = archive(ledger) / "Rejected"
     rejected = max(
         (

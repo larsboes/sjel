@@ -18,7 +18,7 @@ from pathlib import Path
 
 from finance_io import quantize_money
 from holdings import load_holdings_file
-from ledger_store import default_ledger_dir, records_dir
+from ledger_store import default_ledger_dir, records_dir, statement_dir
 from scalable import payload, snapshot_rows
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -94,8 +94,8 @@ def check_account(folder, balance):
     }
 
 
-def default_out(now):
-    return records_dir(default_ledger_dir()) / str(now.year) / "Statements" / "Scalable"
+def default_out():
+    return statement_dir(records_dir(default_ledger_dir()), "Scalable")
 
 
 def fetch(out, now, runner=subprocess.run):
@@ -177,7 +177,7 @@ def import_command(report, name):
 
 def cmd_scalable_fetch(args):
     now = datetime.now().astimezone()
-    report = fetch(args.out or default_out(now), now)
+    report = fetch(args.out or default_out(), now)
     if args.json:
         print(json.dumps(report, indent=2))
         return 1 if report["warnings"] else 0

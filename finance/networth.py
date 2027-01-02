@@ -14,7 +14,7 @@ from accounts_file import KINDS
 from accounts_file import text as _text
 from finance_io import eur_amount, quantize_money
 from holdings import read_holdings
-from ledger_store import load_vault_ledger, records_dir
+from ledger_store import load_vault_ledger, records_dir, statement_dirs
 from overview import STALE_DAYS, Paint, table, use_color
 from sale_plan import _fields, _number
 
@@ -51,11 +51,12 @@ def _signed(value, label):
 def snapshots(ledger_dir):
     """Return the date and folder of each scalable-fetch snapshot, oldest first."""
     found = []
-    for path in records_dir(ledger_dir).glob("[0-9]*/Statements/Scalable/*"):
-        try:
-            found.append((datetime.strptime(path.name, SNAPSHOT_NAME), path))
-        except ValueError:
-            continue
+    for folder in statement_dirs(records_dir(ledger_dir), "Scalable"):
+        for path in folder.glob("*"):
+            try:
+                found.append((datetime.strptime(path.name, SNAPSHOT_NAME), path))
+            except ValueError:
+                continue
     return [(taken.date(), path) for taken, path in sorted(found)]
 
 

@@ -74,6 +74,18 @@ def records_dir(ledger_dir: Path) -> Path:
     return Path.home() / "Documents/Finance"
 
 
+def statement_dir(finance: Path, institution: str) -> Path:
+    """New copies use the institution folder. The filename carries the period."""
+    return finance / "Statements" / institution
+
+
+def statement_dirs(finance: Path, institution: str):
+    """Look in the current folder first, then in earlier year folders."""
+    yield statement_dir(finance, institution)
+    for year in sorted(finance.glob("[0-9][0-9][0-9][0-9]")):
+        yield statement_dir(year, institution)
+
+
 def note_path(ledger_dir: Path) -> Path:
     """The note with the statement dashboard."""
     main = _is_default(ledger_dir)

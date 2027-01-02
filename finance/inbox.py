@@ -22,7 +22,13 @@ import trade_republic_pdf
 from finance_io import _read_csv_text
 from importers import SOURCE_DEFAULT_ACCOUNTS, detect_bank_source, parse_bank_export
 from ledger_import import balance_order, check_import, require_eur_rows
-from ledger_store import apply_ledger_import, load_vault_ledger, records_dir
+from ledger_store import (
+    apply_ledger_import,
+    load_vault_ledger,
+    records_dir,
+    statement_dir,
+    statement_dirs,
+)
 from rules import RulesConfig, load_rules_config
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -577,18 +583,19 @@ def _month_name(item):
     return " to ".join(dict.fromkeys((f"{start:%Y-%m}", f"{end:%Y-%m}")))
 
 
-def _filed_already(folder, content):
-    """Return the file in the folder that has this content."""
-    if not folder.is_dir():
-        return None
-    for path in sorted(folder.iterdir()):
-        if (
-            path.is_file()
-            and not path.is_symlink()
-            and path.stat().st_size == len(content)
-            and path.read_bytes() == content
-        ):
-            return path
+def _filed_already(finance, institution, content):
+    """Return the first matching statement across both layouts."""
+    for folder in statement_dirs(finance, institution):
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            if (
+                path.is_file()
+                and not path.is_symlink()
+                and path.stat().st_size == len(content)
+                and path.read_bytes() == content
+            ):
+                return path
     return None
 
 
@@ -597,8 +604,8 @@ def choose_copy(item, finance, planned):
     title = item.title
     if item.account == AMEX_PLATINUM:
         title = title.replace("Amex", IMPORT_ACCOUNTS[AMEX_PLATINUM], 1)
-    folder = finance / f"{item.period[1].year:04d}" / "Statements" / item.institution
-    target = _filed_already(folder, item.content) or next(
+    folder = statement_dir(finance, item.institution)
+    target = _filed_already(finance, item.institution, item.content) or next(
         (p for p, c in planned.items() if p.parent == folder and c == item.content),
         None,
     )
