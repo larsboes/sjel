@@ -65,7 +65,11 @@ def private_values():
     homelab = apps.get("homelab", {})
     add("apps.json", [s for s in strings(homelab) if re.search(r"[./-]", s)])
     drive = json.loads(text("drive-publish.json") or "{}")
-    add("drive-publish.json", strings(list(drive.values())))
+    # `link_folders` names folders that the docs here name too. The home folder is a value of its own.
+    add(
+        "drive-publish.json",
+        strings([v for k, v in drive.items() if k != "link_folders"]),
+    )
     mail = strings(json.loads(text("mail-triage.json") or "{}"))
     add("mail-triage.json", [s for s in mail if SENDER.fullmatch(s)])
     return values

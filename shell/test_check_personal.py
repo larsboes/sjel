@@ -42,6 +42,13 @@ class CheckPersonalTest(unittest.TestCase):
         self.assertIn("a.md:2: gitconfig", result.stdout)
         self.assertNotIn("someone", result.stdout)
 
+        drive = {"folder_id": "invented-drive-id", "link_folders": ["~/plans/trips"]}
+        (settings / "drive-publish.json").write_text(json.dumps(drive))
+        (public / "a.md").write_text("Notes are in ~/plans/trips.")
+        self.assertEqual(check().returncode, 0)
+        (public / "a.md").write_text("invented-drive-id")
+        self.assertIn("a.md:1: drive-publish.json", check().stdout)
+
     def repository(self):
         """A clone with the hooks, and a remote that has its first commit. Returns a function that runs Git there."""
         home = self.root / "home"
