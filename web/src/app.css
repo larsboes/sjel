@@ -321,14 +321,14 @@ h1 + nav {
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 
-/* A part that folds. A small arrow replaces the marker of the browser, and a summary with its own picture keeps that. */
+/* A part that folds. A small arrow replaces the marker of the browser. A summary with its own picture shows that instead, unless it has `.arrow`. */
 summary {
 	list-style: none;
 }
 summary::-webkit-details-marker {
 	display: none;
 }
-summary:not(:has(svg))::before {
+summary:is(.arrow, :not(:has(svg)))::before {
 	content: '';
 	display: inline-block;
 	width: 0.4375rem;

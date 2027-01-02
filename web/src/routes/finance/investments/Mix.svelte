@@ -181,9 +181,9 @@
 		align-items: end;
 		gap: 0.75rem 1rem;
 	}
-	/* Two lists share a line on most phones, and the slider gets its own. */
+	/* On a phone each list has its own line, so that the name of a theme fits. */
 	.controls > .field {
-		flex: 1 1 min(9rem, 100%);
+		flex: 1 1 min(11rem, 100%);
 		max-width: 20rem;
 	}
 	.controls > .wide {

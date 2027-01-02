@@ -91,7 +91,7 @@
 				{const basePct = $derived((baseVal / maxExposure) * 100)}
 				{const levPct = $derived((h.leveragedExtra / maxExposure) * 100)}
 				<details class="holding" id={holdingId(h.name)} name="holding">
-					<summary>
+					<summary class="arrow">
 						<span class="name">{h.name}</span>
 						<strong class="number">{formatEur(h.exposureEur ?? h.valueEur)}</strong>
 						<span class="line">
@@ -212,12 +212,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.0625rem 1rem;
+		gap: 0.0625rem 0.5rem;
 		padding-block: 0.625rem;
 		cursor: pointer;
 	}
 	summary::before {
-		display: none;
+		margin-right: 0;
 	}
 	.line, .tags {
 		display: flex;
@@ -226,7 +226,7 @@
 		gap: 0.25rem;
 	}
 	.name {
-		flex: 1 1 8rem;
+		flex: 1 1 4.5rem;
 		min-width: 0;
 	}
 	.line, .bar {

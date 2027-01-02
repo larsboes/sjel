@@ -23,7 +23,7 @@
 		{#each rows as row (row.name)}
 			<li>
 				<details name="depends">
-					<summary>
+					<summary class="arrow">
 						<span class="label">{row.name}</span>
 						<span class="number">{formatPct(row.exposure_pct)}</span>
 						<Bar parts={[{ share: ((toNumber(row.exposure_pct) ?? 0) / most) * 100 }]} />
@@ -62,7 +62,7 @@
 		</div>
 	{/if}
 	{#if silent.length}
-		<p class="small muted">No {new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(silent)} yet. They come from the facts about your securities on the Mac.</p>
+		<p class="small muted">No {new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(silent)} yet. They come from the facts about your securities. You accept these on the Mac, in Finance under Overview.</p>
 	{/if}
 </section>
 
@@ -79,19 +79,20 @@
 	ul {
 		margin-top: 0.25rem;
 	}
-	/* The whole row opens, so a finger needs no arrow. */
+	/* The whole row opens. With large text the percentage goes below the name. */
 	li summary {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 0.1875rem 0.75rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.1875rem 0.5rem;
 		padding-block: 0.375rem;
 		cursor: pointer;
 	}
 	li summary::before {
-		display: none;
+		margin-right: 0;
 	}
 	li summary > :global(svg) {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 	}
 	.behind {
 		margin: 0 0 0.5rem;
@@ -106,7 +107,9 @@
 		min-height: var(--target);
 	}
 	.label {
-		overflow-wrap: anywhere;
+		flex: 1 1 4.5rem;
+		min-width: 0;
+		overflow-wrap: break-word;
 	}
 	.label::first-letter {
 		text-transform: uppercase;
