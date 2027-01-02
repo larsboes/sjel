@@ -141,7 +141,7 @@
 	</div>
 
 	{#if data.bridges.length}
-		<section class="panel opps">
+		<section class="panel missing">
 			<h2>Meet only through another kind</h2>
 			<p class="muted small">These kinds have no link of their own. Both have links to the one in the middle.</p>
 			<ul role="list">
@@ -347,7 +347,7 @@
 		gap: 0.65rem;
 	}
 	.rels li,
-	.opps li {
+	.missing li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -356,7 +356,7 @@
 		padding-block: 0.375rem;
 		border-top: 1px solid var(--line);
 	}
-	.opps {
+	.missing {
 		display: grid;
 		gap: 0.5rem;
 	}
