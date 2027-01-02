@@ -1356,8 +1356,32 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText(/tolerable_loss_eur = 9000/).waitFor();
 			await tab.reload();
 			await tab.getByText(/"bonds" = 30/).waitFor();
+			// A new tab stands for a tab that was closed: it has the storage of the device, not that of the other tab.
+			const plan = tab.url();
+			const reopened = async (button) => {
+				const other = await tab.context().newPage();
+				await other.goto(plan);
+				await other.getByRole('button', { name: button }).waitFor();
+				return other;
+			};
+			const onDevice = () => tab.evaluate(() => localStorage.getItem('investment-plan') !== null);
+			is('the device has no draft without the choice', await onDevice(), false);
+			await (await reopened('Decide it now')).close();
+			const keep = tab.getByRole('checkbox', { name: /Keep the draft on this device/ });
+			await keep.check();
+			await tab.getByText('It is not sent to the server.').waitFor();
+			const other = await reopened('Show my plan');
+			await other.getByRole('button', { name: 'Show my plan' }).tap();
+			await other.getByText(/"bonds" = 30/).waitFor();
+			is('the choice stays', await other.getByRole('checkbox', { name: /Keep the draft/ }).isChecked(), true);
+			await other.close();
+			await keep.uncheck();
+			await tab.getByText('Now it goes when you close the tab.').waitFor();
+			is('the device forgets it with the choice', await onDevice(), false);
+			await keep.check();
 			await tab.getByRole('button', { name: 'Discard' }).tap();
 			await tab.getByRole('button', { name: 'Decide it now' }).waitFor();
+			is('Discard deletes both copies', await onDevice(), false);
 		},
 		async 'follow a package from Security'(tab) {
 			await tab.goto(`${origin}/security`);

@@ -89,6 +89,7 @@ Lay out a form there in columns, not in grids inside grids. WebKit needed second
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
 An unfinished plan shows one next step in **This month's money**, what waits for it, and all steps in a list ([path.ts](src/routes/finance/investments/path.ts)).
 Four questions write a draft of `policy.toml`. **Later** closes a question and keeps the answers in the browser tab.
+**Keep the draft on this device** is off at first. It keeps the draft after the tab closes, in the storage of this browser or app. The server never gets it, so another device does not show it. **Discard** deletes both copies.
 Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules. **Your plan** then shows the policy and marks each modelled fall over the accepted loss.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 

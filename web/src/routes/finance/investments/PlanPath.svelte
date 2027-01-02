@@ -6,7 +6,7 @@
 
 	let { finance, custodians }: { finance: FinanceSnapshot; custodians: string[] } = $props();
 
-	/** Questions with an answer in the draft of this tab. */
+	/** Questions with an answer in the draft. */
 	let answered = $state(0);
 	/** The open question, or 0 while the path itself shows. */
 	let asking = $state(0);
@@ -29,7 +29,7 @@
 		goals: 'Name one to three goals and when each needs the money.',
 		money: 'Your living costs, your reserve, what you invest each month and how you split it.',
 		where: 'Confirm who holds your investments, and choose the day to look at the plan again.',
-		save: 'Your answers are in this tab only. Put the finished file on the Mac.',
+		save: 'Your answers are not on the Mac yet. Put the finished file there.',
 		class: 'In Sjel on the Mac, open Finance → Investments → Target and actual and use “Give a Class…”.',
 		band: 'On the Mac, write it as band_pp into guide.toml, in percentage points. 5 means that 20% may become 15% or 25%.'
 	};

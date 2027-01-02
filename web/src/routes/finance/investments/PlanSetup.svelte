@@ -24,7 +24,7 @@
 		step: number;
 	} = $props();
 
-	/** Only for this tab, because the draft names goals and amounts. */
+	/** Only for this tab, because the draft names goals and amounts. **Keep** also writes it to this device. */
 	const STORE = 'investment-plan';
 	const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 	const tomorrow = later(1);
@@ -36,6 +36,7 @@
 	const held = (name: string) => mix.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())?.actual_pct;
 
 	let draft = $state<Draft>(blank());
+	let keep = $state(false);
 	let copied = $state('');
 	let heading = $state<HTMLElement>();
 
@@ -46,21 +47,35 @@
 
 	onMount(() => {
 		try {
-			const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null') as { draft: Draft; step: number; answered?: number } | null;
+			const kept = localStorage.getItem(STORE);
+			keep = kept !== null;
+			const here = sessionStorage.getItem(STORE);
+			const saved = JSON.parse(here ?? kept ?? 'null') as { draft: Draft; step: number; answered?: number } | null;
 			if (saved) {
 				({ draft, step } = saved);
 				answered = saved.answered ?? Math.max(0, step - 1);
 				recount();
 				// The finished file needs every answer, and a date can be over by now.
 				if (step > QUESTIONS.length) step = Math.min(step, answered + 1);
+				// A new tab shows the path and its next step, not an open question.
+				if (!here) step = 0;
 			}
 		} catch {
-			sessionStorage.removeItem(STORE);
+			forget();
 		}
 	});
 	$effect(() => {
-		if (step || answered) sessionStorage.setItem(STORE, JSON.stringify({ draft, step, answered }));
+		if (!step && !answered) return;
+		const text = JSON.stringify({ draft, step, answered });
+		sessionStorage.setItem(STORE, text);
+		// Only the choice itself deletes the copy. Another tab without it must not.
+		if (keep) localStorage.setItem(STORE, text);
 	});
+	function forget() {
+		sessionStorage.removeItem(STORE);
+		localStorage.removeItem(STORE);
+		keep = false;
+	}
 
 	/** An earlier answer can be gone after Back. Then its question is the next one again. */
 	const recount = () => (answered = Math.min(answered, answeredIn(draft, tomorrow)));
@@ -82,7 +97,7 @@
 		void go(step + 1);
 	}
 	function discard() {
-		sessionStorage.removeItem(STORE);
+		forget();
 		draft = blank();
 		step = 0;
 		answered = 0;
@@ -113,6 +128,13 @@
 			oninput={(e) => set(Number.isNaN(e.currentTarget.valueAsNumber) ? null : e.currentTarget.valueAsNumber)}
 		/>
 	</div>
+{/snippet}
+
+{#snippet keeping()}
+	<label class="keep">
+		<input type="checkbox" name="keep" bind:checked={keep} onchange={() => keep || localStorage.removeItem(STORE)} />
+		<span>Keep the draft on this device<small class="muted small">{keep ? 'It also stays after you close the tab. It is not sent to the server.' : 'Now it goes when you close the tab.'}</small></span>
+	</label>
 {/snippet}
 
 {#if step && step <= QUESTIONS.length}
@@ -199,6 +221,7 @@
 				<input id="review" name="review" class="input" type="date" required min={tomorrow} bind:value={draft.review_by} />
 			</div>
 		{/if}
+		{@render keeping()}
 		<div class="actions">
 			<button type="submit" class="button primary">{step < QUESTIONS.length ? 'Next' : 'Show my plan'}</button>
 			{#if step > 1}<button type="button" class="button" onclick={() => go(step - 1)}>Back</button>{/if}
@@ -214,6 +237,7 @@
 			<li>Run <code>finance/finance policy-check</code>. This page shows the plan after the next upload.</li>
 		</ol>
 		<pre>{file}</pre>
+		{@render keeping()}
 		<div class="actions">
 			<a class="button primary" href="data:application/toml;charset=utf-8,{encodeURIComponent(file)}" download="policy.toml">Download</a>
 			<button type="button" class="button" onclick={copy}>Copy</button>
@@ -275,6 +299,22 @@
 	}
 	.part.one {
 		grid-template-columns: minmax(0, 1fr) var(--target);
+	}
+	.keep {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: var(--target);
+		cursor: pointer;
+	}
+	.keep input {
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
+		accent-color: var(--accent);
+	}
+	.keep small {
+		display: block;
 	}
 	.lines {
 		display: grid;
