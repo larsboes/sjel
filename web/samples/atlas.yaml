@@ -70,3 +70,25 @@ flows:
         text: The order is written down.
       - at: service:baking
         text: The oven bakes it at night.
+# The one picture at /atlas/overview. The lines between the boxes come from the relations above.
+overview:
+  columns:
+    - at: machine:mac
+      things:
+        - service:till
+        - store:orders
+        - store:recipes
+    - at: machine:pc
+      things:
+        - name: Night work
+          summary: What happens while the street sleeps.
+          of: [service:baking]
+  data:
+    - name: Orders
+      home: store:orders
+      page: /tasks
+      tables: [tasks]
+    - name: Old orders
+      home: store:orders
+      from: store:recipes
+      next: The cards from last year are not copied yet.

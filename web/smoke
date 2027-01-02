@@ -78,6 +78,10 @@ EXAMPLES = {
         "/atlas?off=machine:pc",
         "/atlas?story=order&step=2",
     ],
+    "/atlas/overview": [
+        "/atlas/overview?at=store:orders",
+        "/atlas/overview?at=group:night-work",
+    ],
     "/atlas/data": [
         "/atlas/data?at=trip_stops",
         "/atlas/data?kind=task",

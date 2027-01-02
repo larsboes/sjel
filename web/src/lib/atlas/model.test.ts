@@ -81,7 +81,7 @@ describe('read', () => {
 		expect(wrong('things: [{ id: thing:a }]')).toThrow('x.yaml: thing:a: an id is "<kind>:<name>"');
 		expect(wrong('things: [{ name: a }]')).toThrow('x.yaml: an entry without an id');
 		expect(wrong('things: { id: a }')).toThrow('must be a list');
-		expect(wrong('entities: []')).toThrow('use "things" and "flows"');
+		expect(wrong('entities: []')).toThrow('use "things", "flows" and "overview"');
 		expect(read('', 'empty.yaml')).toEqual({ entities: [], relations: [], flows: [] });
 	});
 });

@@ -14,7 +14,7 @@ export function loadAtlas(snapshots: SnapshotStore): { atlas: Atlas; state: 'ok'
 	return found.state === 'ok' ? { atlas: found.data.files, state: 'ok' } : { atlas: NOTHING, state: found.state };
 }
 
-/** How the things on the map are now. Only names and states leave the server, and only what an entry asks for. */
+/** How the things on the map are now. Only names and states leave the server. */
 export function loadLive(snapshots: SnapshotStore, atlas = loadAtlas(snapshots).atlas, now = Date.now()): Live | null {
 	const { data, age } = activityOf(snapshots, now);
 	return liveOf(atlas, {

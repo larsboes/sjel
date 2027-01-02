@@ -167,6 +167,18 @@ Keep the release checks, build slot and night guard. Follow any narrower instruc
 Do not run `--check` or `verify-all --all` first: the nightly run already repeats everything. Use them only when the owner asks for a complete run,
 or after an Xcode or macOS update.
 
+### Web changes go out alone
+
+The apps load their web pages from the homelab. So a change in `web/` reaches the iPhone and the Mac without a build, a tag or an install of an app.
+
+1. Work with `bun run demo` in `web/`. It shows each saved change at once.
+2. Run `bash shell/verify-all --changed` and merge. Without a Swift file in the batch it runs no Swift suite.
+3. Run [`web/release <node>`](web/README.md#run-on-a-node). Do not run `shell/release`.
+
+- Keep Swift out of the batch. Put a native change that the page does not need into its own commit, and release the page first.
+- A page needs Swift only when the apps list it for the first time, or when a native screen reads a field that changed.
+  Open the page in the browser or through a link until the next app release.
+
 ### Small changes release first
 
 The owner chose this on 2026-12-31: a small change goes out before the full app tests, which take 11 minutes. Sleep, alarms and stored data still wait.

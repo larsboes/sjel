@@ -79,11 +79,41 @@ export interface Flow {
 	steps: { at: string; text: string }[];
 }
 
+/** A box of the overview: one thing, or several that share a name there. */
+export interface BoxPlan {
+	id: string;
+	/** Only a box for several things has its own name and text. */
+	name?: string;
+	summary?: string;
+	of: string[];
+}
+
+/** A kind of data and its one home. `/atlas/overview` shows both. */
+export interface DataKind {
+	name: string;
+	home: string;
+	/** Where it is, or partly is, until it has moved. */
+	from?: string;
+	/** What is left before it has moved. */
+	next?: string;
+	/** Address of the page of this app that shows it. */
+	page?: string;
+	/** Tables of this app whose rows are counted. */
+	tables: string[];
+}
+
+/** The one picture of everything: a few boxes in columns. The lines follow from the relations. */
+export interface Overview {
+	columns: { title?: string; at?: string; boxes: BoxPlan[] }[];
+	data: DataKind[];
+}
+
 /** One file. An entity without a name adds to one that another file defines. */
 export interface Source {
 	entities: (Partial<Entity> & Pick<Entity, 'id' | 'kind' | 'layer'>)[];
 	relations: Relation[];
 	flows: Flow[];
+	overview?: Overview;
 }
 
 export interface Atlas extends Source {

@@ -102,8 +102,21 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 	}
 }
 
+/** So the map cannot fall behind in silence: a new schedule, service or repository shows up here until an entry measures it. */
+function unmappedOf(atlas: Atlas, { node, activity }: Measured): Live['unmapped'] {
+	const asked = new Set(atlas.entities.flatMap((e) => e.live ?? []));
+	const units = [node?.report?.services ?? [], ...(activity?.data.nodes.map(({ services }) => services) ?? [])].flat();
+	const found = [
+		...(activity?.data.jobs.map(({ name }) => ({ kind: 'job' as const, name })) ?? []),
+		...units.map(({ name }) => ({ kind: 'unit' as const, name })),
+		...(activity?.data.repos.map(({ path }) => ({ kind: 'repo' as const, name: path })) ?? [])
+	];
+	const known = ({ kind, name }: Live['unmapped'][number]) => asked.has(`${kind}:${name}`) || (kind === 'job' && asked.has(`daemon:${name}`));
+	return [...new Map(found.filter((one) => !known(one)).map((one) => [`${one.kind}:${one.name}`, one])).values()];
+}
+
 /** Null when no entry of the atlas says how to measure it. Then the page shows the map without a state. */
 export function liveOf(atlas: Atlas, measured: Measured, now: number): Live | null {
 	const facts = Object.fromEntries(atlas.entities.filter((e) => e.live?.length).map((e) => [e.id, e.live!.map((probe) => measure(probe, measured, now))]));
-	return Object.keys(facts).length ? { at: now, facts } : null;
+	return Object.keys(facts).length ? { at: now, facts, unmapped: unmappedOf(atlas, measured) } : null;
 }

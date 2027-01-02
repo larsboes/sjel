@@ -59,3 +59,7 @@ test('a project shows the worst state inside it, and nothing when nobody measure
 test('a wrong "live" says where it is', () => {
 	for (const probe of ['weather:x', 'unit', 'unit:']) expect(() => atlasOf(one('project:a', `"${probe}"`))).toThrow('project:a: "live" is one of');
 });
+test('what runs without an entry is named, so the map cannot fall behind in silence', () => {
+	const atlas = atlasOf(one('service:x', '[job:night, "unit:sjel-shop"]').replace(' }', ', runs-on: machine:m }'), one('machine:m'));
+	expect(liveOf(atlas, fine, NOW)!.unmapped).toEqual([{ kind: 'unit', name: 'sjel-till' }, { kind: 'repo', name: 'bakery' }]);
+});

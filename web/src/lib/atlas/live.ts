@@ -41,6 +41,8 @@ export interface Live {
 	at: number;
 	/** By the id of the thing. A thing that nobody measures is not in it. */
 	facts: Record<string, Fact[]>;
+	/** What the machines report and no entry asks for, so the map does not show it yet. */
+	unmapped: { kind: 'job' | 'unit' | 'repo'; name: string }[];
 }
 
 const worst = (states: State[]): State | undefined => ORDER.find((state) => states.includes(state));

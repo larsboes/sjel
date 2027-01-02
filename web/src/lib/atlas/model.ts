@@ -44,6 +44,13 @@ export function problems(atlas: Source): string[] {
 		if (f.steps.length < 2) out.push(`${f.id}: a story needs two steps`);
 		for (const s of f.steps) if (!byId.has(s.at)) out.push(`${f.id}: unknown entity "${s.at}"`);
 	}
+	const boxes = atlas.overview?.columns.flatMap((c) => c.boxes) ?? [];
+	const named = [...(atlas.overview?.columns.flatMap((c) => c.at ?? []) ?? []), ...boxes.flatMap((b) => b.of), ...(atlas.overview?.data.flatMap((d) => [d.home, d.from ?? []].flat()) ?? [])];
+	for (const id of new Set(named)) if (!byId.get(id)?.name) out.push(`overview: unknown entity "${id}"`);
+	const shown = boxes.flatMap((b) => b.of);
+	for (const id of new Set(shown.filter((one, i) => shown.indexOf(one) !== i))) out.push(`overview: "${id}" is in two boxes`);
+	for (const d of atlas.overview?.data ?? [])
+		for (const id of [d.home, d.from ?? []].flat()) if (!shown.includes(id)) out.push(`overview: ${d.name} lives in "${id}", which has no box`);
 	return out;
 }
 
@@ -54,7 +61,9 @@ export function complete(source: Source): Atlas {
 	return {
 		entities: entities.map((e) => (e.parent && !ids.has(e.parent) ? { ...e, parent: undefined } : e)),
 		relations: source.relations.filter((r) => ids.has(r.from) && ids.has(r.to)),
-		flows: source.flows.filter((f) => f.steps.every((s) => ids.has(s.at)))
+		flows: source.flows.filter((f) => f.steps.every((s) => ids.has(s.at))),
+		// `problems` has refused an overview that names something unknown.
+		...(source.overview ? { overview: source.overview } : {})
 	};
 }
 

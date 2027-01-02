@@ -1,15 +1,20 @@
 <script lang="ts">
 	// The tables or the kinds in columns. The lines only repeat what the text beside them says, so a phone and a screen reader do without.
+	import type { Snippet } from 'svelte';
 	import type { Chart } from '#lib/atlas/data.js';
 
-	let { chart, at, near, href, unit }: {
+	let { chart, at, near, href, unit = ['', ''], head, more }: {
 		chart: Chart;
 		at: string | null;
 		near: ReadonlySet<string> | null;
 		/** The address that selects a box, or that selects nothing. */
 		href: (id: string | null) => string;
 		/** What a number counts, for a screen reader. */
-		unit: [one: string, many: string];
+		unit?: [one: string, many: string];
+		/** Stands beside the title of a column. */
+		head?: Snippet<[group: string]>;
+		/** Stands below the name in a box. */
+		more?: Snippet<[id: string]>;
 	} = $props();
 
 	type Line = { d: string; solid: boolean; lit: boolean };
@@ -64,7 +69,7 @@
 	</svg>
 	{#each chart.groups as group (group)}
 		<section>
-			<h2>{group}</h2>
+			<h2>{group}{@render head?.(group)}</h2>
 			<ul role="list" data-sveltekit-reset="false">
 				{#each chart.boxes.filter((t) => t.group === group) as t (t.id)}
 					<li>
@@ -74,7 +79,7 @@
 							aria-current={t.id === at ? 'true' : undefined}
 							data-table={t.id}
 						>
-							<span class="name">{t.title}</span>
+							<span class="name">{t.title}{@render more?.(t.id)}</span>
 							{#if t.count !== undefined}
 								<span class="muted small number">{t.count}<span class="visually-hidden"> {unit[t.count === 1 ? 0 : 1]}</span></span>
 							{/if}

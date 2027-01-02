@@ -931,6 +931,15 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 
 [types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
 
+`/atlas/overview` is the same content in one picture: a few boxes in columns, the state of each one, and the one home of each kind of data.
+A click lights up what goes in and out of a box.
+
+- **Boxes:** the key `overview` of an atlas file lists the columns and the kinds of data ([example](samples/atlas.yaml)). The lines follow from the
+  relations, so nobody draws them. A dashed line is data that has not moved yet.
+- **A kind that still moves** has `from` and `next`. Delete both in the change that finishes the move. Then it counts as home.
+- **Runs, but is not on the map** names each schedule, service and repository that the machines report and no `live:` entry asks for. Add an entry,
+  or stop the thing.
+
 `/atlas/data` shows the kinds of records, how they connect and the [actions](#actions) of each kind.
 **Links** counts the links between each pair of kinds and shows which ones no record has yet. It leaves people out.
 **Tables** there is a class diagram of this app's database. The tables, columns, row counts and foreign keys come from the database itself, and
