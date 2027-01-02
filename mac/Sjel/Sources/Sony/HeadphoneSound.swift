@@ -47,7 +47,8 @@ struct MicGuard {
     /// macOS and audio apps choose their devices in the first seconds of a connection.
     static let settling: TimeInterval = 10
     /// After this many corrections in one connection, another app wants the headset. Stop instead of switching forever.
-    static let limit = 3
+    /// A normal reconnect beside another audio app needs up to three.
+    static let limit = 6
 
     private var known: Set<AudioObjectID>?
     private var previous: AudioObjectID?
