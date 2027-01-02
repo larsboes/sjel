@@ -8,16 +8,18 @@
 	import type { Area } from './areas.js';
 	import { find, type Entry, type Found, type Kind } from './match.js';
 
-	/** The search over pages, trips, gear, places and projects, with a few actions. It never lists people. */
+	/** The search over pages, trips, goals, tasks, gear, places and projects, with a few actions. It never lists people. */
 	let { areas }: { areas: Area[] } = $props();
 	const uid = $props.id();
 	const PATH = '/api/search';
-	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
+	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', goal: 'Goals', task: 'Tasks', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
 	const ICONS: Record<Kind, string> = {
 		action: 'M13 3.500 5.500 13.500H12l-1 7 7.500-10H12Z',
 		page: 'M6 3.500h8l4 4v13H6ZM14 3.500v4h4',
 		reading: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
 		trip: 'M9 7V4.500h6V7M4 7h16v12.500H4ZM8.500 7v12.500M15.500 7v12.500',
+		goal: 'M12 20 4.750 12.750a4.500 4.500 0 0 1 6.500-6.250L12 7.250l.750-.750a4.500 4.500 0 0 1 6.500 6.250Z',
+		task: 'M4 5.500l1.500 1.500L8.500 4M4 12l1.500 1.500 3-3M4 18.500 5.500 20l3-3M12 6h8M12 12.500h8M12 19h8',
 		place: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
 		event: 'M4 7.500h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4Z',
 		item: 'M6.500 20V10a5.500 5.500 0 0 1 11 0v10ZM9.500 5V3.500h5V5M9.500 14h5v6h-5Z',
@@ -87,8 +89,8 @@
 		if (entry.href === DARK || entry.href === LIGHT) {
 			const theme = entry.href === DARK ? 'dark' : 'light';
 			if (currentTheme() !== theme) applyTheme(theme);
-		} else if (entry.href.startsWith('/rooms/') || entry.href.startsWith('/explore')) {
-			// The renderer needs the room page's own security policy, also when Enter opens it.
+		} else if (!entry.href.startsWith('/') || entry.href.startsWith('/rooms/') || entry.href.startsWith('/explore')) {
+			// A task of the vault opens in Obsidian. The renderer needs the room page's own security policy, also when Enter opens it.
 			location.assign(entry.href);
 		} else if (entry.href.endsWith(NEW)) await goto(entry.href.slice(0, -NEW.length), { state: { create: true } });
 		else await goto(entry.href);
@@ -143,7 +145,7 @@
 				onkeydown={keydown}
 				type="text"
 				role="combobox"
-				aria-label="Search pages, trips, gear, places and projects"
+				aria-label="Search pages, trips, goals, tasks, gear, places and projects"
 				aria-expanded="true"
 				aria-autocomplete="list"
 				aria-controls="{uid}-list"

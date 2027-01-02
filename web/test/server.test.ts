@@ -448,7 +448,7 @@ test('the search finds names in every area but never a person, and offers only w
 	const { entries } = answer;
 	expect([answer.schema, Math.abs(Date.now() - answer.saved_at) < 60_000]).toEqual([1, true]);
 	const kinds = new Set(entries.map(({ kind }) => kind));
-	expect([...kinds].sort()).toEqual(['action', 'item', 'place', 'project', 'trip']);
+	expect([...kinds].sort()).toEqual(['action', 'item', 'place', 'project', 'task', 'trip']);
 	expect(entries.some(({ href }) => href.startsWith('/people'))).toBe(false);
 	expect(entries.map(({ href }) => href)).not.toContain('/gear#new');
 });

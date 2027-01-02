@@ -2,14 +2,17 @@ import type { Database } from 'bun:sqlite';
 import { clientOf, clientPage } from '#lib/explore/folders.js';
 import { describe, Places, title } from '#lib/gear/lists.js';
 import type { Entry } from '#lib/search/match.js';
-import { formatRange } from '#lib/trips/time.js';
+import { ZONE } from '#lib/overview-time.js';
+import { dayInYear, formatRange, localTime } from '#lib/trips/time.js';
 import { readItems } from './gear/items.js';
 import type { Note } from './overview/notes.js';
+import { ideas, type OpenTask } from './overview/tasks.js';
 import { openProjects } from './projects/all.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
 import { recordRows } from './records/pages.js';
 import { readingRows } from './records/reading.js';
+import { readAllShared } from './records/store.js';
 import { latestSplat } from './rooms/splats.js';
 import { currentTrip, listTrips } from './trips/service.js';
 
@@ -39,11 +42,29 @@ function actions(db: Database): Entry[] {
 	];
 }
 
+const joined = (...parts: unknown[]) => parts.filter(Boolean).join(' · ');
+
+/** The goals that are not dropped. */
+const goals = (db: Database): Entry[] =>
+	readAllShared(db, 'goals')
+		.filter(({ fields }) => fields.status !== 'dropped')
+		.map(({ id, name, fields }) => ({ kind: 'goal', title: name, detail: joined(fields.status === 'done' && 'Done', typeof fields.area === 'string' && title(fields.area), fields.by), href: `/life/goals/${encodeURIComponent(id)}` }));
+
+/** The open tasks, then the ideas. Finished ones stay out, because a task that repeats leaves one behind each time. */
+function tasks(db: Database, open: OpenTask[]): Entry[] {
+	const today = localTime(Date.now(), ZONE).date;
+	return [
+		...open.map(({ title, project, due, href }): Entry => ({ kind: 'task', title, detail: joined(project, due && dayInYear(due, today)), href })),
+		...ideas(db).map(({ title, project, href }): Entry => ({ kind: 'task', title, detail: joined('Idea', project), href }))
+	];
+}
+
+type Snapshots = Parameters<typeof projectRows>[0] & { notes?: { notes: Note[] } | null; /** With the tasks of the app. */ tasks?: { tasks: OpenTask[] } | null };
 /**
- * Everything that the search finds by its name. People are not in it: the owner has not decided that yet. A trip that
- * cannot be read here is left out, like on Home.
+ * Everything that the search finds by its name. People have no entry, but the name of a task can name one (the owner
+ * chose this). A trip that cannot be read here is left out, like on Home.
  */
-export function searchIndex(db: Database, snapshots: Parameters<typeof projectRows>[0] & { notes?: { notes: Note[] } | null }): Entry[] {
+export function searchIndex(db: Database, snapshots: Snapshots): Entry[] {
 	const items = readItems(db);
 	const places = new Places(items);
 	return [
@@ -54,6 +75,8 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 		...listTrips(db)
 			.filter((trip) => !trip.newer)
 			.map((trip): Entry => ({ kind: 'trip', title: trip.title, detail: formatRange(trip.start, trip.end), href: `/trips/${encodeURIComponent(trip.id)}` })),
+		...goals(db),
+		...tasks(db, snapshots.tasks?.tasks ?? []),
 		...recordRows(db, 'places').map(({ id, name, detail }): Entry => ({ kind: 'place', title: name, detail, href: `/places/${encodeURIComponent(id)}` })),
 		...recordRows(db, 'events').map(({ id, name, detail }): Entry => ({ kind: 'event', title: name, detail, href: `/events/${encodeURIComponent(id)}` })),
 		...items.map(

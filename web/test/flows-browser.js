@@ -148,6 +148,15 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.request.post(`${origin}/api/records/tasks`, { headers: { 'X-Sjel': '1' }, data: { id: '77777777-7777-4777-8777-777777777777', name: 'Added by the phone', values: { priority: 'now' }, text: '' } });
 			await tab.getByRole('link', { name: 'Added by the phone' }).waitFor();
 		},
+		async 'find a goal and an idea with the search'(tab) {
+			for (const [words, name] of [['high route', 'Cross the high route'], ['shelf that folds', 'A shelf that folds away']]) {
+				await tab.goto(origin, { waitUntil: 'networkidle' });
+				await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+				await tab.getByRole('combobox').fill(words);
+				await tab.getByRole('option', { name }).first().tap();
+				await tab.getByRole('heading', { level: 1, name }).waitFor();
+			}
+		},
 		async 'save a link from the search'(tab) {
 			await tab.goto(origin, { waitUntil: 'networkidle' });
 			await tab.getByRole('button', { name: 'Search', exact: false }).first().click();
