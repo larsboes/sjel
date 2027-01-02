@@ -724,9 +724,9 @@ authorized local file instead. Let an active job finish or cancel it before quit
 ## Apps & Security
 
 Lists installed apps with their code signature, Homebrew packages with available updates, and
-launch agents. The Security Scan tab reads the last scan from
-`Areas/Digital/Security/` in the vault, which [`security/scan.py`](../../security/README.md)
-writes. The app runs no scanner of its own. **Run Scan** runs the script, **Review Findings**
+launch agents. The Security Scan tab and the daily brief read the same [report folder](../../security/README.md#output)
+as `security/scan.py`. The dashboard and verdicts stay in `Areas/Digital/Security/` in the vault.
+The app runs no scanner of its own. **Run Scan** runs the script, **Review Findings**
 opens a Rex pane with `security/review --no-scan`, and **Dashboard** opens the vault note.
 **Needs You** shows incomplete results if the scan has errors or the digest is missing or incomplete.
 Use **Run Full Scan** to refresh the evidence without applying updates. A targeted rescan moves

@@ -31,7 +31,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-triage="Use the security-audit skill, Job 1. Triage the scan in $report/. Write Reviews/$today.md and update the Verdicts table."
+reports="$(python3 "$here/report_paths.py")"
+triage="Use the security-audit skill, Job 1. Triage the CSV and JSON files in $reports/. Write $report/Reviews/$today.md and update the Verdicts table in $report/Security.md."
 case "${1:-}" in
   audit)
     [ -n "${2:-}" ] || { echo "ERROR: give a target: security/review audit <name|path|url>" >&2; exit 2; }

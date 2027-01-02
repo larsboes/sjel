@@ -7,7 +7,7 @@ enum AppInventoryScanner {
     static let updatePinsURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".local/state/sjel/security/update-pins.json")
     static let keepItemsURL = StorageCleanupRules.keepItemsFile
-    static let radarMarkdownURL = securityFolder.appending(path: "Tooling-Radar.md")
+    static let radarMarkdownURL = SjelPaths.securityNotes.appending(path: "Tooling-Radar.md")
 
     static func loadUpdatePins(url: URL = updatePinsURL) -> [UpdatePinItem] {
         guard let data = try? Data(contentsOf: url),

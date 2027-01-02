@@ -50,7 +50,7 @@ from projects_overview import (
     uv_cooldown,
 )
 from report import counted, publish_decisions, publish_json, read_json, report_lock
-from report_paths import DEFAULT_SECURITY_DIR
+from report_paths import DEFAULT_SECURITY_DIR, SECURITY_NOTES, notes_for
 from triage import (
     MANAGED_PLISTS,
     confirm_answer,
@@ -78,7 +78,7 @@ BACKUP_ROOT = Path.home() / ".local" / "state" / "sjel" / "security" / "backups"
 DEFAULT_DURATIONS_PATH = (
     Path.home() / ".local" / "state" / "sjel" / "security" / "update-durations.json"
 )
-DEFAULT_RADAR_MD = DEFAULT_SECURITY_DIR / "Tooling-Radar.md"
+DEFAULT_RADAR_MD = SECURITY_NOTES / "Tooling-Radar.md"
 VALID_VERDICTS = ("ok", "accept", "update", "replace", "audit")
 VALID_RADAR_STATUSES = ("watching", "trying", "adopted", "passed")
 DRIFT_AGENT_LABEL = "io.github.larsboes.sjel.security-drift"
@@ -502,7 +502,7 @@ def answer_decision(
         )
     elif answer == "renew":
         done = renew_verdict(
-            security_dir / "Security.md",
+            notes_for(security_dir) / "Security.md",
             item["target"],
             row["version"],
             log_path=log_path,
@@ -2885,7 +2885,7 @@ def build_security_digest(
     return build_digest(
         snapshot,
         delta,
-        security_md_path=security_dir / "Security.md",
+        security_md_path=notes_for(security_dir) / "Security.md",
         memory_rules=load_decision_memory(memory_path),
         outdated_brew=brew_outdated_formulae(),
     )
@@ -2935,7 +2935,7 @@ def _rewrite_digest(
     delta["verdict_alerts"] = [
         a
         for a in check_verdicts(
-            security_dir / "Security.md",
+            notes_for(security_dir) / "Security.md",
             delta,
             present_targets=set(versions),
             versions={name: v for name, v in versions.items() if v},
@@ -2950,14 +2950,14 @@ def _rewrite_digest(
     digest = build_digest(
         snapshot,
         delta,
-        security_md_path=security_dir / "Security.md",
+        security_md_path=notes_for(security_dir) / "Security.md",
         memory_rules=load_decision_memory(memory_path),
         outdated_brew=brew_outdated_formulae(),
     )
     publish_json(security_dir / "delta.json", delta)
     publish_json(security_dir / "scan.json", scan)
     publish_decisions(security_dir, scan, digest=digest)
-    (security_dir / "digest.md").write_text(
+    (notes_for(security_dir) / "digest.md").write_text(
         render_digest_markdown(digest), encoding="utf-8"
     )
     return digest
@@ -2992,7 +2992,7 @@ def main() -> None:
     p_digest.add_argument(
         "--write",
         action="store_true",
-        help="Write decisions.json and digest.md to security-dir",
+        help="Write decisions.json to the reports and digest.md beside the verdicts",
     )
     p_digest.add_argument(
         "--renewed",

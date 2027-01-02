@@ -38,7 +38,7 @@ from packages import (
 )
 from projects_overview import DEFAULT_DEV_ROOT, load_custom_groups, project_group
 from report import counted
-from report_paths import DEFAULT_SECURITY_DIR, DEFAULT_VAULT
+from report_paths import DEFAULT_SECURITY_DIR, DEFAULT_VAULT, SECURITY_NOTES
 from stack import (
     DEFAULT_NOTES_DIR,
     plain,
@@ -278,7 +278,7 @@ def build_stars(
     home: Path = HOME,
     dev_root: Path = DEFAULT_DEV_ROOT,
     notes_dir: Path = DEFAULT_NOTES_DIR,
-    radar: Path = DEFAULT_SECURITY_DIR / RADAR,
+    radar: Path = SECURITY_NOTES / RADAR,
     security_dir: Path = DEFAULT_SECURITY_DIR,
     vault: Path = DEFAULT_VAULT,
     applications: Path = Path("/Applications"),

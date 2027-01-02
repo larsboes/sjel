@@ -116,6 +116,25 @@ match to a provider to check whether it is live: that would send the credential 
 
 ## Output
 
+Run `python3 security/report_paths.py` from the repository root to see the active report folder.
+The scanner, autopilot, Sjel for Mac and `web/push-snapshots` use it for the generated CSV and JSON files.
+By default they use the folder of `Security.md`. A separate vault selected with `SJEL_VAULT` always uses its own folder.
+The dashboard, verdicts, tool radar, Markdown summaries, reviews and client reports stay in the vault.
+
+### Switch to local reports
+
+1. Install the Mac release that reads `~/.config/sjel/security-reports`. Wait for active scans and autopilot runs to finish.
+2. Make a private folder such as `~/Library/Application Support/Sjel/Security` with mode `0700`.
+3. Copy the generated CSV and JSON files below, including `github-alerts.json` when present. Compare each SHA-256 with its source.
+4. Check that `generation` agrees in `scan.json` and `decisions.json`. Compare `findings_sha256` in `scan.json` with the copied `findings.csv`.
+5. Save the absolute folder path on one line in `~/.config/sjel/security-reports`. Expand `~` before saving.
+6. Check the path again. Refresh Security on the Mac and compare the scan time and counts before retiring any originals.
+
+A missing, unreadable or invalid setting selects the vault. To switch back, first copy and verify any newer reports there.
+Then remove the setting. Explicit output folders other than the configured one keep their own verdicts and Markdown summaries.
+
+### Report files
+
 | File | Holds |
 |---|---|
 | `scan.json` | Scan generation, scope timestamps, checked repositories, findings checksum, tool versions, totals, changes, scanner errors and `timing` (wall time and the slowest targets) |
@@ -129,6 +148,7 @@ match to a provider to check whether it is live: that would send the credential 
 | `posture.csv` | Package-manager guardrail gaps, overly permissive credential/`.env` files, app signing/entitlement issues, all non-loopback listening TCP ports with their program path |
 | `persistence.csv` | LaunchAgents and LaunchDaemons with plist SHA-256 hashes for drift detection. A plist that `remediate.py schedule` or `shell/schedules/install.sh` wrote, or that `launchagent-confirm` recorded, is not drift while its hash matches the one recorded in `~/.local/state/sjel/security/managed-plists.json` |
 | `chart.csv` | Critical and high count per target, for the `interactive-view` chart |
+| `github-alerts.json` | The latest GitHub alert results for the project overview |
 | `autopilot.json` / `autopilot.md` | Autopilot events for Sjel for Mac, and the last 7 days as a vault note: what needs you, the commits with their undo commands, everything else |
 
 When the scanners link a GHSA and a CVE, the scan counts one advisory per package version
@@ -153,7 +173,7 @@ The private `security-audit` skill covers triage, the four-lens tool audit and h
 
 `stack.py` joins the technology notes in the vault (`Knowledge/Technologies/`) with the projects and the last scan.
 Sjel for Mac shows the result in **Stack**. The run takes about a second, uses no network and never writes to the vault.
-It writes `~/.local/state/sjel/security/stack.json`, because the folder of the [scan output](#output) is in the vault. `--no-write` only prints.
+It writes `~/.local/state/sjel/security/stack.json` independently of the [scan output](#output). `--no-write` only prints.
 
 | Part | Source |
 |---|---|
@@ -496,7 +516,7 @@ dependents; uv tools and global npm packages without a major bump. The rest is l
 The Homebrew rule lives only in `classify_brew_formulae`; Sjel for Mac gets the same risk labels
 through `autopilot.py brew-plan`.
 
-Results go to `autopilot.json` and `autopilot.md` next to `scan.json`. Sjel for Mac shows them in the Projects tab,
+Results go to `autopilot.json` beside `scan.json` and to `autopilot.md` beside the dashboard. Sjel for Mac shows them in the Projects tab,
 with an **Autopilot** count for unseen events. A macOS notification reports only new events
 that need a decision. Commits do not notify; they are listed in `autopilot.md` and in Sjel.
 

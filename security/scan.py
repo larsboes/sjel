@@ -68,7 +68,7 @@ from report import (
     read_json,
     scan_gap,
 )
-from report_paths import DEFAULT_SECURITY_DIR, DEFAULT_VAULT
+from report_paths import DEFAULT_SECURITY_DIR, DEFAULT_VAULT, notes_for
 from triage import (
     advisory_ids,
     brew_outdated_formulae,
@@ -1477,7 +1477,7 @@ def main() -> None:
         persistence = _rows_from_dicts(curr_snapshot["persistence"], PersistenceItem)
     delta = compute_delta(prev, curr_snapshot)
     verdict_alerts = check_verdicts(
-        args.out / "Security.md",
+        notes_for(args.out) / "Security.md",
         delta,
         present_targets={t.name for t in rows},
         versions={t.name: t.version for t in rows if t.version},
@@ -1489,7 +1489,7 @@ def main() -> None:
     digest = build_digest(
         curr_snapshot,
         delta,
-        security_md_path=args.out / "Security.md",
+        security_md_path=notes_for(args.out) / "Security.md",
         memory_rules=load_decision_memory(),
         outdated_brew=outdated_brew,
     )
@@ -1571,7 +1571,7 @@ def main() -> None:
             "timing": timing,
         }
         publish_json(scan_path, summary)
-        (args.out / "digest.md").write_text(render_digest_markdown(digest))
+        (notes_for(args.out) / "digest.md").write_text(render_digest_markdown(digest))
         publish_decisions(args.out, summary, digest=digest)
     if not args.skip_overview:
         overview = build_projects_overview(security_dir=args.out)

@@ -1,10 +1,10 @@
 import Foundation
 
 extension AppInventoryScanner {
-    /// Where `security/scan.py` writes its files: the vault's Security folder.
+    /// The dashboard stays in the vault when generated reports move.
     static let securityRelativePath = SjelPaths.securityRelativePath
-    static let securityFolder = SjelPaths.vault.appending(path: securityRelativePath)
-    static let securityDashboard = securityFolder.appending(path: "Security.md")
+    static var securityFolder: URL { SjelPaths.securityReports(for: SjelPaths.vault) }
+    static let securityDashboard = SjelPaths.securityNotes.appending(path: "Security.md")
     static let securityScript = SjelPaths.repoRoot.appending(path: "security")
 
     static func loadAutopilot(folder: URL = securityFolder) -> AutopilotStatus? {
@@ -86,13 +86,15 @@ extension AppInventoryScanner {
         return summary
     }
 
-    static func loadSecurityScan(folder: URL = securityFolder, includeEvidence: Bool = true) -> SecurityScanSummary? {
+    static func loadSecurityScan(folder: URL? = nil, includeEvidence: Bool = true) -> SecurityScanSummary? {
+        let dashboard = folder?.appending(path: "Security.md") ?? securityDashboard
+        let folder = folder ?? securityFolder
         guard let csv = try? String(contentsOf: folder.appending(path: "targets.csv"), encoding: .utf8) else {
             return nil
         }
         var summary = loadSecurityOverview(folder: folder)
         summary.targets = parseSecurityTargets(csv)
-        if let secMD = try? String(contentsOf: folder.appending(path: "Security.md"), encoding: .utf8) {
+        if let secMD = try? String(contentsOf: dashboard, encoding: .utf8) {
             summary.verdicts = parseVerdicts(secMD)
         }
         guard includeEvidence else { return summary }

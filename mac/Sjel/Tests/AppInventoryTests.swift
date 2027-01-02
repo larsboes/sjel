@@ -3,6 +3,23 @@ import Testing
 @testable import Sjel
 
 struct AppInventoryTests {
+    @Test static func securityReportLocation() throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notes = root.appending(path: SjelPaths.securityRelativePath)
+        let setting = root.appending(path: "security-reports")
+        #expect(SjelPaths.reportFolder(notes: notes, setting: setting) == notes)
+        for invalid in ["", "relative", "/one\n/two"] {
+            try invalid.write(to: setting, atomically: true, encoding: .utf8)
+            #expect(SjelPaths.reportFolder(notes: notes, setting: setting) == notes)
+        }
+        let reports = root.appending(path: "Security reports")
+        try (reports.path + "\n").write(to: setting, atomically: true, encoding: .utf8)
+        #expect(SjelPaths.reportFolder(notes: notes, setting: setting).path == reports.path)
+        #expect(SjelPaths.securityReports(for: root) == notes)
+    }
+
     @Test static func main() throws {
         testBrewInfoAndOutdatedParsing()
         testSecurityTargetsParsing()

@@ -82,7 +82,7 @@ from report import (
     report_lock,
     scan_gap,
 )
-from report_paths import DASHBOARD_LINK, DEFAULT_SECURITY_DIR, DEFAULT_VAULT
+from report_paths import DASHBOARD_LINK, DEFAULT_SECURITY_DIR, DEFAULT_VAULT, notes_for
 from remediate import (
     DEFAULT_LOG_PATH,
     dependency_hashes,
@@ -2551,7 +2551,9 @@ def run_client_reports(
     for top in tops:
         repo_name = Path(top["path"]).name
         target = (
-            out_dir / CLIENT_REPORT_DIR / f"{repo_name} {today.strftime('%Y-%m')}.md"
+            notes_for(out_dir)
+            / CLIENT_REPORT_DIR
+            / f"{repo_name} {today.strftime('%Y-%m')}.md"
         )
         if target.exists():
             continue
@@ -3145,7 +3147,7 @@ def write_output(state: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     publish_json(out_dir / "autopilot.json", payload)
-    (out_dir / "autopilot.md").write_text(render_summary(payload))
+    (notes_for(out_dir) / "autopilot.md").write_text(render_summary(payload))
     return payload
 
 

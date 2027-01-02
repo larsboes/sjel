@@ -8,7 +8,7 @@ Usage: web/push-snapshots [<url>] [--refresh] [--tasks-from <vault>]     such as
 Without <url> it reads the address from ~/.config/sjel/web-url.
 --refresh first makes stack.json again, and stars.json when it is older than STARS_HOURS. If that fails, it
 still sends the last file. The security scan makes decisions.json on its own schedule.
-It sends decisions.json from the vault, and stack.json and stars.json from ~/.local/state/sjel/security.
+It sends decisions.json from the security report folder, and stack.json and stars.json from ~/.local/state/sjel/security.
 It sends the YAML files of the atlas from the folder that ~/.config/sjel/atlas-folder names, when that setting exists.
 With --refresh it also sends the times of the backups of the web app and the vault.
 It sends the templates from ~/.config/sjel/templates.toml, when that file exists.

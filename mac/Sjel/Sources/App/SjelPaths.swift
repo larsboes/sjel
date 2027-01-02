@@ -34,6 +34,23 @@ enum SjelPaths {
     // Keep existing data locations independent of the display name; migrate legacy Smiverk folder once.
     static let photoReviewState = PhotoReviewStorage.stateDirectory()
     static let securityRelativePath = "Areas/Digital/Security"
+    static let securityNotes = vault.appending(path: securityRelativePath)
+
+    /// Keep a sample vault separate from the owner's reports. Match security/report_paths.py.
+    static func securityReports(for root: URL) -> URL {
+        let notes = root.appending(path: securityRelativePath)
+        guard root.standardizedFileURL.path == vault.standardizedFileURL.path,
+              ProcessInfo.processInfo.environment["SJEL_VAULT"]?.isEmpty != false else { return notes }
+        return reportFolder(notes: notes, setting: URL.homeDirectory.appending(path: ".config/sjel/security-reports"))
+    }
+
+    static func reportFolder(notes: URL, setting: URL) -> URL {
+        guard let saved = try? String(contentsOf: setting, encoding: .utf8) else { return notes }
+        let path = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard path.hasPrefix("/"), !path.contains("\n"), !path.contains("\r") else { return notes }
+        return URL(filePath: path, directoryHint: .isDirectory)
+    }
+
     static let healthSnapshot = vault.appending(path: ".smiverk-health.json")
 
     /// `SJEL_VAULT` overrides the default, as in the Sjel scripts. Only a launch from a

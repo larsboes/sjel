@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from report import counted, publish_decisions, publish_json, read_json, report_lock
-from report_paths import DEFAULT_SECURITY_DIR
+from report_paths import DEFAULT_SECURITY_DIR, notes_for
 from triage import parse_verdicts_map
 
 HOME = Path.home()
@@ -1475,7 +1475,7 @@ def _load_security_context(
     for row in read_json(security_dir / ALERTS_FILE).get("findings", []):
         findings_by_target.setdefault(row["target"], []).append(row)
 
-    verdicts = parse_verdicts_map(security_dir / "Security.md")
+    verdicts = parse_verdicts_map(notes_for(security_dir) / "Security.md")
     return targets, findings_by_target, verdicts
 
 

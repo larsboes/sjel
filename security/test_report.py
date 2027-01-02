@@ -3,6 +3,7 @@
 import _test_home  # noqa: F401  (first: points HOME at a temp folder)
 import hashlib
 import json
+import os
 import plistlib
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ import autopilot
 import checks
 import remediate
 import report
+import report_paths
 import scan
 import triage
 
@@ -26,6 +28,19 @@ class TestReport(unittest.TestCase):
         self.folder = Path(tmp.name)
 
     FIXTURE = Path(__file__).parent / "fixtures/decisions-v2.json"
+
+    def test_opt_in_and_isolated_vault(self):
+        setting = self.folder / "security-reports"
+        notes = report_paths.SECURITY_NOTES
+        self.assertEqual(report_paths.report_folder(setting), notes)
+        for invalid in ("", "relative", "/one\n/two"):
+            setting.write_text(invalid)
+            self.assertEqual(report_paths.report_folder(setting), notes)
+        reports = self.folder / "Security reports"
+        setting.write_text(f"{reports}\n")
+        self.assertEqual(report_paths.report_folder(setting), reports)
+        with patch.dict(os.environ, SJEL_VAULT=str(self.folder)):
+            self.assertEqual(report_paths.report_folder(setting), notes)
 
     def fixture_parts(self):
         fixture = report.read_json(self.FIXTURE)
@@ -391,6 +406,25 @@ class TestRewriteDigest(unittest.TestCase):
             renewed=renewed,
         )
         return {i["target"] for i in digest["action_items"]}
+
+    def test_generated_reports_move_but_verdicts_and_summaries_stay(self):
+        notes = self.folder / "notes"
+        notes.mkdir()
+        (self.folder / "Security.md").rename(notes / "Security.md")
+        with patch.multiple(
+            report_paths, DEFAULT_SECURITY_DIR=self.folder, SECURITY_NOTES=notes
+        ):
+            self.assertEqual(self.rewrite(renewed="Tool"), {"Other"})
+            autopilot.write_output({}, self.folder)
+            self.assertEqual(
+                report_paths.notes_for(self.folder / "other"), self.folder / "other"
+            )
+        for name in ("autopilot.json", "decisions.json"):
+            self.assertTrue((self.folder / name).is_file())
+            self.assertFalse((notes / name).exists())
+        for name in ("autopilot.md", "digest.md"):
+            self.assertTrue((notes / name).is_file())
+            self.assertFalse((self.folder / name).exists())
 
     def test_a_renewed_verdict_settles_its_item_for_good(self):
         self.assertEqual(self.rewrite(), {"Tool", "Other"})

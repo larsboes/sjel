@@ -268,7 +268,7 @@ enum MacOnDeviceIntelligence {
         var sources: [String] = []
 
         if security || projects {
-            let folder = (vaultRoot ?? resolveDefaultVaultRoot()).appending(path: SjelPaths.securityRelativePath)
+            let folder = SjelPaths.securityReports(for: vaultRoot ?? resolveDefaultVaultRoot())
             let decisions = SecurityDecisions.load(folder: folder)
             sources.append("Needs You")
             sections.append(securitySummary(decisions))
