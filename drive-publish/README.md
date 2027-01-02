@@ -124,6 +124,31 @@ a moved file then opens it in Drive, on the Mac and the phone.
 
 Everything in the folder uploads at once. So check first that no file with a secret is in it.
 
+### Copy reviewed files
+
+Use [file_review.py](file_review.py) for selected files and split scans. It keeps sources and notes intact.
+Use Python 3.13 or later. Save a private JSON list outside synced folders, with one entry per file.
+
+```json
+[{"source":"/local/Letter.pdf","target":"Housing/2031/Letter.pdf","sha256":"<source SHA-256>","reviewed":true}]
+```
+
+Review each page for access restrictions before setting `reviewed`. The path filter alone cannot detect secrets.
+Keep identity papers out of the list. A copy to Documents can start a Drive upload immediately.
+
+```sh
+python3 drive-publish/file_review.py "$PLAN"
+python3 drive-publish/file_review.py "$PLAN" --write
+python3 drive-publish/file_review.py "$PLAN" --verify-drive "$LOCAL/links.json" --verify-bytes
+```
+
+Preview checks paths, hashes and conflicts. A stopped batch can leave complete copies.
+Run the same plan again to skip byte-identical targets. A different file blocks the copy.
+Drive verification needs `gwscli` access to search files and download content.
+Use a new report path each time. Without `--verify-bytes`, the report checks only paths and sizes.
+Match verified targets to their [page receipts](../vault-intake/README.md#compare-several-collections-and-extract-reviewed-pages)
+before linking from notes. Label the page within the new part. Preserve links to the original for held pages.
+
 ## Each night
 
 `shell/schedules/install.sh local.sjel.drive-publish` loads the job. It collects and then publishes at 20:30, before the vault backup.

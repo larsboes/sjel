@@ -317,6 +317,42 @@ The report distinguishes identical file bytes, equal page counts and ordered ren
 original assets, reconstruct ink and typed layers, and review byte-verified PDF variants locally.
 Mac-only notebook reconstruction is separate from attachment recovery and from Obsidian filing.
 
+### Compare several collections and extract reviewed pages
+
+Use Python 3.13 or later. Choose a private local working folder outside all inputs and sync services.
+Use only admitted roots. Name a snapshot directory explicitly to compare older copies.
+
+```sh
+python3 vault-intake/inventory/collection.py --root first="$FIRST" --root second="$SECOND" \
+  --hold 'Identity' --exclude 'Fixtures' --output "$LOCAL/collection.jsonl"
+python3 vault-intake/inventory/export_pages.py --output "$LOCAL" < "$LOCAL/plan.json"
+```
+
+The [inventory](inventory/collection.py) hashes supported document formats. Repeated `--exclude` and
+`--hold` globs match a basename or `rootLabel/path` before descent, ignoring case.
+Protected names contribute only to the summary. A held directory represents its entire subtree.
+`ready` means the file could be hashed. It says nothing about permission to read or file it.
+Rerun with the same output to reuse hashes by device, inode, size and timestamps.
+Use a fresh output to force a new check. Treat paths, hashes and checkpoints as private.
+
+Review the original and the existing page matches first. For `vault-scan --pages`, set
+`candidateRoot` when the candidates live under another root. Check the skipped count.
+Use the [exporter](inventory/export_pages.py) only for admitted plain scans. A plan for a
+three-page scan with a separate record on the middle page looks like this.
+
+```json
+{"source":"/local/scan.pdf","sha256":"<source SHA-256>","parts":[{"file":"Letter.pdf","pages":[1,3]}],"held":[2]}
+```
+
+Each physical page belongs exactly once to an ordered part or to `held`.
+Keep mixed-access bundles, encrypted files, signed originals and forms out of this workflow.
+Poppler assembles copies and checks each render and extracted text against the source.
+It adds no OCR. Inspect the result and retain the original for annotations and metadata.
+The output folder contains the parts and a receipt. Repeating the plan verifies that folder.
+Use [reviewed copies](../drive-publish/README.md#copy-reviewed-files) for cleared files only.
+
+### Compare one source with the vault
+
 **Source inventory:** Compare an agreed folder or `.tar.gz` with the vault without extracting,
 filing or changing either input. From the repository root:
 
