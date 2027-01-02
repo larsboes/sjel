@@ -273,7 +273,7 @@
 		<p class="muted small">Choose a trip, then enter the train in its shortlist. This does not confirm a booking.</p>
 		<ul class="rows" role="list">
 			{#each data.trips as trip (trip.id)}
-				<li class="row opens"><a class="name" href="/trips/{encodeURIComponent(trip.id)}?view=ideas&kind=train#shortlist">{trip.title}</a></li>
+				<li class="row opens"><a class="name" href="/trips/{encodeURIComponent(trip.id)}?view=ideas&kind=train#shortlist">{trip.title}</a><p class="small muted">{trip.when}</p></li>
 			{/each}
 		</ul>
 	{:else}

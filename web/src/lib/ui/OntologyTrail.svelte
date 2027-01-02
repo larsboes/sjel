@@ -96,9 +96,7 @@
 {:else}
 	<section class="ontology card" aria-label="Connections and history">
 		<div class="top">
-			{#if context.owner}
-				<span class="tag">{context.owner === 'app' ? 'App owns' : 'Vault owns'}</span>
-			{/if}
+			{#if context.owner && context.owner !== 'app'}<span class="tag">Vault owns</span>{/if}
 			<a class="small" href={context.exploreHref}>Open in Explore</a>
 		</div>
 
@@ -176,7 +174,7 @@
 
 		{#if context.activity.length > 0}
 			<details>
-				<summary>Activity <span class="muted number">{context.activity.length}</span></summary>
+				<summary><span>Activity <span class="muted number">{context.activity.length}</span></span></summary>
 				<div class="body">
 					<ul class="list" role="list">
 						{#each context.activity as item (item.id)}
@@ -254,8 +252,6 @@
 	summary {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
 		min-height: var(--target);
 		font-weight: 550;
 		cursor: pointer;
@@ -308,6 +304,7 @@
 		color: var(--danger);
 	}
 	.warn {
+		margin-left: auto;
 		color: var(--warn);
 	}
 </style>

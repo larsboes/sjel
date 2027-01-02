@@ -15,7 +15,7 @@ export type View = {
 	/** The field of the menu above the list. */
 	filter: { field: string; all: string };
 	/** The orders by a date: the newest first, and with `oldest` also the other way round. */
-	recent?: { field: string; label: string; oldest?: string };
+	recent?: { field: string; label?: string; oldest?: string; /** The name of the order that starts with today, and the field of the last day. */ next?: string; end?: string };
 	/** One more choice in that menu, for a question that no single value answers. */
 	pick?: { label: string; has: (value: (field: string) => string) => boolean };
 };
@@ -38,9 +38,9 @@ export const VIEWS = {
 	events: {
 		title: 'Events',
 		one: 'event',
-		detail: ['verdict', 'day', 'venue', 'city'],
+		detail: ['verdict', 'venue', 'city'],
 		filter: { field: 'verdict', all: 'Every verdict' },
-		recent: { field: 'day', label: 'Latest day' }
+		recent: { field: 'day', next: 'Coming first', end: 'end_day' }
 	}
 } satisfies Partial<Record<RecordKind, View>>;
 export type Listed = keyof typeof VIEWS;
@@ -58,6 +58,7 @@ export const recordRows = (db: Database, kind: Listed): RecordRow[] => {
 		group: valueOf(kind, r, view.filter.field),
 		picked: !!view.pick?.has((name) => valueOf(kind, r, name)),
 		date: view.recent ? valueOf(kind, r, view.recent.field) : '',
+		until: view.recent?.end ? valueOf(kind, r, view.recent.end) : '',
 		words: [...new Set(plain([r.name, r.text, ...names.map((name) => valueOf(kind, r, name))].join('\n')).split(/\s+/))].join('\n')
 	}));
 };

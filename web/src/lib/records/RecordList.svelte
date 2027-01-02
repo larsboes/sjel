@@ -7,6 +7,8 @@
 	import { listQuery } from '#lib/ui/query.js';
 	import { counted } from '#lib/ui/text.js';
 	import { PICKED, recordList, type Order, type RecordRow } from './list.js';
+	import { ZONE } from '#lib/overview-time.js';
+	import { dayInYear, isDate, localTime } from '#lib/trips/time.js';
 	import Beside from '#lib/ui/Beside.svelte';
 	import { Beside as Open } from '#lib/ui/beside.svelte.js';
 	import RecordFacts, { type RecordData } from './RecordFacts.svelte';
@@ -24,6 +26,8 @@
 			recent: string | null;
 			/** The name of the same order the other way round, when it helps. */
 			oldest: string | null;
+			/** The name of the order that starts with today. With it, the list opens in this order. */
+			next: string | null;
 			/** The name of the one filter that is not a value of a field. */
 			pick: string | null;
 			rows: RecordRow[];
@@ -33,8 +37,9 @@
 	};
 	let { data }: Props = $props();
 	const { search, get } = $derived(listQuery(page.url));
-	const order: Order = $derived(data.recent && get('sort') === 'recent' ? 'recent' : data.oldest && get('sort') === 'oldest' ? 'oldest' : 'name');
-	const list = $derived(recordList(data.rows, search, get('filter'), order));
+	const order: Order = $derived(data.recent && get('sort') === 'recent' ? 'recent' : data.oldest && get('sort') === 'oldest' ? 'oldest' : data.next && get('sort') !== 'name' ? 'next' : 'name');
+	const today = localTime(Date.now(), ZONE).date;
+	const list = $derived(recordList(data.rows, search, get('filter'), order, today));
 	const beside = new Open();
 	const open = $derived(data.rows.find((row) => row.id === beside.id));
 	const addressOf = (row: RecordRow) => `/${data.kind}/${encodeURIComponent(row.id)}`;
@@ -84,10 +89,11 @@
 					{#each list.options as option (option.value)}<option value={option.value}>{option.label} ({option.count})</option>{/each}
 				</select>
 			{/if}
-			{#if data.recent}
-				<select name="sort" aria-label="Order" value={order === 'name' ? '' : order}>
-					<option value="">Sort by name</option>
-					<option value="recent">{data.recent}</option>
+			{#if data.recent || data.next}
+				<select name="sort" aria-label="Order" value={get('sort')}>
+					{#if data.next}<option value="">{data.next}</option>{/if}
+					<option value={data.next ? 'name' : ''}>Sort by name</option>
+					{#if data.recent}<option value="recent">{data.recent}</option>{/if}
 					{#if data.oldest}<option value="oldest">{data.oldest}</option>{/if}
 				</select>
 			{/if}
@@ -102,7 +108,7 @@
 						<a class="name" href={addressOf(row)} aria-current={row.id === open?.id ? 'true' : undefined} onclick={(event) => beside.pick(event, row.id)}>{row.name}</a>
 						<span class="facts">
 							{#if row.detail}<span>{row.detail}</span>{/if}
-							{#if order !== 'name' && row.date}<span class="number">{row.date}</span>{/if}
+							{#if (data.next || order !== 'name') && row.date}<span class="number">{isDate(row.date) ? dayInYear(row.date, today) : row.date}</span>{/if}
 						</span>
 					</div>
 				</li>

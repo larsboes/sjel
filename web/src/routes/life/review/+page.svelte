@@ -150,7 +150,6 @@
 	.activity summary {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		min-height: var(--target);
 		font-weight: 550;
 		cursor: pointer;

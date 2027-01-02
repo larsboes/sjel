@@ -5,6 +5,8 @@ export type RecordRow = {
 	/** The value of the menu above the list. */
 	group: string;
 	date: string;
+	/** The last day, when it is another one. */
+	until: string;
 	/** The filter of this kind that is not a value of one field has this record. */
 	picked: boolean;
 	/** Every word of the record once, without accents and in lower case, for the search. */
@@ -14,19 +16,22 @@ export type RecordRow = {
 export const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 
-export type Order = 'name' | 'recent' | 'oldest';
+/** `next` starts with today. What is over follows, the last one first. */
+export type Order = 'name' | 'recent' | 'oldest' | 'next';
 /** The value of that filter, also in the address. */
 export const PICKED = '-';
 
 /** What a list of places or people shows. Every word of the search must occur in the record. */
-export function recordList(all: RecordRow[], search: string, filter: string, order: Order) {
+export function recordList(all: RecordRow[], search: string, filter: string, order: Order, today = '') {
 	const wanted = plain(search).split(/\s+/).filter(Boolean);
 	const found = all.filter((row) => wanted.every((word) => row.words.includes(word)));
 	const byDate = (a: RecordRow, b: RecordRow) => {
 		// A record without a date comes last in both orders.
 		if (order === 'name') return 0;
 		if (!a.date || !b.date) return Number(!a.date) - Number(!b.date);
-		return order === 'recent' ? collator.compare(b.date, a.date) : collator.compare(a.date, b.date);
+		const [over, overB] = [(a.until || a.date) < today, (b.until || b.date) < today];
+		if (order === 'next' && over !== overB) return Number(over) - Number(overB);
+		return order === 'recent' || (order === 'next' && over) ? collator.compare(b.date, a.date) : collator.compare(a.date, b.date);
 	};
 	const groups = Map.groupBy(found.map((row) => row.group).filter(Boolean), (value) => value);
 	return {

@@ -28,6 +28,27 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	const is = (what, found, expected) => {
 		if (found !== expected) throw new Error(`${what}: ${JSON.stringify(found)} instead of ${JSON.stringify(expected)}`);
 	};
+	/** Two minutes in another app. The page loads its data again when the owner comes back. */
+	const away = async (tab, path) => {
+		const reloaded = tab.waitForResponse((response) => response.url().includes(`${path}/__data.json`));
+		await tab.evaluate(() => {
+			let hidden = true;
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+			document.dispatchEvent(new Event('visibilitychange'));
+			const now = Date.now;
+			Date.now = () => now() + 120_000;
+			hidden = false;
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		await reloaded;
+		await tab.waitForTimeout(300);
+	};
+	/** A change from another device, which this page did not make. */
+	const elsewhere = async (tab, kind, id, values) => {
+		const { revision } = await (await tab.request.get(`${origin}/api/records/${kind}/${id}`)).json();
+		const answer = await tab.request.patch(`${origin}/api/records/${kind}/${id}`, { headers: { 'X-Sjel': '1' }, data: { revision, values } });
+		is(`another device changes ${kind}`, answer.status(), 200);
+	};
 	const flows = {
 		async 'save links to Reading, compare a tool and undo a graph edit'(tab) {
 			const button = (name) => tab.getByRole('button', { name, exact: true });
@@ -100,6 +121,40 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('the work of the day off', (await sunday.locator('p').first().innerText()).includes('Work'), false);
 			await sunday.getByRole('button', { name: 'Back to usual' }).click();
 			await sunday.getByText('Work 09:00 – 12:00').waitFor();
+		},
+		async 'keep typed hours over a break'(tab) {
+			await tab.goto(`${origin}/calendar/hours`, { waitUntil: 'networkidle' });
+			const friday = tab.locator('main li', { has: tab.getByRole('button', { name: 'Friday', exact: true }) });
+			await friday.getByRole('button', { name: 'Friday', exact: true }).click();
+			await friday.getByRole('button', { name: 'Add a time' }).click();
+			const from = friday.getByLabel('From').last();
+			await from.fill('05:15');
+			await away(tab, '/calendar/hours');
+			is('typed time', await from.inputValue(), '05:15');
+		},
+		async 'move a task from Home, and see what another device adds'(tab) {
+			await tab.goto(origin, { waitUntil: 'networkidle' });
+			const row = tab.locator('.tasks li').filter({ has: tab.getByRole('checkbox') }).first();
+			const name = (await row.getByRole('link').first().innerText()).trim();
+			await row.getByRole('button', { name: `Change ${name}` }).tap();
+			await tab.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).tap();
+			await tab.getByText(`“${name}”.`).waitFor();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			// A tick is saved at once. It must not stop the page from following the other devices.
+			const tick = tab.getByRole('checkbox', { name: /^Finish / }).first();
+			await tick.click();
+			await tab.getByRole('button', { name: 'Undo' }).tap();
+			await tab.request.post(`${origin}/api/records/tasks`, { headers: { 'X-Sjel': '1' }, data: { id: '77777777-7777-4777-8777-777777777777', name: 'Added by the phone', values: { priority: 'now' }, text: '' } });
+			await tab.getByRole('link', { name: 'Added by the phone' }).waitFor();
+		},
+		async 'save a link from the search'(tab) {
+			await tab.goto(origin, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'Search', exact: false }).first().click();
+			await tab.getByRole('combobox').fill('save a link');
+			await tab.getByRole('option', { name: /Save a link/ }).first().click();
+			await tab.waitForURL(`${origin}/reading`);
+			await tab.waitForFunction(() => document.activeElement?.closest('#capture'));
 		},
 		async 'follow a trip from graph to map and a film, then hide people'(tab) {
 			await tab.goto(origin + '/explore?at=trip:' + trip.split('/').at(-1), { waitUntil: 'networkidle' });
@@ -248,7 +303,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		},
 		async 'follow a goal to a board pin in Explore'(tab) {
 			await tab.goto(origin + '/life/goals/55555555-0000-4000-8000-000000000000');
-			await tab.getByRole('link', { name: 'Connections', exact: true }).click();
+			await tab.getByRole('link', { name: 'Open in Explore' }).click();
 			await tab.getByRole('link', { name: 'Open goal' }).waitFor();
 			await tab.locator('aside .row').filter({ hasText: 'Quiet above the clouds' }).first().click();
 			await tab.getByRole('link', { name: 'Open pin' }).click();
@@ -625,6 +680,25 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('link', { name: 'A flat that is finished' }).click();
 			await tab.getByRole('link', { name: 'Garden' }).waitFor();
 		},
+		async 'see a newer step before replacing it'(tab) {
+			const id = '99999999-0000-4000-8000-000000000001';
+			await tab.goto(`${origin}/projects/plan/${id}`, { waitUntil: 'networkidle' });
+			const step = tab.locator('section', { has: tab.getByRole('heading', { name: 'Next step' }) });
+			await step.getByRole('button', { name: 'Edit' }).click();
+			await step.getByRole('textbox', { name: 'Next step' }).fill('My own step');
+			await elsewhere(tab, 'projects', id, { next: 'From the phone' });
+			await away(tab, `/projects/plan/${id}`);
+			await step.getByText('Changed in the meantime: “From the phone”.').waitFor();
+			is('typed step stays', await step.getByRole('textbox', { name: 'Next step' }).inputValue(), 'My own step');
+			// A change that the page did not load yet is refused first.
+			await elsewhere(tab, 'projects', id, { next: 'Later from the phone' });
+			await step.getByRole('button', { name: 'Replace it' }).click();
+			await step.getByText('nothing was saved yet').waitFor();
+			await step.getByText('Changed in the meantime: “Later from the phone”.').waitFor();
+			await step.getByRole('button', { name: 'Replace it' }).click();
+			await tab.getByRole('status').getByText('Saved.').waitFor();
+			is('the second try is meant', await step.locator('.panel').innerText(), 'My own step');
+		},
 		async 'write the plan of a project outside the vault'(tab) {
 			await tab.goto(`${origin}/projects/plan/Workshop/Bench`);
 			await tab.getByRole('button', { name: 'Edit text' }).click();
@@ -662,6 +736,26 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			await tab.getByText('sea', { exact: true }).waitFor();
 		},
+		async 'keep journal words after a lost answer'(tab) {
+			await tab.goto(`${origin}/journal`, { waitUntil: 'networkidle' });
+			const words = tab.getByLabel('What do you want to remember?');
+			const save = tab.getByRole('button', { name: 'Save entry' });
+			// The server gets the entry, and its answer never arrives.
+			await tab.route('**/api/journal', async (route) => {
+				await route.fetch();
+				await route.abort();
+			}, { times: 1 });
+			await words.fill('The first thought.');
+			await save.click();
+			await tab.getByText('No connection. The change was not saved.').waitFor();
+			await words.fill('The first thought. And a second one.');
+			await save.click();
+			await tab.getByText('The first version of this entry is saved already.').waitFor();
+			is('the words stay', await words.inputValue(), 'The first thought. And a second one.');
+			await save.click();
+			await tab.locator('.entry', { hasText: 'And a second one.' }).waitFor();
+			is('both are there', await tab.locator('.entry', { hasText: 'The first thought.' }).count(), 2);
+		},
 		async 'plan a trip'(tab) {
 			await tab.goto(`${origin}/trips`);
 			await tab.getByRole('button', { name: 'Add', exact: true }).click();
@@ -680,6 +774,42 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('the time read from the text', (await item.locator('.time').innerText()).trim(), '10:30');
 			is('the name without the time', await item.locator('.what').innerText(), 'Invented museum');
 			is('days', await tab.locator('[data-day]').count(), 3);
+		},
+		async 'fill the open nights of a trip from the shortlist and with a guesthouse'(tab) {
+			const write = (path, data) => tab.request.post(`${origin}/api${path}`, { headers: { 'X-Sjel': '1' }, data });
+			is('the place is saved', (await write('/records/places', { id: crypto.randomUUID(), name: 'Invented lodge', values: { kind: 'guesthouse' }, text: '' })).status(), 200);
+			const stay = { kind: 'stay', currency: 'EUR' };
+			const made = await write('/trips', { title: 'Invented nights', start: '2031-08-01', end: '2031-08-05', timezone: 'Europe/Berlin', currency: 'EUR', operations: [
+				{ type: 'add_booking', date: '2031-08-01', item: { ...stay, id: 'inn', title: 'Invented inn', end_days: 1 }, source: { id: 'mail', title: 'Mail', url: `https://mail.example/${crypto.randomUUID()}`, notes: '' } },
+				...['hut', 'barn'].map((id) => ({ type: 'add_option', option: { ...stay, id, title: `Invented ${id}`, price_minor: 6200, price_note: 'per night' } }))
+			] });
+			is('the trip is saved', made.status(), 200);
+			const path = `/trips/${(await made.json()).id}`;
+			const days = async () => (await (await tab.request.get(`${origin}/api${path}`)).json()).plan.days;
+			/** The nights and the price of the stay that starts on each day. */
+			const stays = async () => (await days()).map(({ items }) => items.filter(({ kind }) => kind === 'stay').map(({ end_days, cost_minor }) => `${end_days}:${cost_minor}`).join()).join('|');
+			const [, second, third] = await days();
+
+			await tab.goto(`${origin}${path}?day=${third.id}`, { waitUntil: 'networkidle' });
+			await tab.getByRole('link', { name: /No stay for this night.*2 on the shortlist/ }).tap();
+			await tab.getByRole('button', { name: 'Compare' }).tap();
+			await tab.getByRole('button', { name: 'Choose… Invented hut' }).tap();
+			const put = tab.getByRole('button', { name: 'Put it into the plan', exact: true });
+			await tab.waitForFunction(() => document.activeElement?.closest('form.panel'));
+			is('the button is on the screen', await put.evaluate((button) => button.getBoundingClientRect().bottom < innerHeight), true);
+			is('the night that led here', await tab.getByLabel('Day', { exact: true }).inputValue(), third.id);
+			is('the open nights from there', await tab.getByLabel('Nights').inputValue(), '2');
+			is('a price per night is no total', await tab.getByLabel('Total price, EUR').inputValue(), '');
+			await tab.getByText('The noted price is €62, per night.').waitFor();
+			await saved(tab, () => put.tap());
+			is('the hut covers two nights', await stays(), '1:null||2:null||');
+
+			await tab.goto(`${origin}${path}?day=${second.id}`, { waitUntil: 'networkidle' });
+			await tab.getByRole('link', { name: /No stay for this night.*1 on the shortlist/ }).waitFor();
+			await tab.getByLabel('Add an item').fill('Invented lodge');
+			await saved(tab, () => tab.getByRole('button', { name: /^Invented lodge/ }).tap());
+			await tab.getByText('No stay for this night').waitFor({ state: 'detached' });
+			is('the guesthouse covers the night', await stays(), '1:null|1:null|2:null||');
 		},
 		async 'give a trip a picture and take it away'(tab) {
 			await tab.goto(`${origin}/trips`);
@@ -958,6 +1088,12 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await saved(tab, () => tab.getByRole('button', { name: 'Add Headphones' }).first().click());
 			await tab.reload();
 			is('packed', await sum.innerText(), `${done + 1} of ${all + 1} packed`);
+			const study = tab.locator('section', { has: tab.getByRole('heading', { name: /^Study/ }) });
+			// A tap before the page is alive does nothing.
+			await tab.waitForLoadState('networkidle');
+			await tab.getByText('By place', { exact: true }).tap();
+			is('the same tick, by place', await study.getByRole('checkbox', { name: 'USB-C Charger' }).isChecked(), true);
+			is('lines without a place come last', /^No place yet/.test(await tab.locator('.packing h2').last().innerText()), true);
 		},
 		async 'see a trip together'(tab) {
 			// The flight is over, so only the item still has its ticket. Sjel opens the PDF from the vault of the device.
@@ -1259,18 +1395,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('button', { name: 'Reword' }).tap();
 			await tab.getByRole('textbox').fill('Run for the joy of it');
 			// Two minutes in another app load the page again. That must not take the words away.
-			const reloaded = tab.waitForResponse((response) => response.url().includes('/life/review/__data.json'));
-			await tab.evaluate(() => {
-				let hidden = true;
-				Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
-				document.dispatchEvent(new Event('visibilitychange'));
-				const now = Date.now;
-				Date.now = () => now() + 120_000;
-				hidden = false;
-				document.dispatchEvent(new Event('visibilitychange'));
-			});
-			await reloaded;
-			await tab.waitForTimeout(300);
+			await away(tab, '/life/review');
 			is('typed words stay', await tab.getByRole('textbox').inputValue(), 'Run for the joy of it');
 			await tab.getByRole('button', { name: 'Keep it' }).tap();
 			await tab.getByText('1 goal left').waitFor();
@@ -1278,6 +1403,24 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByRole('heading', { level: 1, name: / is sorted$/ }).waitFor();
 			await tab.goto(`${origin}/life`);
 			await tab.getByRole('link', { name: 'Run for the joy of it' }).waitFor();
+		},
+		async 'log a wish from the shop and take it back'(tab) {
+			await tab.goto(`${origin}/gear`, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+			await tab.getByRole('option', { name: 'New wish' }).tap();
+			const form = tab.getByRole('dialog', { name: 'New wish' });
+			await form.getByLabel('Name', { exact: true }).fill('Invented kettle');
+			is('the page of the form', new URL(tab.url()).pathname, '/gear/wishlist');
+			await form.getByLabel('Shop link').fill('https://shop.example/kettle');
+			await form.getByLabel('Price in euros').fill('24,50');
+			await saved(tab, () => form.getByRole('button', { name: 'Save' }).tap());
+			await tab.getByText('Added “Invented kettle”.').waitFor();
+			const row = tab.locator('main li', { has: tab.getByRole('link', { name: 'Invented kettle' }) });
+			await row.getByText('€24.50').waitFor();
+			await row.getByRole('link', { name: 'shop.example' }).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
+			await row.waitFor({ state: 'detached' });
+			await tab.getByRole('button', { name: 'New wish' }).waitFor();
 		},
 		async 'decide on wishes'(tab) {
 			await tab.goto(`${origin}/gear/wishlist`);
@@ -1595,6 +1738,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.goto(`${origin}/gear/wishlist`);
 			await tab.getByText('Oak Shelf').first().waitFor();
 			await lost.waitFor();
+			is('no new wish without the server', await tab.getByRole('button', { name: 'New wish' }).count(), 0);
 			await tab.goto(`${origin}/atlas`);
 			await lost.waitFor();
 			await context.setOffline(false);
@@ -1634,7 +1778,8 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		}
 	}
 	// These look at the whole trip and at every record, so a change of another flow would break them. They go first, one after the other.
-	const alone = ['see a trip together', 'review the week card by card'];
+	// The new wish goes away at the end, but until then it is one more to decide on.
+	const alone = ['see a trip together', 'review the week card by card', 'log a wish from the shop and take it back'];
 	for (const name of alone) {
 		if (!(name in flows)) throw new Error(`No flow is called “${name}”.`);
 		const at = pending.findIndex(([one]) => one === name);
@@ -1677,6 +1822,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		is('the 3D code stays out of the offline copy', large, 0);
 		is('offline tick', await tick.isChecked(), true);
 		is('read-only', await tick.isDisabled(), true);
+		is('the copy knows no places', await tab.getByText('By place', { exact: true }).count(), 0);
 		await context.setOffline(false);
 		await tab.getByRole('link', { name: /Try live/ }).click();
 		await tab.waitForURL(origin + trip);

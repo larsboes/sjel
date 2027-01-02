@@ -6,7 +6,7 @@ import type { LifeCopy } from '#lib/life/offline.js';
 import { localTime } from '#lib/trips/time.js';
 import type { Project } from '../overview/notes.js';
 import { openProjects } from '../projects/all.js';
-import { taskPage } from '../overview/tasks.js';
+import { priorities, recordTasks, taskPage } from '../overview/tasks.js';
 import { formOf } from '../records/pages.js';
 import { readAllShared, readShared, type SharedRecord } from '../records/store.js';
 import { listScans } from '../rooms/store.js';
@@ -30,10 +30,10 @@ export const pinsOf = (db: Database): Pin[] =>
 const stepOf = ({ id, name, revision, fields }: SharedRecord) => ({ id, name, revision, href: taskPage(id), done: fields.status === 'done', doing: fields.status === 'doing', due: textOf(fields.due) });
 export type Step = ReturnType<typeof stepOf>;
 
-function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks: SharedRecord[]) {
+function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks: SharedRecord[], rank: Map<string, number>) {
 	const chosen = listOf(fields.pins);
 	const picture = [textOf(fields.cover), ...chosen].map((one) => pins.find((pin) => pin.id === one)?.picture).find(Boolean) ?? '';
-	const steps = tasks.filter((task) => task.fields.goal === id && task.fields.status !== 'cancelled').map(stepOf);
+	const { ideas = [], steps = [] } = Object.groupBy(tasks.filter((task) => task.fields.goal === id && task.fields.status !== 'cancelled'), (task) => (task.fields.status === 'idea' ? 'ideas' : 'steps'));
 	return {
 		id, name, revision, picture,
 		target: fundingTarget(fields),
@@ -47,14 +47,17 @@ function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks
 		status: textOf(fields.status) || 'open',
 		focus: fields.focus === 'yes',
 		by: isWhole(fields.by) ? fields.by : null,
-		/** The open ones first, and of them the one that is in progress. */
-		steps: steps.toSorted((a, b) => Number(a.done) - Number(b.done) || Number(b.doing) - Number(a.doing))
+		/** The open ones first: the one in progress, then the order of the task page. The iPhone names the same next step. */
+		steps: steps.map(stepOf).toSorted((a, b) => Number(a.done) - Number(b.done) || Number(b.doing) - Number(a.doing) || (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)),
+		/** Not decided yet, so none of them is a step. */
+		ideas: ideas.map(stepOf)
 	};
 }
 export type Goal = ReturnType<typeof goalOf>;
-export function goalsOf(db: Database, pins = pinsOf(db)): Goal[] {
+export function goalsOf(db: Database, pins = pinsOf(db), now = Date.now()): Goal[] {
 	const tasks = readAllShared(db, 'tasks');
-	return readAllShared(db, 'goals').map((goal) => goalOf(goal, pins, tasks)).toSorted((a, b) => (a.by ?? 9999) - (b.by ?? 9999));
+	const rank = new Map(priorities(recordTasks(db), now).map(({ record }, i) => [record!.id, i]));
+	return readAllShared(db, 'goals').map((goal) => goalOf(goal, pins, tasks, rank)).toSorted((a, b) => (a.by ?? 9999) - (b.by ?? 9999));
 }
 
 /** The most important one first. */
@@ -78,8 +81,8 @@ export function goalMarks(db: Database) {
 	const steps: Record<string, { name: string; picture: string }> = {};
 	const pictures: Record<string, string> = {};
 	const projects = openProjects(db, []);
-	for (const { id: goal, name, picture, links, steps: own } of goalsOf(db).filter(({ status }) => status === 'open').toSorted((a, b) => Number(b.focus) - Number(a.focus))) {
-		for (const { id } of own) steps[id] = { name, picture };
+	for (const { id: goal, name, picture, links, steps: own, ideas } of goalsOf(db).filter(({ status }) => status === 'open').toSorted((a, b) => Number(b.focus) - Number(a.focus))) {
+		for (const { id } of [...own, ...ideas]) steps[id] = { name, picture };
 		if (picture) for (const href of [...projects.filter((one) => one.goal === goal).map((one) => one.href), ...links]) pictures[href] ??= picture;
 	}
 	return { steps, pictures };

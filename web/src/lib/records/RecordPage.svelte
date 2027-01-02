@@ -38,11 +38,7 @@
 <svelte:head><title>{record.name} · {data.title} · Sjel</title></svelte:head>
 
 <div class="block">
-	<p><a class="back" href="/{data.kind}">{data.title}</a>
-		{#if ['places', 'tasks', 'events'].includes(data.kind)}
-			· <a data-sveltekit-reload href="/explore?at={data.kind.slice(0, -1)}:{encodeURIComponent(record.id)}">Connections</a>
-		{/if}
-	</p>
+	<p><a class="back" href="/{data.kind}">{data.title}</a></p>
 	{#if data.ontology}<OntologyTrail context={data.ontology} mode="crumbs" />{/if}
 	<div class="page-head">
 		<h1>{record.name}</h1>

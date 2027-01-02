@@ -172,6 +172,7 @@ Only enable this for the private homelab. The vault stays authoritative for thes
 They join the [tasks of the app](#tasks) in one list.
 The [reader](tasks.ts) sends only paths, priorities, due dates and doing flags for open project tasks.
 Home ranks overdue tasks first, then priority, date and work in progress. It marks data older than 24 hours.
+**Quick change** (the three dots) gives a task of the app another day, priority or state, with undo. A task of the vault only has its link.
 No calendar, reminder or body of a task is sent in the snapshot.
 
 Home shows today on a scale of hours, with a line for the calendar and one for the running trip, and then the next day with events.
@@ -286,6 +287,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
   Search for “splat”, “3D rooms” or the flat name. Without a trained scan, the action is absent.
 - **People** are not in the index. Whether they belong there is an open question.
 - **Creating** opens the form of the area. Nothing is stored before **Save**. The action is missing while the vault owns the records.
+  **New wish** opens the form of the wishlist.
 
 ## Page memory
 
@@ -323,6 +325,10 @@ On a narrow screen the first click opens the page.
 - A stay that you add by hand does not decide the stays of the shortlist. Choose one there, or mark the others as Out.
 - The offline copy has the same overview without the storage places and without links to other pages.
 
+**Stays:** a saved place to sleep, such as a hotel, guesthouse or hut, goes into a day as a stay of one night. `isStay` in [model.ts](src/lib/trips/model.ts) holds the kinds.
+**No stay for this night** leads to the stays on the shortlist, if any wait there. **Choose…** in the comparison opens the form that puts one into the plan.
+It starts with that night, or with the first open one, and with the open nights in a row. A price that is noted per night stays out of the total.
+
 **Prepare this trip** shows events linked in Explore, their venues and matching trip days. Confirming a link leaves the itinerary unchanged. It stands in the overview and on the Packing tab.
 The packing preview matches outfits by date. Review their pieces and storage locations before adding missing items.
 Each item enters once. **Undo last addition** removes that batch only if all its lines still match and remain unticked.
@@ -346,6 +352,7 @@ The preview stays out of the offline copy. Sample trips and trips with packing h
   revision. An ID that was used before gets status 409, also when that trip is deleted.
 - **Delete:** `DELETE /api/trips/<id>` hides a trip that was made in the app. `POST /api/trips/<id>/undelete` brings it back whole.
 - **Newer release:** after a rollback, a plan with another `format` stays closed. Home, the list and the offline copy work without it.
+- **Packing by place:** the packing list groups by bag, category or the place where Gear says the item is stored. The offline copy knows no places, so it leaves out **By place**.
 - **Packing:** Gear links to the running trip’s packing list when visible. `trip_packing` holds item IDs, free texts, counts and ticks. It has no revision, because each change sets one line.
 - **Day links:** `?day=<id>` keeps the chosen day through reload and the return from the map. A linked item takes priority.
   Without a matching day, the plan opens today or the first day. Previewing Next does not change the chosen day.
@@ -614,6 +621,7 @@ After an interruption, check the notes and the app. Commit any local edits first
 This is for a project without a record. The app keeps a new step and shows it at once. The hourly `web/push-snapshots` writes it into the note on the Mac, so it takes up to an hour while the Mac is awake.
 [notes.ts](notes.ts) changes only the line `next:`, and only while it still says what the owner saw. Otherwise the page says why and keeps the text until **Dismiss**.
 In a Git repository the change waits there for a commit.
+When the step changed while the owner typed, the page shows the newer one first and asks before it replaces it.
 
 | Request | Effect |
 |---|---|
@@ -647,6 +655,7 @@ The notes stay Markdown. `~/.config/sjel/journal-folder` on the Mac names their 
 - **To the app:** [journal.ts](journal.ts) reads the folder, and `push-snapshots` sends it whole as the snapshot `journal`. A folder that is missing or empty sends nothing, so the app keeps its last copy.
 - **An entry** waits in the app, where **Take back** removes it. The hourly `push-snapshots` adds it under `## Log` of its month as `- 2031-03-02 09:05 text`, with more lines indented. It makes the note of a new month.
   [log.ts](src/lib/journal/log.ts) has this form for both sides. **Log to Journal** in the native apps writes the same one.
+- **A lost answer:** when an entry reached the app and its words changed before the next try, the page keeps the words and saves them as a second entry.
 - **Edit text** replaces the text below the header, by the rules of a [project text](#projects): one edit at a time, and only while the note says what the owner saw.
 - **Only on its own page:** the search of the app, the graph and Home do not read the journal.
 - **Folders:** `Monthly/<yyyy-MM>`, `Yearly/<yyyy>` and `Reflections/` have their own groups. Every other note stands under **Other notes**.
@@ -928,7 +937,7 @@ A page without one leaves the lists, and the search and links still open it. A n
 - **Start:** each page opens where the owner left it, until the app quits. A page of another area, which a link opened, is not remembered.
   A link to a record, such as a trip, always opens that record.
 - **After a release** the layout loads the new version when the owner comes back to the window, or with the next page.
-  It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
+  It never reloads a page where text waits to be saved or a dialog is open. A search, a filter or a tick does not stop it ([typed.ts](src/lib/ui/typed.ts)). This works the same in a browser.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
 - **File fields** need a picker from the app. The iPhone shows the photo picker, so a page there can ask only for pictures and videos. The Mac shows the file dialog.
 - **Without a network:** the map, the atlas, the projects, Gear, its wishlist, Packing and Goals open from the [offline copy](#offline-copy), also in the apps. iOS runs a service worker only for the
@@ -1014,6 +1023,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **While the vault owns a kind**, its pages are read-only and every write answers 409.
 - **Contacts:** after a verified transfer, [People contacts](../people-contacts/README.md) can remove imported `phones`, `emails`
   and `birthday` with `values.remove_contact_fields`, a list of those keys. Normal revision and undo rules apply.
+- **Reminders:** a new `due` moves `remind_at` by as many days, unless the change names a reminder too.
 - **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once.
   The trip lists the place in `places` and, until scheduled, in `loose`. This changes the place revision, not the itinerary.
   `google_cid` is decimal text, not a JavaScript number. Keep the original `google_url` and geocoding source `osm_url` separate from the website.
@@ -1106,7 +1116,7 @@ It is the only task list. Small errands belong here too.
 
 ## Events
 
-An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `maybe` or `not`, or empty until I judge it). `/events` lists them, and
+An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `maybe` or `not`, or empty until I judge it). `/events` lists them with the next one first, and
 [Explore](#explore) shows them on the map. `day` and `time` are local at the venue.
 `kind` is a word such as `music`, from the page of the event. `reason` says in my words why I judged it so. Both are optional.
 
@@ -1140,7 +1150,7 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
   The share sheet of the iPhone does the same in [SharedPicture](../sjel-kit/Sources/SjelKit/Plan/SharedPicture.swift).
 - **From the share sheet**, a pin has a shape but no place. The board shows it at a free place until someone moves it.
 
-- **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home.
+- **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home. The next step is the one in progress, else the first by priority and day, as on the iPhone. An idea is listed apart and is never the next step.
 - **Focus:** `MOST_IN_FOCUS` open goals at most. To swap two, change both in one `PATCH`.
 - **Links:** a goal names its pins by ID. A deleted pin leaves its ID in the goal, so undo brings the link back. A page skips an ID without a record.
 - **Place on the board:** `x`, `y`, `width`, `height` and `order` mean the same as in [JSON Canvas](https://jsoncanvas.org).
@@ -1209,6 +1219,9 @@ An earlier picture is a file without the field. It shows until the field has a v
 
 `packingItems(db)` gives the packable items with category, weight, bag and kinds of trip to the packing list of a trip.
 The list and the wishlist show a small picture. In a group with pictures, an item without one shows its first letter.
+
+**+** on the wishlist logs a wish with its shop link and price, and the list stays open. **Edit** on the page of a wish changes its price.
+The list and the wishlist offer no **+** while they show a saved copy.
 
 **Decide on wishes** on the wishlist shows the wishes without a decision one by one, with the owned items of the same kind.
 **Buy next** adds the wish to the end of the buying order. **Later** sets the decision `Deferred`. **Drop** retires the item, so it stays in Gear. Each has an undo.

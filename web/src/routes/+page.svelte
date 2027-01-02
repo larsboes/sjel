@@ -14,6 +14,10 @@
 	import { restOfDay } from './day.js';
 	import { moments } from './moment.js';
 	import Now from './Now.svelte';
+	import ChangeTasks from '#lib/tasks/ChangeTasks.svelte';
+	import Notice from '#lib/life/Notice.svelte';
+	import { Saved } from '#lib/life/saved.svelte.js';
+	import type { TaskRow } from '#lib/server/overview/tasks.js';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import Trip from './Trip.svelte';
 	import { formatAge, ZONE } from '#lib/overview-time.js';
@@ -24,6 +28,9 @@
 		keepCopy(LIFE_COPY);
 	});
 	const TASKS = 5;
+	const saved = new Saved();
+	let changing = $state.raw<TaskRow[]>([]);
+	const projects = $derived([...new Set(data.tasks?.map(({ project }) => project).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en')));
 	const STATES = { ok: '', old: 'Old', missing: 'No data yet', unreadable: 'Not readable' };
 
 	// The clocks of the device and the server can differ, so the time since the answer counts on from the server's time.
@@ -192,8 +199,11 @@
 		<TaskRows
 			tasks={shownTasks}
 			rest={data.tasks?.slice(TASKS)}
+			{saved}
+			onchange={(task) => (changing = [task])}
 			empty={data.tasks ? 'No open tasks.' : `${STATES[data.taskAge.state] || 'Not known'}.`}
 		/>
+		<Notice {saved} />
 		{#if goal}
 			<a class="goal" href="/life/goals/{encodeURIComponent(goal.id)}">
 				<span class="thumb"><Picture id={goal.picture} /></span>
@@ -232,6 +242,8 @@
 		<p class="muted small">Run <code>web/push-snapshots</code> on the Mac to send new data.</p>
 	</details>
 </footer>
+
+{#if changing.length}<ChangeTasks tasks={changing} {projects} {saved} onclose={() => (changing = [])} />{/if}
 
 <style>
 	header,

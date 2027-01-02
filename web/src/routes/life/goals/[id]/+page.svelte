@@ -25,7 +25,7 @@
 	const mine = $derived(goal.pinIds.map((id) => data.pins.find((pin) => pin.id === id)).filter((pin) => !!pin));
 	const today = localTime(Date.now(), ZONE).date;
 	const lateSteps = $derived(goal.steps.filter((s) => !s.done && s.due && s.due < today).length);
-	const nextDated = $derived(goal.steps.find((s) => !s.done && s.due)?.due ?? '');
+	const nextDated = $derived(goal.steps.flatMap((s) => (!s.done && s.due ? [s.due] : [])).sort()[0] ?? '');
 	const threadStages = $derived(
 		[
 			mine.length ? { label: `Pins ${mine.length}`, href: `/life/board?goal=${encodeURIComponent(goal.id)}` } : null,
@@ -117,12 +117,12 @@
 					{#if i}<span class="muted" aria-hidden="true">→</span>{/if}
 					<a class="chip" href={stage.href}>{stage.label}</a>
 				{/each}
-				<a class="chip" data-sveltekit-reload href="/explore?scope=all&at=goal:{encodeURIComponent(goal.id)}">Graph</a>
 			</nav>
 		{/if}
 		<section class="panel" id="goal-steps">
 			<h2>Next steps</h2>
 			<Steps steps={goal.steps} {saved} open />
+			{#if goal.ideas.length}<p class="small"><span class="muted">Ideas:</span> {#each goal.ideas as idea, i (idea.id)}{i ? ', ' : ''}<a href={idea.href}>{idea.name}</a>{/each}</p>{/if}
 			<form class="add" onsubmit={addStep}>
 				<input class="input" aria-label="New step" placeholder="Something you can do this week" maxlength="200" autocomplete="off" enterkeyhint="done" bind:value={step} />
 				<button class="button" disabled={saved.busy || !step.trim()}>Add</button>
@@ -169,7 +169,6 @@
 		</section>
 		<section class="block" id="goal-links">
 			<div class="line"><h2>Belongs to</h2><button type="button" class="button quiet" onclick={() => (sheet = 'links')}>{data.links.length ? 'Change' : 'Add'}</button></div>
-			<a data-sveltekit-reload href="/explore?at=goal:{encodeURIComponent(goal.id)}">Connections</a>
 			{#if data.links.length}
 				<ul class="rows" role="list">{#each data.links as { href, label } (href)}<li class="opens"><a class="name" {href}>{label}</a></li>{/each}</ul>
 			{/if}

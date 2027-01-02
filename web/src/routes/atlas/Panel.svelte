@@ -114,7 +114,7 @@
 				<p class={['fine', { late: lost }]}>{lost ? `No connection. This is from ${formatClock(live.at)}.` : `${formatClock(live.at)} · ${measured} things measured`}{#if silent}, {silent} silent{/if}</p>
 				{#if attention.length}<h3>Needs a look</h3><Few items={attention} first={6} row={one} />{/if}
 				{#if working.length}<h3>At work</h3><Few items={working} first={6} row={one} />{/if}
-				{#if !attention.length && !working.length}<p>{silent === measured ? 'Nothing answers at the moment.' : 'Nothing needs you, and nothing works right now.'}</p>{/if}
+				{#if !attention.length && !working.length}<p>{silent === measured ? 'Nothing answers at the moment.' : 'Nothing needs you, and nothing is running.'}</p>{/if}
 			</section>
 		{/if}
 	{:else}

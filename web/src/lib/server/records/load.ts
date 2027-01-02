@@ -18,6 +18,7 @@ export function loadList(kind: Listed) {
 		all: view.filter.all,
 		recent: view.recent?.label ?? null,
 		oldest: view.recent?.oldest ?? null,
+		next: view.recent?.next ?? null,
 		pick: view.pick?.label ?? null,
 		rows: recordRows(db, kind),
 		form: formOf(kind),

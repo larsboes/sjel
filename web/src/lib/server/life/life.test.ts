@@ -214,6 +214,10 @@ test('the pages show the next step, a picture and what needs an answer', () => {
 	const goals = goalsOf(db);
 	expect(goals.map(({ name, picture }) => [name, picture])).toEqual([['Live by the water', picture], ['Someday', '']]);
 	expect(goals[0]!.steps.map(({ name }) => name)).toEqual(['Pack', 'Look', 'Call']);
+	// An idea is no step. The open ones follow the task page, so the one for now comes before the first by name.
+	add('tasks', 5, 'A maybe', { goal: idOf(1), status: 'idea' });
+	add('tasks', 6, 'Zip the bag', { goal: idOf(1), priority: 'now' });
+	expect(goalsOf(db)[0]).toMatchObject({ steps: [{ name: 'Pack' }, { name: 'Zip the bag' }, { name: 'Look' }, { name: 'Call' }], ideas: [{ name: 'A maybe' }] });
 	expect(pinsOf(db).map(({ box }) => box?.width)).toEqual([240, undefined]);
 	// The share sheet of the iPhone sends a shape without a place.
 	add('pins', 3, 'Shared', { width: '240', height: '144' });

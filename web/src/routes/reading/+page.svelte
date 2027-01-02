@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { goto, refreshAll } from '$app/navigation';
-	import { onMount, untrack } from 'svelte';
+	import { goto, refreshAll, replaceState } from '$app/navigation';
+	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
@@ -34,6 +34,15 @@
 	});
 	const selected = $derived(visible.find((r) => r.record.id === (picked ?? data.at)));
 	const unread = $derived(data.entries.filter((r) => r.record.fields.status === 'unread').length);
+	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
+	$effect(() => {
+		if (!page.state.create) return;
+		untrack(() => {
+			adding = true;
+			replaceState('', {});
+			void tick().then(() => document.querySelector<HTMLElement>('#capture textarea')?.focus());
+		});
+	});
 	onMount(() => {
 		const refresh = () => void refreshAll();
 		document.addEventListener('sjel-reading-saved', refresh);
