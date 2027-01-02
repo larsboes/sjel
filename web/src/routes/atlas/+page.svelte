@@ -7,8 +7,10 @@
 	import { connection } from '#lib/memory/browser.svelte.js';
 	import { count, href, machineColumns, offSentence, readPlace, up, view } from '#lib/atlas/view.js';
 	import AtlasList from './AtlasList.svelte';
+	import Few from './Few.svelte';
 	import Ground from './Ground.svelte';
 	import Panel from './Panel.svelte';
+	import Story from './Story.svelte';
 
 	let { data } = $props();
 
@@ -79,7 +81,7 @@
 		await goto(to, { shallow: true, replace: step });
 		await tick();
 		const thing = upward && left ? main?.querySelector<HTMLElement>(`.ground [data-id="${CSS.escape(left.id)}"]`) : null;
-		const target = thing?.checkVisibility() ? thing : main?.querySelector<HTMLElement>('.answer h2');
+		const target = thing?.checkVisibility() ? thing : main?.querySelector<HTMLElement>('.board h2[tabindex]');
 		target?.focus({ preventScroll: true });
 		// Nothing moves when it is already on the screen.
 		target?.scrollIntoView({ block: 'nearest' });
@@ -125,9 +127,15 @@
 	</header>
 
 	{#if data.state === 'ok'}
-	<div class="board">
+	<div class={['board', { rest: shown.mode === 'rest' }]}>
 		<Panel {index} {place} {shown} {live} {states} lost={lost || connection.lostAt !== null} />
 		<Ground {index} {place} {shown} {states} />
+		{#if shown.mode === 'rest' && index.atlas.flows.length}
+			<section class="stories" aria-labelledby="stories">
+				<h2 id="stories" tabindex="-1">Follow one through</h2>
+				<Few items={index.atlas.flows} first={12}>{#snippet row(flow)}<Story href={href({ story: flow.id })} title={flow.title} text={flow.question} />{/snippet}</Few>
+			</section>
+		{/if}
 	</div>
 
 	{#if shown.strong && back}
@@ -151,7 +159,9 @@
 </div>
 
 <style>
+	/* The app shows this page without the menu of the web app, so its own width decides, not the one of the window. */
 	.atlas {
+		container: atlas / inline-size;
 		/* The space for the names of the layers. */
 		--label: 7rem;
 		--attention: var(--warn);
@@ -213,30 +223,59 @@
 	}
 
 	/* Room for the trail above the heading of the panel. */
-	.board :global(:is(.answer h2, [data-id])) {
+	.board :global(:is(h2[tabindex], [data-id])) {
 		scroll-margin-block: 5rem;
+	}
+
+	.stories h2 {
+		margin: 0 0 0.25rem;
+		font-size: 1.25rem;
+		line-height: 1.2;
+		outline: none;
+	}
+
+	.stories h2:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 4px;
+		border-radius: 2px;
+	}
+
+	.stories :global(ul) {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+		column-gap: 1.5rem;
 	}
 
 	.bar {
 		display: none;
 	}
 
-	@media (width >= 75rem) {
+	@container atlas (width >= 55rem) {
 		.board {
-			grid-template-columns: minmax(0, 1fr) 18rem;
+			grid-template: auto 1fr / minmax(0, 1fr) 18rem;
+			row-gap: 0;
 		}
 
 		/* The panel comes first in the document, because it holds the answer. */
 		.board :global(.answer) {
-			grid-area: 1 / 2;
+			grid-area: 1 / 2 / span 2;
+		}
+
+		.board.rest :global(.answer) {
+			grid-row: 1;
+			margin-bottom: 1.75rem;
 		}
 
 		.board :global(.ground) {
-			grid-area: 1 / 1;
+			grid-area: 1 / 1 / span 2;
+		}
+
+		.stories {
+			grid-area: 2 / 2;
 		}
 	}
 
-	@media (width >= 95rem) {
+	@container atlas (width >= 75rem) {
 		.board {
 			grid-template-columns: minmax(0, 1fr) 19rem;
 		}
@@ -248,15 +287,18 @@
 	}
 
 	/* The shorter side stays in view while the longer one scrolls. */
-	@media (width >= 75rem) and (height >= 700px) {
-		.board > :global(*) {
-			position: sticky;
-			top: 1rem;
-			align-self: start;
+	@media (height >= 700px) {
+		@container atlas (width >= 55rem) {
+			.board:not(.rest) > :global(*),
+			.board > :global(.ground) {
+				position: sticky;
+				top: 1rem;
+				align-self: start;
+			}
 		}
 	}
 
-	@media (width < 75rem) {
+	@container atlas (width < 55rem) {
 		.bar {
 			position: sticky;
 			bottom: calc(var(--bar) + 0.5rem);

@@ -159,7 +159,14 @@
 		}
 	}
 
-	@media (pointer: coarse), (width < 75rem) {
+	@media (pointer: coarse) {
+		.thing {
+			min-height: 2.75rem;
+			font-size: 1rem;
+		}
+	}
+
+	@container atlas (width < 55rem) {
 		.thing {
 			min-height: 2.75rem;
 			font-size: 1rem;

@@ -8,6 +8,7 @@
 	import Few from './Few.svelte';
 	import Fold from './Fold.svelte';
 	import Shape from './Shape.svelte';
+	import Story from './Story.svelte';
 
 	let { index, place, shown, live, states, lost }: {
 		index: AtlasIndex;
@@ -72,17 +73,11 @@
 {/snippet}
 
 {#snippet one({ entity, fact: { state, text } }: { entity: Entity; fact: Fact })}
-	<a class={['story', 'state-' + state]} href={href({ at: entity.id })}>
-		<strong><Shape form={state} /> {entity.name}<span class="visually-hidden">, {STATES[state]}</span></strong>
-		<span class="muted">{text}</span>
-	</a>
+	<Story href={href({ at: entity.id })} title={entity.name} {text} {state} />
 {/snippet}
 
 {#snippet story(flow: Flow)}
-	<a class="story" href={href({ story: flow.id })}>
-		<strong>{flow.title}</strong>
-		<span class="muted">{flow.question}</span>
-	</a>
+	<Story href={href({ story: flow.id })} title={flow.title} text={flow.question} />
 {/snippet}
 
 {#snippet inside(e: Entity)}
@@ -107,21 +102,21 @@
 	{/if}
 {/snippet}
 
+<!-- At rest only the state of things is here. The stories follow the map (+page.svelte). -->
+{#if shown.lost || shown.mode !== 'rest' || live}
 <aside class="answer" aria-label="Details">
 	{#if shown.lost}<p class="lost">This link points to something that is not here.</p>{/if}
 
 	{#if shown.mode === 'rest'}
 		{#if live}
 			<section class="today">
-				<h2>Now</h2>
+				<h2 tabindex="-1">Now</h2>
 				<p class={['fine', { late: lost }]}>{lost ? `No connection. This is from ${formatClock(live.at)}.` : `${formatClock(live.at)} · ${measured} things measured`}{#if silent}, {silent} silent{/if}</p>
 				{#if attention.length}<h3>Needs a look</h3><Few items={attention} first={6} row={one} />{/if}
 				{#if working.length}<h3>At work</h3><Few items={working} first={6} row={one} />{/if}
 				{#if !attention.length && !working.length}<p>{silent === measured ? 'Nothing answers at the moment.' : 'Nothing needs you, and nothing works right now.'}</p>{/if}
 			</section>
 		{/if}
-		<h2 tabindex="-1">Follow one through</h2>
-		<Few items={stories} first={12} row={story} />
 	{:else}
 		<nav aria-label="Where you are">
 			<ol>
@@ -207,6 +202,7 @@
 		{/if}
 	{/if}
 </aside>
+{/if}
 
 <style>
 	.answer {
@@ -347,24 +343,11 @@
 		font-size: 0.875rem;
 	}
 
-	.story {
+	/* Beside each other where there is room, so that the map stays near the top. */
+	.today :global(ul) {
 		display: grid;
-		gap: 0.1rem;
-		padding-block: 0.4rem;
-		text-decoration: none;
-	}
-
-	.story strong {
-		font-weight: 500;
-		font-size: 0.9375rem;
-	}
-
-	.story:hover strong {
-		color: var(--accent);
-	}
-
-	.today {
-		margin-bottom: 1.75rem;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+		column-gap: 1rem;
 	}
 
 	.late {
@@ -381,8 +364,7 @@
 		font-weight: 600;
 	}
 
-	.fact :global(svg),
-	.story :global(svg) {
+	.fact :global(svg) {
 		color: var(--state);
 	}
 

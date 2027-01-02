@@ -338,7 +338,7 @@
 		display: none;
 	}
 
-	@media (width >= 95rem) {
+	@container atlas (width >= 75rem) {
 		.layer {
 			display: grid;
 			grid-template-columns: var(--label) minmax(0, 1fr);
@@ -355,8 +355,8 @@
 		}
 	}
 
-	@media (width < 75rem) {
-		/* A phone shows one column: at rest the areas with their projects and the machines, and after a tap
+	@container atlas (width < 55rem) {
+		/* A narrow page shows one column: at rest the areas with their projects and the machines, and after a tap
 		   only what belongs to the picked thing, still in the order of the layers. */
 		.why,
 		[data-mode='rest'] .part,
