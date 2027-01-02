@@ -1,5 +1,6 @@
 import type { Atlas } from '#lib/atlas/types.js';
 import type { Live } from '#lib/atlas/live.js';
+import { activityOf } from '../activity/activity.js';
 import { health } from '../overview/health.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { freshness, isMeasured } from '../overview/views.js';
@@ -15,9 +16,10 @@ export function loadAtlas(snapshots: SnapshotStore): { atlas: Atlas; state: 'ok'
 
 /** How the things on the map are now. Only names and states leave the server, and only what an entry asks for. */
 export function loadLive(snapshots: SnapshotStore, atlas = loadAtlas(snapshots).atlas, now = Date.now()): Live | null {
+	const { data, age } = activityOf(snapshots, now);
 	return liveOf(atlas, {
 		node: health(),
-		activity: null,
+		activity: data && age.at ? { data, at: age.at } : null,
 		freshness: (name) => (isMeasured(name) ? freshness(name, snapshots.get(name), now) : null)
 	}, now);
 }

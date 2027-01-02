@@ -1,20 +1,15 @@
 import type { Atlas } from '#lib/atlas/types.js';
 import type { Fact, Live, ProbeKind } from '#lib/atlas/live.js';
+import { checksOf, isCurrent, isWorking } from '#lib/projects/live.js';
 import { counted } from '#lib/ui/text.js';
+import type { Activity } from '../activity/schema.js';
 import type { health } from '../overview/health.js';
 import type { Freshness } from '../overview/views.js';
 
-/** The part of the snapshot `activity` that the map shows. */
-interface Activity {
-	repos: { path: string; commit: { at: number } | null; changed: number; agents: { agent: string; title: string; turn: string; live: boolean }[]; checks: { state: string; at: number } | null }[];
-	jobs: { name: string; state: string; exit: number | null }[];
-	nodes: { name: string; state: string; on_demand: boolean; alerts: number; failed: number; services: { name: string; state: string }[] }[];
-}
-
 export interface Measured {
 	node: ReturnType<typeof health>;
-	/** What the Mac saw last. Null when it never sent anything, and `fresh` is false when that was too long ago. */
-	activity: { data: Activity; at: number; fresh: boolean } | null;
+	/** What the Mac saw last, and when. Null when it never sent anything. */
+	activity: { data: Activity; at: number } | null;
 	freshness: (snapshot: string) => Freshness | null;
 }
 
@@ -30,7 +25,7 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 	const report = node?.report && Math.abs(now - node.report.at) < REPORT_MS ? node.report : null;
 	const late = unknown('The node sends no report.', node?.report?.at ?? null);
 	const asleep = unknown(activity ? 'The Mac is silent. It may sleep.' : 'The Mac has sent nothing yet.', activity?.at ?? null);
-	const seen = activity?.fresh ? activity.data : null;
+	const seen = activity && isCurrent(activity.at, now) ? activity.data : null;
 
 	switch (kind) {
 		case 'here': {
@@ -42,8 +37,7 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 		}
 		case 'from': {
 			if (name !== 'activity') return unknown('This snapshot does not say where it comes from.');
-			if (!activity) return asleep;
-			return activity.fresh ? { state: 'ok', text: 'On', at: activity.at } : asleep;
+			return seen ? { state: 'ok', text: 'On', at: activity!.at } : asleep;
 		}
 		case 'unit': {
 			const own = report?.services.find((one) => one.name === name);
@@ -79,8 +73,8 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 		}
 		case 'agent': {
 			if (!seen) return asleep;
-			const own = seen.repos.flatMap((repo) => repo.agents.filter((one) => one.live && one.agent === name).map((one) => ({ ...one, repo: repo.path })));
-			const busy = own.filter(({ turn }) => turn === 'agent');
+			const own = seen.repos.flatMap((repo) => repo.agents.filter((one) => one.agent === name && (one.live || isWorking(one, now))).map((one) => ({ ...one, repo: repo.path })));
+			const busy = own.filter((one) => isWorking(one, now));
 			const at = activity!.at;
 			if (busy.length) return { state: 'running', text: busy.length === 1 ? `${busy[0]!.title || 'Works'} · ${busy[0]!.repo}` : `${busy.length} sessions, in ${[...new Set(busy.map(({ repo }) => repo))].join(', ')}`, at };
 			return own.length ? { state: 'ok', text: `${counted(own.length, 'session')} ${own.length === 1 ? 'waits' : 'wait'} for you`, at } : { state: 'off', text: 'No open session', at };
@@ -89,10 +83,11 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 			const one = seen?.repos.find(({ path }) => path === name);
 			if (!seen) return asleep;
 			if (!one) return unknown('The Mac does not report this repository.', activity!.at);
-			if (one.checks?.state === 'failed') return { state: 'failed', text: 'The checks on GitHub failed', at: one.checks.at };
-			const busy = one.agents.filter(({ live, turn }) => live && turn === 'agent').length;
+			const checks = checksOf(one);
+			if (checks === 'failed') return { state: 'failed', text: 'The checks on GitHub failed', at: one.checks!.at };
+			const busy = one.agents.filter((agent) => isWorking(agent, now)).length;
 			if (busy) return { state: 'running', text: `${counted(busy, 'agent')} at work`, at: activity!.at };
-			if (one.checks?.state === 'running') return { state: 'running', text: 'GitHub checks it', at: one.checks.at };
+			if (checks === 'running') return { state: 'running', text: 'GitHub checks it', at: one.checks!.at };
 			return { state: 'ok', text: one.changed ? `${counted(one.changed, 'open change')}` : 'Everything is committed', at: one.commit?.at ?? null };
 		}
 		case 'backup': {

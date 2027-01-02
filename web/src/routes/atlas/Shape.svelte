@@ -41,11 +41,11 @@
 		flex: none;
 	}
 
-	/* Only what works moves, and only when motion is welcome. */
+	/* Only what works moves, for less than five seconds, and only when motion is welcome. */
 	@media (prefers-reduced-motion: no-preference) {
 		[data-form='running'] path:last-child {
 			transform-origin: center;
-			animation: pulse 1.8s ease-in-out infinite;
+			animation: pulse 1.6s ease-in-out 3;
 		}
 	}
 	@keyframes pulse {

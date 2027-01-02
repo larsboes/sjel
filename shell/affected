@@ -250,7 +250,7 @@ CHECKS = {
 # web/smoke runs load-trips and uses the samples, so neither is Python-only.
 WEB_OUTSIDE_APP = (
     r"web/(README\.md|check-live|export-life|export-trips|move-(projects|records|trips)|pull-backup|record|"
-    r"push-snapshots|release|send-films|send-scans|render-room|render/scene\.py|unlock-node|film_index\.py|"
+    r"push-activity|push-snapshots|release|send-films|send-scans|render-room|render/scene\.py|unlock-node|film_index\.py|"
     r"trips_api\.py|room_points\.py|test/test[^/]*\.py)"
 )
 EXCLUDE = {
