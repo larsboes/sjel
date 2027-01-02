@@ -1606,7 +1606,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await next.tap();
 			await tab.getByRole('button', { name: 'Show my plan' }).tap();
 			await tab.getByText(/tolerable_loss_eur = 9000/).waitFor();
+			await tab.getByText('Saved. You can go on with another device.').waitFor();
+			// A reload can come after the homelab has the draft and before this tab knows it. That is not another device.
+			await tab.getByRole('button', { name: 'Back' }).tap();
+			await tab.route('**/api/finance/draft', async (route) => {
+				if (route.request().method() !== 'PUT') return route.fallback();
+				await route.fetch();
+			});
+			await tab.getByLabel('Institution 1', { exact: true }).fill('Invented bank');
+			await tab.getByRole('button', { name: 'Show my plan' }).tap();
+			while (!(await (await tab.request.get(`${origin}/api/finance/draft`)).text()).includes('Invented bank')) await tab.waitForTimeout(50);
+			await tab.unroute('**/api/finance/draft');
 			await tab.reload();
+			await tab.getByText('Saved. You can go on with another device.').waitFor();
+			is('no other device', await tab.getByText('Another device changed the draft.').count(), 0);
 			await tab.getByText(/"bonds" = 30/).waitFor();
 			// A new context stands for another device: it has no storage of this one.
 			const plan = tab.url();

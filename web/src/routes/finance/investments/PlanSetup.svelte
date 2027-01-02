@@ -100,6 +100,13 @@
 			return;
 		}
 		const same = (saved?.revision ?? null) === revision;
+		// This tab's own draft, whose answer a reload lost. The homelab keeps the order of the fields, so the texts can be compared.
+		if (saved && !same && JSON.stringify({ draft: saved.draft, answered: saved.answered }) === textOf()) {
+			({ revision } = saved);
+			sent = textOf();
+			[note, other] = ['', undefined];
+			return;
+		}
 		if (textOf() === sent) {
 			if (!same) take(saved);
 		} else if (same) void save();
