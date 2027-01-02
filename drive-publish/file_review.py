@@ -19,9 +19,14 @@ from drive_publish import PublishError, config_folder_id
 from move_documents import DOCUMENTS, digest, drive_url, nfc
 
 # Review must cover the contents. A filename can only veto an item.
-RESTRICTED = re.compile(
+IDENTITY = re.compile(
     r"identity|identität|personalausweis|reisepass|führerschein|passport|birth.certificate|"
-    r"geburtsurkunde|führungszeugnis|credential|confidential|secret|password|passwort|passwörter|"
+    r"geburtsurkunde|führungszeugnis",
+    re.I,
+)
+RESTRICTED = re.compile(
+    r"credential|confidential|secret|password|passwort|passwörter|"
+    r"kennwort|pinbrief|zugangscode|freischaltcode|aktivierungscode|sicherheitscode|"
     r"zugangsdaten|keychain|bitwarden|vaultwarden|_private|"
     r"(?:^|[\W_])(?:people|login|pin|puk|otp|token|tan|2fa|mfa|passcode|codes?|"
     r"private.keys?|api.keys?|access.tokens?|auth.tokens?|passphrases?|"
@@ -71,9 +76,25 @@ def private_path(path: Path, documents: Path) -> None:
             raise PublishError("Keep the plan and link report outside synced folders.")
 
 
-def review(plan: Path, documents: Path) -> list[Copy]:
+def restricted(name: str, *, approved_identity: bool = False) -> bool:
+    value = nfc(name)
+    return bool(
+        RESTRICTED.search(value) or (not approved_identity and IDENTITY.search(value))
+    )
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    entry = dict(pairs)
+    if len(entry) != len(pairs):
+        raise PublishError("Remove duplicate fields from the plan.")
+    return entry
+
+
+def review(
+    plan: Path, documents: Path, *, approved_identity: bool = False
+) -> list[Copy]:
     check_path(documents)
-    if not documents.is_dir() or RESTRICTED.search(nfc(str(documents))):
+    if not documents.is_dir() or restricted(str(documents)):
         raise PublishError("Choose an existing Documents folder.")
     private_path(plan, documents)
     info = plan.stat()
@@ -86,7 +107,7 @@ def review(plan: Path, documents: Path) -> list[Copy]:
         and (parent.st_uid != os.getuid() or parent.st_mode & 0o077)
     ):
         raise PublishError("Use a private plan. Set its permissions to 600.")
-    rows = json.loads(plan.read_text(encoding="utf-8"))
+    rows = json.loads(plan.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     if not isinstance(rows, list) or not rows:
         raise PublishError("Expected a nonempty JSON list.")
     copies = []
@@ -107,11 +128,22 @@ def review(plan: Path, documents: Path) -> list[Copy]:
                 raise PublishError(
                     "Use an absolute source and a target relative to Documents under an area."
                 )
+            if approved_identity:
+                if row.get("identity_approved") is not True:
+                    raise PublishError("Record owner approval for each identity paper.")
+                if (
+                    rel.parts[0] != "Identity"
+                    or src.suffix.lower() != ".pdf"
+                    or rel.suffix.lower() != ".pdf"
+                ):
+                    raise PublishError("Use PDF files with targets under Identity/.")
+            elif "identity_approved" in row:
+                raise PublishError("Use a separate plan with --approved-identity.")
             for name in (source, target):
                 if (
                     "\\" in name
                     or not name.isprintable()
-                    or RESTRICTED.search(nfc(name))
+                    or restricted(name, approved_identity=approved_identity)
                 ):
                     raise PublishError("Restricted path.")
                 if any(part.startswith(".") for part in name.split("/")):
@@ -123,6 +155,10 @@ def review(plan: Path, documents: Path) -> list[Copy]:
             targets.add(key)
             if not ready(src, sha):
                 raise PublishError("Missing source.")
+            if approved_identity:
+                with src.open("rb") as stream:
+                    if stream.read(5) != b"%PDF-":
+                        raise PublishError("Expected a PDF header.")
             ready(dest, sha)
             copies.append(Copy(src, rel, sha))
         except (OSError, KeyError, RuntimeError) as error:
@@ -262,13 +298,18 @@ def verify(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "plan",
         type=Path,
         help="Private JSON list with source, target, sha256 and reviewed=true",
     )
     parser.add_argument("--documents", type=Path, default=DOCUMENTS)
+    parser.add_argument(
+        "--approved-identity",
+        action="store_true",
+        help="Use a separate plan of owner-approved PDFs under Identity/. Each entry also requires identity_approved=true.",
+    )
     parser.add_argument(
         "--write",
         action="store_true",
@@ -289,7 +330,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify_bytes and not args.verify_drive:
         parser.error("--verify-bytes requires --verify-drive REPORT")
     try:
-        copies = review(args.plan, args.documents)
+        copies = review(
+            args.plan, args.documents, approved_identity=args.approved_identity
+        )
         missing = [
             item for item in copies if not (args.documents / item.target).exists()
         ]

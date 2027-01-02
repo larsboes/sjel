@@ -134,7 +134,7 @@ Use Python 3.13 or later. Save a private JSON list outside synced folders, with 
 ```
 
 Review each page for access restrictions before setting `reviewed`. The path filter alone cannot detect secrets.
-Keep identity papers out of the list. A copy to Documents can start a Drive upload immediately.
+Keep identity papers in a separate plan. A copy to Documents can start a Drive upload immediately.
 
 ```sh
 python3 drive-publish/file_review.py "$PLAN"
@@ -148,6 +148,17 @@ Drive verification needs `gwscli` access to search files and download content.
 Use a new report path each time. Without `--verify-bytes`, the report checks only paths and sizes.
 Match verified targets to their [page receipts](../vault-intake/README.md#compare-several-collections-and-extract-reviewed-pages)
 before linking from notes. Label the page within the new part. Preserve links to the original for held pages.
+
+**Identity papers require owner approval.** Exclude credentials, including PIN letters and recovery codes.
+After the owner approves a PDF, set both `reviewed` and `identity_approved` to `true` for that entry.
+Use a PDF target under `Identity/`. The command checks PDF headers and paths. Review the contents separately.
+Pass `--approved-identity` for preview, copy and verification. A mixed plan stops before any file is copied.
+
+```sh
+python3 drive-publish/file_review.py "$IDENTITY_PLAN" --approved-identity
+python3 drive-publish/file_review.py "$IDENTITY_PLAN" --approved-identity --write
+python3 drive-publish/file_review.py "$IDENTITY_PLAN" --approved-identity --verify-drive "$LOCAL/identity.json" --verify-bytes
+```
 
 ## Each night
 

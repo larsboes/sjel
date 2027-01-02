@@ -61,6 +61,81 @@ class ReviewedFiles(unittest.TestCase):
         self.assertEqual(self.invoke("--write"), 1)
         self.assertFalse(self.target.exists())
 
+    def identity_item(self):
+        source = self.root / "Identity" / "Fu\u0308hrungszeugnis.pdf"
+        source.parent.mkdir()
+        source.write_bytes(b"%PDF-1.7\nsynthetic fixture\n%%EOF\n")
+        return self.item | dict(
+            source=str(source),
+            sha256=review.digest(source),
+            identity_approved=True,
+            target="Identity/2031/Führungszeugnis.pdf",
+        )
+
+    def test_identity_requires_separate_approval(self):
+        item = self.identity_item()
+        target = self.docs / item["target"]
+        self.assertEqual(self.invoke("--write", rows=[item]), 1)
+        self.assertEqual(self.invoke("--approved-identity", rows=[item]), 0)
+        self.assertFalse(target.exists())
+        for _ in range(2):
+            self.assertEqual(
+                self.invoke("--approved-identity", "--write", rows=[item]), 0
+            )
+        self.assertEqual(target.read_bytes(), Path(item["source"]).read_bytes())
+        self.run_drive.assert_not_called()
+
+    def test_identity_preflight_rejects_mixed_plans_and_restricted_paths(self):
+        item = self.identity_item()
+        second = item | {"target": "Identity/Reisepass.pdf"}
+        missing = second.copy()
+        del missing["identity_approved"]
+        for other in (
+            self.item,
+            missing,
+            second | {"reviewed": False},
+            second | {"identity_approved": 1},
+            second | {"identity_approved": False},
+            second | {"target": "Travel/Passport.pdf"},
+            second | {"target": "Identity/Passport.png"},
+            second | {"target": "Identity/../Passport.pdf"},
+            second | {"target": "Identity/PIN-Brief.pdf"},
+            second | {"target": "Identity/Personalausweis-Aktivierungscode.pdf"},
+            second | {"target": "Identity/Passwo\u0308rter.pdf"},
+            second | {"target": "Identity/_private/pass.pdf"},
+            second | {"source": str(self.source), "sha256": review.digest(self.source)},
+        ):
+            with self.subTest(other=other):
+                self.assertEqual(
+                    self.invoke("--approved-identity", "--write", rows=[item, other]), 1
+                )
+                self.assertFalse((self.docs / "Identity").exists())
+
+    def test_identity_rejects_restricted_source_before_read(self):
+        item = self.identity_item()
+        for name in ("Credentials/scan.pdf", "People/card.pdf", "PIN.pdf", "scan.txt"):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(Path(item["source"]).read_bytes())
+            with self.subTest(name=name), patch.object(review, "digest") as digest:
+                self.assertEqual(
+                    self.invoke(
+                        "--approved-identity",
+                        "--write",
+                        rows=[item | {"source": str(path)}],
+                    ),
+                    1,
+                )
+                digest.assert_not_called()
+
+    def test_conflicting_approvals_fail(self):
+        item = self.identity_item()
+        self.plan.write_text(
+            '[{"identity_approved":false,' + json.dumps(item)[1:] + "]"
+        )
+        with self.assertRaisesRegex(review.PublishError, "duplicate fields"):
+            review.review(self.plan, self.docs, approved_identity=True)
+
     def test_preflight_every_item(self):
         for changed in (
             {"target": "Other/receipt.pdf", "reviewed": 1},
