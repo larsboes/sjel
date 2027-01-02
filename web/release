@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import shlex
 import subprocess
 import sys
@@ -151,7 +152,12 @@ def git(*args: str) -> str:
 
 def steps() -> tuple[tuple[str, ...], ...]:
     """STEPS, without the tests that passed today with the same files and programs. The build is always made here."""
-    if subprocess.run([str(AFFECTED), "--passed", "web"]).returncode:
+    # uv puts its own python3 first. The checks ran with the one of the shell, and its path is a part of their record.
+    own = str(Path(sys.executable).parent)
+    path = [part for part in os.environ["PATH"].split(os.pathsep) if part != own]
+    environment = os.environ | {"PATH": os.pathsep.join(path)}
+    command = [str(AFFECTED), "--passed", "web"]
+    if subprocess.run(command, env=environment).returncode:
         return STEPS
     print("The tests passed today with these files. Building again.", flush=True)
     first = STEPS.index(TESTS[0])

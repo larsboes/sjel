@@ -79,7 +79,8 @@ class ReleaseTests(unittest.TestCase):
         # A stand-in, so that no test depends on the checks of today.
         self.affected, self.passed = root / "affected", root / "passed"
         self.affected.write_text(
-            f'#!/bin/sh\n[ "$*" = "--passed web" ] && [ -e "{self.passed}" ]\n'
+            f'#!/bin/sh\ncase ":$PATH:" in *":{Path(sys.executable).parent}:"*) exit 1 ;; esac\n'
+            f'[ "$*" = "--passed web" ] && [ -e "{self.passed}" ]\n'
         )
         self.affected.chmod(0o755)
         self.patch(self.release, "AFFECTED", self.affected)
