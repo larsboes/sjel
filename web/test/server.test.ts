@@ -237,7 +237,8 @@ test('Projects shows what happens now, and a session title only on the page of i
 	const commit = { id: 'aaaaaaa', subject: 'Hang the invented door', at: Date.now() };
 	const activity = {
 		schema_version: 1, generated: new Date().toISOString(), problems: [], jobs: [], nodes: [],
-		repos: [{ path: 'own/shed', branch: 'main', commit, changed: 0, ahead: 0, agents: [{ agent: 'claude', title: 'An invented title', turn: 'agent', live: true, at: Date.now() }], checks: { state: 'failed', commit: 'aaaaaaa', at: Date.now(), url: null }, release: null }]
+		repos: [{ path: 'own/shed', branch: 'main', commit, changed: 0, ahead: 0, agents: [{ agent: 'claude', title: 'An invented title', turn: 'agent', live: true, at: Date.now() }], checks: { state: 'failed', commit: 'aaaaaaa', at: Date.now(), url: null }, release: null },
+			{ path: 'clients/bakery', branch: 'main', commit, changed: 0, ahead: 0, agents: [{ agent: 'pi', title: 'A title for the client', turn: 'agent', live: true, at: Date.now() }], checks: null, release: null }]
 	};
 	expect((await send('PUT', '/api/snapshots/activity', activity)).status).toBe(200);
 	const list = await page('/projects');
@@ -246,6 +247,9 @@ test('Projects shows what happens now, and a session title only on the page of i
 	expect(list).not.toContain('No live activity yet.');
 	const shed = await page('/projects/own/shed');
 	for (const text of ['An invented title', 'Hang the invented door', 'Checks failed']) expect(shed).toContain(text);
+	const client = await page('/projects/client/bakery');
+	expect(client).toContain('Pi is working');
+	expect(client).not.toContain('A title for the client');
 	expect((await send('PUT', '/api/snapshots/activity', { ...activity, generated: new Date(Date.now() - 3600_000).toISOString() })).status).toBe(200);
 	const old = await page('/projects');
 	expect(old).toContain('Live activity from the Mac: 1 hour ago.');

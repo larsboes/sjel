@@ -6,6 +6,7 @@
 	import { counted, someOf } from '#lib/ui/text.js';
 	import Verdict from '#lib/ui/Verdict.svelte';
 	import Findings from '../../Findings.svelte';
+	import LiveAge from '../../LiveAge.svelte';
 	import Overview from '../../Overview.svelte';
 	import PlanRow from '../../PlanRow.svelte';
 	import RepositoryRow from '../../RepositoryRow.svelte';
@@ -25,6 +26,7 @@
 	<p class="small"><a href="/projects">Projects</a> · Client</p>
 	<h1>{data.name}</h1>
 	<DataAges of={[...(data.notes ? [data.notes] : []), ...work.ages]} />
+	{#if Object.keys(data.glances).length}<LiveAge of={data.live} />{/if}
 </div>
 
 {#if lead}<Lead href={lead.href} picture={lead.picture} above="Next in {lead.name}" title={lead.next} />{/if}
@@ -33,8 +35,8 @@
 <section class="block" id="repositories">
 	<h2>Projects <span class="count">{data.projects.length + data.alone.length}</span></h2>
 	<ul class="rows" role="list">
-		{#each data.projects as project (project.href)}<PlanRow of={project} led={project === lead} />{/each}
-		{#each data.alone as repository (repository.name)}<RepositoryRow of={repository} />{/each}
+		{#each data.projects as project (project.href)}<PlanRow of={project} led={project === lead} live={data.glances[project.href]} />{/each}
+		{#each data.alone as repository (repository.name)}<RepositoryRow of={repository} live={data.glances[repository.name]} />{/each}
 	</ul>
 </section>
 
