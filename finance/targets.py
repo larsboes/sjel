@@ -154,24 +154,25 @@ def _depends(held, derivatives, total):
     moved = [(row, exposure.get(row["isin"], row["value"])) for row in held]
     # A securities account with a total only has no facts at all.
     unlisted = max(total - sum((row["value"] for row in held), ZERO), ZERO)
-    everything = sum((amount for _, amount in moved), unlisted)
     report = {}
     for group in GROUPS:
-        values, count = {}, {}
+        values, isins = {}, {}
         for row, amount in moved:
             if name := row[group]:
                 values[name] = values.get(name, ZERO) + amount
-                count[name] = count.get(name, 0) + 1
+                isins.setdefault(name, []).append(row["isin"])
         ranked = sorted(values.items(), key=lambda pair: (-pair[1], pair[0]))
         report[group] = {
-            # Of everything that moves, so 100 means that each security has this fact.
-            "known_pct": _share(sum(values.values(), ZERO), everything),
-            # Of the securities, as the limit for one company. Certificates can bring the sum over 100.
+            # Shares of the securities, as the limit for one company. Certificates can bring the sum over 100.
+            "unknown_pct": _share(
+                sum((amount for row, amount in moved if not row[group]), unlisted),
+                total,
+            ),
             "rows": [
                 {
                     "name": name,
                     "exposure_pct": _share(amount, total),
-                    "positions": count[name],
+                    "isins": sorted(isins[name]),
                 }
                 for name, amount in ranked
             ],

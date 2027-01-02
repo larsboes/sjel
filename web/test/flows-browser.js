@@ -1535,8 +1535,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await review.check();
 			await tab.getByText(/above the company limit/).waitFor();
 			is('only the holding to review', await tab.locator('details.holding').count(), 1);
+			is('a single result is open', await tab.locator('details.holding[open]').count(), 1);
 			await review.uncheck();
-			await tab.getByText('Harbor ETF', { exact: true }).waitFor();
+			await tab.locator('#holding-harbor-etf').waitFor();
 		},
 		async 'check my own investment rules'(tab) {
 			await tab.goto(`${origin}/finance/investments`);
@@ -1585,15 +1586,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			const ideas = tab.getByRole('region', { name: /^Ideas/ });
 			const mix = tab.getByRole('region', { name: 'Try a mix' });
 			await ideas.getByText('More ships').tap();
-			await ideas.getByText('You hold 57.1%').waitFor();
+			await ideas.getByRole('heading', { name: 'You hold 57.1%' }).waitFor();
 			await ideas.getByText('Fell more than world shares in 2 of 3 falls. The deepest: −60% in 2007–09.').waitFor();
 			await ideas.getByRole('button', { name: 'Try a mix' }).tap();
 			await mix.getByRole('row', { name: /^2020 −30% −40% −31%/ }).waitFor();
-			await mix.getByText('20%', { exact: true }).tap();
+			await mix.getByRole('slider', { name: 'Share' }).fill('20');
 			await mix.getByRole('row', { name: /^2020 −30% −40% −32%/ }).waitFor();
 			await mix.getByLabel('Beside world shares').selectOption({ label: 'Wind and solar parks' });
 			// A fund that did not exist yet was not calm.
 			await mix.getByRole('row', { name: /^2007–09 −50% – –/ }).waitFor();
+			// The address keeps the mix, so a reload shows the same one.
+			await tab.waitForURL(/theme=parks&share=20/);
+			await tab.reload();
+			await mix.getByRole('row', { name: /^2007–09 −50% – –/ }).waitFor();
+			is('the share after a reload', await mix.getByRole('slider', { name: 'Share' }).inputValue(), '20');
 			await ideas.getByRole('button', { name: 'Add an idea' }).tap();
 			const sheet = tab.getByRole('dialog');
 			await sheet.getByLabel('Name').fill('An invented harbour');
@@ -1601,8 +1607,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await sheet.getByLabel('What would prove me wrong').fill('Fewer ships');
 			await sheet.getByRole('button', { name: 'Save' }).tap();
 			await ideas.getByText('Saved.').waitFor();
-			await ideas.getByText('An invented harbour').tap();
+			// The saved idea is open, and its state changes in place.
 			await ideas.getByText('Fewer ships').waitFor();
+			await ideas.getByRole('group', { name: 'State of An invented harbour' }).getByText('Looking').tap();
+			await ideas.getByText('An invented harbour: looking.').waitFor();
+			// A sheet that closes without a save keeps the words.
+			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
+			await sheet.getByLabel('Why').fill('Half a thought');
+			await tab.keyboard.press('Escape');
+			await sheet.waitFor({ state: 'detached' });
+			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
+			is('the words after a closed sheet', await sheet.getByLabel('Why').inputValue(), 'Half a thought');
+			await sheet.getByLabel('Why').fill('');
+			await tab.keyboard.press('Escape');
+			await sheet.waitFor({ state: 'detached' });
 			// Another device changes the idea while the sheet is open. The second try counts.
 			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
 			await tab.evaluate(async () => {
@@ -1624,6 +1642,35 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload();
 			await ideas.getByText('An invented harbour').waitFor();
 			is('no order from an idea', await tab.getByRole('button', { name: /buy|sell|order|transfer|pay/i }).count(), 0);
+		},
+		async 'follow an investment from its sector to its idea'(tab) {
+			await tab.goto(`${origin}/finance/investments`, { waitUntil: 'networkidle' });
+			const depends = tab.getByRole('region', { name: 'What I depend on' });
+			await depends.getByText('shipping').tap();
+			await depends.getByRole('link', { name: 'Harbor ETF' }).first().tap();
+			const holding = tab.locator('#holding-harbor-etf');
+			// A change from another device leaves the open holding open.
+			await tab.evaluate(() =>
+				fetch('/api/finance/ideas', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Sjel': '1' }, body: JSON.stringify({ id: crypto.randomUUID(), revision: null, idea: { name: 'From elsewhere', state: 'looking' } }) })
+			);
+			await tab.getByText('From elsewhere').first().waitFor();
+			await holding.getByRole('link', { name: 'Your idea: More ships' }).tap();
+			await tab.locator('details[id^="idea-"][open]').getByRole('link', { name: /^Harbor ETF/ }).tap();
+			await holding.getByRole('button', { name: 'Shipping in past falls' }).tap();
+			const mix = tab.getByRole('region', { name: 'Try a mix' });
+			is('the theme of the holding', await mix.getByLabel('Beside world shares').inputValue(), 'shipping');
+			// Back returns to the page and not to Finance.
+			await tab.goBack();
+			is('after Back', new URL(tab.url()).pathname, '/finance/investments');
+			// The search finds an idea and opens it.
+			await tab.keyboard.press('ControlOrMeta+k');
+			await tab.getByRole('combobox', { name: /^Search/ }).fill('wind and solar');
+			await tab.getByRole('dialog', { name: 'Search' }).getByRole('option', { name: /Wind and solar parks/ }).tap();
+			await tab.locator('details[id^="idea-"][open]').getByText('Wind and solar parks').first().waitFor();
+			await tab.keyboard.press('ControlOrMeta+k');
+			await tab.getByRole('combobox', { name: /^Search/ }).fill('new investment');
+			await tab.getByRole('dialog', { name: 'Search' }).getByRole('option', { name: /New investment idea/ }).tap();
+			await tab.getByRole('dialog', { name: 'New idea' }).waitFor();
 		},
 		async 'make an investment plan'(tab) {
 			await tab.goto(`${origin}/finance`);

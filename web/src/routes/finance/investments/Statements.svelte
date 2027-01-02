@@ -21,7 +21,10 @@
 		<div><dt>Implied funding</dt><dd>{euro(review.implied)}</dd></div>
 		<div><dt>Difference</dt><dd>{euro(review.posted - review.implied, true)}</dd></div>
 	</dl>
-	<p class="small muted">Scalable’s valuation minus its absolute return gives implied funding. Each row shows a change in the difference. These explanations leave cash flows and plan results unchanged.</p>
+	<details>
+		<summary class="small">What the difference means</summary>
+		<p class="small muted">Scalable’s valuation minus its absolute return gives implied funding. Each row shows a change in the difference. These explanations leave cash flows and plan results unchanged.</p>
+	</details>
 	<div class="controls">
 		{#if years.length > 1}
 			<label>Changes in

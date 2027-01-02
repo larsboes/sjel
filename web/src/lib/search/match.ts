@@ -1,7 +1,7 @@
 /** The search over all areas. The browser holds the index while the tab is open and looks in it without a request. */
 import { plain } from '../records/list.js';
 
-export const KINDS = ['action', 'page', 'trip', 'goal', 'task', 'place', 'event', 'item', 'project', 'reading'] as const;
+export const KINDS = ['action', 'page', 'trip', 'goal', 'task', 'idea', 'place', 'event', 'item', 'project', 'reading'] as const;
 export type Kind = (typeof KINDS)[number];
 export type Entry = {
 	kind: Kind;

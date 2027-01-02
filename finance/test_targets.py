@@ -153,21 +153,21 @@ as_of = 2026-04-20
         self.assertEqual(
             depends["sector"],
             {
-                "known_pct": "92.3",
+                "unknown_pct": "10.0",
                 "rows": [
-                    {"name": "mixed", "exposure_pct": "60.0", "positions": 1},
-                    {"name": "shipping", "exposure_pct": "60.0", "positions": 1},
+                    {"name": "mixed", "exposure_pct": "60.0", "isins": [WORLD]},
+                    {"name": "shipping", "exposure_pct": "60.0", "isins": [ACME]},
                 ],
             },
         )
         self.assertEqual([row["name"] for row in depends["region"]["rows"]], ["world"])
-        self.assertEqual(depends["region"]["known_pct"], "46.2")
-        self.assertEqual(depends["currency"]["known_pct"], "100.0")
+        self.assertEqual(depends["region"]["unknown_pct"], "70.0")
+        self.assertEqual(depends["currency"]["unknown_pct"], "0.0")
 
     def test_a_depot_without_positions_keeps_the_facts_incomplete(self):
         total = '\n[[accounts]]\nid = "x"\nname = "X"\nkind = "securities"\nvalue_eur = 1000\nas_of = 2026-04-20\n'
         report = self.report(ACCOUNTS + total + MAPPED + SHARE)
-        self.assertEqual(report["depends"]["currency"]["known_pct"], "50.0")
+        self.assertEqual(report["depends"]["currency"]["unknown_pct"], "50.0")
 
     def test_bad_entries_are_refused(self):
         for bad, message in [

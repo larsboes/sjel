@@ -1,12 +1,26 @@
 """Synthetic checks for `finance themes`. Every price is invented, and no test asks the price service."""
 
+import http.client
+import io
+import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from unittest import mock
 
-from themes import REFRESH_DAYS, Prices, Series, basket, crashes, definitions, themes
+from themes import (
+    REFRESH_DAYS,
+    Prices,
+    Series,
+    _fetch,
+    basket,
+    crashes,
+    definitions,
+    themes,
+)
 
 START = date(2000, 1, 3)
 TODAY = date(2013, 1, 15)
@@ -75,15 +89,13 @@ class Themes(unittest.TestCase):
         self.assertEqual((same["crashes"], same["correlation"]), (["-50.0"], "1.00"))
         self.assertEqual(same["sector"], "shipping")
         self.assertEqual(calm["crashes"], ["0.0"])
-        self.assertEqual([m["crashes"] for m in calm["mixes"]], [["-47.5"], ["-45.0"], ["-40.0"]])  # fmt: skip
-        self.assertEqual(
-            {k: same["mixes"][2][k] for k in ("year_pct", "swing_pct", "worst_pct")},
-            {k: report["base"][k] for k in ("year_pct", "swing_pct", "worst_pct")},
-            "the world beside itself changes nothing",
-        )
+        self.assertEqual(same["returns"], report["base"]["returns"])
+        self.assertEqual(report["first_month"], "2000-02")
+        self.assertEqual(len(calm["returns"]), (2012 - 2000) * 12 + 11)
         self.assertEqual(young["crashes"], [None], "it did not exist yet")
         self.assertIsNone(young["year_pct"])
-        self.assertIsNone(young["mixes"][0]["worst_pct"])
+        self.assertEqual(young["returns"][0], None, "no price is not a calm month")
+        self.assertEqual(len(young["returns"]), len(same["returns"]))
 
     def test_the_report_reads_only_the_cache(self):
         empty = themes(self.prices(), TODAY, CONFIG)
@@ -103,7 +115,8 @@ class Themes(unittest.TestCase):
         os.utime(file, (old, old))
         self.assertEqual(self.prices({}).refresh(["W"]), ["W"])
         short = {"W": {"currency": "EUR", "closes": weekly(world, first=600)}}
-        self.assertEqual(self.prices(short).refresh(["W"]), ["W"])
+        later = time.time() + 2 * 86400
+        self.assertEqual(self.prices(short).refresh(["W"], later), ["W"])
         self.assertEqual(file.read_text(), before, "a short answer replaces nothing")
 
     def test_prices_are_in_euros(self):
@@ -119,7 +132,57 @@ class Themes(unittest.TestCase):
         prices.refresh(["W", "CALM", "YOUNG"])
         report = themes(prices, TODAY, CONFIG)
         self.assertEqual([row["key"] for row in report["themes"]], ["same", "young"])
-        self.assertIn("Calm: the prices end on", report["gaps"][0])
+        self.assertIn("Calm: the prices of CALM end on", report["gaps"][0])
+
+    def test_one_part_without_a_history_is_a_gap_and_not_a_smaller_basket(self):
+        config = CONFIG | {"themes": [{"key": "two", "name": "Two", "stand_in": "x", "tickers": ["CALM", "ONE"]}]}  # fmt: skip
+        one = {"currency": "EUR", "closes": {TODAY.isoformat(): 5}}
+        prices = self.prices(ANSWERS | {"ONE": one})
+        prices.refresh(["W", "CALM", "ONE"])
+        report = themes(prices, TODAY, config)
+        self.assertEqual(report["themes"], [])
+        self.assertEqual(report["gaps"], ["Two: too few prices of ONE."])
+
+    def test_a_short_answer_for_the_world_is_a_gap_and_no_crash(self):
+        prices = self.prices({"W": {"currency": "EUR", "closes": {"2013-01-14": 1}}})
+        prices.refresh(["W"])
+        report = themes(prices, TODAY, CONFIG)
+        self.assertIsNone(report["base"])
+        self.assertIn("too few prices of W", report["gaps"][0])
+
+    def test_a_month_that_was_read_before_its_end_does_not_count(self):
+        prices = self.prices()
+        prices.refresh(["W", "CALM", "YOUNG"])
+        file = self.folder / "CALM.json"
+        data = json.loads(file.read_text())
+        file.write_text(json.dumps(data | {"read": "2012-12-04"}))
+        report = themes(prices, TODAY, CONFIG)
+        # November 2012 is the last one, for the world too.
+        self.assertEqual(len(report["base"]["returns"]), 12 * 12 + 10)
+        self.assertIsNotNone(report["themes"][1]["returns"][-1])
+
+    def test_a_ticker_that_fails_is_asked_once_a_day(self):
+        prices = self.prices({})
+        now = time.time()
+        for hours in (0, 1, 2, 25):
+            self.assertEqual(prices.refresh(["GONE"], now + hours * 3600), ["GONE"])
+        self.assertEqual(self.asked, ["GONE", "GONE"])
+
+    def test_a_broken_answer_does_not_stop_the_other_tickers(self):
+        def fetch(ticker):
+            if ticker == "BROKEN":
+                raise http.client.IncompleteRead(b"")
+            return ANSWERS[ticker]
+
+        self.assertEqual(
+            Prices(self.folder, fetch).refresh(["BROKEN", "W"]), ["BROKEN"]
+        )
+
+    def test_the_day_of_a_price_is_the_day_of_its_exchange(self):
+        # Midnight in London on Monday 6 July 2026 is still Sunday in UTC.
+        answer = {"chart": {"result": [{"meta": {"currency": "USD", "exchangeTimezoneName": "Europe/London"}, "timestamp": [1783292400], "indicators": {"adjclose": [{"adjclose": [1.1]}]}}]}}  # fmt: skip
+        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(answer).encode())):  # fmt: skip
+            self.assertEqual(_fetch("EURUSD=X")["closes"], {"2026-07-06": 1.1})
 
     def test_a_basket_takes_equal_parts(self):
         days = [START + timedelta(days=n) for n in range(3)]

@@ -1,9 +1,11 @@
 import type { Database } from 'bun:sqlite';
 import { clientOf, clientPage } from '#lib/explore/folders.js';
 import { describe, Places, title } from '#lib/gear/lists.js';
+import { STATE_NAMES } from '#lib/finance-ideas.js';
 import type { Entry } from '#lib/search/match.js';
 import { ZONE } from '#lib/overview-time.js';
 import { dayInYear, formatRange, localTime } from '#lib/trips/time.js';
+import { ideas as investmentIdeas } from './finance/ideas.js';
 import { readItems } from './gear/items.js';
 import type { Note } from './overview/notes.js';
 import { ideas, type OpenTask } from './overview/tasks.js';
@@ -38,9 +40,18 @@ function actions(db: Database): Entry[] {
 		make('New task', '/tasks#new'),
 		make('Save a link to Reading', '/reading#new'),
 		make('New event', '/events#new'),
+		{ ...make('New investment idea', '/finance/investments#new'), more: 'create add finance theme' },
+		{ kind: 'action', title: 'Try an investment mix', detail: 'Past falls of a theme beside world shares', href: '/finance/investments#mix-title', more: 'finance crash' },
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
 	];
 }
+
+/** The pages behind Finance, which the sidebar does not list. */
+const PAGES: Entry[] = [
+	{ kind: 'page', title: 'Investments', detail: 'Finance', href: '/finance/investments', more: 'portfolio holdings ideas rules shares' },
+	{ kind: 'page', title: 'Investment records', detail: 'Finance', href: '/finance/investments/records', more: 'statements funding performance gain' },
+	{ kind: 'page', title: 'Taxes', detail: 'Finance', href: '/finance/taxes', more: 'exemption return allowance' }
+];
 
 const joined = (...parts: unknown[]) => parts.filter(Boolean).join(' · ');
 
@@ -69,6 +80,7 @@ export function searchIndex(db: Database, snapshots: Snapshots): Entry[] {
 	const places = new Places(items);
 	return [
 		...actions(db),
+		...PAGES,
 		...readingRows(db).filter((r) => r.fields.status !== 'dismissed').map(({ id, name, fields }): Entry => ({
 			kind: 'reading', title: name, detail: new URL(fields.url).hostname, href: '/reading?at=' + encodeURIComponent(id)
 		})),
@@ -77,6 +89,7 @@ export function searchIndex(db: Database, snapshots: Snapshots): Entry[] {
 			.map((trip): Entry => ({ kind: 'trip', title: trip.title, detail: formatRange(trip.start, trip.end), href: `/trips/${encodeURIComponent(trip.id)}` })),
 		...goals(db),
 		...tasks(db, snapshots.tasks?.tasks ?? []),
+		...investmentIdeas(db).map(({ id, name, state, why, against }): Entry => ({ kind: 'idea', title: name, detail: STATE_NAMES[state], more: `${why} ${against}`, href: `/finance/investments#idea-${id}` })),
 		...recordRows(db, 'places').map(({ id, name, detail }): Entry => ({ kind: 'place', title: name, detail, href: `/places/${encodeURIComponent(id)}` })),
 		...recordRows(db, 'events').map(({ id, name, detail }): Entry => ({ kind: 'event', title: name, detail, href: `/events/${encodeURIComponent(id)}` })),
 		...items.map(

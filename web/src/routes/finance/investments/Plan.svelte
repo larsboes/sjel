@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { formatDay, formatEur, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
-	import type { FinancePolicy, FinanceRisk } from '#lib/server/overview/finance.js';
+	import { formatDay, formatEur, formatPct, formatWholeEur } from '#lib/finance-format.js';
+	import type { FinancePolicy } from '#lib/server/overview/finance.js';
 
-	let { decided, risk }: { decided: NonNullable<FinancePolicy['decided']>; risk: FinanceRisk | null } = $props();
-	const loss = $derived(toNumber(decided.tolerable_loss_eur));
+	let { decided }: { decided: NonNullable<FinancePolicy['decided']> } = $props();
 </script>
 
 <ul class="lines" role="list">
@@ -11,15 +10,6 @@
 		<span>Loss you accept</span>
 		<strong class="number">{formatEur(decided.tolerable_loss_eur)}</strong>
 	</li>
-	{#each risk?.crashes ?? [] as c (c.fall_pct)}
-		<li class="row">
-			<span class="muted">If everything falls {formatPct(c.fall_pct)}</span>
-			<span class="facts number">
-				{#if loss !== null && (toNumber(c.loss_eur) ?? 0) > loss}<span class="tag danger">Over your limit</span>{/if}
-				<span>−{formatWholeEur(c.loss_eur)}</span>
-			</span>
-		</li>
-	{/each}
 	{#each decided.goals as goal, i (i)}
 		<li class="row">
 			<span>{goal.name}</span>
@@ -38,7 +28,6 @@
 		<span class="number">{decided.targets.map((t) => `${t.name} ${formatPct(t.weight_pct)}`).join(' · ')}</span>
 	</li>
 </ul>
-<p class="muted small">The falls are a simple model, not a forecast.</p>
 
 <style>
 	.lines {

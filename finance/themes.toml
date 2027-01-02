@@ -50,8 +50,8 @@ sector = "solar"
 [[themes]]
 key = "energy-parks"
 name = "Wind and solar parks"
-stand_in = "Four listed UK trusts, equal parts"
-tickers = ["UKW.L", "TRIG.L", "BSIF.L", "NESF.L"]
+stand_in = "Three listed UK trusts, equal parts"
+tickers = ["UKW.L", "TRIG.L", "NESF.L"]
 sector = "energy parks"
 
 [[themes]]

@@ -4,20 +4,21 @@
 research only. No portfolio value uses them. Each request carries a ticker of that file and nothing else.
 """
 
+import http.client
 import json
 import math
 import os
 import sys
 import time
 import tomllib
-import urllib.error
 import urllib.parse
 import urllib.request
 from bisect import bisect_right
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from statistics import fmean, stdev
+from zoneinfo import ZoneInfo
 
 from guide import cache_dir
 from overview import Paint, table, use_color
@@ -26,12 +27,15 @@ DEFINITIONS = Path(__file__).with_name("themes.toml")
 ADDRESS = "https://query1.finance.yahoo.com/v8/finance/chart/"
 TIMEOUT = 20
 REFRESH_DAYS = 30
+# The hourly job asks for a ticker that failed once a day, not each hour.
+RETRY_DAYS = 1
+# Fewer months than this measure nothing.
+FEWEST_MONTHS = 24
 # A fall of world shares from its last high that counts as a crash, in percent.
 CRASH = 15
 # A theme with no price this many days after the start of a crash did not exist yet.
 SLACK = 5
-SHARES = (5, 10, 20)
-# The years over which the mixes and the yearly return are measured.
+# The years over which the yearly figures are measured.
 YEARS = 10
 CURRENCIES = {"GBp": "GBP"}
 MODEL = (
@@ -59,6 +63,8 @@ def _fetch(ticker):
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
         result = json.load(answer)["chart"]["result"][0]
+    # A day of an exchange rate starts at midnight in London, which is the day before in UTC during the summer.
+    zone = ZoneInfo(result["meta"]["exchangeTimezoneName"])
     closes = {}
     for stamp, close in zip(
         result["timestamp"],
@@ -66,7 +72,7 @@ def _fetch(ticker):
         strict=True,
     ):
         if close is not None and math.isfinite(close) and close > 0:
-            closes[datetime.fromtimestamp(stamp, UTC).date().isoformat()] = close
+            closes[datetime.fromtimestamp(stamp, zone).date().isoformat()] = close
     if not closes:
         raise ValueError("no closes")
     return {"currency": result["meta"]["currency"], "closes": closes}
@@ -91,19 +97,32 @@ class Prices:
         path = self._path(ticker)
         if path.is_file() and now - path.stat().st_mtime < REFRESH_DAYS * 86400:
             return True
+        tried = path.with_suffix(".tried")
+        if tried.is_file() and now - tried.stat().st_mtime < RETRY_DAYS * 86400:
+            return False
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tried.touch()
+        os.utime(tried, (now, now))
         try:
             data = self.fetch(ticker)
-        except (OSError, ValueError, KeyError, IndexError, TypeError):
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+            LookupError,
+            TypeError,
+        ):
             return False
         old = self._read(ticker)
         # A short answer must not replace a long history.
         if old and min(data["closes"]) > min(old["closes"]):
             return False
-        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        data = {**data, "read": date.fromtimestamp(now).isoformat()}
         part = path.with_suffix(".part")
         part.write_text(json.dumps(data), encoding="utf-8")
         part.replace(path)
         os.utime(path, (now, now))
+        tried.unlink()
         return True
 
     def refresh(self, tickers, now=None):
@@ -113,6 +132,10 @@ class Prices:
         found = {data["currency"] for t in tickers if (data := self._read(t))}
         rates = {_rate(currency) for currency in found} - {None}
         return failed + [rate for rate in sorted(rates) if not self._update(rate, now)]
+
+    def read(self, ticker):
+        """The day on which the service gave these prices."""
+        return date.fromisoformat(self._read(ticker)["read"])
 
     def euro(self, ticker):
         """Return the closes in euros by day, or None without a file for the price or for its exchange rate."""
@@ -231,6 +254,11 @@ def _path(returns):
 NOTHING = {"year_pct": None, "swing_pct": None, "worst_pct": None}
 
 
+def _points(value):
+    """Hundredths of a percent, which keeps a long list of months short."""
+    return None if value is None else round(value * 10_000)
+
+
 def _pct(value):
     if value is None:
         return None
@@ -238,64 +266,68 @@ def _pct(value):
     return f"{round(value * 100, 1) + 0.0:.1f}"
 
 
+def _basket(prices, row, last=None):
+    """The series of a theme, or the reason why there is none. Each part must have a history and still trade."""
+    parts = []
+    for ticker in row["tickers"]:
+        closes = prices.euro(ticker)
+        if not closes:
+            return None, f"{row['name']}: no prices of {ticker}."
+        one = Series(closes)
+        if (one.days[-1] - one.days[0]).days < FEWEST_MONTHS * 31:
+            return None, f"{row['name']}: too few prices of {ticker}."
+        if last and (last - one.days[-1]).days > REFRESH_DAYS:
+            return None, f"{row['name']}: the prices of {ticker} end on {one.days[-1]}."
+        parts.append(closes)
+    return basket(parts), None
+
+
 def themes(prices, today, config=None):
     config = config or definitions()
-    parts = [prices.euro(ticker) for ticker in config["world"]["tickers"]]
     report = {
         "as_of": None,
         "model": MODEL,
         "years": YEARS,
+        "first_month": None,
         "base": None,
         "crashes": [],
         "themes": [],
         "gaps": [],
     }
-    if not all(parts):
-        report["gaps"].append("No prices of world shares yet. Run finance themes --refresh.")  # fmt: skip
+    world, gap = _basket(prices, config["world"])
+    if gap:
+        report["gaps"].append(f"{gap} Run finance themes --refresh.")
         return report
-    world = basket(parts)
+    found = []
+    for row in config["themes"]:
+        series, gap = _basket(prices, row, world.days[-1])
+        if gap:
+            report["gaps"].append(gap)
+        else:
+            found.append((row, series))
+    # A month counts when every price was read after its end. Otherwise two days could stand for a month.
+    tickers = [t for row in (config["world"], *(row for row, _ in found)) for t in row["tickers"]]  # fmt: skip
+    until = min([today, *(prices.read(ticker) for ticker in tickers)])
     falls = crashes(world)
-    world_months = world.months(today)
-    window = sorted(world_months)[-YEARS * 12 :]
+    world_months = world.months(until)
+    every = sorted(world_months)
+    window = every[-YEARS * 12 :]
+    report["first_month"] = f"{(every[0] - 1) // 12}-{(every[0] - 1) % 12 + 1:02d}"
     report["as_of"] = world.days[-1].isoformat()
-    world_falls = [world.change(start, end) for start, end in falls]
     report["base"] = {
         "name": config["world"]["name"],
-        "crashes": [_pct(change) for change in world_falls],
+        "since": world.days[0].isoformat(),
+        "crashes": [_pct(world.change(start, end)) for start, end in falls],
         **_path([world_months[month] for month in window]),
+        "returns": [_points(world_months[month]) for month in every],
     }
     report["crashes"] = [
         {"name": _name(start, end), "from": start.isoformat(), "to": end.isoformat()}
         for start, end in falls
     ]
-    for row in config["themes"]:
-        closes = [prices.euro(ticker) for ticker in row["tickers"]]
-        if not all(closes):
-            report["gaps"].append(f"{row['name']}: no prices.")
-            continue
-        series = basket(closes)
-        months = series.months(today)
-        # Without this, a fund that stopped would look as if it stood still.
-        if (world.days[-1] - series.days[-1]).days > REFRESH_DAYS:
-            report["gaps"].append(f"{row['name']}: the prices end on {series.days[-1]}.")  # fmt: skip
-            continue
-        changes = [series.change(start, end) for start, end in falls]
+    for row, series in found:
+        months = series.months(until)
         long = len(window) == YEARS * 12 and all(month in months for month in window)
-        mixes = []
-        for share in SHARES:
-            part = share / 100
-            mix = [(1 - part) * world_months[m] + part * months[m] for m in window] if long else None  # fmt: skip
-            mixes.append(
-                {
-                    "share_pct": share,
-                    # Mixed at the high, and then left alone until the low.
-                    "crashes": [
-                        None if own is None else _pct((1 - part) * base + part * own)
-                        for base, own in zip(world_falls, changes, strict=True)
-                    ],
-                    **(_path(mix) if mix else NOTHING),
-                }
-            )
         together = _correlation(months, world_months)
         report["themes"].append(
             {
@@ -305,10 +337,11 @@ def themes(prices, today, config=None):
                 "sector": row.get("sector"),
                 "region": row.get("region"),
                 "since": series.days[0].isoformat(),
-                "crashes": [_pct(change) for change in changes],
+                "crashes": [_pct(series.change(start, end)) for start, end in falls],
                 "correlation": None if together is None else f"{together:.2f}",
                 **(_path([months[m] for m in window]) if long else NOTHING),
-                "mixes": mixes,
+                # A month before its first price is null. The page mixes any share of these with the world.
+                "returns": [_points(months.get(month)) for month in every],
             }
         )
     return report
@@ -336,7 +369,8 @@ def render(report, paint):
             align="l" + "r" * (len(names) + 2),
         ),
     ]  # fmt: skip
-    return "\n".join([*out, *(["", *report["gaps"]] if report["gaps"] else [])])
+    notes = [*report["gaps"], f"World shares start on {base['since']}, so the first fall can have begun earlier."]  # fmt: skip
+    return "\n".join([*out, "", *notes])
 
 
 def cmd_themes(args):

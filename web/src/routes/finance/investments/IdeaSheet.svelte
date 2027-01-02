@@ -1,18 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { contentOf, STATE_NAMES } from '#lib/finance-ideas.js';
 	import type { Idea, IdeaContent } from '#lib/server/finance/ideas.js';
 	import Sheet from '#lib/trips/ui/Sheet.svelte';
-	import { STATE_NAMES } from './states.js';
 
-	let { idea, themes, busy, problem, save, remove, onclose }: {
+	let { idea, kept, themes, busy, problem, save, remove, onclose }: {
 		/** Null for a new one. */
 		idea: Idea | null;
+		/** What was typed before the sheet closed without a save. */
+		kept: Partial<IdeaContent>;
 		themes: { key: string; name: string }[];
 		busy: boolean;
 		problem: string;
-		save: (content: IdeaContent) => void;
+		/** The fields that differ from the idea when the sheet opened. So a second try keeps what another device changed elsewhere. */
+		save: (changes: Partial<IdeaContent>) => void;
 		remove: () => void;
-		onclose: () => void;
+		onclose: (unsaved: Partial<IdeaContent>) => void;
 	} = $props();
 
 	const WORDS = [
@@ -20,19 +23,19 @@
 		['against', 'What speaks against it'],
 		['wrong', 'What would prove me wrong']
 	] as const;
-	const EMPTY: IdeaContent = { name: '', state: 'looking', theme: '', why: '', against: '', wrong: '', note: '' };
 	// What was typed stays when the page loads again.
-	let draft = $state<IdeaContent>(untrack(() => ({ ...EMPTY, ...idea })));
+	const opened = untrack(() => contentOf(idea));
+	let draft = $state<IdeaContent>(untrack(() => ({ ...opened, ...kept })));
+	const changes = () => Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== opened[key as keyof IdeaContent])) as Partial<IdeaContent>;
 	const gone = $derived(draft.theme && !themes.some((t) => t.key === draft.theme));
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		const { name, state, theme, why, against, wrong, note } = draft;
-		save({ name, state, theme, why, against, wrong, note });
+		save(changes());
 	}
 </script>
 
-<Sheet title={idea ? 'Change the idea' : 'New idea'} {onclose}>
+<Sheet title={idea ? 'Change the idea' : 'New idea'} onclose={() => onclose(changes())}>
 	<form onsubmit={submit}>
 		<div class="field"><label for="idea-name">Name</label><input id="idea-name" class="input" required maxlength="80" autocomplete="off" bind:value={draft.name} /></div>
 		<fieldset class="field">

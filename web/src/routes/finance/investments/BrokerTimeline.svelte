@@ -144,7 +144,7 @@
 			{/if}
 			{#if result && result.gain !== null && end}
 				<div>
-					<dt>{start ? 'Investment gain' : 'Estimated gain'}</dt>
+					<dt><a href="/finance/investments/records#performance">{start ? 'Investment gain' : 'Estimated gain'}</a></dt>
 					<dd>{euro(result.gain, true)}</dd>
 					<dd class="small muted">since {start ? formatDay(start.day) : 'the first booking'}</dd>
 				</div>

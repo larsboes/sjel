@@ -11,7 +11,7 @@
 </script>
 
 <div class="records" data-wide>
-	<FinanceHead age={data.age.state === 'missing' ? undefined : data.age} heading="Investment records" back={{ href: '/finance/investments', label: 'Investments' }} />
+	<FinanceHead age={data.age.state === 'missing' ? undefined : data.age} heading="Investment records" back={{ href: '/finance/investments#closer-title', label: 'Investments' }} />
 	{#if review || statements}
 		<section id="statements" class="panel block" aria-labelledby="statements-title">
 			<h2 id="statements-title">Statements and funding</h2>

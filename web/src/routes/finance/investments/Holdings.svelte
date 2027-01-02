@@ -1,14 +1,24 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { formatDay, formatEur, formatPct, toNumber } from '#lib/finance-format.js';
-	import type { FinanceGuide, FinanceRisk, UnifiedHolding } from '#lib/server/overview/finance.js';
+	import type { Idea } from '#lib/server/finance/ideas.js';
+	import type { Depends, FinanceGuide, FinanceRisk, FinanceThemes, UnifiedHolding } from '#lib/server/overview/finance.js';
 	import Bar from '#lib/ui/Bar.svelte';
+	import { factsOf, holdingId, ideasOf, themeOf } from './holders.js';
 	import PriceChart from './PriceChart.svelte';
 
-	let { holdings, risk, guide, total }: {
+	let { holdings, risk, guide, total, depends, themes, ideas, tryMix, open }: {
 		holdings: UnifiedHolding[];
 		risk: FinanceRisk | null;
 		guide: FinanceGuide | null;
 		total: string | null;
+		depends: Depends | null;
+		themes: FinanceThemes | null;
+		/** Shows a theme in Try a mix. */
+		tryMix: (theme: string) => void;
+		ideas: Idea[];
+		/** Unfolds what a link on this page names. */
+		open: (href: string) => void;
 	} = $props();
 
 	/** What a phone shows at a glance. One more is not worth a button. */
@@ -31,6 +41,12 @@
 	]);
 
 	/** A link can lead to a holding that is not in the short list. */
+	/** A single result opens. An `open` attribute would close each holding again when new data arrives. */
+	async function unfoldOnly() {
+		const only = reviewing && visible.length === 1 && holdingId(visible[0]!.name);
+		await tick();
+		if (only) (document.getElementById(only) as HTMLDetailsElement | null)!.open = true;
+	}
 	export function showAll() {
 		everything = true;
 		reviewing = false;
@@ -56,7 +72,7 @@
 		<div class="tools">
 			{#if review.length}
 				<label class="chip">
-					<input type="checkbox" bind:checked={reviewing} />
+					<input type="checkbox" bind:checked={reviewing} onchange={unfoldOnly} />
 					Over limit or step reached <span class="number">{review.length}</span>
 				</label>
 			{/if}
@@ -74,7 +90,7 @@
 				{const baseVal = $derived(Math.max(0, (toNumber(h.exposureEur) ?? toNumber(h.valueEur) ?? 0) - h.leveragedExtra))}
 				{const basePct = $derived((baseVal / maxExposure) * 100)}
 				{const levPct = $derived((h.leveragedExtra / maxExposure) * 100)}
-				<details class="holding" id="holding-{holdings.indexOf(h)}" name="holding" open={reviewing && visible.length === 1}>
+				<details class="holding" id={holdingId(h.name)} name="holding">
 					<summary>
 						<span class="name">{h.name}</span>
 						<strong class="number">{formatEur(h.exposureEur ?? h.valueEur)}</strong>
@@ -93,6 +109,15 @@
 					</summary>
 
 					<div class="holding-body">
+						{const facts = $derived(factsOf(h, depends))}
+						{const theme = $derived(themeOf(h, depends, themes))}
+						{#if facts.length || theme}
+							<div class="theme">
+								{#each facts as fact (fact.key + fact.name)}<span class="tag fact">{fact.name}</span>{/each}
+								{#if theme}<button type="button" class="button quiet" onclick={() => tryMix(theme.key)}>{theme.name} in past falls</button>{/if}
+								{#each ideasOf(h, ideas, themes, depends) as idea (idea.id)}<a href="#idea-{idea.id}" onclick={() => open(`#idea-${idea.id}`)}>Your idea: {idea.name}</a>{/each}
+							</div>
+						{/if}
 						{#if h.positions.length}
 							<section class="sub">
 								<h3>Positions</h3>
@@ -182,9 +207,10 @@
 	.holding + .holding {
 		border-top: 1px solid var(--line);
 	}
+	/* With large text the amount goes below the name, so that a name never breaks inside a word. */
 	summary {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.0625rem 1rem;
 		padding-block: 0.625rem;
@@ -199,8 +225,12 @@
 		justify-content: space-between;
 		gap: 0.25rem;
 	}
+	.name {
+		flex: 1 1 8rem;
+		min-width: 0;
+	}
 	.line, .bar {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 	}
 	.bar {
 		padding-top: 0.25rem;
@@ -211,5 +241,19 @@
 	}
 	.sub {
 		gap: 0.5rem;
+	}
+	.theme a {
+		align-content: center;
+		min-height: var(--target);
+	}
+	.theme {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	/* The Mac stores each name in small letters. */
+	.fact {
+		text-transform: capitalize;
 	}
 </style>

@@ -593,9 +593,14 @@ class PushTests(unittest.TestCase):
                     "depends": dict.fromkeys(
                         ("sector", "region", "currency"),
                         {
-                            "known_pct": "100.0",
+                            "unknown_pct": "0.0",
                             "rows": [
-                                {"name": "x", "exposure_pct": "9", "positions": "omit"}
+                                {
+                                    "name": "x",
+                                    "exposure_pct": "9",
+                                    "isins": ["XX1"],
+                                    "more": "omit",
+                                }
                             ],
                         },
                     ),
@@ -620,7 +625,7 @@ class PushTests(unittest.TestCase):
             self.assertEqual(json.loads(body)["broker_returns"], {"points": []})
             self.assertEqual(
                 json.loads(body)["allocation"]["depends"]["region"]["rows"],
-                [{"name": "x", "exposure_pct": "9"}],
+                [{"name": "x", "exposure_pct": "9", "isins": ["XX1"]}],
             )
             for part in ("rules", "month", "sales", "themes"):
                 self.assertEqual(json.loads(body)[part], figures)

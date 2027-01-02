@@ -11,6 +11,7 @@
 	import { deadline, needsAttention } from '#lib/tax-returns.js';
 	import Bar from '#lib/ui/Bar.svelte';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
+	import { holdingId } from './investments/holders.js';
 	import { planSteps } from './investments/path.js';
 	import Spending from './Spending.svelte';
 
@@ -215,7 +216,7 @@
 				<div>
 					<dt>Largest company</dt>
 					<dd>{formatPct(largestCompany.exposure_pct)}</dd>
-					<dd class="note"><a href="/finance/investments#holdings-title">{largestCompany.name}</a></dd>
+					<dd class="note"><a href="/finance/investments#{holdingId(largestCompany.name)}">{largestCompany.name}</a></dd>
 				</div>
 			{/if}
 			{#if tax}

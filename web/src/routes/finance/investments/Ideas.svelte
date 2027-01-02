@@ -1,20 +1,25 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { formatPct } from '#lib/finance-format.js';
 	import { send } from '#lib/records/send.js';
-	import type { Idea, IdeaContent } from '#lib/server/finance/ideas.js';
-	import type { Depends, FinanceThemes } from '#lib/server/overview/finance.js';
+	import { contentOf, STATE_NAMES } from '#lib/finance-ideas.js';
+	import type { Idea, IdeaContent, IdeaState } from '#lib/server/finance/ideas.js';
+	import type { Depends, FinanceThemes, UnifiedHolding } from '#lib/server/overview/finance.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
+	import { holders, rowOf } from './holders.js';
 	import IdeaSheet from './IdeaSheet.svelte';
 	import { change, falls } from './percent.js';
-	import { STATE_NAMES } from './states.js';
 
-	let { ideas, themes, depends, tryMix }: {
+	let { ideas, themes, depends, holdings, tryMix, open: show }: {
 		ideas: Idea[];
 		themes: FinanceThemes | null;
 		depends: Depends | null;
 		/** Opens the theme of an idea in Try a mix. */
 		tryMix: (theme: string) => void;
+		holdings: UnifiedHolding[];
+		/** Unfolds the holding that a link names. */
+		open: (href: string) => void;
 	} = $props();
 
 	const ORDER = Object.keys(STATE_NAMES);
@@ -22,14 +27,15 @@
 	const WORDS = [['why', 'Why it could fit'], ['against', 'What speaks against it'], ['wrong', 'What would prove me wrong']] as const;
 	const themeOf = (idea: Idea) => themes?.themes.find((t) => t.key === idea.theme);
 
-	/** What the owner holds of the theme already. Nothing when no security names its sector or region. */
-	function held(idea: Idea): string | null {
+	/** What the owner holds of the theme already. */
+	const held = (idea: Idea) => rowOf(themeOf(idea), depends);
+	/** Why no holding shows, so that nothing held and nothing known do not look the same. */
+	function unheld(idea: Idea): string {
 		const theme = themeOf(idea);
-		for (const key of ['sector', 'region'] as const) {
-			const row = theme?.[key] && depends?.[key].rows.find((r) => r.name === theme[key]);
-			if (row) return formatPct(row.exposure_pct);
-		}
-		return null;
+		const key = theme?.sector ? 'sector' : theme?.region ? 'region' : null;
+		if (!key || !depends) return '';
+		const open = depends[key].unknown_pct;
+		return Number(open) > 0 ? `None known. ${formatPct(open)} of your securities have no ${key} yet.` : 'None.';
 	}
 	function measured(idea: Idea): string {
 		const theme = themeOf(idea);
@@ -39,41 +45,68 @@
 		return `Fell more than world shares in ${deeper} of ${of} falls. The deepest: ${change(worst.own.toFixed(1))} in ${themes.crashes[worst.i]!.name}`;
 	}
 
-	/** The open sheet. A new idea gets its id once, so a second try after a lost answer cannot add it twice. */
-	let editing = $state.raw<{ id: string; idea: Idea | null }>();
+	/** The open sheet. A new idea gets its id once, so a second try after a lost answer cannot add it twice. `turn` names this opening. */
+	let editing = $state.raw<{ turn: number; id: string; idea: Idea | null }>();
+	let turn = 0;
+	/** What was typed in a sheet that closed without a save. The same sheet starts with it. */
+	let kept = $state.raw<{ idea: string | null; id: string; changes: Partial<IdeaContent> }>();
 	let busy = $state(false);
 	let problem = $state('');
 	let message = $state('');
 	let undo = $state.raw<{ id: string; revision: number }>();
 
-	async function write(method: 'PUT' | 'POST', body: object, id: string, done: string): Promise<string> {
+	async function write(method: 'PUT' | 'POST', body: { id: string; revision: number | null }, done: string): Promise<string> {
 		if (busy) return 'The last change still runs.';
 		busy = true;
 		const answer = await send<{ revision: number }>(method, '/api/finance/ideas', body);
 		if (!('problem' in answer) || answer.stale) await refreshAll();
 		busy = false;
 		if ('problem' in answer) return answer.problem;
-		message = done;
-		undo = method === 'PUT' ? { id, revision: answer.done.revision } : undefined;
+		// Without a change there is no new version, and an undo would take back an older one.
+		const changed = answer.done.revision !== body.revision;
+		message = changed ? done : 'Nothing changed.';
+		undo = method === 'PUT' && changed ? { id: body.id, revision: answer.done.revision } : undefined;
 		return '';
 	}
-	async function save(content: IdeaContent, removed = false) {
+	async function save(changes: Partial<IdeaContent>, removed = false) {
 		const { id, idea } = editing!;
-		problem = await write('PUT', { id, revision: idea?.revision ?? null, idea: content, removed }, id, removed ? `${content.name} is removed.` : 'Saved.');
-		// After a change from another device the newest version is on the page. What was typed stays, and a second try is meant.
-		editing = problem ? { id, idea: ideas.find((i) => i.id === id) ?? idea } : undefined;
+		const content = { ...contentOf(idea), ...changes };
+		problem = await write('PUT', { id, revision: idea?.revision ?? null, idea: content, removed } as Parameters<typeof write>[1], removed ? `${content.name} is removed.` : 'Saved.');
+		if (problem) {
+			// The newest version is on the page now, and a second try is meant. An idea that is gone comes back as a new one.
+			const newest = ideas.find((i) => i.id === id);
+			if (idea && !newest && !problem.startsWith('No connection')) editing = { ...editing!, id: crypto.randomUUID(), idea: null };
+			else if (newest) editing = { ...editing!, idea: newest };
+			return;
+		}
+		kept = editing = undefined;
+		if (removed) return;
+		// The saved idea opens, and the keys go on from there.
+		await tick();
+		const card = document.getElementById(`idea-${id}`) as HTMLDetailsElement | null;
+		if (card) card.open = true;
+		card?.querySelector('summary')?.focus();
 	}
-	function remove() {
-		const { name, state, theme, why, against, wrong, note } = editing!.idea!;
-		void save({ name, state, theme, why, against, wrong, note }, true);
+	function closed(changes: Partial<IdeaContent>) {
+		if (!editing) return;
+		kept = Object.keys(changes).length ? { idea: editing.idea?.id ?? null, id: editing.id, changes } : undefined;
+		editing = undefined;
 	}
 	async function takeBack() {
-		const failed = await write('POST', undo!, undo!.id, 'Undone.');
+		const failed = await write('POST', undo!, 'Undone.');
 		if (failed) message = failed;
 	}
+	/** The state changes in place. Everything else needs the sheet. */
+	async function move(idea: Idea, state: IdeaState) {
+		const { id, revision } = idea;
+		const failed = await write('PUT', { id, revision, idea: { ...contentOf(idea), state } } as Parameters<typeof write>[1], `${idea.name}: ${STATE_NAMES[state].toLowerCase()}.`);
+		if (failed) [message, undo] = [failed, undefined];
+	}
+	export const add = () => edit(null);
 	function edit(idea: Idea | null) {
 		problem = '';
-		editing = { id: idea?.id ?? crypto.randomUUID(), idea };
+		if (kept?.idea !== (idea?.id ?? null)) kept = undefined;
+		editing = { turn: ++turn, id: idea?.id ?? kept?.id ?? crypto.randomUUID(), idea };
 	}
 </script>
 
@@ -91,10 +124,9 @@
 				{const own = $derived(held(idea))}
 				{const figures = $derived(measured(idea))}
 				<li>
-					<details name="idea">
+					<details name="idea" id="idea-{idea.id}">
 						<summary>
 							<span class="name">{idea.name}</span>
-							{#if own}<span class="muted small number">You hold {own}</span>{/if}
 							<span class={['tag', { strong: idea.state === 'planned' }]}>{STATE_NAMES[idea.state]}</span>
 						</summary>
 						<div class="body">
@@ -102,6 +134,21 @@
 								<div><h3>{label}</h3><p class="words">{idea[key]}</p></div>
 							{/each}
 							{#if figures}<div><h3>Measured</h3><p>{figures}.</p></div>{/if}
+							{#if own}
+								<div>
+									<h3>You hold {formatPct(own.exposure_pct)}</h3>
+									<p class="held">{#each holders(own.isins, holdings) as h (h.href)}<a href={h.href} onclick={() => show(h.href)}>{h.name}{#if h.pct}{' '}<span class="number">{formatPct(h.pct)}</span>{/if}</a>{/each}</p>
+								</div>
+							{:else if unheld(idea)}
+								<div><h3>You hold</h3><p>{unheld(idea)}</p></div>
+							{/if}
+							<fieldset aria-label="State of {idea.name}">
+								<div class="segments">
+									{#each Object.entries(STATE_NAMES) as [value, label] (value)}
+										<label><input type="radio" name="state-{idea.id}" {value} checked={idea.state === value} disabled={busy} onchange={() => move(idea, value as IdeaState)} />{label}</label>
+									{/each}
+								</div>
+							</fieldset>
 							<div class="actions">
 								{#if figures}<button type="button" class="button" onclick={() => tryMix(idea.theme)}>Try a mix</button>{/if}
 								{#if idea.note}<a class="button quiet" href={idea.note} target={idea.note.startsWith('https') ? '_blank' : undefined} rel="noreferrer">Open the note</a>{/if}
@@ -118,14 +165,34 @@
 </section>
 
 {#if editing}
-	{#key editing.id}
-		<IdeaSheet idea={editing.idea} themes={themes?.themes ?? []} {busy} {problem} save={(content) => save(content)} {remove} onclose={() => (editing = undefined)} />
+	{#key editing.turn}
+		<IdeaSheet idea={editing.idea} kept={kept?.changes ?? {}} themes={themes?.themes ?? []} {busy} {problem} save={(changes) => save(changes)} remove={() => save({}, true)} onclose={closed} />
 	{/key}
 {/if}
 
 <style>
 	li {
 		border-top: 1px solid var(--line);
+	}
+	details {
+		scroll-margin-top: 1rem;
+	}
+	fieldset {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.held {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1rem;
+	}
+	.held a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: var(--target);
 	}
 	summary {
 		display: flex;

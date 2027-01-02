@@ -83,6 +83,7 @@ bun test/serve.ts /tmp/sjel-web-demo
 Without a snapshot, each page says how to send one.
 Investments goes from now to next: **Portfolio** and **Your rules**, **What I depend on** with **Holdings**, **Ideas** with **Try a mix**, then **This month's money**.
 **What I depend on** adds up sectors, regions and currencies from the [facts about each security](../finance/README.md#targets), and says how much has no such fact.
+Each row opens the holdings behind it. A holding links to the theme and to the ideas that measure it, and an idea to the holdings. [`holders.ts`](src/routes/finance/investments/holders.ts) has these rules.
 **Records** (`/finance/investments/records`) shows where the figures come from: statements, funding, performance and all securities accounts.
 Every other part is a closed row under **Look closer** with its answer beside the name. One row is open at a time. A link to a part opens it.
 Lay out a form there in columns, not in grids inside grids. WebKit needed seconds for six levels, and Chromium did not show it.
@@ -90,7 +91,9 @@ Lay out a form there in columns, not in grids inside grids. WebKit needed second
 **Ideas** keeps what you consider, what speaks for and against it, and what would prove it wrong. An idea can name a theme. Then it shows how that theme fell, and how much of it you hold.
 The ideas live in the app, in `finance_idea_versions` ([ideas.ts](src/lib/server/finance/ideas.ts)). Each save adds a version, so **Undo** can put the last one back.
 `GET /api/finance/ideas` lists them. `PUT` saves one with its last revision, and `POST` takes the last change back. A stale revision returns 409.
-**Try a mix** shows the [themes report](../finance/README.md#themes): past falls of world shares, of the theme, and of both together. Your own holdings are not in it.
+**Try a mix** shows the [themes report](../finance/README.md#themes): past falls of world shares, of the theme, and of both together.
+The slider mixes the monthly changes in the browser ([mix.ts](src/routes/finance/investments/mix.ts)). A year zooms the chart to that fall, and a second theme can stand beside the first.
+The address keeps theme and share. Your own holdings are not in it.
 
 **All securities accounts** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
@@ -99,7 +102,7 @@ Four questions write a draft of `policy.toml`. Each answer saves it on the serve
 Without a connection the draft stays in the browser tab and goes out with the next answer. When two devices changed it, the page asks which one to keep.
 The draft names goals and amounts. Only `/api/finance/draft` gives it out: it is no record, and no page, search or graph holds it ([draft.ts](src/lib/server/finance/draft.ts)).
 **Discard** deletes it, and so does the first finance snapshot with a decided plan. A backup of the database keeps it until that backup goes.
-Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules. **Your plan** then shows the policy and marks each modelled fall over the accepted loss.
+Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules. **Your plan** then shows the policy, and **If prices fall** marks each modelled fall over the accepted loss.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
 **Funding and performance** uses the Mac’s [broker report](../finance/README.md#broker-funding-and-investment-gain).
@@ -292,6 +295,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
 
 - **Walk inside the latest scan** opens the newest [room](#rooms) with a trained Gaussian splat, even if a newer scan has only a plan.
   Search for “splat”, “3D rooms” or the flat name. Without a trained scan, the action is absent.
+- **Investment ideas:** by name and by their words. Holdings stay out, because the apps keep a copy of the search.
 - **Tasks:** the open ones and the ideas. Finished tasks stay out, because a task that repeats leaves one behind each time. A task of the vault opens in Obsidian.
 - **Goals:** all but the dropped ones.
 - **Nothing found:** the search then offers a new task with the typed words.

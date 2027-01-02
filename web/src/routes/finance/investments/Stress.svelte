@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { formatEur, formatPct } from '#lib/finance-format.js';
+	import { formatEur, formatPct, toNumber } from '#lib/finance-format.js';
 	import type { FinanceRisk } from '#lib/server/overview/finance.js';
 
-	let { risk }: { risk: FinanceRisk } = $props();
+	let { risk, limit }: { risk: FinanceRisk; /** The loss that the owner accepts, in euros. */ limit: string | null } = $props();
+	const most = $derived(toNumber(limit));
 </script>
 
 <p class="muted small">A simple model of what you hold, not a forecast.</p>
@@ -15,6 +16,7 @@
 					<li class="row">
 						<div>
 							<span class="name">−{formatPct(c.fall_pct)}</span>
+							{#if most !== null && (toNumber(c.loss_eur) ?? 0) > most}<span class="tag danger">Over your limit</span>{/if}
 							{#if c.knocked_out.length}<p class="muted small">Knocked out: {c.knocked_out.join(', ')}</p>{/if}
 						</div>
 						<span class="facts number">

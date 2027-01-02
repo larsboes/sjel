@@ -741,7 +741,7 @@ as_of = 2026-12-22
 - `policy.missing` lists the decisions that the policy lacks, in the order to make them.
 
 - `depends` in the JSON report adds up the sectors, regions and currencies. A certificate counts with the amount that it moves, as in [Risk](#risk).
-  Shares are percent of the securities, so leverage can bring a sum over 100. `known_pct` says how much of it has this fact.
+  Shares are percent of the securities, so leverage can bring a sum over 100. `unknown_pct` is the share without this fact.
 
 ## Themes
 
@@ -751,13 +751,15 @@ as_of = 2026-12-22
 ```
 
 Shows how investment themes moved each time world shares fell by at least 15 percent, in euros and with dividends.
-The JSON report adds what 5, 10 and 20 percent of a theme beside world shares would have done.
+The JSON report adds the change of each complete month. The web app mixes a theme with world shares from them.
 
 - [`themes.toml`](themes.toml) names one public fund, or an equal basket, for each theme. They are measuring tools, not proposals.
 - Prices come from Yahoo Finance, an unofficial source that can stop. They serve this research only. No portfolio value uses them.
-- Only `--refresh` uses the network. It sends the tickers of `themes.toml` and nothing else, so never add a holding there. It reads a price again after 30 days and keeps the last file when that fails.
+- Only `--refresh` uses the network. It sends the tickers of `themes.toml` and nothing else, so never add a holding there. It reads a price again after 30 days. When that fails, it keeps the last file and asks again after a day.
+- A theme needs prices of every fund in its basket. Otherwise the report names the gap and leaves the theme out.
+- World shares start in March 2008, so the fall of 2008 can have begun earlier than the report shows.
 - A theme without a price at the start of a fall has no figure for it. A theme younger than ten years has no yearly figures.
-- The falls mix at the high and then leave both parts alone. The yearly figures balance the mix each month.
+- A month counts only when every price was read after its end. The web app balances the chart and the yearly figures of a mix each month. In a past fall it leaves both parts alone.
 - The report does not mix a theme with your own holdings. Their price histories are weekly or monthly, and some are too short for a past fall.
 
 ## Sources

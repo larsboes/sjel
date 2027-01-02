@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { RequestError } from '../body.js';
+import { notifyChange } from '../events.js';
 import { checked } from '../records/requests.js';
 import { filled, flag, integer, nullable, object, optional, text, type Of } from '../shape.js';
 
@@ -51,15 +52,16 @@ function check(idea: Of<typeof fields>): IdeaContent {
 }
 
 function write(db: Database, login: string, id: string, content: object, removed: boolean): number {
-	return Number(db.query('insert into finance_idea_versions (idea, removed, content, saved_at, login) values (?, ?, ?, ?, ?)')
-		.run(id, Number(removed), JSON.stringify(content), new Date().toISOString(), login).lastInsertRowid);
+	const { lastInsertRowid } = db.query('insert into finance_idea_versions (idea, removed, content, saved_at, login) values (?, ?, ?, ?, ?)')
+		.run(id, Number(removed), JSON.stringify(content), new Date().toISOString(), login);
+	return Number(lastInsertRowid);
 }
 
 export function saveIdea(db: Database, login: string, value: unknown): { revision: number } {
 	const { id, revision, idea, removed } = parseSave(value);
 	if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) throw new RequestError(422, 'The id must be a UUID.');
 	const content = check(idea);
-	return db.transaction(() => {
+	const saved = db.transaction(() => {
 		const before = latest(db, id);
 		const old = before && (JSON.parse(before.content) as object);
 		// A field that this version of the app does not know stays.
@@ -68,16 +70,20 @@ export function saveIdea(db: Database, login: string, value: unknown): { revisio
 		if ((before?.revision ?? null) !== revision) throw new RequestError(409, 'Another device changed this idea. Look at it again.');
 		return { revision: write(db, login, id, next, removed) };
 	}).immediate();
+	notifyChange('records', 'ideas');
+	return saved;
 }
 
 /** Puts the version before this one back, as a new version. */
 export function undoIdea(db: Database, login: string, value: unknown): { revision: number } {
 	const { id, revision } = parseUndo(value);
-	return db.transaction(() => {
+	const undone = db.transaction(() => {
 		const now = latest(db, id);
 		if (!now) throw new RequestError(404, 'There is no such idea.');
 		if (now.revision !== revision) throw new RequestError(409, 'Another device changed this idea. Look at it again.');
 		const before = db.query<Row, [string, number]>('select * from finance_idea_versions where idea = ? and revision < ? order by revision desc limit 1').get(id, revision);
 		return { revision: write(db, login, id, JSON.parse((before ?? now).content) as object, before ? !!before.removed : true) };
 	}).immediate();
+	notifyChange('records', 'ideas');
+	return undone;
 }

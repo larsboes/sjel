@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { formatDay, formatMonth, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
 	import { monthName } from '#lib/life/scenario.js';
@@ -10,6 +11,7 @@
 	import Depends from './Depends.svelte';
 	import Fold from './Fold.svelte';
 	import Funding from './Funding.svelte';
+	import { holdingId } from './holders.js';
 	import Holdings from './Holdings.svelte';
 	import Ideas from './Ideas.svelte';
 	import Mix from './Mix.svelte';
@@ -21,6 +23,12 @@
 	import ValueChart from './ValueChart.svelte';
 
 	let { data } = $props();
+
+	/** The share of an address, from 0 to 50 in steps of 5. */
+	function shareOf(text: string | null) {
+		const value = Number(text ?? 10);
+		return Number.isInteger(value / 5) && value >= 0 && value <= 50 ? value : 10;
+	}
 
 	const finance = $derived(data.finance);
 	const risk = $derived(finance?.risk ?? null);
@@ -55,31 +63,48 @@
 	const mix = $derived.by(() => {
 		const report = finance?.allocation;
 		if (!report) return '';
-		if (data.planning.problem || data.planning.value !== toNumber(report.securities_eur)) return 'Cannot say';
 		if ((toNumber(report.unmapped_pct) ?? 0) > 0) return `${formatPct(report.unmapped_pct)} without a class`;
 		return report.drift_pp === null ? 'No target yet' : `${report.drift_pp} pp from your target`;
 	});
 
 	/** The holding of a company on this page. */
 	function holdingLink(company: string): string | null {
-		const i = holdings.findIndex((h) => h.name.toLowerCase() === company.toLowerCase());
-		return i < 0 ? null : `#holding-${i}`;
+		const holding = holdings.find((h) => h.name.toLowerCase() === company.toLowerCase());
+		return holding ? `#${holdingId(holding.name)}` : null;
 	}
 
 	let list = $state<Holdings>();
+	let board = $state<Ideas>();
 	let chart = $state<BrokerTimeline>();
 	/** The theme in Try a mix. It starts with the first idea that has one, and a saved idea does not change it. */
-	let chosen = $state('');
-	const theme = $derived(chosen || (data.ideas.find((i) => i.state !== 'rejected' && themes?.themes.some((t) => t.key === i.theme))?.theme ?? ''));
+	let chosen = $state(page.url.searchParams.get('theme') ?? '');
+	let share = $state(shareOf(page.url.searchParams.get('share')));
+	const theme = $derived((themes?.themes.some((t) => t.key === chosen) && chosen) || (data.ideas.find((i) => i.state !== 'rejected' && themes?.themes.some((t) => t.key === i.theme))?.theme ?? ''));
 	function tryMix(key: string) {
 		chosen = key;
+		// A step of its own, so Back returns to the idea or the holding.
+		pushState(mixAddress('#mix-title'), page.state);
 		const title = document.getElementById('mix-title');
 		title?.scrollIntoView();
 		title?.focus({ preventScroll: true });
 	}
+	/** The address keeps the mix, so a reload or a shared link shows the same one. Safari allows few changes in a row. */
+	function mixAddress(place = location.hash) {
+		const url = new URL(location.href);
+		url.searchParams.set('theme', theme);
+		url.searchParams.set('share', String(share));
+		url.hash = place;
+		return url;
+	}
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	function keep() {
+		clearTimeout(waiting);
+		waiting = setTimeout(() => replaceState(mixAddress(), page.state), 500);
+	}
+	$effect(() => () => clearTimeout(waiting));
 	/** Opens the folded part that holds a place on this page. */
 	async function open(hash: string, scroll = false) {
-		const id = hash.slice(1);
+		const id = decodeURIComponent(hash.slice(1));
 		if (!hash.startsWith('#') || !id) return;
 		if (id.startsWith('holding-') && !document.getElementById(id)) {
 			list?.showAll();
@@ -92,10 +117,20 @@
 		if (scroll) goal?.scrollIntoView();
 	}
 	// A link from Life or from the overview names a part.
-	$effect(() => void open(page.url.hash, true));
+	// Derived texts, because each refresh of the data brings a new address object with the same words.
+	const hash = $derived(page.url.hash);
+	const day = $derived(page.url.searchParams.get('day'));
+	$effect(() => void open(hash, true));
+	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
+	$effect(() => {
+		if (!page.state.create) return;
+		untrack(() => {
+			board?.add();
+			replaceState('', {});
+		});
+	});
 	// A record names the day of its reading.
 	$effect(() => {
-		const day = page.url.searchParams.get('day');
 		if (day) untrack(() => chart?.inspect(day));
 	});
 </script>
@@ -124,12 +159,12 @@
 			{/if}
 		</div>
 
-		{#if depends}<Depends report={depends} />{/if}
-		<Holdings bind:this={list} {holdings} {risk} guide={finance.guide} {total} />
+		{#if depends}<Depends report={depends} {holdings} {open} />{/if}
+		<Holdings bind:this={list} {holdings} {risk} guide={finance.guide} {total} {depends} {themes} ideas={data.ideas} {tryMix} {open} />
 	{/if}
 
-	<Ideas ideas={data.ideas} {themes} {depends} {tryMix} />
-	{#if themes}<Mix report={themes} bind:theme={() => theme, (key) => (chosen = key)} />{/if}
+	<Ideas bind:this={board} ideas={data.ideas} {themes} {depends} {holdings} {tryMix} {open} />
+	{#if themes}<Mix report={themes} bind:theme={() => theme, (key) => { chosen = key; keep(); }} bind:share={() => share, (value) => { share = value; keep(); }} />{/if}
 
 	{#if finance && (data.own.month || finance.policy)}
 		<Month finance={{ ...finance, month: data.own.month }} {custodians} />
@@ -139,19 +174,19 @@
 		<h2 id="closer-title">Look closer</h2>
 		{#if finance}
 			{#if finance.allocation}
-				<Fold id="allocation-title" name="Portfolio mix" answer={mix} warn={mix === 'Cannot say'}>
+				<Fold id="allocation-title" name="Portfolio mix" answer={mix} warn={Boolean(data.planning.problem) || data.planning.value !== toNumber(finance.allocation.securities_eur)}>
 					<Allocation report={finance.allocation} problem={data.planning.problem} value={data.planning.value} />
 				</Fold>
 			{/if}
 			{#if decided}
 				<Fold id="plan-title" name="Your plan" answer="Review by {formatDay(decided.review_by)}">
-					<Plan {decided} {risk} />
+					<Plan {decided} />
 				</Fold>
 			{/if}
 			{#if stress && risk}
 				<Fold id="stress" name="If prices fall" warn={Boolean(tooDeep)}
 					answer={tooDeep ? `−${formatPct(tooDeep.fall_pct)} is over your limit` : risk.crashes[0] ? `−${formatPct(risk.crashes[0].fall_pct)} would cost ${formatWholeEur(risk.crashes[0].loss_eur)}` : ''}>
-					<Stress {risk} />
+					<Stress {risk} limit={decided?.tolerable_loss_eur ?? null} />
 				</Fold>
 			{/if}
 			{#if data.own.sales}

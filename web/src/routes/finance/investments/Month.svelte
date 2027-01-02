@@ -37,11 +37,10 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="small">
-				Distance from your target mix: {amounts.drift_before_pp ?? '–'}, then {amounts.drift_after_pp ?? '–'} percentage points.
+			{#if some(amounts.fees_eur) || some(amounts.unspent_eur)}<p class="small">
 				{#if some(amounts.fees_eur)}Fees {formatEur(amounts.fees_eur)}.{/if}
 				{#if some(amounts.unspent_eur)}{formatEur(amounts.unspent_eur)} stays in cash, below your smallest order.{/if}
-			</p>
+			</p>{/if}
 		{/if}
 		<p class="muted small">{report.model} {report.unchecked.join(' ')}</p>
 	{:else if open.length}

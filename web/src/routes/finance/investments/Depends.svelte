@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { formatPct, toNumber } from '#lib/finance-format.js';
-	import type { Depends } from '#lib/server/overview/finance.js';
+	import type { Depends, UnifiedHolding } from '#lib/server/overview/finance.js';
 	import Bar from '#lib/ui/Bar.svelte';
+	import { holders } from './holders.js';
 
-	/** The sectors, regions and currencies that carry the securities. The companies stand in the list of holdings. */
-	let { report }: { report: Depends } = $props();
+	/** The sectors, regions and currencies that carry the securities. A row opens the holdings behind it. */
+	let { report, holdings, open: show }: { report: Depends; holdings: UnifiedHolding[]; /** Unfolds the holding that a link names. */ open: (href: string) => void } = $props();
 	const SHORT = 5;
 	const groups = $derived(
 		([['sector', 'Sectors'], ['region', 'Regions'], ['currency', 'Currencies']] as const).map(([key, name]) => {
-			const { rows, known_pct } = report[key];
-			const known = toNumber(known_pct) ?? 0;
-			return { key, name, rows, open: known < 100 ? formatPct((100 - known).toFixed(1)) : '', none: !rows.length };
+			const { rows, unknown_pct } = report[key];
+			return { key, name, rows, open: (toNumber(unknown_pct) ?? 0) > 0 ? formatPct(unknown_pct) : '', none: !rows.length };
 		})
 	);
 	const shown = $derived(groups.filter((g) => !g.none));
@@ -22,9 +22,18 @@
 	<ul role="list" class={{ places: key === 'region' }}>
 		{#each rows as row (row.name)}
 			<li>
-				<span class="label">{row.name}</span>
-				<span class="number">{formatPct(row.exposure_pct)}</span>
-				<Bar parts={[{ share: ((toNumber(row.exposure_pct) ?? 0) / most) * 100 }]} />
+				<details name="depends">
+					<summary>
+						<span class="label">{row.name}</span>
+						<span class="number">{formatPct(row.exposure_pct)}</span>
+						<Bar parts={[{ share: ((toNumber(row.exposure_pct) ?? 0) / most) * 100 }]} />
+					</summary>
+					<ul class="behind small" role="list">
+						{#each holders(row.isins, holdings) as h (h.href)}
+							<li><a href={h.href} onclick={() => show(h.href)}>{h.name}</a>{#if h.pct}<span class="number muted">{formatPct(h.pct)}</span>{/if}</li>
+						{/each}
+					</ul>
+				</details>
 			</li>
 		{/each}
 	</ul>
@@ -44,7 +53,7 @@
 					{@render list(group.rows.slice(0, SHORT), group.key)}
 					{#if group.rows.length > SHORT}
 						<details>
-							<summary class="small">{group.rows.length - SHORT} more</summary>
+							<summary class="small more">{group.rows.length - SHORT} more</summary>
 							{@render list(group.rows.slice(SHORT), group.key)}
 						</details>
 					{/if}
@@ -68,18 +77,33 @@
 		min-width: 0;
 	}
 	ul {
-		display: flex;
-		flex-direction: column;
-		gap: 0.625rem;
-		margin-top: 0.5rem;
+		margin-top: 0.25rem;
 	}
-	li {
+	/* The whole row opens, so a finger needs no arrow. */
+	li summary {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 0.1875rem 0.75rem;
+		padding-block: 0.375rem;
+		cursor: pointer;
 	}
-	li > :global(svg) {
+	li summary::before {
+		display: none;
+	}
+	li summary > :global(svg) {
 		grid-column: 1 / -1;
+	}
+	.behind {
+		margin: 0 0 0.5rem;
+		padding-inline-start: 0.75rem;
+		border-inline-start: 2px solid var(--line);
+	}
+	.behind li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-height: var(--target);
 	}
 	.label {
 		overflow-wrap: anywhere;
@@ -94,7 +118,7 @@
 	.warn {
 		color: var(--warn);
 	}
-	summary {
+	.more {
 		min-height: var(--target);
 		align-content: center;
 		cursor: pointer;

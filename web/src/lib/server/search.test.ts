@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { bundle } from '../../../test/fixtures.js';
 import { openDatabase, migrate } from './database.js';
+import { saveIdea } from './finance/ideas.js';
+import { finance } from './finance/migrations.js';
 import { recordTasks, task } from './overview/tasks.js';
 import { createRecord } from './records/edit.js';
 import { importBundle, parseBundle } from './records/import.js';
@@ -11,7 +13,7 @@ import { trips } from './trips/migrations.js';
 
 test('a new item and a new wish are offered only when the app owns the items', () => {
 	const db = openDatabase(':memory:');
-	migrate(db, [records, trips, rooms]);
+	migrate(db, [records, trips, rooms, finance]);
 	importBundle(db, parseBundle(bundle()), () => {});
 	const offers = () => searchIndex(db, { stack: null, stars: null, decisions: null }).flatMap(({ kind, title, href }) => (kind === 'action' && href.startsWith('/gear') ? [[title, href]] : []));
 	expect(offers()).toEqual([]);
@@ -21,7 +23,7 @@ test('a new item and a new wish are offered only when the app owns the items', (
 
 test('the search finds goals, open tasks and ideas by name, and leaves out what is closed', () => {
 	const db = openDatabase(':memory:');
-	migrate(db, [records, trips, rooms]);
+	migrate(db, [records, trips, rooms, finance]);
 	let made = 0;
 	const idOf = (n: number) => `77777777-0000-4000-8000-${String(n).padStart(12, '0')}`;
 	const add = (kind: 'tasks' | 'goals', name: string, values: Record<string, unknown>) => createRecord(db, kind, 'test', { id: idOf(++made), name, values, text: '' });
@@ -41,4 +43,13 @@ test('the search finds goals, open tasks and ideas by name, and leaves out what 
 		['task', 'Ask Robin', 'Ridge · Tue 4 Mar 2031', `/tasks/${idOf(4)}`],
 		['task', 'Fold the map', 'Idea', `/tasks/${idOf(5)}`]
 	]);
+});
+
+test('the search finds an investment idea by its words and leads to its card', () => {
+	const db = openDatabase(':memory:');
+	migrate(db, [records, trips, rooms, finance]);
+	const id = '77777777-0000-4000-8000-000000000001';
+	saveIdea(db, 'test', { id, revision: null, idea: { name: 'Invented harbours', state: 'rejected', against: 'Too many ships' } });
+	const found = searchIndex(db, { stack: null, stars: null, decisions: null }).filter(({ kind }) => kind === 'idea');
+	expect(found).toEqual([{ kind: 'idea', title: 'Invented harbours', detail: 'Rejected', more: ' Too many ships', href: `/finance/investments#idea-${id}` }]);
 });

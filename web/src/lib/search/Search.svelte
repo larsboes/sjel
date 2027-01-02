@@ -12,7 +12,7 @@
 	let { areas }: { areas: Area[] } = $props();
 	const uid = $props.id();
 	const PATH = '/api/search';
-	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', goal: 'Goals', task: 'Tasks', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
+	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', goal: 'Goals', task: 'Tasks', idea: 'Investment ideas', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
 	const ICONS: Record<Kind, string> = {
 		action: 'M13 3.500 5.500 13.500H12l-1 7 7.500-10H12Z',
 		page: 'M6 3.500h8l4 4v13H6ZM14 3.500v4h4',
@@ -20,6 +20,7 @@
 		trip: 'M9 7V4.500h6V7M4 7h16v12.500H4ZM8.500 7v12.500M15.500 7v12.500',
 		goal: 'M12 20 4.750 12.750a4.500 4.500 0 0 1 6.500-6.250L12 7.250l.750-.750a4.500 4.500 0 0 1 6.500 6.250Z',
 		task: 'M4 5.500l1.500 1.500L8.500 4M4 12l1.500 1.500 3-3M4 18.500 5.500 20l3-3M12 6h8M12 12.500h8M12 19h8',
+		idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15.500h7v-1.600A6 6 0 0 0 12 3Z',
 		place: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
 		event: 'M4 7.500h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4Z',
 		item: 'M6.500 20V10a5.500 5.500 0 0 1 11 0v10ZM9.500 5V3.500h5V5M9.500 14h5v6h-5Z',
@@ -140,7 +141,7 @@
 <svelte:window onkeydown={shortcut} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape and the button close it too) -->
-<dialog bind:this={dialog} aria-label="Search" onclick={beside} onclose={() => (shown = false)}>
+<dialog bind:this={dialog} aria-label="Search" onclick={beside} onclose={() => (shown = dialog.open)}>
 	<div class="box glass">
 		<div class="field">
 			<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20 20" /></svg>

@@ -327,7 +327,7 @@ const overview = object({
 /** The last complete months for the chart. A month without rows is not in the ledger, which is not the same as zero. */
 const year = list(object({ month: text, income: text, spending: text, net: text, rows: integer, statement_checked: flag }));
 
-const shares = object({ known_pct: nullable(text), rows: list(object({ name: text, exposure_pct: nullable(text) })) });
+const shares = object({ unknown_pct: nullable(text), rows: list(object({ name: text, exposure_pct: nullable(text), isins: list(text) })) });
 
 const allocation = object({
 	/** What the securities depend on, with leverage. An older upload does not have it. */
@@ -407,18 +407,19 @@ const sales = object({
 });
 
 /** `themes` of finance/: how a public fund moved when world shares fell. It holds no figure of the owner. */
-const path = { year_pct: nullable(text), swing_pct: nullable(text), worst_pct: nullable(text) };
 const themes = object({
 	as_of: nullable(text),
 	model: text,
 	years: integer,
-	base: nullable(object({ name: text, crashes: list(text), ...path })),
+	/** The month of the first figure in each `returns`, which holds hundredths of a percent a month. */
+	first_month: nullable(text),
+	base: nullable(object({ name: text, since: text, crashes: list(text), returns: list(integer) })),
 	crashes: list(object({ name: text, from: text, to: text })),
 	themes: list(
 		object({
 			key: text, name: text, stand_in: text, sector: nullable(text), region: nullable(text), since: text,
-			crashes: list(nullable(text)), correlation: nullable(text), ...path,
-			mixes: list(object({ share_pct: integer, crashes: list(nullable(text)), ...path }))
+			crashes: list(nullable(text)), correlation: nullable(text),
+			returns: list(nullable(integer))
 		})
 	),
 	gaps: list(text)
