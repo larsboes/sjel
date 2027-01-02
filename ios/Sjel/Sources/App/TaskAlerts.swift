@@ -14,6 +14,7 @@ final class TaskAlerts {
     private static let location = CLLocationManager()
     private var planned: Plan?
     private var planning: Task<Void, Never>?
+    private var saidWhy = false
 
     struct Plan: Equatable {
         var times: [TaskAlert] = [], places: [TaskPlaceAlert] = []
@@ -31,19 +32,27 @@ final class TaskAlerts {
         }
     }
 
+    private static var seesPlaces: Bool { [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus) }
+
     /// Plans again whenever the list changes.
     func follow(_ book: RecordBook) {
         guard book.changed == nil, !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
-        book.changed = { [weak self] records in
+        book.changed = { [weak self, weak book] records in
             guard let self else { return }
-            planning?.cancel()
+            let before = planning
+            // One after another, so an older plan never adds its alerts last.
             planning = Task {
+                await before?.value
                 let next = await Plan.of(records, store: Vault.records)
-                guard !Task.isCancelled, next != self.planned else { return }
+                guard next != self.planned else { return }
                 self.planned = next
                 await Self.schedule(next, asks: true)
-                // The owner answers later, and the next load plans the places again.
-                if !next.places.isEmpty, Self.location.authorizationStatus == .notDetermined { self.planned = nil }
+                guard !next.places.isEmpty, !Self.seesPlaces else { return }
+                // The owner can allow it later, and the next load plans the places again.
+                self.planned = nil
+                guard Self.location.authorizationStatus != .notDetermined, !self.saidWhy, let book, book.last == nil else { return }
+                self.saidWhy = true
+                book.fail("A task alerts at a place. Allow Location for Sjel in the iPhone settings.")
             }
         }
     }
@@ -70,7 +79,7 @@ final class TaskAlerts {
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: alert.at)
             return request(alert.id, alert.title, alert.detail, UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         }
-        if [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus) {
+        if seesPlaces {
             requests += plan.places.map { alert in
                 let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: alert.place.latitude, longitude: alert.place.longitude), radius: TaskPlaceAlert.radius, identifier: prefix + alert.id)
                 (region.notifyOnEntry, region.notifyOnExit) = (true, false)
