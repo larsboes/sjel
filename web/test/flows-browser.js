@@ -158,9 +158,13 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await sunday.getByText('Work 09:00 – 12:00').waitFor();
 		},
 		async 'keep typed hours over a break'(tab) {
-			await tab.goto(`${origin}/calendar/hours`, { waitUntil: 'networkidle' });
-			const friday = tab.locator('main li', { has: tab.getByRole('button', { name: 'Friday', exact: true }) });
-			await friday.getByRole('button', { name: 'Friday', exact: true }).click();
+			// A date with hours of its own, because another flow changes every usual day at the same time.
+			await tab.goto(`${origin}/calendar/hours?week=2031-02-03`, { waitUntil: 'networkidle' });
+			const open = tab.getByRole('button', { name: /^Friday/ });
+			const friday = tab.locator('main li', { has: open });
+			await open.click();
+			await friday.getByRole('button', { name: 'Day off' }).click();
+			await friday.getByText('Only this day').waitFor();
 			await friday.getByRole('button', { name: 'Add a time' }).click();
 			const from = friday.getByLabel('From').last();
 			await from.fill('05:15');
