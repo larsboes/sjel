@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { answeredIn, emptyDraft, policyToml, weightSum, type Draft } from './policy.js';
 
-/** After a change of the example, `finance/finance policy-check web/test/policy-example.toml` must accept it. */
+/** `finance/test_policy.py` checks that the finance tool accepts this example. */
 test('writes the file that the finance tool reads', async () => {
 	const draft = {
 		...emptyDraft(['Example "Bank"', ' '], 7000, '2099-12-31'),

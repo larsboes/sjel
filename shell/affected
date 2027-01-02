@@ -165,7 +165,6 @@ CHECKS = {
     **{
         name: [name]
         for name in (
-            "finance",
             "feed-triage",
             "mail-triage",
             "reels",
@@ -182,6 +181,8 @@ CHECKS = {
             "security",
         )
     },
+    # A test checks the policy file that the web page writes.
+    "finance": ["finance", "web/test/policy-example.toml"],
     "rail": ["rail", "shell/schedules"],
     "rail/model": ["rail"],
     "vault-intake/inventory": ["vault-intake"],

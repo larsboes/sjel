@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from pathlib import Path
 from unittest.mock import patch
 
 from test_analysis import POLICY
@@ -66,6 +67,11 @@ class PolicyGate(TemporaryLedger):
         after = self.allocate()[1]
         self.assertEqual(before["before_drift_pct"], "20.00")
         self.assertEqual(after["before_drift_pct"], "80.00")
+
+    def test_the_file_that_the_web_page_writes_is_ready(self):
+        example = Path(__file__).parent.parent / "web/test/policy-example.toml"
+        rc, data = self.check(example.read_text())
+        self.assertEqual((rc, data["ready"], data["blockers"]), (0, True, []))
 
     def test_complete_policy_is_ready(self):
         rc, data = self.check(COMPLETE)
