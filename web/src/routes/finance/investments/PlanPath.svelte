@@ -6,10 +6,11 @@
 
 	let { finance, custodians }: { finance: FinanceSnapshot; custodians: string[] } = $props();
 
-	/** Questions with an answer in the draft. */
+	/** Questions with an answer in the draft, which comes from the homelab after the page. */
 	let answered = $state(0);
 	/** The open question, or 0 while the path itself shows. */
 	let asking = $state(0);
+	let ready = $state(false);
 	let setup = $state<PlanSetup>();
 	let heading = $state<HTMLElement>();
 	let asked = false;
@@ -50,7 +51,7 @@
 				<p>{HINTS[next.key]}</p>
 			{/if}
 			{#if open}
-				<div><button type="button" class="button primary" onclick={() => setup?.go(answered + 1)}>{answered === QUESTIONS.length ? 'Show my plan' : answered ? 'Go on' : 'Decide it now'}</button></div>
+				<div><button type="button" class="button primary" disabled={!ready} onclick={() => setup?.go(answered + 1)}>{answered === QUESTIONS.length ? 'Show my plan' : answered ? 'Go on' : 'Decide it now'}</button></div>
 			{/if}
 			{#if waits.length}<p class="small muted">Waits for this: {new Intl.ListFormat('en-GB').format(waits)}.</p>{/if}
 			<details>
@@ -67,7 +68,7 @@
 		</div>
 	{/if}
 	{#if open}
-		<PlanSetup bind:this={setup} bind:answered bind:step={asking} risk={finance.risk} mix={finance.allocation?.classes ?? []} {custodians} reserve={toNumber(finance.guide?.money?.reserve?.have_eur)} />
+		<PlanSetup bind:this={setup} bind:answered bind:step={asking} bind:ready risk={finance.risk} mix={finance.allocation?.classes ?? []} {custodians} reserve={toNumber(finance.guide?.money?.reserve?.have_eur)} />
 	{/if}
 {/if}
 

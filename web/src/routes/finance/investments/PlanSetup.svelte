@@ -2,6 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import { formatEur, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
 	import { answeredIn, emptyDraft, policyToml, splitProblem, type Draft } from '#lib/policy.js';
+	import { send } from '#lib/records/send.js';
+	import type { SavedDraft } from '#lib/server/finance/draft.js';
 	import type { FinanceRisk, FinanceSnapshot } from '#lib/server/overview/finance.js';
 	import { QUESTIONS } from './path.js';
 
@@ -11,7 +13,8 @@
 		custodians,
 		reserve,
 		answered = $bindable(),
-		step = $bindable()
+		step = $bindable(),
+		ready = $bindable()
 	}: {
 		risk: FinanceRisk | null;
 		/** The classes that the securities already have. */
@@ -22,10 +25,13 @@
 		answered: number;
 		/** 0 is closed. One more than the questions is the finished file. */
 		step: number;
+		/** The page knows whether another device has a draft. */
+		ready: boolean;
 	} = $props();
 
-	/** Only for this tab, because the draft names goals and amounts. **Keep** also writes it to this device. */
+	/** The homelab has the draft. This tab also holds what is not sent yet, such as an open question without a connection. */
 	const STORE = 'investment-plan';
+	const API = '/api/finance/draft';
 	const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 	const tomorrow = later(1);
 	/** The plan needs the names that the securities have on the Mac. The weights stay open, because they are the decision. */
@@ -36,7 +42,13 @@
 	const held = (name: string) => mix.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())?.actual_pct;
 
 	let draft = $state<Draft>(blank());
-	let keep = $state(false);
+	const textOf = () => JSON.stringify({ draft, answered });
+	/** The draft that the homelab has, as text, and its revision. */
+	let sent = $state(textOf());
+	let revision = $state<string | null>(null);
+	let note = $state('');
+	/** What another device left while this one has changes of its own. Null inside means that it deleted the draft. */
+	let other = $state.raw<{ saved: SavedDraft | null }>();
 	let copied = $state('');
 	let heading = $state<HTMLElement>();
 
@@ -47,34 +59,83 @@
 
 	onMount(() => {
 		try {
-			const kept = localStorage.getItem(STORE);
-			keep = kept !== null;
 			const here = sessionStorage.getItem(STORE);
-			const saved = JSON.parse(here ?? kept ?? 'null') as { draft: Draft; step: number; answered?: number } | null;
+			// Older versions kept a copy on the device. The homelab takes it over.
+			const saved = JSON.parse(here ?? localStorage.getItem(STORE) ?? 'null') as { draft: Draft; step: number; answered?: number; sent?: string; revision?: string | null } | null;
 			if (saved) {
 				({ draft, step } = saved);
 				answered = saved.answered ?? Math.max(0, step - 1);
-				recount();
-				// The finished file needs every answer, and a date can be over by now.
-				if (step > QUESTIONS.length) step = Math.min(step, answered + 1);
-				// A new tab shows the path and its next step, not an open question.
+				sent = saved.sent ?? '';
+				revision = saved.revision ?? null;
+				settle();
 				if (!here) step = 0;
 			}
 		} catch {
 			forget();
 		}
+		void look().finally(() => (ready = true));
 	});
+	/** The finished file needs every answer, and a date can be over by now. */
+	function settle() {
+		recount();
+		if (step > QUESTIONS.length) step = Math.min(step, answered + 1);
+	}
 	$effect(() => {
 		if (!step && !answered) return;
-		const text = JSON.stringify({ draft, step, answered });
-		sessionStorage.setItem(STORE, text);
-		// Only the choice itself deletes the copy. Another tab without it must not.
-		if (keep) localStorage.setItem(STORE, text);
+		sessionStorage.setItem(STORE, JSON.stringify({ draft, step, answered, sent, revision }));
 	});
 	function forget() {
 		sessionStorage.removeItem(STORE);
 		localStorage.removeItem(STORE);
-		keep = false;
+	}
+
+	/** Takes the draft of the homelab, unless this tab has changes that it does not know. */
+	async function look() {
+		let saved: SavedDraft | null;
+		try {
+			const response = await fetch(API, { signal: AbortSignal.timeout(5000) });
+			if (!response.ok) return;
+			({ saved } = (await response.json()) as { saved: SavedDraft | null });
+		} catch {
+			return;
+		}
+		const same = (saved?.revision ?? null) === revision;
+		if (textOf() === sent) {
+			if (!same) take(saved);
+		} else if (same) void save();
+		else other = { saved };
+	}
+	function take(saved: SavedDraft | null) {
+		forget();
+		draft = saved?.draft ?? blank();
+		answered = saved?.answered ?? 0;
+		revision = saved?.revision ?? null;
+		sent = textOf();
+		if (saved) settle();
+		else step = 0;
+		note = '';
+		other = undefined;
+	}
+	async function mine() {
+		revision = other?.saved?.revision ?? null;
+		other = undefined;
+		await save();
+	}
+
+	/** One after the other, because each one needs the revision of the one before. */
+	let queue = Promise.resolve();
+	const save = () => (queue = queue.then(write));
+	async function write() {
+		const text = textOf();
+		if (text === sent || other) return;
+		const answer = await send<{ revision: string }>('PUT', API, { revision, ...JSON.parse(text) });
+		if ('done' in answer) {
+			revision = answer.done.revision;
+			sent = text;
+			note = '';
+			localStorage.removeItem(STORE);
+		} else if (answer.stale) await look();
+		else note = `Only in this tab. ${answer.problem}`;
 	}
 
 	/** An earlier answer can be gone after Back. Then its question is the next one again. */
@@ -82,6 +143,7 @@
 	function pause() {
 		recount();
 		step = 0;
+		void save();
 	}
 
 	export async function go(to: number) {
@@ -94,13 +156,15 @@
 		event.preventDefault();
 		if (step === 3 && split) return;
 		answered = Math.max(answered, step);
+		void save();
 		void go(step + 1);
 	}
-	function discard() {
-		forget();
-		draft = blank();
-		step = 0;
-		answered = 0;
+	async function discard() {
+		await queue;
+		const answer = await send('DELETE', API, { revision });
+		if ('done' in answer) return take(null);
+		note = answer.problem;
+		if (answer.stale) await look();
 	}
 	async function copy() {
 		try {
@@ -130,13 +194,21 @@
 	</div>
 {/snippet}
 
-{#snippet keeping()}
-	<label class="keep">
-		<input type="checkbox" name="keep" bind:checked={keep} onchange={() => keep || localStorage.removeItem(STORE)} />
-		<span>Keep the draft on this device<small class="muted small">{keep ? 'It also stays after you close the tab. It is not sent to the server.' : 'Now it goes when you close the tab.'}</small></span>
-	</label>
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && ready && look()} />
+
+{#snippet state()}
+	<p role="status" class="small muted">{#if note}{note} <button type="button" class="button quiet" onclick={save}>Try again</button>{:else if revision && textOf() === sent}Saved. You can go on with another device.{/if}</p>
 {/snippet}
 
+{#if other}
+	<div class="setup" role="alert">
+		<p><strong>{other.saved ? 'Another device changed the draft.' : 'Another device deleted the draft.'}</strong> This tab has answers that it did not see.</p>
+		<div class="actions">
+			<button type="button" class="button" onclick={() => take(other!.saved)}>{other.saved ? 'Use the other draft' : 'Delete it here too'}</button>
+			<button type="button" class="button" onclick={mine}>Keep this one</button>
+		</div>
+	</div>
+{/if}
 {#if step && step <= QUESTIONS.length}
 	<form class="setup" aria-labelledby="plan-step" onsubmit={next}>
 		<h3 id="plan-step" tabindex="-1" bind:this={heading}><span class="muted">{step} of {QUESTIONS.length}</span> {QUESTIONS[step - 1]!.title}</h3>
@@ -221,7 +293,7 @@
 				<input id="review" name="review" class="input" type="date" required min={tomorrow} bind:value={draft.review_by} />
 			</div>
 		{/if}
-		{@render keeping()}
+		{@render state()}
 		<div class="actions">
 			<button type="submit" class="button primary">{step < QUESTIONS.length ? 'Next' : 'Show my plan'}</button>
 			{#if step > 1}<button type="button" class="button" onclick={() => go(step - 1)}>Back</button>{/if}
@@ -231,13 +303,13 @@
 {:else if step}
 	<div class="setup">
 		<h3 tabindex="-1" bind:this={heading}>Your draft</h3>
-		<p>You accept a loss of <strong>{formatEur(draft.loss)}</strong>. The draft is not saved until you do this on the Mac:</p>
+		<p>You accept a loss of <strong>{formatEur(draft.loss)}</strong>. It becomes your plan when you do this on the Mac:</p>
 		<ol>
 			<li>Put the file into <code>~/Library/Application Support/Sjel/Finance</code> as <code>policy.toml</code>. Keep a copy of a file that is already there.</li>
-			<li>Run <code>finance/finance policy-check</code>. This page shows the plan after the next upload.</li>
+			<li>Run <code>finance/finance policy-check</code>. This page shows the plan after the next upload, and the draft goes.</li>
 		</ol>
 		<pre>{file}</pre>
-		{@render keeping()}
+		{@render state()}
 		<div class="actions">
 			<a class="button primary" href="data:application/toml;charset=utf-8,{encodeURIComponent(file)}" download="policy.toml">Download</a>
 			<button type="button" class="button" onclick={copy}>Copy</button>
@@ -299,22 +371,6 @@
 	}
 	.part.one {
 		grid-template-columns: minmax(0, 1fr) var(--target);
-	}
-	.keep {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		min-height: var(--target);
-		cursor: pointer;
-	}
-	.keep input {
-		flex: none;
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
-	}
-	.keep small {
-		display: block;
 	}
 	.lines {
 		display: grid;

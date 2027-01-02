@@ -16,7 +16,7 @@ type Reports = Pick<FinanceSnapshot, 'policy' | 'rules' | 'allocation'>;
 export const broken = (policy: FinanceSnapshot['policy']) => Boolean(policy && !policy.decided && policy.blockers.some((b) => !b.startsWith('Missing')));
 
 /**
- * Every decision in the order to make them. `answered` counts the questions that the draft in this tab has answers for.
+ * Every decision in the order to make them. `answered` counts the questions that the draft has answers for.
  * The Mac decides what is done. Without a report about a step, the step is left out instead of called open.
  */
 export function planSteps({ policy, rules, allocation }: Reports, answered: number): Step[] {

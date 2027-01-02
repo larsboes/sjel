@@ -1383,32 +1383,38 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText(/tolerable_loss_eur = 9000/).waitFor();
 			await tab.reload();
 			await tab.getByText(/"bonds" = 30/).waitFor();
-			// A new tab stands for a tab that was closed: it has the storage of the device, not that of the other tab.
+			// A new context stands for another device: it has no storage of this one.
 			const plan = tab.url();
-			const reopened = async (button) => {
-				const other = await tab.context().newPage();
+			const device = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+			try {
+				const other = await device.newPage();
 				await other.goto(plan);
-				await other.getByRole('button', { name: button }).waitFor();
-				return other;
-			};
-			const onDevice = () => tab.evaluate(() => localStorage.getItem('investment-plan') !== null);
-			is('the device has no draft without the choice', await onDevice(), false);
-			await (await reopened('Decide it now')).close();
-			const keep = tab.getByRole('checkbox', { name: /Keep the draft on this device/ });
-			await keep.check();
-			await tab.getByText('It is not sent to the server.').waitFor();
-			const other = await reopened('Show my plan');
-			await other.getByRole('button', { name: 'Show my plan' }).tap();
-			await other.getByText(/"bonds" = 30/).waitFor();
-			is('the choice stays', await other.getByRole('checkbox', { name: /Keep the draft/ }).isChecked(), true);
-			await other.close();
-			await keep.uncheck();
-			await tab.getByText('Now it goes when you close the tab.').waitFor();
-			is('the device forgets it with the choice', await onDevice(), false);
-			await keep.check();
-			await tab.getByRole('button', { name: 'Discard' }).tap();
+				await other.getByRole('button', { name: 'Show my plan' }).click();
+				await other.getByText(/"bonds" = 30/).waitFor();
+				is('the page itself holds no amount', (await (await tab.request.get(plan)).text()).includes('A house'), false);
+				// Both change it. The second one must choose.
+				const reserve = async (on, value) => {
+					await on.getByRole('button', { name: 'Back' }).click();
+					await on.getByRole('button', { name: 'Back' }).click();
+					await on.getByLabel('Reserve you have now').fill(value);
+					await on.getByRole('button', { name: 'Next' }).click();
+				};
+				await reserve(other, '4000');
+				await other.getByText('Saved. You can go on with another device.').waitFor();
+				await reserve(tab, '5000');
+				await tab.getByText('Another device changed the draft.').waitFor();
+				await tab.getByRole('button', { name: 'Keep this one' }).tap();
+				await tab.getByText('Saved. You can go on with another device.').waitFor();
+				await other.reload();
+				await other.getByRole('button', { name: 'Show my plan' }).click();
+				await other.getByText(/cash_reserve = 5000/).waitFor();
+				await other.getByRole('button', { name: 'Discard' }).click();
+				await other.getByRole('button', { name: 'Decide it now' }).waitFor();
+			} finally {
+				await device.close();
+			}
+			await tab.reload();
 			await tab.getByRole('button', { name: 'Decide it now' }).waitFor();
-			is('Discard deletes both copies', await onDevice(), false);
 		},
 		async 'follow a package from Security'(tab) {
 			await tab.goto(`${origin}/security`);

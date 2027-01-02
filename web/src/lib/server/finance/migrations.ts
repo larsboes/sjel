@@ -41,6 +41,17 @@ export const finance: Area = {
 			create trigger invalidate_coverage after update on securities_days begin
 				delete from securities_coverage where day = old.day;
 			end;`
+		},
+		{
+			name: 'draft of the investment plan',
+			sql: `create table finance_draft (
+				id integer primary key check (id = 1),
+				revision text not null,
+				answered integer not null,
+				draft text not null check (json_valid(draft)),
+				saved_at text not null,
+				login text not null
+			) strict;`
 		}
 	]
 };

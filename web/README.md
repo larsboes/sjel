@@ -88,8 +88,10 @@ Lay out a form there in columns, not in grids inside grids. WebKit needed second
 **All securities accounts** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
 An unfinished plan shows one next step in **This month's money**, what waits for it, and all steps in a list ([path.ts](src/routes/finance/investments/path.ts)).
-Four questions write a draft of `policy.toml`. **Later** closes a question and keeps the answers in the browser tab.
-**Keep the draft on this device** is off at first. It keeps the draft after the tab closes, in the storage of this browser or app. The server never gets it, so another device does not show it. **Discard** deletes both copies.
+Four questions write a draft of `policy.toml`. Each answer saves it on the server, so another device goes on with it. **Later** closes a question and keeps the answers.
+Without a connection the draft stays in the browser tab and goes out with the next answer. When two devices changed it, the page asks which one to keep.
+The draft names goals and amounts. Only `/api/finance/draft` gives it out: it is no record, and no page, search or graph holds it ([draft.ts](src/lib/server/finance/draft.ts)).
+**Discard** deletes it, and so does the first finance snapshot with a decided plan. A backup of the database keeps it until that backup goes.
 Save the file on the Mac, because [`policy-check`](../finance/README.md) owns the rules. **Your plan** then shows the policy and marks each modelled fall over the accepted loss.
 The holdings filter shows companies over the guide limit or with a reached price step. The bars keep the scale of the whole portfolio.
 
