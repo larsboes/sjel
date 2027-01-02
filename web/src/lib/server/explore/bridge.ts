@@ -3,7 +3,9 @@ import type { ExploreData, ExploreLink, ExploreNode } from '#lib/explore/types.j
 import { repository } from '../../../routes/api/projects/projects.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { loadAll } from '../overview/views.js';
-import { openProjects } from '../projects/all.js';
+import { openProjects, projectsOf } from '../projects/all.js';
+import { match } from '../projects/match.js';
+import { repositoriesIn } from '../projects/workshop.js';
 
 const PROJECT = 'project:';
 /**
@@ -31,9 +33,15 @@ export function bridge(life: ExploreData, technology: ExploreData, snapshots: Sn
 	const same: Record<string, string> = {};
 	const explicit = new Set<string>();
 	const unlinked = new Set<string>();
+	/** The repositories of a project that is only a note, as its own page has them. */
+	const ofNote = new Map<string, string[]>();
 	if (db) {
+		const joined = match(projectsOf(db, all.notes?.notes ?? []), repositoriesIn(all, snapshots));
 		for (const project of openProjects(db, all.notes?.notes ?? [])) {
-			if (!project.stored) continue;
+			if (!project.stored) {
+				ofNote.set(project.id, joined.repositoriesOf(project));
+				continue;
+			}
 			const keys = [...new Set([project.hasNote ? project.id : project.name, project.name])];
 			if (project.repository && repoSet.has(project.repository)) {
 				for (const name of keys) {
@@ -49,7 +57,9 @@ export function bridge(life: ExploreData, technology: ExploreData, snapshots: Sn
 	for (const name of projects) {
 		if (explicit.has(name) || unlinked.has(name)) continue;
 		const folder = name.split('/').at(-1)!;
-		const found = repository(folder, repositories) ?? repository(folder, notes);
+		const named = repository(folder, repositories);
+		const owned = ofNote.get(name);
+		const found = (named && (!owned || owned.includes(named)) ? named : null) ?? repository(folder, notes);
 		if (found && found !== name) same[PROJECT + name] = PROJECT + found;
 	}
 	return { same, nodes, links };

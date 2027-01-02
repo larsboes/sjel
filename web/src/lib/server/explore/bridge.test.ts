@@ -81,6 +81,21 @@ test('two repositories with one name are not mixed', () => {
 	expect(bridge(life(db, store), twin, store, db).same['project:AUTO']).toBeUndefined();
 });
 
+test('a note joins no repository that its own page leaves out', () => {
+	const note = (id: string) => ({ id, vault: 'Demo', status: 'active', priority: null, next: '', summary: '', body: '' });
+	const put = (name: 'notes' | 'activity', data: object) => store.put(name, Buffer.from(JSON.stringify({ schema_version: 1, generated: '2026-01-02T12:00:00+01:00', ...data })));
+	put('notes', { notes: [note('Projects/Bakery/Auto/Auto')] });
+	const joined = () => {
+		const mine = life(db, store);
+		const node = { id: 'project:Projects/Bakery/Auto/Auto', kind: 'project' as const, label: 'Auto', detail: '' };
+		return bridge({ ...mine, nodes: [...mine.nodes, node] }, technology(store), store, db).same[node.id];
+	};
+	expect(joined()).toBe('project:own/auto');
+	// Now the folder around the note is a client, and a client never leads to a repository of somebody else.
+	put('activity', { problems: [], jobs: [], nodes: [], repos: [{ path: 'clients/bakery', branch: 'main', commit: null, changed: 0, ahead: 0, agents: [], checks: null, release: null }] });
+	expect(joined()).toBeUndefined();
+});
+
 test('explicit project repository link wins and unlinked project records do not join by name', () => {
 	createRecord(db, 'projects', 'demo', {
 		id: '77777777-0000-4000-8000-000000000001',
