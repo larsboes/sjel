@@ -5,7 +5,7 @@
     shell/lane done [PATH]   frees a lane whose branch is merged, and deletes the branch. Low disk space also deletes its builds
     shell/lane               lists the lanes
 
-A lane is free when no branch is checked out in it.
+A lane is free when no branch is checked out in it. Another worktree in the folder belongs to the session that made it.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 3
+NAME = re.compile(r"lane-\d+")
 
 
 class LaneError(Exception):
@@ -43,7 +44,7 @@ def lanes(root: Path) -> dict[Path, str]:
     for block in git(root, "worktree", "list", "--porcelain").split("\n\n"):
         lines = block.splitlines()
         path = Path(lines[0].removeprefix("worktree "))
-        if path.parent == root / ".claude/worktrees":
+        if path.parent == root / ".claude/worktrees" and NAME.fullmatch(path.name):
             branch = [x for x in lines if x.startswith("branch refs/heads/")]
             found[path] = branch[0].removeprefix("branch refs/heads/") if branch else ""
     return found

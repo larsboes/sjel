@@ -70,6 +70,15 @@ class LaneTests(unittest.TestCase):
         (path / "draft").write_text("x")
         self.assertNotEqual(self.lane("start", "second")[1], str(path))
 
+    def test_a_worktree_of_another_session_is_not_a_lane(self):
+        other = self.repo / ".claude/worktrees/quiet-harbour"
+        self.git("worktree", "add", "-q", "--detach", str(other))
+        before = self.git("rev-parse", "HEAD", root=other)
+        self.assertEqual(Path(self.lane("start", "first")[1]).name, "lane-1")
+        self.assertEqual(self.git("branch", "--show-current", root=other), "")
+        self.assertEqual(self.git("rev-parse", "HEAD", root=other), before)
+        self.assertNotIn("quiet-harbour", self.lane()[1])
+
 
 if __name__ == "__main__":
     unittest.main()
