@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { goto, refreshAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { connection } from '#lib/memory/browser.svelte.js';
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import { send } from '#lib/records/send.js';
 	import Undo from '#lib/records/Undo.svelte';
@@ -18,6 +19,8 @@
 	import ItemFacts from './ItemFacts.svelte';
 
 	let { data } = $props();
+	/** The offline copy shows what this device saw last, and a change needs the server. */
+	const editable = $derived(data.editable && !connection.lostAt);
 	const query = $derived(listQuery(page.url));
 	const filters = $derived({
 		search: query.search,
@@ -154,7 +157,7 @@
 {/snippet}
 
 <GearHead full title="Items" editable={data.editable}>
-	{#if data.editable}<button type="button" class="button primary icon" aria-label="New item" onclick={() => sheet?.open()}><Icon name="plus" /></button>{/if}
+	{#if editable}<button type="button" class="button primary icon" aria-label="New item" onclick={() => sheet?.open()}><Icon name="plus" /></button>{/if}
 </GearHead>
 
 {#if list.total}
@@ -198,7 +201,7 @@
 						{/each}
 					</span>
 				{/if}
-				{#if data.editable && list.count && !selecting}
+				{#if editable && list.count && !selecting}
 					<button type="button" class="button quiet" onclick={() => { selecting = true; open = false; }}>Move items…</button>
 				{/if}
 			</div>

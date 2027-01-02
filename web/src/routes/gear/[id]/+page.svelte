@@ -15,9 +15,10 @@
 
 	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 	const wish = $derived(item.wish);
+	const list = $derived(item.status === 'wishlist' ? { href: '/gear/wishlist', name: 'Wishlist' } : { href: '/gear', name: 'Gear' });
 
 	async function savedAbout(result: { name: string; batch: string; deleted: boolean }) {
-		if (result.deleted) return goto('/gear', { state: { deleted: { name: result.name, batch: result.batch } } });
+		if (result.deleted) return goto(list.href, { state: { deleted: { name: result.name, batch: result.batch } } });
 		await saved({ batch: result.batch, changed: result.batch ? 1 : 0 });
 	}
 	async function saved(result: { batch: string; changed: number }) {
@@ -30,7 +31,7 @@
 <svelte:head><title>{item.name} · Gear · Sjel</title></svelte:head>
 
 <div class="block">
-	<p><a class="back" href="/gear">Gear</a> · <a data-sveltekit-reload href="/explore?at=gear:{encodeURIComponent(item.id)}">Connections</a></p>
+	<p><a class="back" href={list.href}>{list.name}</a></p>
 	<OntologyTrail context={data.ontology} mode="crumbs" />
 	<div class="page-head">
 		<h1>{item.name}</h1>

@@ -5,7 +5,7 @@
 	import { alternativesOf, mainItems } from '../apply.js';
 	import { betweenItems, continuingStays, nightsWithoutStay, nightText } from '../insights.js';
 	import { ownKind } from '../custom.js';
-	import { blankItem, nameOf, type Day, type Item, type Place } from '../model.js';
+	import { blankItem, itemAt, nameOf, type Day, type Item, type Place } from '../model.js';
 	import { formatMoney } from '../money.js';
 	import { formatDuration, longDay, zoneName } from '../time.js';
 	import Field from './Field.svelte';
@@ -20,8 +20,10 @@
 		selected: string | undefined;
 		onselect: (id: string) => void;
 		oncompare: (id: string) => void;
+		/** Where the stays of the shortlist wait for a choice. */
+		stays: { href: string; count: number } | null;
 	};
-	let { planner, day, selected, onselect, oncompare }: Props = $props();
+	let { planner, day, selected, onselect, oncompare, stays }: Props = $props();
 	const uid = $props.id();
 
 	const view = $derived(planner.view);
@@ -68,7 +70,7 @@
 		const typed = text;
 		text = '';
 		found = [];
-		const item = blankItem(crypto.randomUUID(), view.plan, { ...times, ...(place ? { place_id: place.id, kind: place.kind === 'hotel' ? ('stay' as const) : ('activity' as const), end_days: place.kind === 'hotel' ? 1 : 0 } : { title }) });
+		const item = place ? itemAt(place, crypto.randomUUID(), view.plan, times) : blankItem(crypto.randomUUID(), view.plan, { ...times, title });
 		const problem = await planner.change(`Added ${place?.name ?? title}`, [{ type: 'add_item', day_id: day.id, item }], { places: place ? [place] : [] });
 		if (problem && !text) text = typed;
 	}
@@ -160,7 +162,8 @@
 		{/each}
 	</ul>
 	{#each staying.filter((s) => s.night <= s.item.end_days) as stay (stay.item.id)}{@render staysAt(stay)}{/each}
-	{#if bare}<p class="bare"><Icon name="stay" />No stay for this night</p>{/if}
+	{#if bare && stays}<a class="bare" href={stays.href}><Icon name="stay" />No stay for this night<span>{stays.count} on the shortlist<Icon name="right" /></span></a>
+	{:else if bare}<p class="bare"><Icon name="stay" />No stay for this night</p>{/if}
 	{#if !items.length && !day.notes}<p class="nothing muted">Nothing planned.</p>{/if}
 	<p id="{uid}-move" hidden>Drag it, or press the up and down arrow keys. The details of the item move it to another day.</p>
 
@@ -247,6 +250,17 @@
 		min-height: var(--target);
 		color: var(--warn);
 		font-size: 0.9375rem;
+	}
+	a.bare {
+		flex-wrap: wrap;
+		gap: 0 0.625rem;
+		text-decoration: none;
+	}
+	.bare span {
+		display: inline-flex;
+		align-items: center;
+		color: var(--accent);
+		font-weight: 550;
 	}
 	.staying {
 		display: flex;

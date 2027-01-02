@@ -32,6 +32,10 @@
 	let selected = $state(untrack(() => page.url.searchParams.get('option') ?? undefined));
 	const open = $derived(plan.shortlist.find((o) => o.id === selected));
 	let compares = $state(false);
+	/** The open entry starts with the form that puts it into the plan. */
+	let chooses = $state(false);
+	/** The day without a stay that led here. */
+	const night = untrack(() => page.url.searchParams.get('night') ?? undefined);
 
 	const EXAMPLES: Record<OptionKind, string> = {
 		flight: 'a link, or: Direct flight €420 9 h',
@@ -72,7 +76,7 @@
 	<ul class="rows" role="list">
 		{#each options as option (option.id)}
 			<li class="entry opens">
-				<button type="button" class="open" onclick={() => (selected = option.id)}>
+				<button type="button" class="open" onclick={() => { chooses = false; selected = option.id; }}>
 					<span class="name">{option.title}</span>
 					{#if facts(option).length}<span class="muted small">{facts(option).join(' · ')}</span>{/if}
 					{#if isPlanned(plan, option)}<span class="small planned">In the plan</span>{/if}
@@ -128,13 +132,13 @@
 {#if open}
 	{#key open.id}
 		<Sheet title={optionKindName(plan, open)} onclose={() => (selected = undefined)}>
-			<OptionDetails {planner} id={open.id} {today} onclose={() => (selected = undefined)} onopen={(id) => { selected = undefined; onopen(id); }} />
+			<OptionDetails {planner} id={open.id} {today} {night} {chooses} onclose={() => (selected = undefined)} onopen={(id) => { selected = undefined; onopen(id); }} />
 		</Sheet>
 	{/key}
 {/if}
 {#if compares && !open}
 	<Sheet title="Compare {kind.own ? kind.label : kind.label.toLowerCase()}" wide onclose={() => (compares = false)}>
-		<CompareOptions {planner} options={live} {today} onopen={(id) => { compares = false; selected = id; }} />
+		<CompareOptions {planner} options={live} {today} onopen={(id) => { compares = chooses = false; selected = id; }} onchoose={(id) => { compares = false; chooses = true; selected = id; }} />
 	</Sheet>
 {/if}
 

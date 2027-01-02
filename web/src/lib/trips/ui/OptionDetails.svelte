@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
+	import { stayFits } from '../insights.js';
 	import { OPTION_STATUS, STATE_LABELS, STATUS_LABELS, type OptionChanges, type Option } from '../model.js';
 	import { decimals, editMoney, parseMoney } from '../money.js';
-	import { chooseOption, chooseRoute, hostOf, isPlanned, nightsOf, parseDuration, parsePrice, parseStops, priceText, editPrice, routeDays, stopsText } from '../options.js';
+	import { chooseOption, chooseRoute, hostOf, isPerNight, isPlanned, nightsOf, parseDuration, parsePrice, parseStops, priceText, editPrice, routeDays, stopsText } from '../options.js';
 	import { formatDuration, formatRange, shortDay } from '../time.js';
 	import { fieldsPlace, optionKindName } from '../custom.js';
 	import Field from './Field.svelte';
@@ -10,8 +12,8 @@
 	import OwnValues from './OwnValues.svelte';
 	import type { Planner } from './planner.svelte.js';
 
-	type Props = { planner: Planner; id: string; today: string; onclose: () => void; onopen: (item: string) => void };
-	let { planner, id, today, onclose, onopen }: Props = $props();
+	type Props = { planner: Planner; id: string; today: string; /** The day whose night needs a stay. */ night?: string; /** Starts with the form that puts it into the plan. */ chooses?: boolean; onclose: () => void; onopen: (item: string) => void };
+	let { planner, id, today, night, chooses = false, onclose, onopen }: Props = $props();
 	const uid = $props.id();
 	const plan = $derived(planner.view.plan);
 	const option = $derived(plan.shortlist.find((o) => o.id === id));
@@ -51,10 +53,19 @@
 	let cost = $state('');
 	let error = $state('');
 	function start(of: Option) {
-		day = plan.days[0]?.id ?? '';
-		cost = editMoney(of.price_minor, of.currency);
+		const fits = of.kind === 'stay' ? stayFits(plan, today, night) : undefined;
+		day = fits?.day.id ?? plan.days[0]?.id ?? '';
+		nights = String(fits?.nights ?? 1);
+		cost = isPerNight(of) ? '' : editMoney(of.price_minor, of.currency);
 		puts = true;
 	}
+	untrack(() => chooses && option && start(option));
+	/** It opens below the fields, which is under the edge of a phone. The sheet itself opens after its content. */
+	const inView = (box: HTMLElement) =>
+		void tick().then(() => {
+			box.scrollIntoView({ block: 'center' });
+			box.querySelector<HTMLElement>('select, button')?.focus({ preventScroll: true });
+		});
 	async function put(event: SubmitEvent) {
 		event.preventDefault();
 		let amount: number | null;
@@ -140,7 +151,7 @@
 			<div><button type="button" class="button" onclick={() => onopen(option.item_id!)}>Open it in the plan</button></div>
 		{:else if !locked && route && named.length}
 			{#if puts}
-				<div class="panel">
+				<div class="panel" {@attach inView}>
 					<p>Names {named.length} days after the stops{named.length > plan.days.length ? ` and adds ${named.length - plan.days.length}` : ''}.{#if items}&nbsp;The {items} planned items stay on their days, so check them after this.{/if}{#if plan.days.length > named.length}&nbsp;The last {plan.days.length - named.length} days stay as they are.{/if}</p>
 					{#if plan.start}<p class="muted small">The trip starts on {formatRange(plan.start, plan.start)}.</p>{/if}
 					{#if error}<p class="problem small" role="alert">{error}</p>{/if}
@@ -149,13 +160,13 @@
 			{:else}<div><button type="button" class="button primary" onclick={() => (puts = true)}>Use this route…</button></div>{/if}
 		{:else if !locked && !route}
 			{#if puts}
-				<form class="panel" onsubmit={put}>
+				<form class="panel" onsubmit={put} {@attach inView}>
 					<div class="field"><label for="{uid}-day">Day</label><select id="{uid}-day" class="input" bind:value={day}>{#each plan.days as d, i (d.id)}<option value={d.id}>{dayName(i)}</option>{/each}</select></div>
 					<div class="two">
 						{#if option.kind === 'stay'}<div class="field"><label for="{uid}-nights">Nights</label><input id="{uid}-nights" class="input" type="number" inputmode="numeric" min="0" max="366" required bind:value={() => nights, (v) => (nights = String(v ?? ''))} /></div>{/if}
 						<div class="field"><label for="{uid}-cost">Total price, {option.currency}</label><input id="{uid}-cost" class="input" inputmode="decimal" autocomplete="off" placeholder="Unknown" bind:value={cost} /></div>
 					</div>
-					{#if option.price_note || option.price_max_minor !== null}<p class="muted small">The noted price is {[option.price_max_minor !== null ? priceText(option) : '', option.price_note].filter(Boolean).join(', ')}.</p>{/if}
+					{#if option.price_note || option.price_max_minor !== null}<p class="muted small">The noted price is {[option.price_minor !== null && (option.price_max_minor !== null || isPerNight(option)) ? priceText(option) : '', option.price_note].filter(Boolean).join(', ')}.</p>{/if}
 					{#if error}<p class="problem small" role="alert">{error}</p>{/if}
 					<p class="actions"><button class="button primary">Put it into the plan</button><button type="button" class="button quiet" onclick={() => (puts = false)}>Cancel</button></p>
 				</form>

@@ -28,6 +28,7 @@
 			purchase_decision: item.wish.decision,
 			next: item.wish.next,
 			priority: number(item.wish.priority),
+			price_eur: number(item.wish.price),
 			shop_url: item.wish.shop,
 			compare_url: item.wish.compare
 		};
@@ -93,10 +94,10 @@
 	const withCurrent = (options: string[], value: string) => (options.includes(value) ? options : [...options, value]);
 </script>
 
-{#snippet field(name: keyof Values, label: string, list = '')}
+{#snippet field(name: keyof Values, label: string, list = '', mode?: 'decimal' | 'url')}
 	<div class="field">
 		<label for="edit-{name}">{label}</label>
-		<input id="edit-{name}" class="input" maxlength="500" autocomplete="off" list={list || undefined} bind:value={values[name]} />
+		<input id="edit-{name}" class="input" maxlength="500" inputmode={mode} autocomplete="off" list={list || undefined} bind:value={values[name]} />
 	</div>
 {/snippet}
 {#snippet whole(name: keyof Values, label: string)}
@@ -132,8 +133,9 @@
 			{@render field('purchase_decision', 'Decision')}
 			{@render field('next', 'Next step')}
 			{@render whole('priority', 'Place in the buying order')}
-			{@render field('shop_url', 'Shop address')}
-			{@render field('compare_url', 'Address to compare prices')}
+			{@render field('price_eur', 'Price in euros', '', 'decimal')}
+			{@render field('shop_url', 'Shop address', '', 'url')}
+			{@render field('compare_url', 'Address to compare prices', '', 'url')}
 		{/if}
 		<h3>Packing</h3>
 		<div class="pair">

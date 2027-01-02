@@ -1,19 +1,23 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { formatWeight, weigh } from '../insights.js';
 	import { gearHref, type Gear, type Packed } from '../model.js';
-	import { countFor, groupLines, suggested } from '../packing.js';
+	import { countFor, groupLines, suggested, type By } from '../packing.js';
 	import Icon from './Icon.svelte';
 	import Sheet from './Sheet.svelte';
 	import type { Planner } from './planner.svelte.js';
 
-	let { planner, offline }: { planner: Planner; offline: boolean } = $props();
+	let { planner, offline, stored = {} }: { planner: Planner; offline: boolean; /** Where each item is kept. The offline copy does not know it. */ stored?: Record<string, string> } = $props();
 	const uid = $props.id();
 	const view = $derived(planner.view);
 	const packing = $derived(view.packing);
 	const done = $derived(packing.filter((p) => p.packed).length);
 	const weight = $derived(weigh(packing, view.gear));
-	let by = $state<'bag' | 'category'>('bag');
-	const groups = $derived(groupLines(packing, view.gear, by));
+	const placed = $derived(packing.some((p) => p.item_id !== null && stored[p.item_id]));
+	let chosen = $state<By>('bag');
+	const by = $derived(chosen === 'place' && !placed ? 'bag' : chosen);
+	const GROUPINGS: [By, string][] = [['bag', 'By bag'], ['category', 'By category'], ['place', 'By place']];
+	const groups = $derived(groupLines(packing, view.gear, by, stored));
 
 	let edits = $state(false);
 	let choosing = $state(false);
@@ -38,6 +42,11 @@
 		} catch {
 			failed = true;
 		}
+	}
+	/** Only the page knows where things are kept, so it loads again for what came onto the list. */
+	function closeChooser() {
+		choosing = false;
+		if (!offline && packing.some((p) => p.item_id !== null && !Object.hasOwn(stored, p.item_id))) void refreshAll();
 	}
 	const lineFor = (item: Gear): Packed => ({ id: crypto.randomUUID(), item_id: item.id, name: '', count: countFor(item, view.plan.days.length), packed: false });
 	function addLines(entries: Packed[], items: Gear[] = []) {
@@ -95,8 +104,8 @@
 		<div class="between">
 		<fieldset class="by">
 			<legend class="visually-hidden">Group by</legend>
-			{#each [['bag', 'By bag'], ['category', 'By category']] as const as [value, name] (value)}
-				<label><input type="radio" name="{uid}-by" {value} bind:group={by} />{name}</label>
+			{#each GROUPINGS.filter(([value]) => value !== 'place' || placed) as [value, name] (value)}
+				<label><input type="radio" name="{uid}-by" {value} checked={by === value} onchange={() => (chosen = value)} />{name}</label>
 			{/each}
 		</fieldset>
 		{#if !planner.readonly}<button type="button" class="button quiet" aria-pressed={edits} onclick={() => (edits = !edits)}>{edits ? 'Done' : 'Edit list'}</button>{/if}
@@ -148,7 +157,7 @@
 </div>
 
 {#if choosing}
-	<Sheet title="Choose gear" onclose={() => (choosing = false)}>
+	<Sheet title="Choose gear" onclose={closeChooser}>
 		<div class="chooser">
 			{#if failed}
 				<p class="notice">The items did not load. Check the connection and open this again.</p>
@@ -228,8 +237,10 @@
 	}
 	.by {
 		display: inline-flex;
+		flex-wrap: wrap;
 		justify-self: start;
 		gap: 0.125rem;
+		min-width: 0;
 		margin: 0;
 		padding: 0.1875rem;
 		border: 0;

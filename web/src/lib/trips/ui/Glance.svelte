@@ -3,7 +3,7 @@
 	import { mainItems } from '../apply.js';
 	import { continuingStays } from '../insights.js';
 	import { appleMaps, BETWEEN, directions, googleMaps, targetOf, type Target } from '../maps.js';
-	import { blankItem, type Day } from '../model.js';
+	import { itemAt, type Day } from '../model.js';
 	import type { Planner } from './planner.svelte.js';
 
 	/** What the open day needs beside it, when no item is open. The overview has the whole trip. */
@@ -18,8 +18,7 @@
 
 	function add(id: string) {
 		const place = view.places[id]!;
-		const stay = place.kind === 'hotel';
-		const item = blankItem(crypto.randomUUID(), view.plan, { place_id: id, kind: stay ? 'stay' : 'activity', end_days: stay ? 1 : 0 });
+		const item = itemAt(place, crypto.randomUUID(), view.plan);
 		void planner.change(`Added ${place.name}`, [{ type: 'add_item', day_id: day.id, item }]);
 	}
 </script>

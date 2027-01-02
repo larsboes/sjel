@@ -12,6 +12,7 @@ import { openProjects } from '../projects/all.js';
 import { loadAll } from '../overview/views.js';
 import { scanNames } from '../rooms/store.js';
 import { splatNames } from '../rooms/splats.js';
+import { isStay } from '#lib/trips/model.js';
 import { listTrips, readTripsForExplore } from '../trips/service.js';
 import { placeOf } from '../trips/vault.js';
 import { geography, type TripText } from './geography.js';
@@ -27,8 +28,6 @@ const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 const url = encodeURIComponent;
 export const HOSTS: Record<string, string> = { yes: 'I can stay there', ask: 'Ask to stay there' };
 export const VERDICTS: Record<string, string> = { go: 'Go', maybe: 'Maybe', not: 'Not' };
-/** The kinds of a place to sleep. The kind is a free word of the owner. */
-const STAY = /\b(hotel|hostel|hut|cabin|campsite|camping|guest ?house|apartment|bnb|stay|accommodation|unterkunft|pension)\b/i;
 /** The position of a record, or nothing. */
 function pointOf(row: Row): { lat?: number; lon?: number } {
 	const { lat, lon } = placeOf(row);
@@ -181,7 +180,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 				if (country)
 					link(area || id, add('country', country.toLowerCase(), country, 'Saved places'), 'country', 'In country');
 				const word = asText(f.kind);
-				Object.assign(nodes.get(id)!, pointOf(row), { use: /^home$/i.test(word) ? 'home' : STAY.test(word) ? 'stay' : undefined });
+				Object.assign(nodes.get(id)!, pointOf(row), { use: /^home$/i.test(word) ? 'home' : isStay(word) ? 'stay' : undefined });
 			}
 			if (table === 'people' || table === 'places') {
 				targets.set(row.id, id);

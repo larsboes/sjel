@@ -1,6 +1,6 @@
 /** The shortlist: reading one typed line, and putting a choice into the plan. */
 import { findItem } from './apply.js';
-import { ITEM_KIND, ownKind } from './custom.js';
+import { ITEM_KIND, ownKind, shortlistKinds } from './custom.js';
 import { blankItem, blankOption, type Operation, type Option, type OptionKind, type Plan } from './model.js';
 import { editMoney, formatMoney, parseMoney } from './money.js';
 import { daysBetween, isTime } from './time.js';
@@ -153,7 +153,18 @@ export function chooseRoute(plan: Plan, option: Option, newId: () => string): Op
 	];
 }
 export const nightsOf = (option: Option) => option.stops.reduce((sum, stop) => sum + stop.nights, 0);
+/** The note says that the price is for one night, so it is no total. */
+export const isPerNight = ({ price_note }: Pick<Option, 'price_note'>) => /(\b(per|a|each|pro|je) |\/ ?)(person (and|und) )?(night|nacht)\b|\bnightly\b/i.test(price_note);
 export const isPlanned = (plan: Plan, option: Option) => option.item_id !== null && findItem(plan, option.item_id) !== undefined;
+
+/** The first kind of the shortlist with stays to choose from, and how many wait there. */
+export function waitingStays(plan: Plan): { kind: string; count: number } | null {
+	for (const { id, own, options } of shortlistKinds(plan)) {
+		const count = id === 'stay' || own?.like === 'stay' ? options.filter((o) => o.status !== 'out' && !isPlanned(plan, o)).length : 0;
+		if (count) return { kind: id, count };
+	}
+	return null;
+}
 
 /** A price is old after this many days. */
 const OLD_AFTER = 30;

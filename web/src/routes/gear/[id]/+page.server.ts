@@ -21,8 +21,8 @@ export const load: PageServerLoad = ({ params }) => {
 		...itemPage(items, record, pictures(dataDir, items)),
 		picture: pictures(dataDir, items, 'large')(params.id),
 		options: { status: status!.choices!, packable: packable!.choices!, pack_location: pack_location!.choices! },
-		/** What the form for the packing and the place does not have. */
-		more: formOf('items', record.fields, ['summary', 'model', 'material', 'quantity', 'barcode', 'purchased_at', 'price_eur']),
+		/** What the form for the packing and the place does not have. It has the price of a wish. */
+		more: formOf('items', record.fields, ['summary', 'model', 'material', 'quantity', 'barcode', 'purchased_at', ...(record.item.status === 'wishlist' ? [] : ['price_eur'])]),
 		editable: canEdit(db, 'items'),
 		ontology: recordContext(db, snapshots, `gear:${params.id}`, { recordKind: 'items', recordId: params.id })
 	};

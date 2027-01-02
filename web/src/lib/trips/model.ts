@@ -173,6 +173,13 @@ export type Place = {
 	lon: number | null;
 };
 
+/** The kinds of a place to sleep. The kind is a free word of the owner. */
+const STAY = /\b(hotel|hostel|hut|cabin|campsite|camping|guest ?house|apartment|bnb|stay|accommodation|unterkunft|pension)\b/i;
+export const isStay = (kind: string) => STAY.test(kind);
+/** An item for a saved place. A place to sleep covers one night. */
+export const itemAt = (place: Place, id: string, plan: Pick<Plan, 'currency'>, changes: ItemChanges = {}): Item =>
+	blankItem(id, plan, { ...changes, place_id: place.id, kind: isStay(place.kind) ? 'stay' : 'activity' });
+
 /** An item record with only what packing needs. */
 export type Gear = {
 	id: string;

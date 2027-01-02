@@ -77,21 +77,27 @@ export function stayOf(plan: Plan, index: number): Staying | undefined {
 	return all.find(({ item, night }) => night <= item.end_days) ?? all[0];
 }
 
-/**
- * The days whose night has no stay and no transport that runs through it. Empty while the plan has no stay at
- * all, because then nobody has started to plan them.
- */
-export function nightsWithoutStay(plan: Plan): Day[] {
+/** The days whose night has no stay and no transport that runs through it. */
+function openNights(plan: Plan): Day[] {
 	const covered = new Set<number>();
-	let stays = 0;
 	plan.days.forEach((day, i) => {
 		for (const item of mainItems(day)) {
-			if (item.kind === 'stay') stays++;
 			if (item.kind === 'stay' || item.kind === 'transport')
 				for (let night = i; night < i + item.end_days; night++) covered.add(night);
 		}
 	});
-	return stays ? plan.days.slice(0, -1).filter((_, i) => !covered.has(i)) : [];
+	return plan.days.slice(0, -1).filter((_, i) => !covered.has(i));
+}
+/** Empty while the plan has no stay at all, because then nobody has started to plan them. */
+export const nightsWithoutStay = (plan: Plan): Day[] => (plan.days.some((day) => mainItems(day).some((item) => item.kind === 'stay')) ? openNights(plan) : []);
+
+/** Where the next stay goes: the night that was asked for, else the first open one from today on, with the open nights after it. */
+export function stayFits(plan: Plan, today: string, asked?: string): { day: Day; nights: number } | undefined {
+	const open = openNights(plan);
+	const day = open.find((d) => d.id === asked) ?? open.find((d) => !d.date || d.date >= today) ?? open[0];
+	if (!day) return undefined;
+	// The last day of the trip has no open night, so there is always an end.
+	return { day, nights: plan.days.slice(plan.days.indexOf(day)).findIndex((d) => !open.includes(d)) };
 }
 
 export type Total = { currency: string; minor: number; byState: Record<State, number> };

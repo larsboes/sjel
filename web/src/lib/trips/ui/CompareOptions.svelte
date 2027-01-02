@@ -6,8 +6,8 @@
 	import CompareTable, { UNKNOWN } from './CompareTable.svelte';
 	import type { Planner } from './planner.svelte.js';
 
-	type Props = { planner: Planner; options: Option[]; today: string; onopen: (id: string) => void };
-	let { planner, options, today, onopen }: Props = $props();
+	type Props = { planner: Planner; options: Option[]; today: string; onopen: (id: string) => void; /** Opens the form that puts it into the plan. */ onchoose: (id: string) => void };
+	let { planner, options, today, onopen, onchoose }: Props = $props();
 	const MOST = 4;
 	// svelte-ignore state_referenced_locally (the sheet starts with the first ones, and the owner changes them)
 	let picked = $state(options.slice(0, 3).map((o) => o.id));
@@ -40,7 +40,11 @@
 	</fieldset>
 {/if}
 <CompareTable columns={shown.map((o) => ({ id: o.id, title: o.title, main: isPlanned(planner.view.plan, o) }))} {rows} {onopen}>
-	{#snippet action(id)}<button type="button" class="button" onclick={() => onopen(id)}>{planner.readonly ? 'Open' : 'Choose…'}<span class="visually-hidden"> {shown.find((o) => o.id === id)?.title}</span></button>{/snippet}
+	{#snippet action(id)}
+		{const option = $derived(shown.find((o) => o.id === id)!)}
+		{const settled = $derived(planner.readonly || isPlanned(planner.view.plan, option))}
+		<button type="button" class="button" onclick={() => (settled ? onopen : onchoose)(id)}>{settled ? 'Open' : 'Choose…'}<span class="visually-hidden"> {option.title}</span></button>
+	{/snippet}
 </CompareTable>
 
 <style>

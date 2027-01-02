@@ -10,19 +10,22 @@ const capital = (text: string) => text && text[0]!.toUpperCase() + text.slice(1)
 
 export type Group = { title: string; lines: Packed[] };
 
-/** The lines by bag or by category. A free text and a missing item have neither, so they come last. */
-export function groupLines(packing: Packed[], gear: Record<string, Gear>, by: 'bag' | 'category'): Group[] {
+export type By = 'bag' | 'category' | 'place';
+const WITHOUT: Record<By, string> = { bag: 'No bag yet', category: 'Other', place: 'No place yet' };
+
+/** The lines by bag, by category or by the place where `stored` keeps the item. A free text and a missing item have none of them, so they come last. */
+export function groupLines(packing: Packed[], gear: Record<string, Gear>, by: By, stored: Record<string, string> = {}): Group[] {
 	const groups = new Map<string, Packed[]>();
 	for (const line of packing) {
 		const item = line.item_id === null ? undefined : gear[line.item_id];
-		const key = item?.[by] ?? '';
+		const key = (by === 'place' ? item && stored[item.id] : item?.[by]) ?? '';
 		groups.set(key, [...(groups.get(key) ?? []), line]);
 	}
 	const known = Object.keys(BAGS);
 	const rank = (key: string) => (!key ? 99 : known.includes(key) ? known.indexOf(key) : 50);
 	return [...groups]
 		.sort(([a], [b]) => (by === 'bag' ? rank(a) - rank(b) : Number(!a) - Number(!b)) || a.localeCompare(b))
-		.map(([key, lines]) => ({ title: (by === 'bag' && BAGS[key]) || capital(key) || (by === 'bag' ? 'No bag yet' : 'Other'), lines }));
+		.map(([key, lines]) => ({ title: (by === 'bag' && BAGS[key]) || capital(key) || WITHOUT[by], lines }));
 }
 
 /** The items for these kinds of trip. An item for `all` trips always fits. */

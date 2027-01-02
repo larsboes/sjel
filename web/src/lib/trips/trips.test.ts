@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 import { applyOperations, checkPlan, fillDays } from './apply.js';
-import { betweenItems, continuingStays, costsOf, impactOf, nextItem, nextDetails, nightsWithoutStay, phaseOf, pickCurrent, spanOf, travelOf, weigh } from './insights.js';
+import { betweenItems, continuingStays, costsOf, impactOf, nextItem, nextDetails, nightsWithoutStay, phaseOf, pickCurrent, spanOf, stayFits, travelOf, weigh } from './insights.js';
 import { fieldRows, fieldsFor, itemKindName, partsOf, readValue, shortlistKinds, type OwnField, type OwnKind } from './custom.js';
-import { chooseOption, chooseRoute, editPrice, parseDuration, parseOption, parsePrice, parseStops, priceText, routeDays } from './options.js';
+import { chooseOption, chooseRoute, editPrice, isPerNight, parseDuration, parseOption, parsePrice, parseStops, priceText, routeDays, waitingStays } from './options.js';
 import { appleMaps, BETWEEN, directions, googleMaps, targetOf } from './maps.js';
-import { blankItem, blankOption, blankPlan, type Item, type ItemChanges, type Operation, type Option, type Plan } from './model.js';
+import { blankItem, blankOption, blankPlan, isStay, itemAt, type Gear, type Item, type ItemChanges, type Operation, type Option, type Packed, type Plan } from './model.js';
 import { editMoney, formatMoney, parseMoney } from './money.js';
+import { groupLines } from './packing.js';
 import { endFrom, isPartial, lastDay, lengthText, windowsText, windowText } from './possible.js';
 import { formatRange, isDate, localTime, moment } from './time.js';
 
@@ -90,6 +91,54 @@ test('nights without a stay', () => {
 	expect(continuingStays(one, 1).map((s) => s.night)).toEqual([2]);
 	const night = applyOperations(one, add('2', item('sleeper', { kind: 'transport', end_days: 1 })));
 	expect(nightsWithoutStay(night)).toEqual([]);
+});
+
+test('every kind of place to sleep covers the night', () => {
+	for (const kind of ['hotel', 'Guesthouse', 'guest house', 'mountain hut', 'apartment', 'Unterkunft']) expect([kind, isStay(kind)]).toEqual([kind, true]);
+	for (const kind of ['', 'food', 'sight', 'shut mine']) expect([kind, isStay(kind)]).toEqual([kind, false]);
+	const at = (id: string, kind: string) => itemAt({ id, name: id, kind, lat: null, lon: null }, id, plan(), { time: '15:00' });
+	expect(at('inn', 'guesthouse')).toMatchObject({ kind: 'stay', end_days: 1, place_id: 'inn', time: '15:00' });
+	expect(at('pier', 'sight')).toMatchObject({ kind: 'activity', end_days: 0, place_id: 'pier' });
+	const open = applyOperations(plan(), add('1', item('hotel', { kind: 'stay', end_days: 1 })));
+	expect(nightsWithoutStay(applyOperations(open, add('2', at('inn', 'guesthouse'))))).toEqual([]);
+});
+
+test('a stay starts with the first open night and lasts until the next one that has a stay', () => {
+	const week = (...operations: Operation[]) => applyOperations(plan({ end: '2030-05-08', days: fillDays([], '2030-05-01', '2030-05-08') }), operations);
+	const fits = (of: Plan, today: string, asked?: string) => {
+		const found = stayFits(of, today, asked);
+		return found && [found.day.date, found.nights];
+	};
+	// The nights of 3, 4 and 6 May are open, and so is the one of 7 May, the last of the trip.
+	const some = week(...add('1', item('hotel', { kind: 'stay', end_days: 2 })), ...add('5', item('hut', { kind: 'stay', end_days: 1 })));
+	expect(fits(some, '2030-04-01')).toEqual(['2030-05-03', 2]);
+	expect(fits(some, '2030-04-01', 'date-2030-05-04')).toEqual(['2030-05-04', 1]);
+	expect(fits(some, '2030-04-01', 'date-2030-05-01')).toEqual(['2030-05-03', 2]);
+	// A night that is over waits for nobody.
+	expect(fits(some, '2030-05-05')).toEqual(['2030-05-06', 2]);
+	expect(fits(week(), '2030-04-01')).toEqual(['2030-05-01', 7]);
+	expect(fits(week(...add('1', item('hotel', { kind: 'stay', end_days: 7 }))), '2030-04-01')).toBeUndefined();
+});
+
+test('the stays that wait on the shortlist, and a price for one night', () => {
+	const option = (id: string, changes: Partial<Option>): Operation => ({ type: 'add_option', option: blankOption(id, { currency: 'EUR' }, { title: id, ...changes }) });
+	expect(waitingStays(applyOperations(plan(), [option('bus', { kind: 'train' }), option('inn', { kind: 'stay', status: 'out' })]))).toBeNull();
+	const two = applyOperations(plan(), [option('inn', { kind: 'stay' }), option('hut', { kind: 'stay' })]);
+	expect(waitingStays(two)).toEqual({ kind: 'stay', count: 2 });
+	const chosen = applyOperations(two, chooseOption(two, two.shortlist[0]!, { dayId: 'date-2030-05-01', itemId: 'i', sourceId: 's', nights: 1, cost: null }));
+	expect(waitingStays(chosen)).toEqual({ kind: 'stay', count: 1 });
+	const own = applyOperations(plan(), [{ type: 'add_kind', kind: { id: 'k', name: 'Huts', icon: 'tent', like: 'stay', removed: false } }, option('hut', { kind: 'stay', custom_kind: 'k' })]);
+	expect(waitingStays(own)).toEqual({ kind: 'k', count: 1 });
+	for (const price_note of ['per night', 'two people, Per Night', 'per person and night', '€62/night', 'pro Nacht', 'nightly rate']) expect([price_note, isPerNight({ price_note })]).toEqual([price_note, true]);
+	for (const price_note of ['', 'two nights', 'for 3 nights', 'per person', 'two people, return']) expect([price_note, isPerNight({ price_note })]).toEqual([price_note, false]);
+});
+
+test('the packing list by the place where things are kept', () => {
+	const gear = (id: string): Gear => ({ id, name: id, category: 'care', bag: 'main', weight: null, tripTypes: [], quantity: 1 });
+	const line = (item_id: string | null): Packed => ({ id: `l-${item_id}`, item_id, name: 'Snacks', count: 1, packed: false });
+	const lines = ['loose', null, 'boots', 'gone', 'soap', 'coat'].map(line);
+	const groups = groupLines(lines, Object.fromEntries(['loose', 'boots', 'soap', 'coat'].map((id) => [id, gear(id)])), 'place', { loose: '', boots: 'Hall · Box', soap: 'Bath', coat: 'Hall · Box' });
+	expect(groups.map((g) => [g.title, g.lines.map((l) => l.item_id)])).toEqual([['Bath', ['soap']], ['Hall · Box', ['boots', 'coat']], ['No place yet', ['loose', null, 'gone']]]);
 });
 
 test('dates move the plan, and a day with content is never lost', () => {

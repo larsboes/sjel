@@ -9,6 +9,7 @@
 	import { conflictsOf, nextDetails, nextItem, phaseOf, untilText } from '../insights.js';
 	import { itemKindName, partsOf } from '../custom.js';
 	import { nameOf, type Original, type Packed, type TripView } from '../model.js';
+	import { waitingStays } from '../options.js';
 	import { isEmpty, outfitsOf, overviewOf, type Lead } from '../overview.js';
 	import { lengthText, windowsText } from '../possible.js';
 	import { formatRange, localTime, shortDay } from '../time.js';
@@ -112,6 +113,12 @@
 		if (!VIEWS.some((v) => v.id === id)) return null;
 		return tabHref(id) + (kind ? `&kind=${encodeURIComponent(kind)}` : '');
 	}
+	/** From a night without a stay to the stays of the shortlist, which then start with this night. */
+	const stays = $derived.by(() => {
+		const waiting = waitingStays(plan);
+		const href = waiting && day && overviewTab('ideas', waiting.kind);
+		return href ? { href: `${href}&night=${encodeURIComponent(day!.id)}#shortlist`, count: waiting!.count } : null;
+	});
 	let planBox = $state<HTMLElement>();
 	/** The day is below the overview, so the page goes there. A sheet opens where the owner is. */
 	function follow(lead: Lead) {
@@ -220,7 +227,6 @@
 					{#if phase.state !== 'undated'}<span class={{ live: phase.state === 'running' }}>{phase.text}</span>{/if}
 					{#if plan.status && phase.state !== 'running'}<span class="status">{plan.status}</span>{/if}
 					<span>{view.home === 'vault' ? 'Vault' : 'Sjel'}<span class="visually-hidden"> holds this trip</span></span>
-					{#if !offline}<a data-sveltekit-reload href="/explore?at=trip:{encodeURIComponent(view.id)}">Connections</a>{/if}
 				</p>
 			</div>
 			<div class="actions">
@@ -274,7 +280,7 @@
 			<!-- svelte-ignore a11y_no_static_element_interactions (the swipe is a shortcut for the list of days) -->
 			<div class="open" ontouchstart={touchstart} ontouchend={touchend}>
 				{#key day.id}
-					<div class={['slide', slide]}><DayView {planner} {day} {selected} onselect={openItem} oncompare={(id) => (comparing = id)} /></div>
+					<div class={['slide', slide]}><DayView {planner} {day} {selected} {stays} onselect={openItem} oncompare={(id) => (comparing = id)} /></div>
 				{/key}
 			</div>
 			<aside aria-label={docked && item ? 'Details' : 'At a glance'}>
@@ -293,7 +299,7 @@
 	{:else if shown === 'ideas'}
 		<Ideas {planner} today={here} onopen={openItem} />
 	{:else if shown === 'packing'}
-		<Packing {planner} {offline} />
+		<Packing {planner} {offline} {stored} />
 	{:else if shown === 'costs'}
 		<Costs {planner} onselect={openItem} />
 	{:else if section}

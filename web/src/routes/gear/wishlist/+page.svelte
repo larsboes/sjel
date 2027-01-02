@@ -1,6 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { refreshAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { openWishes, wishlist } from '#lib/gear/lists.js';
+	import { connection } from '#lib/memory/browser.svelte.js';
+	import RecordForm from '#lib/records/RecordForm.svelte';
+	import Undo from '#lib/records/Undo.svelte';
+	import Icon from '#lib/trips/ui/Icon.svelte';
 	import Filters from '#lib/ui/Filters.svelte';
 	import { listQuery } from '#lib/ui/query.js';
 	import { counted } from '#lib/ui/text.js';
@@ -11,12 +17,36 @@
 	const { search, get } = $derived(listQuery(page.url));
 	const only = $derived(get('only'));
 	const list = $derived(wishlist(data.items, search, only, (id) => data.pictures[id] ?? ''));
-	const open = $derived(data.editable ? openWishes(data.items).length : 0);
+	/** The offline copy shows what this device saw last, and a change needs the server. */
+	const editable = $derived(data.editable && !connection.lostAt);
+	const open = $derived(editable ? openWishes(data.items).length : 0);
 	const isQueue = (title: string) => title === 'Buy next';
 	const host = (address: string) => new URL(address).hostname.replace(/^www\./, '');
+
+	const kinds = $derived([...new Set(data.items.map((item) => item.kind))].sort());
+	const form = $derived(data.form.map((field) => (field.name === 'shop_url' ? { ...field, label: 'Shop link' } : field.name === 'category' ? { ...field, suggest: kinds } : field)));
+	let sheet = $state<ReturnType<typeof RecordForm>>();
+	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
+	$effect(() => {
+		if (!page.state.create) return;
+		untrack(() => {
+			sheet?.open();
+			replaceState('', {});
+		});
+	});
+	const deleted = $derived(page.state.deleted);
+	let message = $derived(deleted ? `Deleted “${deleted.name}”.` : '');
+	let batch = $derived(deleted?.batch ?? '');
+	async function added(wish: { name: string; batch: string }) {
+		[message, batch] = [`Added “${wish.name}”.`, wish.batch];
+		await refreshAll();
+	}
 </script>
 
-<GearHead title="Wishlist" editable={data.editable} />
+<GearHead title="Wishlist" editable={data.editable}>
+	{#if editable}<button type="button" class="button primary icon" aria-label="New wish" onclick={() => sheet?.open()}><Icon name="plus" /></button>{/if}
+</GearHead>
+<Undo bind:message bind:batch />
 
 {#if open}
 	<p><a class="button" href="/gear/wishlist/decide">Decide on {counted(open, 'wish', 'wishes')}</a></p>
@@ -70,6 +100,10 @@
 	{/each}
 {:else}
 	<p class="empty">The wishlist is empty.</p>
+{/if}
+
+{#if data.editable}
+	<RecordForm bind:this={sheet} kind="items" one="wish" {form} preset={{ status: 'wishlist', category: '' }} saved={added} />
 {/if}
 
 <style>

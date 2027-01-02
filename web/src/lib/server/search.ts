@@ -31,7 +31,7 @@ function actions(db: Database): Entry[] {
 			href: `/rooms/${encodeURIComponent(room.flat)}/${room.stamp}`,
 			more: 'rooms 3D Gaussian splat walkthrough'
 		}] : []),
-		...(canEdit(db, 'items') ? [make('New item', '/gear#new')] : []),
+		...(canEdit(db, 'items') ? [make('New item', '/gear#new'), make('New wish', '/gear/wishlist#new')] : []),
 		make('New task', '/tasks#new'),
 		make('Save a link to Reading', '/reading#new'),
 		make('New event', '/events#new'),
