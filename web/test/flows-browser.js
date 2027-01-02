@@ -1603,6 +1603,18 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await ideas.getByText('Saved.').waitFor();
 			await ideas.getByText('An invented harbour').tap();
 			await ideas.getByText('Fewer ships').waitFor();
+			// Another device changes the idea while the sheet is open. The second try counts.
+			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
+			await tab.evaluate(async () => {
+				const { ideas } = await (await fetch('/api/finance/ideas')).json();
+				const { id, revision, savedAt, ...idea } = ideas.find((i) => i.name === 'An invented harbour');
+				await fetch('/api/finance/ideas', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Sjel': '1' }, body: JSON.stringify({ id, revision, idea: { ...idea, against: 'From another device' } }) });
+			});
+			await sheet.getByLabel('What speaks against it').fill('Typed here');
+			await sheet.getByRole('button', { name: 'Save' }).tap();
+			await sheet.getByText('Another device changed this idea.').waitFor();
+			await sheet.getByRole('button', { name: 'Save' }).tap();
+			await ideas.getByText('Typed here').waitFor();
 			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
 			await sheet.getByRole('button', { name: 'Remove' }).tap();
 			await ideas.getByText('An invented harbour is removed.').waitFor();

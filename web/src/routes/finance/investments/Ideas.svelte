@@ -60,7 +60,8 @@
 	async function save(content: IdeaContent, removed = false) {
 		const { id, idea } = editing!;
 		problem = await write('PUT', { id, revision: idea?.revision ?? null, idea: content, removed }, id, removed ? `${content.name} is removed.` : 'Saved.');
-		if (!problem) editing = undefined;
+		// After a change from another device the newest version is on the page. What was typed stays, and a second try is meant.
+		editing = problem ? { id, idea: ideas.find((i) => i.id === id) ?? idea } : undefined;
 	}
 	function remove() {
 		const { name, state, theme, why, against, wrong, note } = editing!.idea!;
