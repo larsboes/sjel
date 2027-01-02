@@ -684,6 +684,11 @@ textarea.input {
 .chip .number {
 	color: var(--muted);
 }
+button.chip {
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+}
 /* On a phone the chip is a little lower than a finger needs, so the input reaches over its edge. */
 .chip input {
 	position: absolute;

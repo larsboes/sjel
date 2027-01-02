@@ -33,9 +33,10 @@
 		</div>
 		{#if active}
 			<div class="hops" role="group" aria-label="Depth">
+				<span class="small muted">Links away</span>
 				{#each [1, 2, 3, 4, 5] as level (level)}
 					<button type="button" class="chip" aria-pressed={hops === level} onclick={() => (hops = level)}>
-						{level} {level === 1 ? 'hop' : 'hops'}
+						{level}<span class="visually-hidden"> {level === 1 ? 'hop' : 'hops'}</span>
 					</button>
 				{/each}
 				{#if result.urgentCount}<span class="tag danger">{result.urgentCount} urgent</span>{/if}
@@ -87,6 +88,14 @@
 	.head {
 		justify-content: space-between;
 	}
+	.hops .chip {
+		padding: 0 0.65rem;
+		font-size: 0.8125rem;
+	}
+	.hops [aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
 	h3 {
 		margin: 0;
 		font-size: 0.78rem;
@@ -101,6 +110,7 @@
 	.row {
 		width: 100%;
 		display: flex;
+		flex-wrap: nowrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
@@ -114,6 +124,7 @@
 		cursor: pointer;
 	}
 	.row span:first-child {
+		flex: 1;
 		min-width: 0;
 		display: grid;
 	}

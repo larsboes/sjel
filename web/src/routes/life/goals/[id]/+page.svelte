@@ -32,7 +32,7 @@
 			data.projects.length ? { label: `Projects ${data.projects.length}`, href: data.projects[0]!.href } : null,
 			goal.steps.length
 				? {
-						label: `Steps ${goal.steps.filter((s) => !s.done).length}/${goal.steps.length}${lateSteps ? ` · ${lateSteps} late` : ''}`,
+						label: `Steps · ${goal.steps.filter((s) => !s.done).length} open${lateSteps ? ` · ${lateSteps} late` : ''}`,
 						href: '#goal-steps'
 					}
 				: null,
