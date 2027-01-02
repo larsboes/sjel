@@ -4,10 +4,12 @@
  *
  * - A copy only bridges the wait. The page loads again right after it is shown.
  * - A write drops every copy, and an answer from before a write never reaches a page.
+ * - Without a network the service worker can answer with its own copy, and then the page says so.
  * - A refused login or device drops everything, also what `denied` clears.
  */
 import { LIFE_PAGE } from '../life/offline.js';
 import { OFFLINE_PAGE } from '../trips/offline.js';
+import { COPIED, copiedAt } from './copies.js';
 
 const DATA = '/__data.json';
 const PARAMETER = 'x-sveltekit-';
@@ -54,15 +56,19 @@ export class PageMemory {
 	/** The new data of the shown page, for the next request of SvelteKit. */
 	#ready: { page: string; epoch: number; response: Response } | undefined;
 	#nodes = 2;
+	/** The last answer is a copy of the service worker. */
+	#copied: boolean;
 	#network: Network;
 	#denied: () => void;
 	#now: () => number;
 
-	constructor(network: Network, denied: () => void = () => {}, now = Date.now) {
+	/** `copied`: when the server gave the page that opens, for a copy of the service worker. */
+	constructor(network: Network, denied: () => void = () => {}, now = Date.now, copied: number | null = null) {
 		this.#network = network;
 		this.#denied = denied;
 		this.#now = now;
-		this.loadedAt = now();
+		this.loadedAt = copied ?? now();
+		this.#copied = copied !== null;
 	}
 
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -94,7 +100,7 @@ export class PageMemory {
 	async arrived(url: URL, apply: () => Promise<void>): Promise<boolean> {
 		const { path, page } = pageOf(url);
 		this.#shown = page;
-		if (!this.#bridged.delete(page)) return true;
+		if (!this.#bridged.delete(page)) return !this.#copied;
 		const before = this.#find(path, page, '')?.leaf;
 		let response: Response;
 		try {
@@ -102,6 +108,8 @@ export class PageMemory {
 		} catch {
 			return false;
 		}
+		// The copy of this tab is newer than the one of the service worker.
+		if (this.#copied) return false;
 		const body = await response.clone().text();
 		// Without a network the service worker sends SvelteKit to an offline copy. The copy is more useful.
 		if (response.status >= 502 || (response.ok && !nodesOf(body) && [OFFLINE_PAGE, LIFE_PAGE].some((page) => body.includes(page)))) return false;
@@ -148,7 +156,10 @@ export class PageMemory {
 				await Promise.allSettled(this.#writes);
 				continue;
 			}
-			if (response.ok) this.#keep(url, body);
+			const at = copiedAt(response.headers.get(COPIED));
+			this.#copied = at !== null;
+			if (at) this.loadedAt = at;
+			else if (response.ok) this.#keep(url, body);
 			const { status, headers } = response;
 			return new Response(body, { status, headers });
 		}

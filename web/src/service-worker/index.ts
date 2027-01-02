@@ -1,11 +1,13 @@
 /**
- * Keeps the current trip and the open goals readable without a network. It stores the files of the app, two offline
- * pages, their two JSON answers and the small pictures of the goals. Every other answer comes from the server, and a write never waits here for a connection.
+ * Keeps a part of the app readable without a network. It stores the files of the app, two offline pages with their JSON
+ * answers, the pages of `KEPT` as the server gave them last, and their small pictures. Every other answer comes from the
+ * server, and a write never waits here for a connection.
  */
 import { version } from '$app/env';
 import { immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
 import { decodeLife, LIFE_COPY, LIFE_PAGE, picturesOf } from '../lib/life/offline.js';
+import { COPIED, KEPT } from '../lib/memory/copies.js';
 import { COPY_PATH, decodeCopy, OFFLINE_PAGE } from '../lib/trips/offline.js';
 
 /** A new version of the app starts with its own cache and drops the old one. */
@@ -15,10 +17,14 @@ const CACHE = OWN + version;
 const PICTURES_CACHE = OWN + 'pictures';
 const files = new Set(immutable.map(({ path }) => new URL(path, self.location.origin).pathname));
 const TIMEOUT = 8000;
+/** A page with a copy shows it after this time. The page asks again by itself. */
+const TIMEOUT_WITH_COPY = 3000;
+/** A page that is used a lot is not stored again each time. */
+const KEEP_EVERY = 60_000;
 const DATA = '/__data.json';
 const PICTURES = '/api/life/pictures/';
-/** Bytes of one file. Only the 3D view of a room has larger ones, and it needs the server anyway. */
-const LARGEST = 400_000;
+/** Bytes of one file. The map needs about one megabyte. Only the 3D view of a room has larger ones, and it needs the server anyway. */
+const LARGEST = 1_200_000;
 const APP_CONCURRENCY = 6;
 const PICTURE_CONCURRENCY = 4;
 
@@ -45,9 +51,32 @@ async function store(path: string, response?: Response): Promise<void> {
 async function wantedPictures(): Promise<Set<string>> {
 	const cache = await caches.open(CACHE);
 	const copy = decodeLife(await (await cache.match(LIFE_COPY))?.json());
-	return new Set(copy ? picturesOf(copy) : []);
+	// The data of the map stands in its page, with the ID of each picture of a trip.
+	const map = (await (await cache.match('/explore/map'))?.text()) ?? '';
+	return new Set([...(copy ? picturesOf(copy) : []), ...[...map.matchAll(/\bpicture:"([\w-]+)"/g)].map(([, id]) => `${PICTURES}${id}?size=small`)]);
 }
-/** The small pictures of the goals in the copy, and no others. An ID always means the same picture. */
+
+const keptAt = new Map<string, number>();
+/** Stores a page and its data, both complete: a visit asks only for the part that it needs, and its address can name a record. */
+async function keep(path: string): Promise<void> {
+	if (Date.now() - (keptAt.get(path) ?? 0) < KEEP_EVERY) return;
+	keptAt.set(path, Date.now());
+	const [page, data] = await Promise.all([reach(new Request(path)), reach(new Request(path + DATA))]);
+	if (!page?.ok || !data?.ok || page.redirected || data.redirected) return void keptAt.delete(path);
+	const at = String(Date.now());
+	const copy = ({ headers }: Response, body: string) => {
+		const own = new Headers(headers);
+		own.delete('Content-Encoding');
+		own.delete('Content-Length');
+		own.set(COPIED, at);
+		return new Response(body, { headers: own });
+	};
+	const [html, json] = await Promise.all([page.text(), data.text()]);
+	const cache = await caches.open(CACHE);
+	await Promise.all([cache.put(path, copy(page, html.replace('<head>', `<head><meta name="${COPIED}" content="${at}">`))), cache.put(path + DATA, copy(data, json))]);
+	await storePictures();
+}
+/** The small pictures of the goals and trips in the copies, and no others. An ID always means the same picture. */
 async function storePictures(): Promise<void> {
 	const cache = await caches.open(PICTURES_CACHE);
 	const wanted = await wantedPictures();
@@ -114,8 +143,9 @@ self.addEventListener('install', (event) => {
 	event.waitUntil(
 		(async () => {
 			await Promise.all([storeApp(), store(COPY_PATH), store(LIFE_COPY)]);
-			// A missing picture only leaves its place empty.
+			// A missing picture only leaves its place empty, and a missing page opens the trip.
 			await storePictures().catch(() => {});
+			await Promise.allSettled(KEPT.map(keep));
 			await self.skipWaiting();
 		})()
 	);
@@ -125,10 +155,10 @@ self.addEventListener('activate', (event) => {
 });
 
 /** The answer of the server, or null when it cannot be reached. The proxy answers 502 to 504 for a stopped app. */
-async function reach(request: Request): Promise<Response | null> {
+async function reach(request: Request, limit = TIMEOUT): Promise<Response | null> {
 	const controller = new AbortController();
 	// Only the wait for the answer has a limit. A slow connection may take longer for the content.
-	const timer = setTimeout(() => controller.abort(), TIMEOUT);
+	const timer = setTimeout(() => controller.abort(), limit);
 	try {
 		const response = await fetch(request, { signal: controller.signal });
 		// This device or this login lost its access, so the copies leave the device.
@@ -148,9 +178,25 @@ function offlinePage(path: string): string {
 	return goal ? `${LIFE_PAGE}#${goal}` : LIFE_PAGE;
 }
 
+const keptCopy = async (path: string, file: string) => (KEPT.includes(path) ? (await caches.open(CACHE)).match(file) : undefined);
+/** A picture that the device has only in its small size. */
+async function picture(request: Request, path: string, search: string): Promise<Response> {
+	const cache = await caches.open(PICTURES_CACHE);
+	const found = await cache.match(path + search);
+	if (found) return found;
+	try {
+		return await fetch(request);
+	} catch (error) {
+		const small = await cache.match(`${path}?size=small`);
+		if (small) return small;
+		throw error;
+	}
+}
+
 async function open(request: Request, path: string): Promise<Response> {
-	const response = await reach(request);
-	if (response) return response;
+	const kept = await keptCopy(path, path);
+	const response = await reach(request, kept ? TIMEOUT_WITH_COPY : TIMEOUT);
+	if (response ?? kept) return (response ?? kept)!;
 	const target = offlinePage(path);
 	const page = await caches.match(target.split('#')[0]!);
 	if (!page) return new Response('No connection to Sjel, and this device has no offline copy.\n', { status: 503 });
@@ -158,8 +204,9 @@ async function open(request: Request, path: string): Promise<Response> {
 }
 /** A link inside the app asks for data instead of a page. This answer sends it to the offline page. */
 async function openData(request: Request, path: string): Promise<Response> {
-	const response = await reach(request);
-	if (response) return response;
+	const kept = await keptCopy(path, path + DATA);
+	const response = await reach(request, kept ? TIMEOUT_WITH_COPY : TIMEOUT);
+	if (response ?? kept) return (response ?? kept)!;
 	return Response.json({ type: 'redirect', location: offlinePage(path) });
 }
 async function refresh(request: Request, path: string): Promise<Response> {
@@ -177,13 +224,18 @@ self.addEventListener('fetch', (event) => {
 	const { origin, pathname, search } = new URL(request.url);
 	if (request.method !== 'GET' || origin !== self.location.origin) return;
 	if (files.has(pathname)) event.respondWith(caches.match(pathname).then((found) => found ?? fetch(request)));
-	else if (request.mode === 'navigate') event.respondWith(open(request, pathname));
-	else if (pathname.endsWith(DATA)) event.respondWith(openData(request, pathname.slice(0, -DATA.length)));
+	else if (request.mode === 'navigate' || pathname.endsWith(DATA)) {
+		const path = request.mode === 'navigate' ? pathname : pathname.slice(0, -DATA.length);
+		const answer = request.mode === 'navigate' ? open(request, path) : openData(request, path);
+		event.respondWith(answer);
+		// The page does not wait for its copy.
+		if (KEPT.includes(path)) event.waitUntil(answer.then((response) => (response.ok && !response.headers.has(COPIED) ? keep(path) : undefined)).catch(() => {}));
+	}
 	else if (pathname === COPY_PATH) event.respondWith(refresh(request, pathname));
 	else if (pathname === LIFE_COPY) {
 		const answer = refresh(request, pathname);
 		event.respondWith(answer);
 		// The page does not wait for the pictures.
 		event.waitUntil(answer.then(storePictures).catch(() => {}));
-	} else if (pathname.startsWith(PICTURES)) event.respondWith(caches.open(PICTURES_CACHE).then((c) => c.match(pathname + search)).then((found) => found ?? fetch(request)));
+	} else if (pathname.startsWith(PICTURES)) event.respondWith(picture(request, pathname, search));
 });

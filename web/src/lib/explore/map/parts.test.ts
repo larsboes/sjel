@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { EtagMismatch } from 'pmtiles';
 import { StoredSource, tidy } from './parts.js';
+import { tilesFor } from './tiles.js';
 
 /** A cache in memory. Its keys have the order in which they came, as in a browser. */
 function memory() {
@@ -56,4 +57,13 @@ test('the cleanup drops other versions and then the oldest parts', async () => {
 	for (const key of ['https://sjel.example/api/maps/world.pmtiles?v=0&part=0-1', `${WORLD}&part=0-40`, `${WORLD}&part=40-40`, `${WORLD}&part=80-40`]) await store.put(key, new Response());
 	await tidy(store, [WORLD], 100);
 	expect([...store.held.keys()]).toEqual([`${WORLD}&part=40-40`, `${WORLD}&part=80-40`]);
+});
+
+test('the tiles for a visit without a network: the world once, then the way in to each place', () => {
+	const world = 1 + 4 + 16 + 64 + 256;
+	expect(tilesFor([], 6)).toHaveLength(world);
+	const berlin = { lat: 52.52, lon: 13.405 };
+	// The same place twice and a neighbour share their tiles.
+	expect(tilesFor([berlin, berlin, { lat: 52.53, lon: 13.41 }], 7).slice(world)).toEqual([[5, 17, 10], [6, 34, 20], [7, 68, 41]]);
+	for (const [z, x, y] of tilesFor([{ lat: 90, lon: 180 }, { lat: -90, lon: -180 }], 8)) expect(x >= 0 && y >= 0 && x < 2 ** z && y < 2 ** z).toBe(true);
 });

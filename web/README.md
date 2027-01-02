@@ -480,6 +480,10 @@ The [service worker](src/service-worker/index.ts) stores the app files and two p
 | `/trips/offline` | `/api/trips/offline` | The running or next trip, with its places and packing list, and without the original vault fields |
 | `/life/offline` | `/api/life/offline` | The open goals with why, done when, the open steps and the small picture. No funding target, no board |
 
+It also keeps three pages as the server gave them last, each with its data: the [map](#the-map), the [atlas](#atlas) and [Projects](#projects).
+`KEPT` in [copies.ts](src/lib/memory/copies.ts) lists them. Each visit renews the copy, at most once a minute. A page with a copy waits three seconds for the server.
+Then the copy shows, with the time of its data, until the server answers. The copy of the map holds home and every trip and place, and no person.
+
 **Read-only client contract of the trip:** [example response](test/offline-trip-v1.json), generated from the [invented import](../records-export/sample.json).
 `schema: 1` identifies the envelope. `saved_at` is server time in Unix milliseconds. `trip: null` clears the previous trip.
 Otherwise the trip has the shape of [TripView](src/lib/trips/model.ts), with `plan.format: 1`. Accept additional fields.
@@ -487,10 +491,10 @@ Reject unknown versions before replacing a usable copy. Show the save time even 
 Fetch the whole copy again on reconnect. A packing tick or place edit does not advance the plan revision.
 A trip revision is an integer. A record revision is an opaque string. Do not compare the two.
 
-- Without the server, the pages of Life open the goals and every other page opens the trip, each with its age. The address of a goal opens that goal.
+- Without the server, the pages of Life open the goals, the three pages open their copy, and every other page opens the trip, each with its age. The address of a goal opens that goal.
   The copies are read-only. A change is refused, never queued.
 - **Refresh:** Home and Life ask for new goals, Life also after each change there. A step that is ticked on another page waits for the next visit.
-- A picture leaves the copy when no open goal uses it. The cache of the browser can hold it longer.
+- A picture leaves the copy when no open goal and no trip uses it. The cache of the browser can hold it longer.
 - A new version of the app replaces the copies. A 403 from the server deletes them.
 - The copies are not encrypted by the app. They can hold booking codes and what you wrote about a goal, and stay on a device that never reaches the server again.
   To delete it there, remove the website data in the browser.
@@ -706,6 +710,10 @@ rsync --chmod=D755,F644 world.pmtiles europe.pmtiles <node>:/var/lib/sjel-web/ma
 
 **On the device:** WebKit caches no partial answer, so [parts.ts](src/lib/explore/map/parts.ts) stores each part that the map reads in a cache of its own, up to `MOST_BYTES`.
 The version of the file is in the key. A new release keeps the tiles, and a new map file replaces them.
+
+**Without a network** the map opens as the device saw it last, and says from when: [Offline copy](#offline-copy). After each start it reads the whole
+world in the first levels and the tiles over your places, coming trips first, up to `KEEP_BYTES` in [tiles.ts](src/lib/explore/map/tiles.ts).
+Where a closer tile is missing, the map enlarges the one above it. People and local films need the server.
 
 To see it with the sample records: `SJEL_MAPS_DIR=<folder> bun run demo`.
 

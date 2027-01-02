@@ -18,7 +18,7 @@
 	export type Ground = 'tiles' | 'outlines' | 'nothing';
 	type Inset = { top: number; right: number; bottom: number; left: number };
 
-	let { files, marks, faces, routes, focus, colour, dark, camera, start, inset, onopen, onpoint, onmove, onmoving, onready, onfail }: {
+	let { files, marks, faces, routes, focus, colour, dark, camera, start, keep, inset, onopen, onpoint, onmove, onmoving, onready, onfail }: {
 		files: { href: string }[];
 		marks: Drawn[];
 		/** How each place looks, also in a layer that is off. */
@@ -31,6 +31,8 @@
 		camera: Camera | undefined;
 		/** What the first picture shows without a camera. */
 		start: Point[];
+		/** What the map must show without a network, the first ones first. */
+		keep: () => Point[];
 		/** The pixels at each edge that the panels cover. */
 		inset: () => Inset;
 		/** One record, several at one spot, or nothing: a tap on the empty map. */
@@ -42,6 +44,7 @@
 		onfail: () => void;
 	} = $props();
 
+	const KEEP_AFTER = 4000;
 	let box: HTMLElement;
 	let map = $state.raw<MapLibreMap>();
 	let ground = $state.raw<{ tiles: Tiles | null; land: GeoJSON.FeatureCollection | null }>();
@@ -162,6 +165,7 @@
 
 	onMount(() => {
 		let gone = false;
+		let keeping: ReturnType<typeof setTimeout>;
 		(async () => {
 			const gl = await import('maplibre-gl');
 			gl.setWorkerUrl(worker);
@@ -194,6 +198,8 @@
 			map.once('load', () => {
 				styled++;
 				map!.once('idle', () => (box.dataset.ready = ''));
+				// Only a page that opens without a network needs them, and never while the map still draws.
+				if (navigator.serviceWorker?.controller) keeping = setTimeout(() => void tiles?.keep(keep()), KEEP_AFTER);
 				onready(tiles ? 'tiles' : shapes ? 'outlines' : 'nothing');
 			});
 		})().catch((error) => {
@@ -212,6 +218,7 @@
 		size.observe(box);
 		return () => {
 			gone = true;
+			clearTimeout(keeping);
 			size.disconnect();
 			map?.remove();
 		};

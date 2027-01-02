@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
+import { COPIED } from './copies.js';
 import { MAX_AGE, PageMemory } from './pages.js';
 
 const origin = 'http://sjel';
@@ -150,4 +151,22 @@ test('leaving a page without a copy loads one', async () => {
 	await ask(memory, '/gear');
 	await show('/gear');
 	expect(await text(ask(memory, '/'))).toBe('1');
+});
+
+test('a copy of the service worker counts as no connection, until the server answers', async () => {
+	answer = () => {
+		const response = nodes('old');
+		response.headers.set(COPIED, '500');
+		return response;
+	};
+	await ask(memory, '/atlas');
+	expect([await show('/atlas'), memory.loadedAt]).toEqual([false, 500]);
+	// It is not kept, so the next visit asks again.
+	answer = () => nodes('new');
+	await ask(memory, '/');
+	await show('/');
+	expect(await text(ask(memory, '/atlas'))).toBe('"new"');
+	expect(await show('/atlas')).toBe(true);
+	// The page that opens can be a copy itself.
+	expect(await new PageMemory(async () => nodes('x'), undefined, undefined, 700).arrived(page('/atlas'), async () => {})).toBe(false);
 });

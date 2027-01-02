@@ -117,6 +117,10 @@
 					if (!typed && !document.querySelector('dialog[open]')) void refreshAll();
 				}, 250);
 			};
+			// The browser tries again by itself, so this is the first sign of a connection.
+			source.onopen = () => {
+				if (connection.lostAt && !typed) void reload();
+			};
 			source.onerror = () => {
 				// Let the browser stop retrying after lost access; visibility/focus checks recover on return.
 				if (source?.readyState === EventSource.CLOSED) source = undefined;

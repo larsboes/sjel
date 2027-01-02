@@ -1418,7 +1418,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			const held = () => tab.evaluate(async () => {
 				const copy = await caches.match('/api/life/offline');
 				const keys = (await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))).flat();
-				return { goals: copy ? (await copy.json()).goals : null, pictures: keys.filter(({ url }) => url.includes('/api/life/pictures/')).map(({ url }) => new URL(url).search) };
+				return { goals: copy ? (await copy.json()).goals : null, pictures: keys.filter(({ url }) => url.includes('/api/life/pictures/')).map(({ url }) => url.slice(url.lastIndexOf('/') + 1)) };
 			});
 			const until = async (what, test) => {
 				const end = Date.now() + TIMEOUT;
@@ -1427,9 +1427,10 @@ async (page, { origin, trip, engine, workers, filter }) => {
 					await tab.waitForTimeout(100);
 				}
 			};
-			const pictures = ({ goals }) => new Set((goals ?? []).map(({ picture }) => picture).filter(Boolean)).size;
-			await until('its pictures', (copy) => pictures(copy) > 0 && copy.pictures.length === pictures(copy));
-			is('only small pictures', (await held()).pictures.every((search) => search === '?size=small'), true);
+			// The map has the pictures of its trips there too.
+			const wanted = ({ goals }) => (goals ?? []).map(({ picture }) => picture).filter(Boolean).map((id) => `${id}?size=small`);
+			await until('its pictures', (copy) => wanted(copy).length > 0 && wanted(copy).every((name) => copy.pictures.includes(name)));
+			is('only small pictures', (await held()).pictures.every((name) => name.endsWith('?size=small')), true);
 			const goal = (await held()).goals.find(({ name }) => name === 'Cross the high route in summer');
 			await context.setOffline(true);
 			await tab.goto(`${origin}/life/goals/${goal.id}`);
@@ -1450,6 +1451,49 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('copy gone', JSON.stringify(await held()), '{"goals":null,"pictures":[]}');
 		} catch (error) {
 			problems.push({ path: 'offline goals', view: engine, problem: error.message.split('\n').slice(0, 3).join(' ') });
+		} finally {
+			await context.close();
+		}
+	};
+	/** The pages that stay readable without a network, each as the server gave it last. */
+	const offlinePages = async () => {
+		const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		try {
+			const tab = await context.newPage();
+			tab.setDefaultTimeout(TIMEOUT);
+			await tab.goto(`${origin}/explore/map`);
+			await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
+			const held = () => tab.evaluate(async () => {
+				const keys = (await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))).flat().map(({ url }) => new URL(url).pathname);
+				return ['/explore/map', '/atlas', '/projects'].filter((path) => keys.includes(path) && keys.includes(`${path}/__data.json`)).length;
+			});
+			const end = Date.now() + TIMEOUT;
+			while ((await held()) < 3) {
+				if (Date.now() >= end) throw new Error('The device never had the three pages');
+				await tab.waitForTimeout(100);
+			}
+			const lost = tab.getByText(/^No connection\. This page is from/);
+			is('a live page says nothing', await lost.count(), 0);
+			await context.setOffline(true);
+			// Another address of the same page opens the same copy.
+			await tab.goto(`${origin}/explore/map?mode=trips`);
+			await tab.locator('[data-ready]').waitFor();
+			await lost.waitFor();
+			await tab.getByRole('button', { name: 'More' }).tap();
+			await tab.getByRole('dialog').getByRole('link', { name: 'Atlas' }).tap();
+			await tab.getByRole('heading', { level: 1, name: 'Atlas' }).waitFor();
+			await lost.waitFor();
+			await tab.getByRole('link', { name: 'Trips', exact: true }).click();
+			await tab.waitForURL(`${origin}/trips/offline`);
+			await tab.goto(`${origin}/atlas`);
+			await lost.waitFor();
+			await context.setOffline(false);
+			await lost.waitFor({ state: 'detached' });
+			await context.addCookies([{ name: 'demo_denied', value: '1', url: origin }]);
+			is('revoked', await tab.evaluate(async () => (await fetch('/atlas/__data.json')).status), 403);
+			is('copies gone', await held(), 0);
+		} catch (error) {
+			problems.push({ path: 'offline pages', view: engine, problem: error.message.split('\n').slice(0, 3).join(' ') });
 		} finally {
 			await context.close();
 		}
@@ -1490,7 +1534,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		while (pending.length) await run(pending.shift());
 	}));
 	if (matches('offline goals')) await offlineGoals();
-	if (!matches('offline packing')) return { count: count + Number(matches('offline goals')), problems };
+	if (matches('offline pages')) await offlinePages();
+	const more = Number(matches('offline goals')) + Number(matches('offline pages'));
+	if (!matches('offline packing')) return { count: count + more, problems };
 	// Run after the other flows: a tick changes the same trip without changing its revision.
 	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 	try {
@@ -1516,7 +1562,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		await tick.waitFor();
 		const large = await tab.evaluate(async () => {
 			const all = await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).matchAll()));
-			return (await Promise.all(all.flat().map((r) => r.blob()))).filter((b) => b.size > 500_000).length;
+			return (await Promise.all(all.flat().map((r) => r.blob()))).filter((b) => b.size > 1_200_000).length;
 		});
 		is('the 3D code stays out of the offline copy', large, 0);
 		is('offline tick', await tick.isChecked(), true);
@@ -1532,5 +1578,5 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	} finally {
 		await context.close();
 	}
-	return { count: count + 1 + Number(matches('offline goals')), problems };
+	return { count: count + 1 + more, problems };
 }

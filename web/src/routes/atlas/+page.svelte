@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { statesOf, type Live } from '#lib/atlas/live.js';
 	import { AtlasIndex } from '#lib/atlas/model.js';
+	import { connection } from '#lib/memory/browser.svelte.js';
 	import { count, href, machineColumns, offSentence, readPlace, up, view } from '#lib/atlas/view.js';
 	import AtlasList from './AtlasList.svelte';
 	import Ground from './Ground.svelte';
@@ -125,7 +126,7 @@
 
 	{#if data.state === 'ok'}
 	<div class="board">
-		<Panel {index} {place} {shown} {live} {states} {lost} />
+		<Panel {index} {place} {shown} {live} {states} lost={lost || connection.lostAt !== null} />
 		<Ground {index} {place} {shown} {states} />
 	</div>
 

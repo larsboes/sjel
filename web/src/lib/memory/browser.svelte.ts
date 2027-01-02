@@ -1,4 +1,5 @@
 /** The memory of this tab. Nothing here is written to the disk, and a reload empties it. */
+import { COPIED, copiedAt } from './copies.js';
 import { PageMemory } from './pages.js';
 
 const clears = new Set<() => void>();
@@ -14,7 +15,7 @@ export const connection = $state<{ lostAt: number | null }>({ lostAt: null });
 const LEAVE_MS = 15_000;
 let pages: PageMemory | undefined;
 export function start(): void {
-	pages = new PageMemory(window.fetch.bind(window), () => clears.forEach((clear) => clear()));
+	pages = new PageMemory(window.fetch.bind(window), () => clears.forEach((clear) => clear()), Date.now, copiedAt(document.querySelector<HTMLMetaElement>(`meta[name="${COPIED}"]`)?.content));
 	const { fetch } = pages;
 	// Safari cancels the requests of a page as soon as the owner leaves it. SvelteKit takes that for a failure and
 	// opens the same page again, which stops the way to the new one. So such a request stays without an answer.

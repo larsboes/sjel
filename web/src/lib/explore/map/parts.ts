@@ -7,7 +7,7 @@ import { EtagMismatch, FetchSource, type RangeResponse, type Source } from 'pmti
 /** The name must not start with `sjel-`: the service worker deletes those with each release. */
 export const PARTS = 'map-parts';
 /** The bytes that stay after a cleanup. The oldest parts go first. */
-const MOST_BYTES = 80 * 1024 * 1024;
+const MOST_BYTES = 120 * 1024 * 1024;
 
 const PART = /^(.*)&part=(\d+)-(\d+)$/;
 type Store = Pick<Cache, 'match' | 'put' | 'keys' | 'delete'>;
@@ -32,6 +32,8 @@ export class StoredSource implements Source {
 	#network: Pick<FetchSource, 'getBytes'>;
 	/** The tag of this version. A part with another one is not stored under this address. */
 	#tag: string;
+	/** Bytes that were read, from the store or the server. */
+	read = 0;
 	/** The server has a newer file than the page knows. */
 	#replaced = false;
 
@@ -46,10 +48,14 @@ export class StoredSource implements Source {
 	async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse> {
 		const part = `${this.#url}&part=${offset}-${length}`;
 		const stored = this.#replaced ? undefined : await this.#store?.match(part).catch(() => undefined);
-		if (stored) return { data: await stored.arrayBuffer(), etag: this.#tag };
+		if (stored) {
+			this.read += length;
+			return { data: await stored.arrayBuffer(), etag: this.#tag };
+		}
 		signal?.throwIfAborted();
 		try {
 			const answer = await this.#network.getBytes(offset, length, signal, etag);
+			this.read += length;
 			// The map does not wait for the disk, and a full one must not take the tile away.
 			if (answer.etag === this.#tag) void this.#store?.put(part, new Response(answer.data.slice(0))).catch(() => {});
 			return answer;

@@ -15,7 +15,8 @@
 	import { graphHref, isPrivate, keepView, lastView, MODES, readLens, readView, writeView, type Camera, type Mode } from '#lib/explore/map/view.js';
 	import { neighbours } from '#lib/explore/journey.js';
 	import type { ExploreNode } from '#lib/explore/types.js';
-	import { ZONE } from '#lib/overview-time.js';
+	import { connection } from '#lib/memory/browser.svelte.js';
+	import { formatClock, ZONE } from '#lib/overview-time.js';
 	import { localTime } from '#lib/trips/time.js';
 
 	let { data } = $props();
@@ -64,6 +65,13 @@
 		return out;
 	});
 	const marks = $derived(mode === 'trips' ? tripAnchors : allMarks);
+	/** The places of the coming trips, then home and the other places, then the past trips from the last one on. Never a person. */
+	const kept = () => {
+		const at = ({ layer, records }: (typeof contents)[number]) => records.toSorted((a, b) => (b.start ?? '').localeCompare(a.start ?? '')).flatMap((trip) => layer.marks?.(trip, world) ?? []);
+		const [plans, trips] = ['plans', 'trips'].map((id) => contents.filter(({ layer }) => layer.id === id).flatMap(at));
+		const own = contents.filter(({ layer }) => layer.source !== 'people' && !layer.route).flatMap(({ marks: all }) => all);
+		return [...plans!, ...own, ...trips!].map(({ point }) => point);
+	};
 	/** How a place looks in the details, also when its layer is off. */
 	const faces = $derived.by(() => {
 		const all = new Map(drawn(layers.map((layer) => contentOf(layer, world))).map((mark) => [mark.point.id, mark]));
@@ -534,7 +542,7 @@
 		<OneMap
 			bind:this={map} files={data.maps} {marks} {faces} {routes} {focus} {dark} {inset}
 			colour={record?.kind === 'film' ? pair('films') : pair('trips')}
-			camera={opening} start={focus?.points.size ? [...focus.points.values()] : core(marks.map((mark) => mark.point))}
+			camera={opening} keep={kept} start={focus?.points.size ? [...focus.points.values()] : core(marks.map((mark) => mark.point))}
 			onopen={open} onpoint={(value) => (pointed = value)} onmoving={(value) => (moving = value)}
 			onmove={(value) => ((camera = value), remember())} onready={(value) => (ground = value)} onfail={() => (failed = true)}
 		/>
@@ -617,6 +625,8 @@
 				{/if}
 			</div>
 		{/if}
+		<!-- The line above every page is under the map. A screen reader has it. -->
+		{#if connection.lostAt}<p class={['lost', 'small', { under: !panel && mode === 'all' }]} aria-hidden="true">No connection · from {formatClock(connection.lostAt)}</p>{/if}
 	</div>
 
 	{#if panel && mounted}
@@ -1078,6 +1088,21 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	.lost {
+		position: absolute;
+		top: calc(100% + 3.1rem);
+		margin: 0;
+		padding: 0.375rem 0.875rem;
+		border-radius: 2rem;
+		background: var(--warn-soft);
+		color: var(--warn);
+		font-weight: 550;
+		white-space: nowrap;
+	}
+	/* The quick chips come first. */
+	.lost.under {
+		top: calc(100% + 5.6rem);
 	}
 	.copy {
 		margin-left: -0.75rem;
