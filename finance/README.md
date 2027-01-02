@@ -691,7 +691,7 @@ isin = "XX0000000009"
 class = "equity"                # a name from [targets] in policy.toml
 ter_pct = 0.20                  # optional, running cost in percent a year
 sector = "mixed"                # optional, such as "shipping". Use "mixed" for a broad fund
-region = "world"                # optional, the region whose economy carries it
+region = "world"                # optional, where the main business is
 currency = "mixed"              # optional, a code such as USD, or mixed
 
 [[derivatives]]                 # optional, for risk: long knock-out certificates
