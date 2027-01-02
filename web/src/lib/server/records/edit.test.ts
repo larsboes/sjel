@@ -4,7 +4,7 @@ import { bundle } from '../../../../test/fixtures.js';
 import { blankItem } from '../../trips/model.js';
 import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
-import { changePacking, changeTrip, createTrip, readTrip, tripsWithPlace } from '../trips/service.js';
+import { changePacking, changeTrip, createTrip, deleteTrip, readTrip, tripsWithPlace, undeleteTrip } from '../trips/service.js';
 import { trips } from '../trips/migrations.js';
 import { changeRecords, createRecord, deleteRecord, saveHours, undoChange, type Edit } from './edit.js';
 import { isNoteKind, KINDS, type RecordKind } from './fields.js';
@@ -159,6 +159,10 @@ test('Saved places are available to a trip without changing its days or replacin
 	expect(readTrip(db, first)).toMatchObject({ revision: 1, loose: [ID] });
 	expect(readShared(db, 'places', ID)!.fields).toEqual(values);
 	expect(refused(409, () => remove('places', ID))).toContain('saved for a trip');
+	// A deleted trip holds nothing.
+	deleteTrip(db, first);
+	undoChange(db, ME, remove('places', ID).batch);
+	undeleteTrip(db, first);
 	expect(add('places', 'Pier', { ...values, save_for_trip: first }).batch).toBe('');
 	const pick = { coordinates: '51.51, -0.12', osm_url: 'https://www.openstreetmap.org/way/9' };
 	const { batch } = change('places', ID, { values: { ...pick, save_for_trip: second } });
@@ -237,6 +241,12 @@ test('the list searches names, fields and notes, and the form shows a list line 
 	expect(formOf('people', readShared(db, 'people', ID)!.fields, ['interests'])).toMatchObject([{ name: 'interests', value: 'Maps\nBoats' }]);
 });
 
+test('the events start with the next one, and one that still runs is not over', () => {
+	for (const [n, name, day, end_day] of [[1, 'Past', '2027-01-01', ''], [2, 'Long past', '2026-05-01', ''], [3, 'Later', '2027-03-01', ''], [4, 'Runs', '2027-01-08', '2027-01-12'], [5, 'Without a day', '', ''], [6, 'Today', '2027-01-10', '']] as const)
+		add('events', name, { day, end_day }, `${String(n).repeat(8)}-1111-4111-8111-111111111111`);
+	expect(recordList(recordRows(db, 'events'), '', '', 'next', '2027-01-10').rows.map((r) => r.name)).toEqual(['Runs', 'Today', 'Later', 'Past', 'Long past', 'Without a day']);
+});
+
 test('events and outfits check their times, days and pieces', () => {
 	createRecord(db, 'events', ME, { id: ID, name: 'Concert', values: { verdict: 'go', day: '2027-02-28', time: '20:00', url: 'https://events.example/a' }, text: '' });
 	const revision = () => readShared(db, 'events', ID)!.revision;
@@ -275,6 +285,28 @@ test('an idea becomes a task with the same ID, and a reminder needs a date with 
 	refused(422, () => set({ remind_at: '2027-01-05T09:00T10:00' }));
 	set({ status: 'open', remind_at: '2027-01-05T09:00' });
 	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'open', minutes: 45, remind_at: '2027-01-05T09:00' });
+});
+
+test('a reminder moves with the day of its task, unless the change names it', () => {
+	const set = (values: Record<string, unknown>) => change('tasks', ID, { values });
+	const reminder = () => readShared(db, 'tasks', ID)!.fields.remind_at;
+	setSystemTime(new Date('2027-01-02T12:00:00Z'));
+	add('tasks', 'Water the plants', { due: '2026-12-28', repeat: 'weekly', remind_at: '2026-12-27T18:00' });
+	set({ due: '2027-01-03' });
+	expect(reminder()).toBe('2027-01-02T18:00');
+	const { next } = set({ status: 'done' });
+	expect(readShared(db, 'tasks', next![0]!.id)!.fields).toMatchObject({ due: '2027-01-10', remind_at: '2027-01-09T18:00' });
+	set({ status: 'open' });
+	// Not the day, or not a new one.
+	set({ summary: 'Balcony first', due: '2027-01-03' });
+	expect(reminder()).toBe('2027-01-02T18:00');
+	// The apps send both.
+	set({ due: '2027-02-01', remind_at: '2027-02-01T09:00' });
+	expect(reminder()).toBe('2027-02-01T09:00');
+	// Without a day there is no distance to keep.
+	set({ due: '' });
+	set({ due: '2027-03-01' });
+	expect(reminder()).toBe('2027-02-01T09:00');
 });
 
 test('a closed task knows its day, and an open one has none', () => {

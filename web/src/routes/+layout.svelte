@@ -9,6 +9,7 @@
 	import Search from '#lib/search/Search.svelte';
 	import { localTime } from '#lib/trips/time.js';
 	import { skyAt } from '#lib/ui/sky.js';
+	import { Typed } from '#lib/ui/typed.js';
 	import ThemeButton from '#lib/ui/ThemeButton.svelte';
 	import MoreSheet from './MoreSheet.svelte';
 
@@ -34,7 +35,7 @@
 		if (from && !willUnload && from.url.pathname !== to?.url.pathname) leave(from.url);
 	});
 	afterNavigate(({ to }) => {
-		typed = false;
+		typed.clear();
 		if (to) void arrived(new URL(to.url), refreshAll).catch(() => noteAnswer(false));
 	});
 
@@ -61,8 +62,7 @@
 		if (document.hidden) hiddenAt = Date.now();
 		else await resume();
 	}
-	/** Something was typed or chosen on this page and may not be saved. */
-	let typed = false;
+	const typed = new Typed();
 	/** Runs the version and reachability checks in parallel when returning to the page. */
 	async function resume(): Promise<void> {
 		const checkOld = old();
@@ -70,7 +70,7 @@
 			updated.check().catch(() => false),
 			checkOld ? fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false) : Promise.resolve(false)
 		]);
-		if (isNew && !typed && !document.querySelector('dialog[open]')) {
+		if (isNew && !typed.any && !document.querySelector('dialog[open]')) {
 			location.reload();
 			return;
 		}
@@ -81,7 +81,7 @@
 	/** Loads the new version after a release, when the owner comes back. Never over input: then the next page does it. */
 	async function renew(): Promise<boolean> {
 		const isNew = await updated.check().catch(() => false);
-		if (!isNew || typed || document.querySelector('dialog[open]')) return false;
+		if (!isNew || typed.any || document.querySelector('dialog[open]')) return false;
 		location.reload();
 		return true;
 	}
@@ -109,17 +109,22 @@
 		let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 		const connect = () => {
 			if (document.hidden || source) return;
+			let opened = false;
 			source = new EventSource('/api/events');
-			source.onmessage = () => {
+			const changed = () => {
 				clearTimeout(refreshTimer);
 				// The owner can start to type while this waits. New data would put the old text back.
 				refreshTimer = setTimeout(() => {
-					if (!typed && !document.querySelector('dialog[open]')) void refreshAll();
+					if (!typed.any && !document.querySelector('dialog[open]')) void refreshAll();
 				}, 250);
 			};
+			source.onmessage = changed;
 			// The browser tries again by itself, so this is the first sign of a connection.
 			source.onopen = () => {
-				if (connection.lostAt && !typed) void reload();
+				if (connection.lostAt && !typed.any) void reload();
+				// The server keeps no list of what it sent while the connection was gone.
+				else if (opened) changed();
+				opened = true;
 			};
 			source.onerror = () => {
 				// Let the browser stop retrying after lost access; visibility/focus checks recover on return.
@@ -144,7 +149,7 @@
 	});
 </script>
 
-<svelte:document onvisibilitychange={visibilityChanged} oninputcapture={() => (typed = true)} onchangecapture={() => (typed = true)} />
+<svelte:document onvisibilitychange={visibilityChanged} oninputcapture={({ target }) => typed.note(target)} onchangecapture={({ target }) => typed.note(target)} />
 <svelte:window onpageshow={shownAgain} onfocus={renew} />
 
 {#if !data.screen}<div class="sky" data-time={sky} aria-hidden="true"></div>{/if}

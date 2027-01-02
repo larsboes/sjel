@@ -50,7 +50,11 @@ test('an entry of several lines comes back as it was, and stays inside the log',
 
 test('an entry waits, can be sent twice, and can be taken back', () => {
 	giveEntry(db, entry, NOW);
-	giveEntry(db, entry, NOW);
+	giveEntry(db, { ...entry, time: '09:06' }, NOW);
+	expect(waitingEntries(db)).toEqual([entry]);
+	// The answer got lost, and the owner wrote on. The new words must not disappear behind an OK.
+	expect(status(() => giveEntry(db, { ...entry, text: `${entry.text}\nAnd a fox` }, NOW))).toBe(409);
+	expect(status(() => giveEntry(db, { ...entry, day: '2031-03-01' }, NOW))).toBe(409);
 	expect(waitingEntries(db)).toEqual([entry]);
 	for (const wrong of [{ day: '2031-03-05' }, { day: '2031-02-30' }, { time: '25:00' }, { text: '  ' }, { text: 'x'.repeat(20_001) }, { id: 'x' }])
 		expect(status(() => giveEntry(db, { ...entry, ...wrong }, NOW))).toBe(422);

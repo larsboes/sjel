@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { TRIP_STATES, type TripChanges } from '../model.js';
 	import { editMoney, parseMoney } from '../money.js';
+	import { formatRange } from '../time.js';
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Arrange from './Arrange.svelte';
@@ -37,6 +38,13 @@
 	const plan = $derived(planner.view.plan);
 	/** Typed dates stay when another field of this sheet is saved, and over a reload. */
 	let typed = $state<{ start?: string; end?: string }>({});
+	/** The dates when the typing began. A reload can bring newer ones, and the owner must see what goes. */
+	let seen = $state.raw<{ start: string | null; end: string | null }>();
+	function type(key: 'start' | 'end', value: string) {
+		seen ??= { start: plan.start, end: plan.end };
+		typed[key] = value;
+	}
+	const newer = $derived(!!seen && (seen.start !== plan.start || seen.end !== plan.end));
 	const start = $derived(typed.start ?? plan.start ?? '');
 	const end = $derived(typed.end ?? plan.end ?? '');
 	let moves = $state(true);
@@ -53,7 +61,7 @@
 	async function saveDates(event: SubmitEvent) {
 		event.preventDefault();
 		error = (await planner.change('Dates changed', [{ type: 'set_dates', start: start || null, end: end || null, move_days: moves }], { quiet: true })) ?? '';
-		if (!error) typed = {};
+		if (!error) [typed, seen] = [{}, undefined];
 	}
 	const changed = $derived(start !== (plan.start ?? '') || end !== (plan.end ?? ''));
 	const shifts = $derived(!!plan.start && !!start && start !== plan.start && plan.days.some((d) => d.items.length || d.title || d.notes));
@@ -64,11 +72,12 @@
 	<PictureField picture={plan.picture} save={(picture) => save({ picture })} />
 	<form onsubmit={saveDates}>
 		<div class="two">
-			<div class="field"><label for="{uid}-start">First day</label><input id="{uid}-start" class="input" type="date" bind:value={() => start, (value) => (typed.start = value)} /></div>
-			<div class="field"><label for="{uid}-end">Last day</label><input id="{uid}-end" class="input" type="date" min={start || undefined} bind:value={() => end, (value) => (typed.end = value)} /></div>
+			<div class="field"><label for="{uid}-start">First day</label><input id="{uid}-start" class="input" type="date" bind:value={() => start, (value) => type('start', value)} /></div>
+			<div class="field"><label for="{uid}-end">Last day</label><input id="{uid}-end" class="input" type="date" min={start || undefined} bind:value={() => end, (value) => type('end', value)} /></div>
 		</div>
 		{#if shifts}<label class="check"><input type="checkbox" bind:checked={moves} />Move the whole plan with the first day</label>{/if}
-		{#if changed}<button class="button primary">Change the dates</button>{/if}
+		{#if changed && newer}<p class="small" role="status">Changed in the meantime: {formatRange(plan.start, plan.end)}.</p>{/if}
+		{#if changed}<button class="button primary">{newer ? 'Use my dates' : 'Change the dates'}</button>{/if}
 		{#if error}<p class="problem small" role="alert">{error}</p>{/if}
 	</form>
 	<div class="field">

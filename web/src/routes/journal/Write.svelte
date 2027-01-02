@@ -11,7 +11,7 @@
 	let busy = $state(false);
 	let message = $state('');
 	let today = $state('');
-	/** The same one until it is saved, so that a second try never makes a second entry. */
+	/** The same one until it is saved, so that a second try of the same words never makes a second entry. */
 	let id = crypto.randomUUID();
 	$effect(() => {
 		today = day = dayOf(new Date());
@@ -24,8 +24,14 @@
 		const now = new Date();
 		const time = day === dayOf(now) ? `${two(now.getHours())}:${two(now.getMinutes())}` : '';
 		const answer = await send<{ id: string }>('POST', '/api/journal', { id, day, time, text: words });
-		if ('problem' in answer) message = answer.problem;
-		else {
+		if ('problem' in answer) {
+			message = answer.problem;
+			if (answer.stale) {
+				// The list then shows the first version, where the owner can take it back.
+				id = crypto.randomUUID();
+				await refreshAll();
+			}
+		} else {
 			id = crypto.randomUUID();
 			words = message = '';
 			day = dayOf(now);

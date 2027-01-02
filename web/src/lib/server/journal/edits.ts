@@ -13,7 +13,7 @@ const settled = object({ entries: list(filled), texts: list(settledText) });
 export const journalTexts = new TextQueue('journal_text');
 export const waitingEntries = (db: Database) => db.query<Entry, []>('select id, day, time, text from journal_entries order by day, time, rowid').all();
 
-/** The same ID again changes nothing, so a lost answer can be sent once more. */
+/** The same entry again changes nothing, so a lost answer can be sent once more. Other words under the same ID are refused, never dropped. */
 export function giveEntry(db: Database, body: unknown, now = Date.now()): { id: string } {
 	const entry = readAs(given, body);
 	if (!/^[0-9a-f-]{36}$/.test(entry.id)) throw new RequestError(422, 'The entry needs an ID.');
@@ -22,7 +22,10 @@ export function giveEntry(db: Database, body: unknown, now = Date.now()): { id: 
 	if (entry.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time)) throw new RequestError(422, 'The time is not valid.');
 	const words = entry.text.trim();
 	if (!words || words.includes('\0') || words.length > MAX_ENTRY) throw new RequestError(422, `Enter between 1 and ${MAX_ENTRY} characters.`);
-	db.query('insert or ignore into journal_entries values (?, ?, ?, ?)').run(entry.id, entry.day, entry.time, words);
+	const { changes } = db.query('insert or ignore into journal_entries values (?, ?, ?, ?)').run(entry.id, entry.day, entry.time, words);
+	// The time is that of the second try, so it can differ.
+	if (!changes && !db.query('select 1 from journal_entries where id = ? and day = ? and text = ?').get(entry.id, entry.day, words))
+		throw new RequestError(409, 'The first version of this entry is saved already. Save again to keep this one too.');
 	return { id: entry.id };
 }
 

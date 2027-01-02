@@ -272,6 +272,12 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 		links = links.filter((l) => l.in !== name || (Array.isArray(next) && next.includes(l.text)));
 		if (field.type === 'shelf' && next) links.push(shelfLink(db, name, next as string));
 	}
+	// The reminder keeps its distance to the day, as in the apps. Else it stays in the past, and a repeating task copies that.
+	if (kind === 'tasks' && 'due' in values && !('remind_at' in values)) {
+		const { due } = JSON.parse(row.fields) as Fields;
+		const [day = '', at] = typeof fields.remind_at === 'string' ? fields.remind_at.split('T') : [];
+		if (isDate(due) && isDate(fields.due) && isDate(day) && at) fields.remind_at = `${addDays(day, daysBetween(due, fields.due))}T${at}`;
+	}
 	// The kept day belongs to the day that the server set. A new one from the owner starts the series again.
 	if (kind === 'tasks' && differs && ('due' in values || 'repeat' in values)) delete fields[KEPT_DAY];
 	if (kind === 'tasks' && differs && 'status' in values && !('closed_on' in values)) {
@@ -537,7 +543,8 @@ export function deleteRecord(db: Database, kind: RecordKind, login: string, id: 
 			// A direct deletion should not silently remove a candidate from another view.
 			if (kind === 'places' && db.query(
 				`select 1 from json_each(?) where value ->> 'in' = 'trips'
-				 and value ->> 'id' in (select id from trips union select trip_id from trip_plans)`
+				 and value ->> 'id' in (select id from trips union select trip_id from trip_plans)
+				 and value ->> 'id' not in (select trip_id from trip_deleted)`
 			).get(row.links)) refuse(409, 'This place is saved for a trip, so it stays.');
 			const use = usedBy(db, kind, row);
 			if (use) refuse(409, `${use}, so it stays.`);

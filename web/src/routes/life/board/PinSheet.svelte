@@ -18,11 +18,19 @@
 	};
 	let { pin, goals, areas, busy, problem, save, move, remove, makeGoal, onclose }: Props = $props();
 	/** What was typed stays over a reload. The other fields follow the pin. */
-	const typed = $state<{ why?: string; line?: string; area?: string }>({});
+	type Words = Pick<Pin, 'why' | 'line' | 'area'>;
+	const typed = $state<Partial<Words>>({});
+	/** The pin when the typing began. A reload can bring newer words, and the owner must see what goes. */
+	let seen = $state.raw<Words>();
+	function type(key: keyof Words, value: string) {
+		seen ??= { why: pin.why, line: pin.line, area: pin.area };
+		typed[key] = value;
+	}
 	const why = $derived(typed.why ?? pin.why);
 	const line = $derived(typed.line ?? pin.line);
 	const area = $derived(typed.area ?? pin.area);
 	const changed = $derived(why.trim() !== pin.why || line.trim() !== pin.line || area.trim().toLowerCase() !== pin.area);
+	const newer = $derived((['line', 'why', 'area'] as const).filter((key) => seen && seen[key] !== pin[key]).map((key) => pin[key] || 'empty'));
 	/** Without a drag, such as with VoiceOver. */
 	const STEP = 40;
 	const WAYS = [['left', 'Left', -STEP, 0], ['up', 'Up', 0, -STEP], ['down', 'Down', 0, STEP], ['right', 'Right', STEP, 0]] as const;
@@ -32,12 +40,13 @@
 	<form onsubmit={(event) => { event.preventDefault(); save({ why, line, area }); }}>
 		{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} loading="lazy" decoding="async" />{/if}
 		{#if pin.url}<p><a href={pin.url} target="_blank" rel="noreferrer">Open {URL.parse(pin.url)?.hostname}</a></p>{/if}
-		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={() => line, (value) => (typed.line = value)}></textarea></div>{/if}
-		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={() => why, (value) => (typed.why = value)} /></div>
-		<AreaField bind:value={() => area, (value) => (typed.area = value)} {areas} />
+		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={() => line, (value) => type('line', value)}></textarea></div>{/if}
+		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={() => why, (value) => type('why', value)} /></div>
+		<AreaField bind:value={() => area, (value) => type('area', value)} {areas} />
+		{#if newer.length}<p class="small" role="status">Changed in the meantime: “{newer.join('”, “')}”.</p>{/if}
 		{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
 		<div class="actions">
-			{#if changed}<button class="button primary" disabled={busy}>Save</button>{:else}<button type="button" class="button primary" onclick={makeGoal}>Make a goal</button>{/if}
+			{#if changed}<button class="button primary" disabled={busy}>{newer.length ? 'Replace it' : 'Save'}</button>{:else}<button type="button" class="button primary" onclick={makeGoal}>Make a goal</button>{/if}
 			<button type="button" class="button danger" disabled={busy} onclick={remove}>Remove</button>
 		</div>
 		{#if !changed}<a data-sveltekit-reload href="/explore?at=pin:{encodeURIComponent(pin.id)}">Connections</a>{/if}

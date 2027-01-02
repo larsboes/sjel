@@ -16,9 +16,13 @@
 	let rows = $state(untrack(() => rowsOf(day)));
 	let changed = $state(false);
 	let problem = $state('');
-	// A stroke on the bar or an undo brings other times.
+	let last = untrack(() => JSON.stringify(rows));
+	// A stroke on the bar or an undo brings other times. A reload brings the same ones, and typed times stay then.
 	$effect(() => {
 		const next = rowsOf(day);
+		const now = JSON.stringify(next);
+		if (now === last) return;
+		last = now;
 		untrack(() => {
 			rows = next;
 			changed = false;

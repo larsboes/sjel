@@ -35,7 +35,11 @@
 		const answer = stored
 			? await send<{ batch: string }>('PATCH', `/api/records/projects/${stored.id}`, { revision: stored.revision, values: { next } })
 			: await send<{ batch?: string }>('POST', '/api/projects/next', { note: data.step.note, was: data.step.was, next });
-		if ('problem' in answer) return answer.problem;
+		if ('problem' in answer) {
+			if (!answer.stale) return answer.problem;
+			await refreshAll();
+			return 'This changed in the meantime, so nothing was saved yet.';
+		}
 		if (stored) [notice.message, notice.batch] = answer.done.batch ? ['Saved.', answer.done.batch] : ['Nothing was different.', ''];
 		await refreshAll();
 		return '';
