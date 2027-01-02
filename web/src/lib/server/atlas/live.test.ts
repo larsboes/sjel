@@ -31,6 +31,7 @@ test('each source says how a thing is', () => {
 	expect(ask('node:pc').state).toBe('off');
 	expect(ask('node:rack').state).toBe('failed');
 	expect(ask('job:night')).toMatchObject({ state: 'failed', text: 'The last run failed with 3' });
+	expect(ask('daemon:night').state).toBe('failed');
 	expect(ask('agent:claude')).toMatchObject({ state: 'running', text: 'Bake · bakery' });
 	expect(ask('agent:pi')).toMatchObject({ state: 'ok', text: '1 session waits for you' });
 	expect(ask('agent:codex').state).toBe('off');
@@ -39,7 +40,7 @@ test('each source says how a thing is', () => {
 });
 test('a silent source is never fine', () => {
 	const silent: Measured = { node: report({ at: NOW - 60 * MINUTE }), activity: { ...fine.activity!, at: NOW - 60 * MINUTE }, freshness: () => null };
-	for (const probe of ['here', 'unit:sjel-shop', 'node:pc', 'job:night', 'agent:claude', 'repo:bakery', 'from:activity', 'snapshot:none']) {
+	for (const probe of ['here', 'unit:sjel-shop', 'node:pc', 'job:night', 'daemon:night', 'agent:claude', 'repo:bakery', 'from:activity', 'snapshot:none']) {
 		expect(ask(probe, silent).state).toBe('unknown');
 		expect(ask(probe, { node: null, activity: null, freshness: () => null }).state).toBe('unknown');
 	}

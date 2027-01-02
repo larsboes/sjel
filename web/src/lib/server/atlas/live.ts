@@ -62,12 +62,14 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 			if (one.state === 'ok') return { state: 'ok', text: 'Up to date', at: one.at };
 			return one.state === 'missing' ? unknown('The Mac has not sent it yet.') : { state: one.state === 'old' ? 'old' : 'failed', text: one.state === 'old' ? 'Waits for the Mac' : 'This app cannot read it', at: one.at };
 		}
+		case 'daemon':
 		case 'job': {
 			const one = seen?.jobs.find((job) => job.name === name);
 			if (!seen) return asleep;
 			const at = activity!.at;
 			if (!one) return unknown('The Mac does not report this schedule.', at);
 			if (one.state === 'failed') return { state: 'failed', text: `The last run failed${one.exit === null ? '' : ` with ${one.exit}`}`, at };
+			if (kind === 'daemon') return one.state === 'running' ? { state: 'ok', text: 'Runs', at } : { state: 'failed', text: 'Does not run', at };
 			if (one.state === 'missing') return { state: 'failed', text: 'The schedule is not installed', at };
 			return one.state === 'running' ? { state: 'running', text: 'Runs now', at } : { state: 'ok', text: 'The last run was fine', at };
 		}
@@ -82,7 +84,8 @@ function measure(probe: string, { node, activity, freshness }: Measured, now: nu
 		case 'repo': {
 			const one = seen?.repos.find(({ path }) => path === name);
 			if (!seen) return asleep;
-			if (!one) return unknown('The Mac does not report this repository.', activity!.at);
+			// The Mac leaves out a repository without a commit for a month.
+			if (!one) return { state: 'off', text: 'No work in the last month', at: activity!.at };
 			const checks = checksOf(one);
 			if (checks === 'failed') return { state: 'failed', text: 'The checks on GitHub failed', at: one.checks!.at };
 			const busy = one.agents.filter((agent) => isWorking(agent, now)).length;

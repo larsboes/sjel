@@ -24,6 +24,7 @@ export const PROBES = {
 	node: 'a machine of the homelab',
 	snapshot: 'a file from the Mac',
 	job: 'a schedule on the Mac',
+	daemon: 'a job on the Mac that always runs',
 	agent: 'a coding agent',
 	repo: 'a repository',
 	backup: 'a backup'

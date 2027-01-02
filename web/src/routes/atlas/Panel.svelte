@@ -87,9 +87,9 @@
 
 {#snippet inside(e: Entity)}
 	{const own = $derived(index.inside(e.id))}
-	{const bad = $derived([...attention, ...working].filter(({ entity }) => own.has(entity.id)))}
+	{const bad = $derived([...attention, ...working].filter(({ entity }) => entity.id !== e.id && own.has(entity.id)))}
 	{#each bad as item (item.entity.id)}{@render one(item)}{:else}
-		<p class="fact state-{states.get(e.id)}"><Shape form={states.get(e.id)!} /> <strong>{STATES[states.get(e.id)!]}</strong></p>
+		{#if !live?.facts[e.id]}<p class="fact state-{states.get(e.id)}"><Shape form={states.get(e.id)!} /> <strong>{STATES[states.get(e.id)!]}</strong></p>{/if}
 	{/each}
 {/snippet}
 
@@ -155,9 +155,8 @@
 				{/each}
 				<p class="actions"><a class="button" href={href({ at: at.id })}>Show it on its own</a></p>
 			{:else}
-				{#each live?.facts[at.id] ?? [] as own, i (i)}{@render fact(own)}{:else}
-					{#if states.has(at.id)}{@render inside(at)}{/if}
-				{/each}
+				{#each live?.facts[at.id] ?? [] as own, i (i)}{@render fact(own)}{/each}
+				{#if states.has(at.id)}{@render inside(at)}{/if}
 				<p>{at.summary}</p>
 				{#if at.detail}<p>{at.detail}</p>{/if}
 				{#if countsText(index, at)}<p class="fine">{countsText(index, at)}</p>{/if}

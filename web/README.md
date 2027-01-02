@@ -862,6 +862,7 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 | `node:<name>` | A machine of the homelab |
 | `from:activity` | The Mac: whether it has sent its activity lately |
 | `job:<name>` | The last run of a schedule on the Mac |
+| `daemon:<name>` | A job on the Mac that always runs |
 | `agent:<name>` | Open sessions of a coding agent |
 | `repo:<path>` | Agents at work, checks on GitHub and open changes of a repository |
 | `snapshot:<name>` | The age of a file from the Mac |

@@ -42,8 +42,7 @@
 	{:else if shape && isForm(entity.kind)}
 		<Shape form={entity.kind} />
 	{/if}
-	<span class="name">{entity.name}</span>
-	{#if state && !mark}<span class={['now', 'state-' + state]}><Shape form={state} /><span class="visually-hidden">, {STATES[state]}</span></span>{/if}
+	<span class="name">{entity.name}{#if state && !mark}&nbsp;<span class={['now', 'state-' + state]}><Shape form={state} /><span class="visually-hidden">, {STATES[state]}</span></span>{/if}</span>
 	{#if mark === 'off'}<span class="off"><span class="visually-hidden">, </span>Off</span>{/if}
 	{#if mark === 'stops'}<span class="visually-hidden">, stops</span>{/if}
 	{#if mark === 'loses'}<span class="visually-hidden">, loses something</span>{/if}
@@ -67,12 +66,18 @@
 
 	/* Marks go to the next line before the name breaks inside a word. */
 	.name {
+		flex: 1 1 0;
 		min-width: min-content;
 		text-wrap: balance;
 	}
 
 	.thing :global(svg) {
 		color: var(--form);
+	}
+
+	.now :global(svg) {
+		display: inline;
+		margin-inline-start: 0.15rem;
 	}
 
 	.thing:hover {
