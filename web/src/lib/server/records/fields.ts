@@ -128,6 +128,8 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		project: { label: 'Project', type: 'text' },
 		priority: { label: 'Priority', type: 'choice', choices: ['now', 'soon', 'later'], unset: 'later' },
 		due: { label: 'Due', type: 'date' },
+		/** When the task is done, the server adds the next one. */
+		repeat: { label: 'Repeats', type: 'choice', choices: ['', 'daily', 'weekly', 'monthly', 'yearly'] },
 		remind_at: { label: 'Remind me', type: 'moment' },
 		minutes: { label: 'Minutes to plan', type: 'whole' },
 		/** The server sets it with the state, so the week review knows what got done. */

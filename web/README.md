@@ -1086,6 +1086,12 @@ It is the only task list. Small errands belong here too.
 - **Goal:** a step of a [goal](#goals-and-the-board) shows the name and the picture of the goal.
 - **Ideas:** a task with the state `idea` is written down and not decided. It stands under **Ideas** and never on Home or Today. **Make a task** keeps its ID.
 - **Reminder:** `remind_at` is a local date with a time. The iPhone alerts. `due` stays a day.
+- **Repeats:** `repeat` is `daily`, `weekly`, `monthly` or `yearly`. When the task is done, the server adds the next one in the same change, so one undo takes both back
+  ([edit.ts](src/lib/server/records/edit.ts)). It works for every app, also for one that does not know the field.
+  - The next day counts from the due day, else from the reminder, else from today. It is always after today, so missed days do not pile up ([repeat.ts](src/lib/tasks/repeat.ts)).
+  - A month without the 31st takes its last day, and the month after it has the 31st again.
+  - The next one keeps the project, the goal and the note with open steps, and moves the reminder along. It has no priority, so its day decides the list.
+  - A cancelled task ends the series. A finished one that opens again takes back a next one that nobody changed.
 
 - **Project:** the task names it, and shows on the page of the project note with that name. A project needs no note.
 - **Steps:** a line `- [ ] …` in the text is a box that the page can tick. A link can lead to a web address, a note (`obsidian://`) or a page of the app (`/tasks/…`).

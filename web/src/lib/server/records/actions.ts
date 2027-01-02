@@ -111,7 +111,7 @@ export const ACTIONS = {
 		run: edit((_, values) => split(values))
 	},
 	finish: {
-		label: 'Finish', summary: 'Marks a task as done.',
+		label: 'Finish', summary: 'Marks a task as done. A repeating task gets its next one.',
 		kinds: ['tasks'], params: {}, reversible: true,
 		...only({ status: ['idea', 'open', 'doing'] }, 'This task is finished already.', () => ({ status: 'done' }))
 	},

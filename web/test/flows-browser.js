@@ -512,6 +512,33 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			// The same flow in the other browser needs it under Later.
 			await write({ status: fields.status ?? '', priority: fields.priority ?? '', due: fields.due ?? '' });
 		},
+		async 'finish a repeating task, see the next one and take it back'(tab) {
+			// Its own name, because the other browser runs the same flow.
+			const name = `Water the ferns ${Math.random().toString(36).slice(2, 6)}`;
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'New task' }).click();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('Name').fill(name);
+			const day = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+			await form.getByLabel('Due').fill(day(2));
+			await form.getByLabel('Repeats').selectOption('weekly');
+			await form.getByRole('button', { name: /^(Add|Save)/ }).click();
+			const next = tab.getByRole('region', { name: 'Next' });
+			await next.getByRole('listitem').filter({ hasText: name }).getByText('Every week').waitFor();
+			const tasks = async () => (await (await tab.request.get(`${origin}/api/records/tasks`)).json()).records.filter((task) => task.name === name);
+			await tab.getByRole('checkbox', { name: `Finish ${name}` }).click();
+			await tab.getByText(new RegExp(`Done: “${name}”. Next: `)).waitFor();
+			await next.getByRole('link', { name }).waitFor({ state: 'hidden' });
+			is('the next one is a week later', (await tasks()).map(({ fields }) => `${fields.status ?? 'open'} ${fields.due}`).sort().join(), `done ${day(2)},open ${day(9)}`);
+			await tab.getByRole('button', { name: 'Undo' }).click();
+			await next.getByRole('link', { name }).waitFor();
+			is('one undo takes both back', (await tasks()).length, 1);
+			// The page of the task says the same.
+			await next.getByRole('link', { name }).click();
+			await tab.getByText('Every week', { exact: true }).waitFor();
+			await tab.getByRole('button', { name: 'Done', exact: true }).click();
+			await tab.getByText(/^Done\. Next: /).waitFor();
+		},
 		async 'choose several tasks and change them together, with one undo'(tab) {
 			// Its own project, because other flows change the ones of the demo at the same time.
 			const boat = 'abababab-0000-4000-8000-000000000000';

@@ -78,6 +78,8 @@ const formatter = (options: Intl.DateTimeFormatOptions) => {
 export const weekday = formatter({ weekday: 'short' });
 export const dayOfMonth = formatter({ day: 'numeric' });
 export const shortDay = formatter({ weekday: 'short', day: 'numeric', month: 'short' });
+/** The year shows only when it is not the one of `today`. */
+export const dayInYear = (date: string, today: string) => shortDay(date) + (date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`);
 export const longDay = formatter({ weekday: 'long', day: 'numeric', month: 'long' });
 const dayMonth = formatter({ day: 'numeric', month: 'short' });
 const month = formatter({ month: 'short' });

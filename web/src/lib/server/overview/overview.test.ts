@@ -58,7 +58,7 @@ test('Home only receives open project task metadata and ranks overdue tasks firs
 });
 
 test('open tasks stand under what is next', () => {
-	const open = (title: string, more: Partial<OpenTask> = {}): OpenTask => ({ path: title, title, project: '', folder: null, href: title, priority: 3, due: null, doing: false, record: null, ...more });
+	const open = (title: string, more: Partial<OpenTask> = {}): OpenTask => ({ path: title, title, project: '', folder: null, href: title, priority: 3, due: null, doing: false, repeat: null, record: null, ...more });
 	const rows = [open('Rest'), open('Soon', { priority: 2 }), open('In a week', { due: '2030-01-08' }), open('In eight days', { due: '2030-01-09' }), open('Today', { due: '2030-01-01' }), open('Missed', { due: '2029-12-30' }), open('Started', { doing: true }), open('Marked', { priority: 1 })];
 	const groups = byNext(rows, Date.parse('2030-01-01T12:00:00Z')).map(({ name, tasks }) => [name, tasks.map(({ title }) => title)]);
 	expect(groups).toEqual([['Now', ['Missed', 'Marked', 'Today', 'Started']], ['Next', ['Soon', 'In a week']], ['Later', ['In eight days', 'Rest']]]);

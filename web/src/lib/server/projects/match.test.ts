@@ -6,7 +6,7 @@ import { match } from './match.js';
 const note = (id: string, more: Partial<Project> = {}): Project => ({ ...projectOf({ id, record: '', vault: '', status: 'active', priority: null, next: '', summary: '', body: '' }), ...more });
 const record = (id: string, name: string, more: Partial<Project> = {}) => note(`${WITHOUT_NOTE}/${id}`, { name, hasNote: false, ...more });
 /** Without a folder it is a task of the app, which names only its project. */
-const task = (project: string, title: string, folder: string | null = null): OpenTask => ({ path: `${project}/${title}`, title, project, folder, href: `/tasks/${title}`, priority: 3, due: null, doing: false, record: null });
+const task = (project: string, title: string, folder: string | null = null): OpenTask => ({ path: `${project}/${title}`, title, project, folder, href: `/tasks/${title}`, priority: 3, due: null, doing: false, repeat: null, record: null });
 const joined = (projects: Project[], names: string[], groups: Record<string, string> = {}) => match(projects, { names, groups });
 const CLIENT = 'Client work';
 const groups = { 'Bakery/': CLIENT, 'Mill/': 'Clients' };

@@ -4,7 +4,7 @@ import { MOVES } from './moves.js';
 
 const TODAY = '2030-01-10';
 const NOW = Date.parse(`${TODAY}T12:00:00Z`);
-const task = (more: Partial<OpenTask>): OpenTask => ({ path: 'Shed/Paint', title: 'Paint', project: 'Shed', folder: null, href: '/tasks/1', priority: 3, due: null, doing: false, record: { id: '1', revision: 'a' }, ...more });
+const task = (more: Partial<OpenTask>): OpenTask => ({ path: 'Shed/Paint', title: 'Paint', project: 'Shed', folder: null, href: '/tasks/1', priority: 3, due: null, doing: false, repeat: null, record: { id: '1', revision: 'a' }, ...more });
 /** The list of a task after a move, as the server sorts it. */
 function listAfter(move: 'now' | 'next' | 'later', before: OpenTask) {
 	const { priority, due = before.due, status }: Record<string, string | null> = MOVES[move].values({ title: before.title, day: before.due, doing: before.doing }, TODAY);

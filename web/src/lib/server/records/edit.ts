@@ -10,7 +10,8 @@ import { hashOf } from './import.js';
 import { readTrip } from '../trips/service.js';
 import { ZONE } from '#lib/overview-time.js';
 import { parseRanges, rangeText } from '#lib/hours.js';
-import { localTime } from '#lib/trips/time.js';
+import { addDays, daysBetween, isDate, localTime } from '#lib/trips/time.js';
+import { isEvery, nextDay, openSteps } from '#lib/tasks/repeat.js';
 import { appendCapture, readingCapture, readingTaken, type Reading } from './reading.js';
 
 const refuse = (status: number, message: string): never => {
@@ -271,6 +272,8 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 		links = links.filter((l) => l.in !== name || (Array.isArray(next) && next.includes(l.text)));
 		if (field.type === 'shelf' && next) links.push(shelfLink(db, name, next as string));
 	}
+	// The kept day belongs to the day that the server set. A new one from the owner starts the series again.
+	if (kind === 'tasks' && differs && ('due' in values || 'repeat' in values)) delete fields[KEPT_DAY];
 	if (kind === 'tasks' && differs && 'status' in values && !('closed_on' in values)) {
 		if (fields.status !== 'done' && fields.status !== 'cancelled') delete fields.closed_on;
 		else if (JSON.parse(row.fields).status !== fields.status) fields.closed_on = localTime(Date.now(), ZONE).date;
@@ -317,18 +320,82 @@ function renameProject(db: Database, before: string, after: string): { row: Row;
 		.map((row) => ({ row, next: { ...row, fields: JSON.stringify({ ...JSON.parse(row.fields), project: after }) } }));
 }
 
+// --- Repeating tasks --------------------------------------------------------------------------------
+
+/** The day of the month that a shortened month could not take, such as 31 in February. No form shows it. */
+const KEPT_DAY = 'repeat_day';
+/** One task has one next task, so a second tick after a reopening cannot start a second series. */
+function nextId(id: string): string {
+	const hex = new Bun.CryptoHasher('sha256').update(`next:${id}`).digest('hex');
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+const stateOf = (row: Row) => (JSON.parse(row.fields) as Fields).status ?? 'open';
+
+/** The open task that follows a finished one, or null when the task does not repeat. */
+function following(row: Row): Row | null {
+	const { status: _, closed_on: __, priority: ___, [KEPT_DAY]: kept, ...fields } = JSON.parse(row.fields) as Fields;
+	if (!isEvery(fields.repeat)) return null;
+	const today = localTime(Date.now(), ZONE).date;
+	const [reminds = '', at = ''] = typeof fields.remind_at === 'string' ? fields.remind_at.split('T') : [];
+	const day = [fields.due, reminds, today].find(isDate)!;
+	const next = nextDay(day, fields.repeat, today, typeof kept === 'number' ? kept : undefined);
+	if (!next) return null;
+	const id = nextId(row.id);
+	return {
+		...row,
+		id,
+		source: `app:${id}`,
+		// Without a priority the day decides the list. With **now** the next one would be there at once.
+		fields: JSON.stringify({
+			...fields,
+			due: next.day,
+			...(isDate(reminds) ? { remind_at: `${addDays(next.day, daysBetween(day, reminds))}T${at}` } : {}),
+			...(next.wanted ? { [KEPT_DAY]: next.wanted } : {})
+		}),
+		text: openSteps(row.text),
+		extra: '{}',
+		imported_at: new Date().toISOString()
+	};
+}
+
+/** The next task is still as the server made it. */
+function untouched(db: Database, row: Row): boolean {
+	const made = db
+		.query<{ revision_after: string }, [string]>("select revision_after from record_changes where kind = 'tasks' and record_id = ? and before is null order by id desc limit 1")
+		.get(row.id);
+	return made?.revision_after === row.hash;
+}
+
+/** A finished task adds its next one, and an opened one takes it back. It is the same change, so one undo takes both. */
+function repeatTask(db: Database, change: { login: string; batch: string }, before: Row, after: Row, edited: Set<string>): NextTask | null {
+	const [was, is] = [stateOf(before), stateOf(after)];
+	if (was === is) return null;
+	const there = stored(db, 'tasks', nextId(after.id));
+	if (is === 'done' && was !== 'cancelled' && !there) {
+		const next = following(after);
+		if (!next) return null;
+		write(db, { kind: 'tasks', ...change }, null, { ...next, hash: revisionOf(next) });
+		return { id: next.id, name: next.name, due: JSON.parse(next.fields).due };
+	}
+	if (was === 'done' && is !== 'cancelled' && there && !edited.has(there.id) && untouched(db, there)) write(db, { kind: 'tasks', ...change }, there, null);
+	return null;
+}
+export type NextTask = { id: string; name: string; due: string };
+
 /**
  * Changes all records or none. Every edit names the revision it started from, so an old page never overwrites a
  * newer value.
  */
-export function changeRecords(db: Database, kind: RecordKind, login: string, edits: Edit[]): { batch: string; changed: number } {
+export function changeRecords(db: Database, kind: RecordKind, login: string, edits: Edit[]): { batch: string; changed: number; next?: NextTask[] } {
 	if (!edits.length) refuse(422, 'Nothing is selected.');
-	if (new Set(edits.map((e) => e.id)).size !== edits.length) refuse(422, 'A record is in this change twice.');
+	const edited = new Set(edits.map((e) => e.id));
+	if (edited.size !== edits.length) refuse(422, 'A record is in this change twice.');
 	return db
 		.transaction(() => {
 			checkOwner(db, kind);
 			const batch = crypto.randomUUID();
 			let changed = 0;
+			const added: NextTask[] = [];
 			for (const { id, revision, values = {}, name, text } of edits) {
 				const row = stored(db, kind, id) ?? refuse(404, 'A record in this change does not exist.');
 				if (row.hash !== revision) refuse(409, STALE);
@@ -338,6 +405,8 @@ export function changeRecords(db: Database, kind: RecordKind, login: string, edi
 				if (next === row) continue;
 				write(db, { kind, login, batch }, row, { ...next, hash: revisionOf(next) });
 				changed++;
+				const repeated = kind === 'tasks' && repeatTask(db, { login, batch }, row, next, edited);
+				if (repeated) added.push(repeated);
 				if (kind === 'items' && next.name !== row.name)
 					for (const held of renameShelf(db, row, next.name))
 						write(db, { kind, login, batch }, held.row, { ...held.next, hash: revisionOf(held.next) });
@@ -347,7 +416,7 @@ export function changeRecords(db: Database, kind: RecordKind, login: string, edi
 			}
 			if (kind === 'goals') checkFocus(db);
 			if (kind === 'hours') checkHours(db);
-			return { batch: changed ? batch : '', changed };
+			return { batch: changed ? batch : '', changed, ...(added.length ? { next: added } : {}) };
 		})
 		.immediate();
 }

@@ -5,12 +5,15 @@
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import { send } from '#lib/records/send.js';
+	import { EVERY, isEvery, nextText } from '#lib/tasks/repeat.js';
+	import type { NextTask } from '#lib/server/records/edit.js';
 	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 
 	let { data } = $props();
 	const { record } = $derived(data);
 	const value = (name: string) => data.form.find((f) => f.name === name)?.value ?? '';
 	const status = $derived(value('status'));
+	const repeat = $derived(value('repeat'));
 	const closed = $derived(status === 'done' || status === 'cancelled');
 	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
@@ -22,9 +25,9 @@
 	async function change(body: object, done: string): Promise<boolean> {
 		if (busy) return false;
 		busy = true;
-		const answer = await send<{ batch: string }>('PATCH', `/api/records/tasks/${encodeURIComponent(record.id)}`, { revision: record.revision, ...body });
+		const answer = await send<{ batch: string; next?: NextTask[] }>('PATCH', `/api/records/tasks/${encodeURIComponent(record.id)}`, { revision: record.revision, ...body });
 		const failed = 'problem' in answer;
-		message = failed ? answer.problem : done;
+		message = failed ? answer.problem : done + nextText(answer.done.next);
 		batch = failed ? '' : answer.done.batch;
 		if (!failed) await refreshAll();
 		busy = false;
@@ -54,6 +57,7 @@
 		{#if value('project')}<span>{#if data.project}<a href={data.project}>{value('project')}</a>{:else}{value('project')}{/if}</span>{/if}
 		<span>Priority: {value('priority')}</span>
 		{#if value('due')}<span>Due {value('due')}</span>{/if}
+		{#if isEvery(repeat)}<span>{EVERY[repeat]}</span>{/if}
 		{#if value('remind_at')}<span>Reminds {value('remind_at').replace('T', ' ')}</span>{/if}
 		{#if value('minutes')}<span>{value('minutes')} min</span>{/if}
 	</p>

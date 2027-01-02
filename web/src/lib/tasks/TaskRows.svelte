@@ -3,7 +3,9 @@
 	import Picture from '#lib/life/Picture.svelte';
 	import { Saved } from '#lib/life/saved.svelte.js';
 	import type { TaskRow } from '#lib/server/overview/tasks.js';
-	import { shortDay } from '#lib/trips/time.js';
+	import { ZONE } from '#lib/overview-time.js';
+	import { dayInYear, localTime } from '#lib/trips/time.js';
+	import { EVERY } from './repeat.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 
 	type Props = {
@@ -25,6 +27,7 @@
 	};
 	let { tasks, goals = {}, rest = [], empty = '', projects = true, saved, onchange, chosen }: Props = $props();
 	const own = new Saved();
+	const today = localTime(Date.now(), ZONE).date;
 	const at = $derived(saved ?? own);
 
 	async function finish(task: TaskRow, box: HTMLInputElement) {
@@ -51,7 +54,8 @@
 						{#if projects && task.project}<span>{task.project}</span>{/if}
 						{#if goal}<span>{goal.name}</span>{/if}
 						{#if task.doing}<span>Doing</span>{/if}
-						{#if task.day}<span class={{ overdue: task.overdue }}>{task.overdue ? 'Overdue · ' : ''}{task.due === 'Today' ? task.due : shortDay(task.day)}</span>{/if}
+						{#if task.day}<span class={{ overdue: task.overdue }}>{task.overdue ? 'Overdue · ' : ''}{task.due === 'Today' ? task.due : dayInYear(task.day, today)}</span>{/if}
+						{#if task.repeat}<span>{EVERY[task.repeat]}</span>{/if}
 						{#if !task.record}<span>In the vault</span>{/if}
 					</p>
 				</div>

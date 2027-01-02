@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import { beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { bundle } from '../../../../test/fixtures.js';
 import { blankItem } from '../../trips/model.js';
 import { RequestError } from '../body.js';
@@ -25,6 +25,7 @@ beforeEach(() => {
 	importBundle(db, parseBundle(bundle()), () => {});
 	db.run("update record_owners set owner = 'app'");
 });
+afterEach(() => void setSystemTime());
 const dump = () => [...KINDS.map((kind) => db.query(`select * from ${kind} order by id`).all()), db.query('select * from record_changes').all()];
 function refused(status: number, work: () => unknown): string {
 	const before = dump();
@@ -286,6 +287,99 @@ test('a closed task knows its day, and an open one has none', () => {
 	set({ status: 'done' });
 	set({ status: 'doing' });
 	expect(readShared(db, 'tasks', ID)!.fields).toEqual({ status: 'doing' });
+});
+
+const openTasks = (name: string) => readAllShared(db, 'tasks').filter((t) => t.name === name && !['done', 'cancelled'].includes(String(t.fields.status)));
+const allTasks = (name: string) => readAllShared(db, 'tasks').filter((t) => t.name === name);
+
+test('a finished repeating task adds the next one in the same change, and one undo takes both back', () => {
+	setSystemTime(new Date('2027-01-06T12:00:00Z'));
+	const values = { due: '2027-01-04', repeat: 'weekly', remind_at: '2027-01-03T18:00', priority: 'now', project: 'Home', minutes: '15' };
+	add('tasks', 'Water the plants', values, ID, '- [x] Balcony\n- [ ] Kitchen');
+	const before = allTasks('Water the plants');
+	const { batch, changed, next } = change('tasks', ID, { values: { status: 'done' } });
+	expect(changed).toBe(1);
+	const [open] = openTasks('Water the plants');
+	expect(next).toEqual([{ id: open!.id, name: 'Water the plants', due: '2027-01-11' }]);
+	expect(open).toMatchObject({
+		fields: { due: '2027-01-11', repeat: 'weekly', remind_at: '2027-01-10T18:00', project: 'Home', minutes: 15 },
+		text: '- [ ] Balcony\n- [ ] Kitchen'
+	});
+	// With the priority it would be under Now at once.
+	expect(open!.fields).not.toHaveProperty('priority');
+	expect(open!.fields).not.toHaveProperty('status');
+	expect(readShared(db, 'tasks', ID)!.fields).toMatchObject({ status: 'done', closed_on: '2027-01-06' });
+	expect(undoChange(db, ME, batch)).toEqual({ undone: 2, kept: 0 });
+	expect(allTasks('Water the plants')).toEqual(before);
+	// The next one has its own life: it is finished in its turn.
+	change('tasks', ID, { values: { status: 'done' } });
+	setSystemTime(new Date('2027-01-11T12:00:00Z'));
+	change('tasks', openTasks('Water the plants')[0]!.id, { values: { status: 'done' } });
+	expect(openTasks('Water the plants').map((t) => t.fields.due)).toEqual(['2027-01-18']);
+	expect(allTasks('Water the plants')).toHaveLength(3);
+});
+
+test('a task opened again takes back a next one that nobody changed, and never starts a second series', () => {
+	setSystemTime(new Date('2027-01-06T12:00:00Z'));
+	add('tasks', 'Back up', { due: '2027-01-06', repeat: 'daily' });
+	change('tasks', ID, { values: { status: 'done' } });
+	change('tasks', ID, { values: { status: 'open' } });
+	expect(allTasks('Back up').map((t) => t.id)).toEqual([ID]);
+	const { next } = change('tasks', ID, { values: { status: 'done' } });
+	change('tasks', next![0]!.id, { values: { summary: 'With the blue cable' } });
+	change('tasks', ID, { values: { status: 'open' } });
+	expect(openTasks('Back up')).toHaveLength(2);
+	expect(change('tasks', ID, { values: { status: 'done' } })).not.toHaveProperty('next');
+	expect(openTasks('Back up').map((t) => t.fields.summary)).toEqual(['With the blue cable']);
+});
+
+test('only a finished repeating task has a next one', () => {
+	setSystemTime(new Date('2027-01-06T12:00:00Z'));
+	refused(422, () => add('tasks', 'Bad', { repeat: 'hourly' }));
+	add('tasks', 'Pay the club', { due: '2027-01-06', repeat: 'yearly' });
+	add('tasks', 'Once', { due: '2027-01-06' }, OTHER);
+	expect(change('tasks', OTHER, { values: { status: 'done' } })).not.toHaveProperty('next');
+	// Cancelled ends the series, also when its state changes to done later.
+	change('tasks', ID, { values: { status: 'cancelled' } });
+	change('tasks', ID, { values: { status: 'done' } });
+	expect(allTasks('Pay the club')).toHaveLength(1);
+	// Doing is a state on the way, and a value that only came back changes nothing.
+	change('tasks', ID, { values: { status: 'doing' } });
+	expect(change('tasks', ID, { values: { status: 'doing' } })).toEqual({ batch: '', changed: 0 });
+	change('tasks', ID, { values: { status: 'done', repeat: '' } });
+	expect(openTasks('Pay the club')).toEqual([]);
+});
+
+test('without a due day the reminder or today counts, and the 31st comes back after February', () => {
+	setSystemTime(new Date('2027-01-06T12:00:00Z'));
+	add('tasks', 'Stretch', { repeat: 'weekly' });
+	expect(change('tasks', ID, { values: { status: 'done' } }).next![0]!.due).toBe('2027-01-13');
+	add('tasks', 'Call home', { repeat: 'weekly', remind_at: '2027-01-05T18:00' }, OTHER);
+	const { next } = change('tasks', OTHER, { values: { status: 'done' } });
+	expect(readShared(db, 'tasks', next![0]!.id)!.fields).toEqual({ repeat: 'weekly', due: '2027-01-12', remind_at: '2027-01-12T18:00' });
+
+	const rent = '33333333-3333-4333-8333-333333333333';
+	add('tasks', 'Check the meter', { due: '2027-01-31', repeat: 'monthly' }, rent);
+	const february = change('tasks', rent, { values: { status: 'done' } }).next![0]!;
+	expect(february.due).toBe('2027-02-28');
+	expect(change('tasks', february.id, { values: { status: 'done' } }).next![0]!.due).toBe('2027-03-31');
+	// A day that the owner chose starts again from there.
+	change('tasks', february.id, { values: { status: 'open', due: '2027-02-27' } });
+	change('tasks', february.id, { values: { due: '2027-02-28' } });
+	expect(change('tasks', february.id, { values: { status: 'done' } }).next![0]!.due).toBe('2027-03-28');
+});
+
+test('several tasks finish together, also a task and its next one', () => {
+	setSystemTime(new Date('2027-01-06T12:00:00Z'));
+	add('tasks', 'Sweep', { due: '2027-01-06', repeat: 'daily' });
+	add('tasks', 'Dust', { due: '2027-01-06', repeat: 'daily' }, OTHER);
+	const edits = (values: Record<string, unknown>, ids: string[]) => ids.map((id) => ({ id, revision: readShared(db, 'tasks', id)!.revision, values }));
+	const { batch, next } = changeRecords(db, 'tasks', ME, edits({ status: 'done' }, [ID, OTHER]));
+	expect(next!.map((t) => t.name)).toEqual(['Sweep', 'Dust']);
+	// The next one is named in the same change, so it stays.
+	changeRecords(db, 'tasks', ME, edits({ status: 'open', summary: 'Both' }, [ID, next![0]!.id]));
+	expect(openTasks('Sweep')).toHaveLength(2);
+	expect(undoChange(db, ME, batch)).toEqual({ undone: 2, kept: 2 });
 });
 
 test('hours are set as one change, and a day has one record', () => {

@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { addDays, isDate, localTime } from '#lib/trips/time.js';
 import { ZONE } from '#lib/overview-time.js';
+import { isEvery, type Every } from '#lib/tasks/repeat.js';
 import { similarTasks } from '#lib/tasks/similar.js';
 import { readAllShared, type SharedRecord } from '../records/store.js';
 import { flag, integer, nullable, object, ShapeError, text } from '../shape.js';
@@ -16,6 +17,7 @@ export type OpenTask = {
 	priority: number;
 	due: string | null;
 	doing: boolean;
+	repeat: Every | null;
 	/** The record, which can change here. Null for a note. */
 	record: { id: string; revision: string } | null;
 };
@@ -34,6 +36,7 @@ export function task(value: unknown, path: string): OpenTask {
 		project: projectOf(item.path),
 		folder: parts.slice(0, parts.indexOf('Tasks', 2)).join('/'),
 		href: 'obsidian://open?vault=Vault&file=' + encodeURIComponent(item.path),
+		repeat: null,
 		record: null
 	};
 }
@@ -50,13 +53,13 @@ export const taskPage = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 /** The open tasks of the app. A native app opens the page from outside, so it needs the `origin`. */
 export const recordTasks = (db: Database, origin = ''): OpenTask[] =>
 	readAllShared(db, 'tasks').flatMap(({ id, name, revision, fields }) => {
-		const { status = 'open', project, priority, due } = fields;
+		const { status = 'open', project, priority, due, repeat } = fields;
 		if (status !== 'open' && status !== 'doing') return [];
 		const owner = typeof project === 'string' ? project : '';
 		return [{
 			path: `${owner}/${name}`, title: name, project: owner, folder: null, href: origin + taskPage(id),
 			priority: PRIORITIES.indexOf(String(priority)) + 1 || 3,
-			due: isDate(due) ? due : null, doing: status === 'doing', record: { id, revision }
+			due: isDate(due) ? due : null, doing: status === 'doing', repeat: isEvery(repeat) ? repeat : null, record: { id, revision }
 		}];
 	});
 
@@ -90,7 +93,7 @@ export function priorities(rows: OpenTask[], now: number) {
 	const overdue = (due: string | null) => !!due && due < today;
 	return [...rows].sort((a, b) => Number(overdue(b.due)) - Number(overdue(a.due)) || a.priority - b.priority ||
 		(a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31') || Number(b.doing) - Number(a.doing) || a.path.localeCompare(b.path))
-		.map(({ title, project, href, due, doing, record }) => ({
+		.map(({ title, project, href, due, doing, repeat, record }) => ({
 			title,
 			project,
 			href,
@@ -99,6 +102,7 @@ export function priorities(rows: OpenTask[], now: number) {
 			day: due,
 			overdue: overdue(due),
 			doing,
+			repeat,
 			record
 		}));
 }

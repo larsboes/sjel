@@ -1,6 +1,7 @@
 import { refreshAll } from '$app/navigation';
 import { send } from '#lib/records/send.js';
-import type { HoursEdit } from '#lib/server/records/edit.js';
+import type { HoursEdit, NextTask } from '#lib/server/records/edit.js';
+import { nextText } from '#lib/tasks/repeat.js';
 
 type Kind = 'goals' | 'pins' | 'tasks' | 'projects' | 'events';
 export type Edit = { id: string; revision: string; name?: string; values?: Record<string, unknown> };
@@ -16,9 +17,9 @@ export class Saved {
 		if (this.busy) return false;
 		this.busy = true;
 		try {
-			const answer = await send<{ batch: string }>(method, `/api/${path}`, body);
+			const answer = await send<{ batch: string; next?: NextTask[] }>(method, `/api/${path}`, body);
 			const failed = 'problem' in answer;
-			this.message = failed ? answer.problem : done;
+			this.message = failed ? answer.problem : done && done + nextText(answer.done.next);
 			this.batch = failed || !done ? '' : answer.done.batch;
 			if (!failed || answer.stale) await refreshAll();
 			return !failed;
