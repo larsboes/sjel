@@ -17,9 +17,11 @@
 		onclose: () => void;
 	};
 	let { pin, goals, areas, busy, problem, save, move, remove, makeGoal, onclose }: Props = $props();
-	let why = $derived(pin.why);
-	let line = $derived(pin.line);
-	let area = $derived(pin.area);
+	/** What was typed stays over a reload. The other fields follow the pin. */
+	const typed = $state<{ why?: string; line?: string; area?: string }>({});
+	const why = $derived(typed.why ?? pin.why);
+	const line = $derived(typed.line ?? pin.line);
+	const area = $derived(typed.area ?? pin.area);
 	const changed = $derived(why.trim() !== pin.why || line.trim() !== pin.line || area.trim().toLowerCase() !== pin.area);
 	/** Without a drag, such as with VoiceOver. */
 	const STEP = 40;
@@ -30,9 +32,9 @@
 	<form onsubmit={(event) => { event.preventDefault(); save({ why, line, area }); }}>
 		{#if pin.picture}<img src="/api/life/pictures/{pin.picture}" alt={pin.why} loading="lazy" decoding="async" />{/if}
 		{#if pin.url}<p><a href={pin.url} target="_blank" rel="noreferrer">Open {URL.parse(pin.url)?.hostname}</a></p>{/if}
-		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={line}></textarea></div>{/if}
-		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={why} /></div>
-		<AreaField bind:value={area} {areas} />
+		{#if !pin.picture}<div class="field"><label for="edit-line">{pin.url ? 'Title' : 'Line'}</label><textarea id="edit-line" class="input" rows="2" bind:value={() => line, (value) => (typed.line = value)}></textarea></div>{/if}
+		<div class="field"><label for="edit-why">Why, in one line</label><input id="edit-why" class="input" autocomplete="off" maxlength="500" bind:value={() => why, (value) => (typed.why = value)} /></div>
+		<AreaField bind:value={() => area, (value) => (typed.area = value)} {areas} />
 		{#if problem}<p class="notice" role="alert">{problem}</p>{/if}
 		<div class="actions">
 			{#if changed}<button class="button primary" disabled={busy}>Save</button>{:else}<button type="button" class="button primary" onclick={makeGoal}>Make a goal</button>{/if}

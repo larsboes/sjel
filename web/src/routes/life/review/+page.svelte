@@ -12,8 +12,8 @@
 	const saved = new Saved();
 	const goal = $derived(data.goals[0]);
 	const next = $derived(data.years.next);
-	let rewording = $state(false);
-	let name = $derived(goal?.name ?? '');
+	/** The goal with its new words. A reload must not change them, or put another goal in its place. */
+	let rewording = $state<{ id: string; revision: string; name: string }>();
 	let undoing = $state(false);
 
 	async function undoBatch(batch: string) {
@@ -28,11 +28,13 @@
 		}
 	}
 
-	const answer = (values: Record<string, string>, done: string, reworded?: string) =>
-		saved.change('goals', [{ id: goal!.id, revision: goal!.revision, values, ...(reworded ? { name: reworded } : {}) }], done);
+	const answer = (values: Record<string, string>, done: string) => saved.change('goals', [{ id: goal!.id, revision: goal!.revision, values }], done);
 	async function reword(event: SubmitEvent) {
 		event.preventDefault();
-		if (await answer({ by: String(next) }, `Kept for ${next} in new words.`, name.trim())) rewording = false;
+		const { id, revision, name } = rewording!;
+		if (await saved.change('goals', [{ id, revision, name: name.trim(), values: { by: String(next) } }], `Kept for ${next} in new words.`)) rewording = undefined;
+		// A newer change of the goal was refused and is on the page now. The second try is meant.
+		else if (rewording) rewording.revision = data.goals.find((g) => g.id === id)?.revision ?? revision;
 	}
 </script>
 
@@ -53,7 +55,7 @@
 		<div class="answers">
 			<button type="button" class="button" disabled={saved.busy} onclick={() => answer({ status: 'done' }, 'Done.')}><Icon name="check" />Done</button>
 			<button type="button" class="button" disabled={saved.busy} onclick={() => answer({ by: String(next) }, `Kept for ${next}.`)}><Icon name="star" />Keep</button>
-			<button type="button" class="button" disabled={saved.busy} onclick={() => (rewording = true)}><Icon name="edit" />Reword</button>
+			<button type="button" class="button" disabled={saved.busy} onclick={() => (rewording = { id: goal.id, revision: goal.revision, name: goal.name })}><Icon name="edit" />Reword</button>
 			<button type="button" class="button" disabled={saved.busy} onclick={() => answer({ status: 'dropped' }, 'Let go.')}><Icon name="right" />Let go</button>
 		</div>
 	{:else}
@@ -91,10 +93,10 @@
 </div>
 
 <Notice {saved} />
-{#if rewording && goal}
-	<Sheet title="In new words" onclose={() => (rewording = false)}>
+{#if rewording}
+	<Sheet title="In new words" onclose={() => (rewording = undefined)}>
 		<form onsubmit={reword}>
-			<div class="field"><label for="reword">Goal for {next}</label><input id="reword" class="input" maxlength="200" autocomplete="off" required bind:value={name} /></div>
+			<div class="field"><label for="reword">Goal for {next}</label><input id="reword" class="input" maxlength="200" autocomplete="off" required bind:value={rewording.name} /></div>
 			{#if saved.message && !saved.batch}<p class="notice" role="alert">{saved.message}</p>{/if}
 			<button class="button primary" disabled={saved.busy}>Keep it</button>
 		</form>

@@ -35,8 +35,10 @@
 		});
 	const uid = $props.id();
 	const plan = $derived(planner.view.plan);
-	let start = $derived(plan.start ?? '');
-	let end = $derived(plan.end ?? '');
+	/** Typed dates stay when another field of this sheet is saved, and over a reload. */
+	let typed = $state<{ start?: string; end?: string }>({});
+	const start = $derived(typed.start ?? plan.start ?? '');
+	const end = $derived(typed.end ?? plan.end ?? '');
 	let moves = $state(true);
 	let error = $state('');
 
@@ -51,6 +53,7 @@
 	async function saveDates(event: SubmitEvent) {
 		event.preventDefault();
 		error = (await planner.change('Dates changed', [{ type: 'set_dates', start: start || null, end: end || null, move_days: moves }], { quiet: true })) ?? '';
+		if (!error) typed = {};
 	}
 	const changed = $derived(start !== (plan.start ?? '') || end !== (plan.end ?? ''));
 	const shifts = $derived(!!plan.start && !!start && start !== plan.start && plan.days.some((d) => d.items.length || d.title || d.notes));
@@ -61,8 +64,8 @@
 	<PictureField picture={plan.picture} save={(picture) => save({ picture })} />
 	<form onsubmit={saveDates}>
 		<div class="two">
-			<div class="field"><label for="{uid}-start">First day</label><input id="{uid}-start" class="input" type="date" bind:value={start} /></div>
-			<div class="field"><label for="{uid}-end">Last day</label><input id="{uid}-end" class="input" type="date" min={start || undefined} bind:value={end} /></div>
+			<div class="field"><label for="{uid}-start">First day</label><input id="{uid}-start" class="input" type="date" bind:value={() => start, (value) => (typed.start = value)} /></div>
+			<div class="field"><label for="{uid}-end">Last day</label><input id="{uid}-end" class="input" type="date" min={start || undefined} bind:value={() => end, (value) => (typed.end = value)} /></div>
 		</div>
 		{#if shifts}<label class="check"><input type="checkbox" bind:checked={moves} />Move the whole plan with the first day</label>{/if}
 		{#if changed}<button class="button primary">Change the dates</button>{/if}

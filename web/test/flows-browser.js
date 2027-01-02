@@ -1231,6 +1231,20 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('undo shows it again', await title.innerText(), first);
 			await tab.getByRole('button', { name: 'Reword' }).tap();
 			await tab.getByRole('textbox').fill('Run for the joy of it');
+			// Two minutes in another app load the page again. That must not take the words away.
+			const reloaded = tab.waitForResponse((response) => response.url().includes('/life/review/__data.json'));
+			await tab.evaluate(() => {
+				let hidden = true;
+				Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+				document.dispatchEvent(new Event('visibilitychange'));
+				const now = Date.now;
+				Date.now = () => now() + 120_000;
+				hidden = false;
+				document.dispatchEvent(new Event('visibilitychange'));
+			});
+			await reloaded;
+			await tab.waitForTimeout(300);
+			is('typed words stay', await tab.getByRole('textbox').inputValue(), 'Run for the joy of it');
 			await tab.getByRole('button', { name: 'Keep it' }).tap();
 			await tab.getByText('1 goal left').waitFor();
 			await tab.getByRole('button', { name: 'Done' }).tap();

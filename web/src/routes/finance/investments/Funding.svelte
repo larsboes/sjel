@@ -15,7 +15,10 @@
 	const year = $derived(Math.floor(start / 12));
 	const targets = $derived(plan.targets.map((t) => ({ ...t, month: deadline(t, plan.today) })));
 	const eligible = $derived(targets.filter((t) => t.month !== null));
-	let selected = $derived(eligible.filter((t) => t.source === 'life').map((t) => t.id));
+	/** The goals that were ticked by hand. They stay over a reload. */
+	let picked = $state<string[]>();
+	const selected = $derived(eligible.filter((t) => picked?.includes(t.id) ?? t.source === 'life').map((t) => t.id));
+	const pick = (id: string) => (picked = selected.includes(id) ? selected.filter((one) => one !== id) : [...selected, id]);
 	let later = $state<string[]>([]);
 	const lastYear = $derived(Math.max(year + 1, ...eligible.filter((t) => selected.includes(t.id))
 		.map((t) => Math.floor(deadline(t, plan.today, later.includes(t.id))! / 12))));
@@ -46,7 +49,7 @@
 		horizon = Math.max(year + 1, Math.floor(s.end / 12));
 		shock = !custom && plan.crashes.some((c) => c.fall === s.stress?.fall) ? s.stress?.fall ?? '' : '';
 		const same = s.withdrawals.filter((cost) => eligible.some((t) => sameGoal(cost, t)));
-		selected = same.map((w) => w.id);
+		picked = same.map((w) => w.id);
 		later = same.filter((w) => w.delayed).map((w) => w.id);
 		const skipped = s.withdrawals.length - same.length;
 		return [
@@ -68,7 +71,7 @@
 			{#each targets as target (target.id)}
 				<div class="target">
 					<label class="choice">
-						<input type="checkbox" name="goals" disabled={target.month === null} value={target.id} bind:group={selected} />
+						<input type="checkbox" name="goals" disabled={target.month === null} value={target.id} checked={selected.includes(target.id)} onchange={() => pick(target.id)} />
 						{#if target.picture}<span class="picture"><Picture id={target.picture} /></span>{/if}
 						<span>
 							<b>{target.name}</b>
