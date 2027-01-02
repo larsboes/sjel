@@ -928,13 +928,16 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 
 | Request | Body or answer |
 |---|---|
-| `GET /api/records/<kind>` | `{ schema, kind, editable, records }` with an `ETag`. With the same tag in `If-None-Match`, the answer is 304 without a body. |
+| `GET /api/records/<kind>` | `{ schema, kind, editable, records }` with an `ETag`, and a `cursor` when the app owns the kind. With the same tag in `If-None-Match`, the answer is 304 without a body. |
+| `GET /api/records/<kind>?since=<cursor>` | `{ delta, cursor, changed, deleted }` for a copy whose tag is in `If-None-Match`. The answer 410 means that the copy does not fit the history. Then load the full list. |
 | `GET /api/records/<kind>/<id>` | One record |
 | `POST /api/records/<kind>` | `{ id, name, values?, text? }`. The sender makes the ID, a UUID in lower case. The same request again changes nothing. |
 | `PATCH /api/records/<kind>/<id>` | `{ revision, values?, name?, text? }`. An empty text in `values` removes the field. |
 | `PATCH /api/records/<kind>` | `{ edits: [{ id, revision, values?, name?, text? }] }`. All records change or none. |
 | `DELETE /api/records/<kind>/<id>` | `{ revision }`. A record that a trip uses and an item that holds others stay (409). |
 | `POST /api/records/undo` | `{ batch }` from the answer of a change |
+| `GET /api/history` | The last changes of records and links, without people. With `kind` and `id`, those of one record. |
+| `GET /api/events` | A stream that says which kind of data changed, never what. An open page then loads its data again, unless the owner types. |
 | `GET` and `POST /api/records/<kind>/owner` | Who owns the kind, and the [move](#import-records) |
 
 - **While the vault owns a kind**, its pages are read-only and every write answers 409.
