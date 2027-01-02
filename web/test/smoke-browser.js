@@ -5,11 +5,6 @@
  */
 async (page, { origin, pages, views, workers }) => {
 	const TIMEOUT = 15_000;
-	// SvelteKit's announcer hides itself with a style attribute, and the content security policy blocks it. app.css hides
-	// it instead (`#svelte-announcer`). Only this exact message may appear. The hash is the one of that attribute, so
-	// another inline style still fails, and so does a policy that differs from the header of the page.
-	const announcerStyle = (policy) =>
-		`Applying inline style violates the following Content Security Policy directive '${policy}'. Either the 'unsafe-inline' keyword, a hash ('sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked.`;
 	const browser = page.context().browser();
 	const problems = [];
 
@@ -17,7 +12,6 @@ async (page, { origin, pages, views, workers }) => {
 		const report = (problem) => problems.push({ path, view: name, problem });
 		// The service worker would load the whole app again for each context, and its requests cannot be stopped here.
 		const errors = [];
-		let known;
 		const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
 		try {
 			await context.route('**/*', (route) => {
@@ -37,8 +31,6 @@ async (page, { origin, pages, views, workers }) => {
 				errors.push(text);
 			});
 			let response = await tab.goto(origin + path, { waitUntil: 'networkidle' });
-			const policy = (response.headers()['content-security-policy'] ?? '').split(';').map((part) => part.trim());
-			known = announcerStyle(policy.find((part) => part.startsWith('style-src ')));
 			for (let before; (before = response.request().redirectedFrom()); ) response = await before.response();
 			if (response.status() !== status) report(`status ${response.status()} instead of ${status}`);
 			// It exists once the page runs its script.
@@ -66,7 +58,7 @@ async (page, { origin, pages, views, workers }) => {
 		} catch (error) {
 			report(`not checked: ${error.message.split('\n')[0]}`);
 		} finally {
-			for (const text of errors) if (text !== known) report(`console error: ${text}`);
+			for (const text of errors) report(`console error: ${text}`);
 			await context.close();
 		}
 	}

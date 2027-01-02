@@ -283,8 +283,8 @@ summary,
 	background: color-mix(in oklab, var(--accent) 26%, transparent);
 }
 
-/* SvelteKit reads each new page title out here. It hides the text with a style attribute, which the content
-   security policy blocks. */
+/* SvelteKit reads each new page title out here. vite.config.ts removes its style attribute, which
+   the content security policy blocks. */
 #svelte-announcer {
 	position: absolute;
 	width: 1px;

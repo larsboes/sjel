@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import adapter from '@sveltejs/adapter-bun';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { MAX_IMPORT_BYTES } from './src/lib/server/limits.js';
 
 /** The commit that `/healthz` reports. A build with uncommitted changes says so. */
@@ -11,8 +11,28 @@ function commit(): string {
 	return git('rev-parse', 'HEAD') + (git('status', '--porcelain', '--', '.') ? '-dirty' : '');
 }
 
+/**
+ * SvelteKit hides the element that reads page titles out with a style attribute. The content security policy blocks it
+ * and the browser reports an error on every page. `#svelte-announcer` in app.css hides it, so the attribute goes.
+ */
+function announcerWithoutStyle(): Plugin {
+	return {
+		name: 'announcer-without-style',
+		enforce: 'pre',
+		transform: {
+			filter: { id: /@sveltejs\/kit\/src\/runtime\/components\/root\.svelte$/ },
+			handler(code) {
+				const without = code.replace(/(<div\s+id="svelte-announcer"[^>]*?)\s+style="[^"]*"/, '$1');
+				if (without === code) this.error('SvelteKit changed its announcer. Compare it with #svelte-announcer in src/app.css.');
+				return { code: without, map: null };
+			}
+		}
+	};
+}
+
 export default defineConfig({
 	plugins: [
+		announcerWithoutStyle(),
 		sveltekit({
 			compilerOptions: { runes: true },
 			adapter: adapter({

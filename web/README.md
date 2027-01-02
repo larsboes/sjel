@@ -45,9 +45,8 @@ one main heading. It finds the pages from the route files. A route with a parame
 
 - **Where it runs:** in `web/release` before the upload, and in `shell/verify-all`. Without `playwright-cli` a release stops, and
   `verify-all` skips the check.
-- **Known message:** SvelteKit's announcer has an inline style that the policy blocks. Only that exact message is allowed, with the
-  hash of that style ([smoke-browser.js](test/smoke-browser.js)). When an update of SvelteKit changes the style, the check fails. Then
-  compare `#svelte-announcer` in [app.css](src/app.css) with the new style.
+- **No known messages:** a console error always fails. SvelteKit's announcer would cause one, so [vite.config.ts](vite.config.ts) removes its
+  inline style and [app.css](src/app.css) hides it. When an update of SvelteKit changes that element, the build fails and says so.
 - **Offline:** after the other flows, both engines allow the service worker. They check a packing edit and the goals offline,
   return to the live trip and verify that a denied login clears the saved copy. This does not test iPhone storage eviction.
 
