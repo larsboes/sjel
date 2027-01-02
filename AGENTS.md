@@ -36,6 +36,8 @@ one page serves the iPhone, the Mac and the browser, and a trial takes minutes i
 - **A web page must feel like a part of the app.** It uses the tokens, light and dark, has no menu of its own, opens with the right record, leads its links to the right tab, and says so when it shows a saved copy. [Single web screens](web/README.md#single-web-screens) has the frame. Do not add an entry for the whole web app.
 - **A web page stays until its native screen is really good enough.** Do not port a page only because it is web. When the owner asks for a native version, compare both side by side: looks, functions, speed, offline. Port what the web page does better first. Then the owner decides.
 - **A native screen also stays** until the owner asks for its removal. It can be hidden.
+- **The owner can switch the apps to native.** Settings → Screens has **Best of Both** and **Native Only**. A new web page needs an answer in `SjelWebArea.standIn` of each app:
+  the native screen that does the same job, or none.
 - **A new screen starts hidden.** It gets a row in `LibraryScreen` (iPhone) and `SjelTool` (Mac), off by default. The owner decides which screens show. [Design](docs/Design.md#both-devices) has the structure.
 - **Say why a page is web** in the table of [Single web screens](web/README.md#single-web-screens).
 - Share the server and the records. A rule about the records lives on the server.
