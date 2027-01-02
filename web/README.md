@@ -678,6 +678,22 @@ The notes stay Markdown. `~/.config/sjel/journal-folder` on the Mac names their 
   The snapshot can name a `linkVault` for links to other notes after the journal leaves Obsidian.
   A link to an imported item, person, place or trip opens the record by its source path or a unique filename.
 
+### Move the journal out of Obsidian
+
+Back up and compare every note. Retire the old notes before enabling capture import.
+Keep the vault folder available to the native apps. The first line of `~/.config/sjel/journal-folder` names the private folder.
+The optional second line names the former `Journal` folder directly inside the vault.
+A single line keeps the original behaviour.
+
+The hourly job calls [the native importer](journal-native.ts) before applying web edits.
+It appends new monthly log entries and copies mood notes, weekly digests and trip journals.
+Photos stay in the vault. Native apps still use their capture files, so leave those in place.
+Keep `journal-folder.native.json` beside the settings file. Its hashes and counts distinguish retries from repeated entries.
+If a native log changed earlier entries or both copies of a mirror changed, the import stops.
+Compare the two notes and the last backup before retrying. Keep the import state.
+For diagnosis, `bun web/journal.ts <settings> --sync > /dev/null` imports captures without sending a snapshot.
+Omit `--sync` for a read-only check. The unredirected output contains the journal.
+
 | Request | Result |
 |---|---|
 | `GET /api/journal` | The entries and texts that wait for the Mac |

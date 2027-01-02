@@ -15,7 +15,7 @@ It sends the templates from ~/.config/sjel/templates.toml, when that file exists
 It sends the notes of the open projects from the folders in ~/.config/sjel/project-folders, when that setting exists.
 Before that it writes the proposed text and next steps that the owner changed in the app into those notes.
 It sends the journal from the folder that ~/.config/sjel/journal-folder names, when that setting exists. Before that it
-writes the entries and texts from the app into those notes.
+imports native captures when configured and writes the entries and texts from the app into those notes.
 It sends the plan of the Studio without client names, when ~/.config/sjel/studio-folder exists.
 First it applies the answers that the owner gave on the iPhone, with `remediate.py answer` in security/. It settles
 them in the app after the new decisions.json is there.
@@ -318,12 +318,15 @@ def push_journal(url: str, setting: Path) -> str:
             ).stdout
             missing = len(changes["entries"]) - len(json.loads(written)["entries"])
         notes = subprocess.run(
-            command, check=True, capture_output=True, timeout=TIMEOUT
+            command if written else [*command, "--sync"],
+            check=True,
+            capture_output=True,
+            timeout=TIMEOUT,
         ).stdout
     except (ValueError, KeyError, TypeError):
         return "the app sent no list of entries"
     except (OSError, subprocess.SubprocessError):
-        return "cannot read or write the journal. Run web/journal.ts to see why"
+        return "cannot sync the journal. Check the folders and native changes"
     error = send(url, "journal", notes)
     # Not before the app has the new journal. Until then an entry would disappear.
     if written and not error:

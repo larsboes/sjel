@@ -4,12 +4,15 @@
  *   bun journal.ts <settings file>             print every note of the journal
  *   bun journal.ts <settings file> --write     write the entries and texts from the standard input into the notes
  *
- * The settings file holds the path of the journal folder. It can be in an Obsidian vault or in a repository.
+ *   bun journal.ts <settings file> --sync      import native captures and print the snapshot
+ *
+ * Line one names the journal folder. Optional line two names the former vault's Journal folder.
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { YAML } from 'bun';
+import { importNative } from './journal-native.js';
 import { HEADER, replaceBody, replaceNote, vaultFolder, type Edit } from './notes.js';
 import { lineOf, monthOf, withEntry, type Entry } from './src/lib/journal/log.js';
 
@@ -25,7 +28,7 @@ function fieldsOf(header: string): Record<string, unknown> {
 	}
 }
 
-export function journalNotes(folder: string) {
+export function journalNotes(folder: string, linkVault = '') {
 	// Without this, a folder that moved would empty the journal in the app.
 	if (!lstatSync(folder).isDirectory()) throw new Error('The journal folder is not a folder.');
 	const notes: { id: string; type: string; summary: string; status: string; body: string }[] = [];
@@ -50,6 +53,7 @@ export function journalNotes(folder: string) {
 		schema_version: 1,
 		generated: new Date().toISOString(),
 		vault: basename(vault),
+		...(linkVault && { linkVault }),
 		root: vault ? relative(vault, folder) : basename(folder),
 		notes: notes.sort((a, b) => a.id.localeCompare(b.id, 'en'))
 	};
@@ -117,8 +121,22 @@ export const folderOf = (settings: string) => settings.trim().replace(/^~(?=\/)/
 
 if (import.meta.main) {
 	try {
-		const folder = folderOf(readFileSync(process.argv[2]!, 'utf8'));
-		process.stdout.write(JSON.stringify(process.argv[3] === '--write' ? writeJournal(folder, await Bun.stdin.json()) : journalNotes(folder)));
+		const setting = process.argv[2]!;
+		const [root, native, ...extra] = readFileSync(setting, 'utf8').trim().split(/\r?\n/).map(folderOf);
+		if (!root || extra.length || !lstatSync(root).isDirectory()) throw new Error('Check the journal settings.');
+		const folder = root;
+		let linkVault = '';
+		if (native) {
+			const vault = vaultFolder(native);
+			if (!vault || vault !== dirname(native) || basename(native) !== 'Journal' || vaultFolder(folder)) {
+				throw new Error('The second line must name the old Journal folder in a separate vault.');
+			}
+			linkVault = basename(vault);
+			if (process.argv[3] === '--sync' || process.argv[3] === '--write') {
+				importNative(folder, native, setting + '.native.json');
+			}
+		}
+		process.stdout.write(JSON.stringify(process.argv[3] === '--write' ? writeJournal(folder, await Bun.stdin.json()) : journalNotes(folder, linkVault)));
 	} catch (error) {
 		console.error((error as Error).message);
 		process.exitCode = 1;

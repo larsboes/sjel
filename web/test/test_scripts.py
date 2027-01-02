@@ -819,9 +819,9 @@ class PushTests(unittest.TestCase):
     def test_the_journal_is_opt_in_and_an_entry_is_settled_after_the_new_journal(self):
         (self.file.parent / "journal-folder").write_text("~/none\n")
         notes = mock.Mock(stdout=b'{"notes":[1]}')
-        self.assertEqual(
-            self.run_main(self.url, runs=mock.Mock(return_value=notes)), (0, "")
-        )
+        idle = mock.Mock(return_value=notes)
+        self.assertEqual(self.run_main(self.url, runs=idle), (0, ""))
+        self.assertEqual(idle.call_args.args[0][-1], "--sync")
         self.assertEqual(self.requests[-1][0], "/api/snapshots/journal")
         self.entries += [{"id": "a", "text": "Private"}, {"id": "b", "text": "Words"}]
         done = mock.Mock(stdout=b'{"entries":["a"],"texts":[]}')
