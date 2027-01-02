@@ -89,7 +89,10 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.reload({ waitUntil: 'networkidle' });
 			is('Sunday after the copy', await line('Sunday'), await line('Saturday'));
 
-			await tab.getByRole('link', { name: 'Next week' }).click();
+			// The date field opens the week of the chosen day.
+			await tab.goto(origin + '/calendar/hours?date=2031-05-15&week=2031-01-06', { waitUntil: 'networkidle' });
+			await tab.getByRole('heading', { name: '12' }).filter({ hasText: 'May' }).first().waitFor();
+			await tab.getByRole('navigation', { name: 'Week' }).getByRole('link', { name: 'Next week' }).click();
 			const sunday = tab.locator('main li', { has: tab.getByTestId('bar') }).last();
 			await sunday.getByRole('button').first().click();
 			await sunday.getByRole('button', { name: 'Day off' }).click();
@@ -407,6 +410,23 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('the card closes', await tab.locator('.tip').count(), 0);
 			await tab.keyboard.press('Enter');
 			await tab.getByRole('heading', { name: 'Return the borrowed tent' }).waitFor();
+		},
+		async 'leave a page while it loads new data'(tab) {
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			let asked;
+			const loading = new Promise((resolve) => (asked = resolve));
+			await tab.route(/\/tasks\/__data\.json/, async (route) => {
+				asked();
+				await new Promise((resolve) => setTimeout(resolve, 3000));
+				await route.continue().catch(() => {});
+			});
+			// A change on another device makes this page load again.
+			const made = await tab.request.post(`${origin}/api/records/pins`, { headers: { 'X-Sjel': '1' }, data: { id: crypto.randomUUID(), name: 'Seen elsewhere' } });
+			is('the change', made.status(), 200);
+			await loading;
+			await tab.goto(`${origin}/settings`);
+			await tab.waitForTimeout(1000);
+			is('the new page stays', new URL(tab.url()).pathname, '/settings');
 		},
 		async 'add a task, tick its steps, finish it and take that back'(tab) {
 			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);

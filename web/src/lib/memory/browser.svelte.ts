@@ -10,10 +10,26 @@ export function onDenied(clear: () => void): void {
 /** Set when the shown page is a copy that the server did not renew, with the time of the last good answer. */
 export const connection = $state<{ lostAt: number | null }>({ lostAt: null });
 
+/** How long a new page may take to answer before the old one counts as staying. */
+const LEAVE_MS = 15_000;
 let pages: PageMemory | undefined;
 export function start(): void {
 	pages = new PageMemory(window.fetch.bind(window), () => clears.forEach((clear) => clear()));
-	window.fetch = pages.fetch as typeof window.fetch;
+	const { fetch } = pages;
+	// Safari cancels the requests of a page as soon as the owner leaves it. SvelteKit takes that for a failure and
+	// opens the same page again, which stops the way to the new one. So such a request stays without an answer.
+	let leaving = false;
+	addEventListener('beforeunload', () => {
+		leaving = true;
+		// A download also says that the page goes away, but the page stays.
+		setTimeout(() => (leaving = false), LEAVE_MS);
+	});
+	addEventListener('pageshow', () => (leaving = false));
+	window.fetch = ((input, init) =>
+		fetch(input, init).catch((error: unknown) => {
+			if (leaving) return new Promise<never>(() => {});
+			throw error;
+		})) as typeof window.fetch;
 }
 
 export const leave = (url: URL) => pages?.leave(url);
