@@ -71,24 +71,39 @@
 		<p><a class="button" href="/journal">Show the whole journal</a></p>
 	</section>
 {:else if data.count}
-	<section class="block" aria-label="Months">
-		{#each data.shelves.years as { year, months, review }, i (year)}
-			<details name="journal-year" open={i === 0}>
-				<summary><h2>{year} <span class="count">{months.length}</span></h2></summary>
-				{#if review}<p class="small"><a href={review}>The year {year}</a></p>{/if}
-				{@render rows(months)}
+	{#if data.shelves.years.length}
+		<section class="block" aria-label="Months">
+			{#each data.shelves.years as { year, months, review }, i (year)}
+				<details name="journal-year" open={i === 0}>
+					<summary><strong>{year}</strong> <span class="count">{months.length}</span></summary>
+					{#if review}<p class="small"><a href={review}>The year {year}</a></p>{/if}
+					{@render rows(months)}
+				</details>
+			{/each}
+		</section>
+	{/if}
+	{#each [{ label: 'Daily', groups: data.shelves.daily }, { label: 'Weekly', groups: data.shelves.weekly }] as { label, groups } (label)}
+		{#if groups.length}
+			<details class="block" name="journal-section">
+				<summary><strong>{label} notes</strong> <span class="count">{groups.reduce((sum, group) => sum + group.rows.length, 0)}</span></summary>
+				{#each groups as { period, rows: list }, i (period)}
+					<details name="journal-{label}" open={i === 0}>
+						<summary>{period} <span class="count">{list.length}</span></summary>
+						{@render rows(list)}
+					</details>
+				{/each}
 			</details>
-		{/each}
-	</section>
+		{/if}
+	{/each}
 	{#if data.shelves.reflections.length}
-		<details class="block">
-			<summary><h2>Reflections <span class="count">{data.shelves.reflections.length}</span></h2></summary>
+		<details class="block" name="journal-section">
+			<summary><strong>Reflections</strong> <span class="count">{data.shelves.reflections.length}</span></summary>
 			{@render rows(data.shelves.reflections)}
 		</details>
 	{/if}
 	{#if data.shelves.other.length}
-		<details class="block">
-			<summary><h2>Other notes <span class="count">{data.shelves.other.length}</span></h2></summary>
+		<details class="block" name="journal-section">
+			<summary><strong>Other notes</strong> <span class="count">{data.shelves.other.length}</span></summary>
 			{@render rows(data.shelves.other)}
 		</details>
 	{/if}

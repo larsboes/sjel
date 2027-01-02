@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { journalNotes, writeJournal } from '../../../../journal.js';
 import { entriesOf, lineOf, withEntry } from '#lib/journal/log.js';
 import { migrate } from '../database.js';
+import { SCHEMAS } from '../overview/schemas.js';
+import { records } from '../records/migrations.js';
+import { trips } from '../trips/migrations.js';
 import { dropEntry, giveEntry, journalTexts, settleJournal, waitingEntries } from './edits.js';
 import { journal } from './migrations.js';
 import { find, openNote, recentDays, shelves } from './views.js';
@@ -139,4 +142,53 @@ test('no note is left out of the page, and links stay in the journal where they 
 	expect(days.map(({ day, href, entries }) => [day, href, entries.map(({ waiting }) => waiting)])).toEqual([
 		['2031-04-01', '', ['2']], ['2031-03-02', '/journal/Monthly/2031-03', [ID, '']]
 	]);
+});
+
+test('daily and weekly history has its own neighbours, and unusual names remain visible', () => {
+	for (const id of ['Daily/2030-12-31', 'Daily/2031-01-03', 'Daily/2031-01-01', 'Weekly/2030-W52', 'Weekly/2031-W01',
+		'Weekly/Overview', 'Daily/2031-02-29', 'Monthly/2031-13']) put(id, '');
+	const all = journalNotes(folder);
+	const { daily, weekly, other } = shelves(all);
+	expect(daily).toMatchObject([
+		{ period: 'January 2031', rows: [{ title: '2031-01-03' }, { title: '2031-01-01' }] },
+		{ period: 'December 2030', rows: [{ href: '/journal/Daily/2030-12-31' }] }
+	]);
+	expect(weekly.map(({ period }) => period)).toEqual(['2031', '2030']);
+	expect(other.map(({ title }) => title)).toEqual(['2031-02-29', '2031-13', 'Overview']);
+	expect(openNote(all, 'Daily/2031-01-01', '')).toMatchObject({ before: { title: '2030-12-31' }, after: { title: '2031-01-03' } });
+	expect(openNote(all, 'Weekly/2030-W52', '')).toMatchObject({ before: null, after: { title: '2031-W01' } });
+});
+
+test('moving out of the vault keeps archive and record links in the app and other notes in Obsidian', () => {
+	migrate(db, [records, trips]);
+	for (const [table, id, path] of [
+		['items', 'a', 'Atlas/Items/Compass.md'], ['places', 'b', 'Atlas/Places/Pier.md'],
+		['people', 'c', 'Atlas/People/Pier.md'], ['trips', 'd', 'Atlas/Trips/Sail.md'],
+		['items', 'e', 'app:Only'], ['trips', 'f', 'Atlas/Trips/Old.md'], ['people', 'g', 'Atlas/People/Unrelated.md']
+	] as const) db.run(`insert into ${table} values (?, ?, 'Name', '{}', '', '[]', '{}', 'hash', '')`, [id, path]);
+	db.run("insert into trip_deleted values ('f', '')");
+	put('Daily/2031-01-01', '');
+	put('Weekly/2031-W01', '');
+	put('Reflections/Compass', '');
+	const raw = { ...journalNotes(folder), vault: '' };
+	expect(SCHEMAS.journal(raw, '').linkVault).toBe('');
+	const all = SCHEMAS.journal({ ...raw, linkVault: 'Den' }, '');
+	const archived = 'obsidian://open?vault=Archive%20Vault&file=Archive%2FJournal%2F';
+	const body = [
+		'[[Archive/Journal/Daily/2031-01-01]] [[Archive/Journal/Weekly/2031-W01]]',
+		`[day](${archived}Daily%2F2031-01-01.md) [week](${archived}Weekly%2F2031-W01) [missing](${archived}Daily%2F2031-01-02)`,
+		'[[Journal/Reflections/Compass]] [[Knowledge/Compass]] [[Atlas/Items/Compass]] [[Atlas/Places/Pier]] [[Atlas/People/Pier]]',
+		'[[Sail]] [[Pier]] [[Only]] [[Old]] [[2031-W01]]'
+	].join(' ');
+	const shown = openNote(all, 'Daily/2031-01-01', body, db);
+	expect(shown.obsidian).toBe('');
+	expect(JSON.stringify(shown)).not.toContain('Unrelated');
+	const block = shown.blocks[0]!;
+	expect(block.type === 'text' && block.spans.flatMap(({ href }) => href ?? [])).toEqual([
+		'/journal/Daily/2031-01-01', '/journal/Weekly/2031-W01', '/journal/Daily/2031-01-01', '/journal/Weekly/2031-W01',
+		`${archived}Daily%2F2031-01-02`, '/journal/Reflections/Compass', 'obsidian://open?vault=Den&file=Knowledge%2FCompass',
+		'/gear/a', '/places/b', '/people/c', '/trips/d', 'obsidian://open?vault=Den&file=Pier',
+		'obsidian://open?vault=Den&file=Only', 'obsidian://open?vault=Den&file=Old', '/journal/Weekly/2031-W01'
+	]);
+	expect(recentDays(all, [{ ...entry, text: '[[Sail]]' }], db)[0]!.entries[0]!.blocks).toMatchObject([{ spans: [{ href: '/trips/d' }] }]);
 });

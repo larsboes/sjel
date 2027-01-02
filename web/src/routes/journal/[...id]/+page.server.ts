@@ -11,5 +11,5 @@ export const load: PageServerLoad = ({ params }) => {
 	if (found.state !== 'ok' || !note) error(404, 'The journal has no note with this address.');
 	const waiting = journalTexts.of(db, note.id);
 	const shown = waiting && !waiting.problem && waiting.was === note.body ? waiting.body : note.body;
-	return { ...openNote(found.data, note.id, shown), summary: note.summary, text: { note: note.id, was: note.body, waiting } };
+	return { ...openNote(found.data, note.id, shown, db), summary: note.summary, text: { note: note.id, was: note.body, waiting } };
 };

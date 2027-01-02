@@ -166,8 +166,8 @@ const backups = object({
 });
 const nightly = object({ schema_version: exactly(1), generated: text, failed: list(text) });
 const notes = object({ schema_version: exactly(1), generated: text, notes: list(note) });
-/** `root` is the path of the journal in its vault. Outside a vault, `vault` is empty. */
-const journal = object({ schema_version: exactly(1), generated: text, vault: text, root: text, notes: list(journalNote) });
+/** Outside a vault, only links to other notes need the former vault name. */
+const journal = object({ schema_version: exactly(1), generated: text, vault: text, linkVault: optional(text, ''), root: text, notes: list(journalNote) });
 
 /** The YAML files of the atlas in their order. One parser reads them, and a mistake is refused with its place. */
 const things: Shape<Atlas> = (value, path) => {

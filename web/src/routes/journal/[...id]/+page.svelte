@@ -13,7 +13,7 @@
 {#key data.text.note}<EditText title={data.title} summary={data.summary} page label="Journal text" to="/api/journal/text" {...data.text} blocks={data.blocks} />{/key}
 
 {#if data.before || data.after}
-	<nav aria-label="Other months">
+	<nav aria-label="Adjacent journal notes">
 		{#if data.before}<a class="button" href={data.before.href} rel="prev">{data.before.title}</a>{/if}
 		{#if data.after}<a class="button next" href={data.after.href} rel="next">{data.after.title}</a>{/if}
 	</nav>

@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ url }) => {
 	return {
 		query,
 		found: query ? find(journal, query) : null,
-		days: recentDays(journal, waitingEntries(db)),
+		days: recentDays(journal, waitingEntries(db), db),
 		shelves: shelves(journal),
 		count: journal.notes.length,
 		age: freshness('journal', found, Date.now())

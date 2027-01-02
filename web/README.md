@@ -672,7 +672,11 @@ The notes stay Markdown. `~/.config/sjel/journal-folder` on the Mac names their 
 - **A lost answer:** when an entry reached the app and its words changed before the next try, the page keeps the words and saves them as a second entry.
 - **Edit text** replaces the text below the header, by the rules of a [project text](#projects): one edit at a time, and only while the note says what the owner saw.
 - **Only on its own page:** the search of the app, the graph and Home do not read the journal.
-- **Folders:** `Monthly/<yyyy-MM>`, `Yearly/<yyyy>` and `Reflections/` have their own groups. Every other note stands under **Other notes**.
+- **History** groups `Daily/YYYY-MM-DD` by month and `Weekly/YYYY-Www` by year. Previous and next stay in the same series.
+  Months link to the yearly review where it exists. Reflections have their own group. All remaining notes appear under **Other notes**.
+- **Links** to journal notes stay in Sjel, including old paths under `Archive/Journal/Daily/` and `Archive/Journal/Weekly/`.
+  The snapshot can name a `linkVault` for links to other notes after the journal leaves Obsidian.
+  A link to an imported item, person, place or trip opens the record by its source path or a unique filename.
 
 | Request | Result |
 |---|---|
