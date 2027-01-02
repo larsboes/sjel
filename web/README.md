@@ -1019,6 +1019,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
 - **Pages:** `/people`, `/places` and `/events` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+  `/people?sort=oldest` starts with the person that you did not see for the longest time. `filter=-` finds people without a relation or summary, and places that you have not visited.
 
 ### Actions
 

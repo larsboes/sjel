@@ -11,7 +11,7 @@ import { isNoteKind, KINDS, type RecordKind } from './fields.js';
 import { importBundle, parseBundle } from './import.js';
 import { records } from './migrations.js';
 import { moveRecords, parseRecordMove, recordReport } from './owner.js';
-import { recordList } from '#lib/records/list.js';
+import { PICKED, recordList, type Order } from '#lib/records/list.js';
 import { formOf, recordRows } from './pages.js';
 import { changeCursor, changesSince, readAllShared, readShared, stateOf } from './store.js';
 
@@ -223,11 +223,16 @@ test('a kind moves only when the app holds what the vault holds, and back only w
 test('the list searches names, fields and notes, and the form shows a list line by line', () => {
 	add('people', 'Zoë', { relation: 'Friend', last_contact: '2026-05-01', interests: ['Maps', 'Boats'] }, ID, 'Met in the harbour');
 	add('people', 'Ben', { relation: 'Work', last_contact: '2026-06-01' }, OTHER);
-	const names = (search: string, filter = '', recent = false) => recordList(recordRows(db, 'people'), search, filter, recent).rows.map((r) => r.name);
+	const names = (search: string, filter = '', order: Order = 'name') => recordList(recordRows(db, 'people'), search, filter, order).rows.map((r) => r.name);
 	expect(names('zoe')).toEqual(['Zoë']);
 	expect(names('harbour maps')).toEqual(['Zoë']);
 	expect(names('', 'Work')).toEqual(['Ben']);
-	expect(names('', '', true)).toEqual(['Ben', 'Zoë', 'Name of person-1']);
+	expect(names('', '', 'recent')).toEqual(['Ben', 'Zoë', 'Name of person-1']);
+	// Someone without a date is not the one that I met longest ago.
+	expect(names('', '', 'oldest')).toEqual(['Zoë', 'Ben', 'Name of person-1']);
+	expect(names('', PICKED)).toContain('Ben');
+	changeRecords(db, 'people', ME, [{ id: OTHER, revision: readShared(db, 'people', OTHER)!.revision, values: { summary: 'Bakes bread' } }]);
+	expect(names('', PICKED)).not.toContain('Ben');
 	expect(formOf('people', readShared(db, 'people', ID)!.fields, ['interests'])).toMatchObject([{ name: 'interests', value: 'Maps\nBoats' }]);
 });
 

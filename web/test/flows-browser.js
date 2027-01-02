@@ -720,6 +720,31 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('no duration for an empty idea', (await idea.innerText()).includes('Not known'), true);
 			is('dated trip still has a duration', (await length.innerText()).includes('6 days'), true);
 		},
+		async 'follow an event of a trip to its place'(tab) {
+			await tab.goto(origin + trip);
+			await tab.locator('summary', { hasText: 'Overview' }).first().click();
+			await tab.getByText(/^Prepare this trip · 1 possible event/).click();
+			const event = tab.locator('section').filter({ has: tab.getByRole('link', { name: 'Lantern concert' }) }).last();
+			await event.getByRole('button', { name: /^View / }).waitFor();
+			await event.getByRole('link', { name: 'Tide Market' }).click();
+			await tab.getByRole('heading', { level: 1, name: 'Tide Market' }).waitFor();
+			await tab.goBack();
+			// The overview is open again, where the event stands.
+			await tab.getByText(/^Prepare this trip · 1 possible event/).waitFor();
+		},
+		async 'find who I did not see for long, and the places still to visit'(tab) {
+			await tab.goto(`${origin}/people`, { waitUntil: 'networkidle' });
+			await tab.getByLabel('Order').selectOption({ label: 'Longest without contact' });
+			await tab.waitForURL(/sort=oldest/);
+			is('the oldest contact comes first', await tab.locator('.rows .name').first().innerText(), 'Ada Example');
+			await tab.getByLabel('Filter').selectOption('-');
+			await tab.waitForURL(/filter=-/);
+			await tab.getByRole('link', { name: 'Ben Sample' }).waitFor();
+			is('who is complete is gone', await tab.getByRole('link', { name: 'Ada Example' }).count(), 0);
+			await tab.goto(`${origin}/places?filter=-`);
+			await tab.getByText(/^Still to visit/).waitFor({ state: 'attached' });
+			is('the address opens the filter', await tab.getByLabel('Filter').inputValue(), '-');
+		},
 		async 'keep a person'(tab) {
 			await tab.goto(`${origin}/people`);
 			await tab.getByRole('button', { name: 'New person' }).click();

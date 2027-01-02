@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { getApp } from '../app.js';
 import { recordContext } from '../explore/neighbors.js';
 import { canEdit } from './edit.js';
-import { formOf, recordRows, storedFields, VIEWS, type Listed } from './pages.js';
+import { formOf, recordRows, storedFields, VIEWS, type Listed, type View } from './pages.js';
 import { readShared, type SharedRecord } from './store.js';
 
 const NODE_KIND: Record<Listed, string> = { places: 'place', people: 'person', events: 'event' };
@@ -12,11 +12,13 @@ const about = (kind: Listed) => ({ kind, title: VIEWS[kind].title, one: VIEWS[ki
 /** The data of a list page. The page itself searches in it. */
 export function loadList(kind: Listed) {
 	const { db } = getApp();
-	const view = VIEWS[kind];
+	const view: View = VIEWS[kind];
 	return {
 		...about(kind),
 		all: view.filter.all,
-		recent: 'recent' in view ? view.recent.label : null,
+		recent: view.recent?.label ?? null,
+		oldest: view.recent?.oldest ?? null,
+		pick: view.pick?.label ?? null,
 		rows: recordRows(db, kind),
 		form: formOf(kind),
 		editable: canEdit(db, kind)

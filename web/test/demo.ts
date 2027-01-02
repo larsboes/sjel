@@ -250,7 +250,8 @@ sample.items.push(
 );
 sample.people.push(
 	record('People', 'h-ada', 'Ada Example', { relation: 'Friend', role: 'Engineer', company: 'Example Works', last_contact: '2026-05-01', interests: ['Maps', 'Boats'], linkedin: 'https://people.example/ada', summary: 'Invented person.' }),
-	record('People', 'h-ben', 'Ben Sample', { role: 'Baker', can_host: 'yes', coordinates: ['38.78', '-9.35'] })
+	record('People', 'h-ben', 'Ben Sample', { role: 'Baker', can_host: 'yes', coordinates: ['38.78', '-9.35'] }),
+	record('People', 'h-cleo', 'Cleo Demo', { relation: 'Friend', last_contact: '2026-11-20', summary: 'Invented person.' })
 );
 if (more) for (const kind of ['places', 'items', 'trips'] as const) sample[kind].push(...more[kind]);
 importBundle(db, parseBundle(sample), () => {});
@@ -355,6 +356,9 @@ for (const [n, [name, days]] of ([['Renew the library card', 4], ['Return the bo
 // Invented events, one for each verdict and one that waits for it.
 const event = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'events', 'demo', { id: idOf(7, n), name, values, text: '' });
 event(0, 'Lantern concert', { verdict: 'go', day: addDays(today, 3), time: '20:00', venue: 'Tide Hall', city: 'Salt Coast', coordinates: '38.72, -9.43', price: '18 €', url: 'https://events.example/lantern', reason: 'Small room, good sound.' });
+// The trip considers the concert, and the concert has a place.
+for (const [relation, to] of [['considered', 'trip:' + id], ['venue', 'place:p-market']] as const)
+	db.query("insert into explore_changes (source,target,relation,active,changed_at,login) values (?,?,?,1,?,'demo')").run('event:' + idOf(7, 0), to, relation, today);
 event(1, 'Harbour design fair', { verdict: 'maybe', day: addDays(today, 20), end_day: addDays(today, 22), venue: 'Dock 4', city: 'Salt Coast', coordinates: '38.68, -9.38', url: 'https://events.example/fair' });
 event(2, 'Early run', { verdict: 'not', day: addDays(today, 9), time: '06:30', coordinates: '38.75, -9.5', reason: 'Too early.' });
 event(3, 'Night of open studios', { day: addDays(today, 30), url: 'https://events.example/studios' });

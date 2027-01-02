@@ -6,7 +6,7 @@ import { shown } from './edit.js';
 import { FIELDS, type Field, type RecordKind } from './fields.js';
 import { readAllShared, type SharedRecord } from './store.js';
 
-type View = {
+export type View = {
 	title: string;
 	/** One record, in a sentence. */
 	one: string;
@@ -14,8 +14,10 @@ type View = {
 	detail: string[];
 	/** The field of the menu above the list. */
 	filter: { field: string; all: string };
-	/** The other order of the list, newest first. */
-	recent?: { field: string; label: string };
+	/** The orders by a date: the newest first, and with `oldest` also the other way round. */
+	recent?: { field: string; label: string; oldest?: string };
+	/** One more choice in that menu, for a question that no single value answers. */
+	pick?: { label: string; has: (value: (field: string) => string) => boolean };
 };
 export const VIEWS = {
 	people: {
@@ -23,9 +25,16 @@ export const VIEWS = {
 		one: 'person',
 		detail: ['role', 'company', 'relation'],
 		filter: { field: 'relation', all: 'Everyone' },
-		recent: { field: 'last_contact', label: 'Last contact' }
+		recent: { field: 'last_contact', label: 'Last contact', oldest: 'Longest without contact' },
+		pick: { label: 'Without relation or summary', has: (value) => !value('relation') || !value('summary') }
 	},
-	places: { title: 'Places', one: 'place', detail: ['kind', 'neighborhood', 'city'], filter: { field: 'city', all: 'All cities' } },
+	places: {
+		title: 'Places',
+		one: 'place',
+		detail: ['kind', 'neighborhood', 'city'],
+		filter: { field: 'city', all: 'All cities' },
+		pick: { label: 'Still to visit', has: (value) => value('status') !== 'visited' }
+	},
 	events: {
 		title: 'Events',
 		one: 'event',
@@ -47,6 +56,7 @@ export const recordRows = (db: Database, kind: Listed): RecordRow[] => {
 		name: r.name,
 		detail: view.detail.map((name) => (FIELDS[kind][name]!.type === 'choice' ? upper(valueOf(kind, r, name)) : valueOf(kind, r, name))).filter(Boolean).join(' · '),
 		group: valueOf(kind, r, view.filter.field),
+		picked: !!view.pick?.has((name) => valueOf(kind, r, name)),
 		date: view.recent ? valueOf(kind, r, view.recent.field) : '',
 		words: [...new Set(plain([r.name, r.text, ...names.map((name) => valueOf(kind, r, name))].join('\n')).split(/\s+/))].join('\n')
 	}));
