@@ -627,9 +627,10 @@ textarea.input {
 	max-height: 24rem;
 }
 
-/* One choice of a few, beside each other. */
+/* One choice of a few, beside each other. Large text breaks them over two lines. */
 .segments {
 	display: inline-flex;
+	flex-wrap: wrap;
 	padding: 0.1875rem;
 	border-radius: calc(var(--target) / 2);
 	background: var(--control);

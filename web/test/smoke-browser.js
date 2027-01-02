@@ -8,7 +8,7 @@ async (page, { origin, pages, views, workers }) => {
 	const browser = page.context().browser();
 	const problems = [];
 
-	async function check({ path, status }, { name, ...options }) {
+	async function check({ path, status }, { name, text, ...options }) {
 		const report = (problem) => problems.push({ path, view: name, problem });
 		// The service worker would load the whole app again for each context, and its requests cannot be stopped here.
 		const errors = [];
@@ -35,7 +35,8 @@ async (page, { origin, pages, views, workers }) => {
 			if (response.status() !== status) report(`status ${response.status()} instead of ${status}`);
 			// It exists once the page runs its script.
 			await tab.locator('#svelte-announcer').waitFor({ state: 'attached' });
-			const { headings, wide } = await tab.evaluate(async () => {
+			const { headings, wide } = await tab.evaluate(async (text) => {
+				if (text) document.documentElement.style.fontSize = `${text * 100}%`;
 				await document.fonts.ready;
 				const { clientWidth, scrollWidth } = document.documentElement;
 				const right = (element) => element.getBoundingClientRect().right;
@@ -52,7 +53,7 @@ async (page, { origin, pages, views, workers }) => {
 					headings: [...document.querySelectorAll('h1, [role="heading"][aria-level="1"]')].filter((h) => h.checkVisibility()).length,
 					wide: scrollWidth > clientWidth && `${scrollWidth} px in ${clientWidth} px, up to ${widest().cloneNode().outerHTML.slice(0, 120)}`
 				};
-			});
+			}, text);
 			if (headings !== 1) report(`${headings} main headings instead of 1`);
 			if (wide) report(`sideways overflow: ${wide}`);
 		} catch (error) {

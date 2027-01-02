@@ -403,7 +403,9 @@
 		align-items: start;
 	}
 	.hero {
+		container-type: inline-size;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: 0.75rem;
 	}
@@ -414,7 +416,8 @@
 		gap: 0.5rem;
 	}
 	.hero-value {
-		font-size: clamp(2.375rem, 1.8rem + 2.2vw, 3.5rem);
+		/* With large text the whole sum still fits on its line. */
+		font-size: min(clamp(2.375rem, 1.8rem + 2.2vw, 3.5rem), 17cqi);
 		font-weight: 660;
 		letter-spacing: -0.045em;
 		line-height: 1.05;

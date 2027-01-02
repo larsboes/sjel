@@ -78,6 +78,9 @@
 {#if !saved}<Notice saved={own} />{/if}
 
 <style>
+	ul {
+		container-type: inline-size;
+	}
 	li {
 		display: flex;
 		align-items: center;
@@ -86,6 +89,16 @@
 		flex: 1;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	/* Large text: the name takes the line, and the picture and the button go below it. */
+	@container (width < 15rem) {
+		li {
+			flex-wrap: wrap;
+			justify-content: end;
+		}
+		li > div:not(.thumb) {
+			flex-basis: calc(100% - var(--target));
+		}
 	}
 	.thumb {
 		position: relative;

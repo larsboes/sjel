@@ -48,13 +48,20 @@ START_SECONDS = 15
 ENGINES = ("chromium", "webkit")
 
 PHONE = {"isMobile": True, "hasTouch": True, "colorScheme": "light"}
-# The narrowest phone in dark and a desktop in light. The flows work at the width of a usual phone.
+# The narrowest phone in dark, a usual phone with the largest text and a desktop in light. The flows work at the width of a usual phone.
+# `text` is the factor that LARGEST_TEXT of src/lib/ui/theme.ts allows.
 VIEWS = [
     {
         "name": "320 px dark",
         "viewport": {"width": 320, "height": 640},
         **PHONE,
         "colorScheme": "dark",
+    },
+    {
+        "name": "390 px, largest text",
+        "viewport": {"width": 390, "height": 844},
+        **PHONE,
+        "text": 2,
     },
     {
         "name": "1280 px",

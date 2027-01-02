@@ -78,7 +78,9 @@
 	}
 	.source > span {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	details {
 		border-top: 1px solid var(--line);

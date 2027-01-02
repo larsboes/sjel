@@ -173,6 +173,7 @@
 <style>
 	.corr {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.25rem;
 	}
 	.toolbar {

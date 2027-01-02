@@ -3,15 +3,16 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="text-scale" content="scale" />
 		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#dfeaf1" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#081014" media="(prefers-color-scheme: dark)" />
 		<link rel="icon" href="/icon-192.png" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/manifest.webmanifest" />
-		<!-- Apply a remembered theme before the first paint, so the page never flashes the other one. -->
+		<!-- Apply a remembered theme and the text size before the first paint, so the page never jumps. -->
 		<script nonce="%sveltekit.nonce%">
-			/* theme-bootstrap */
+			/* look-bootstrap */
 		</script>
 		%sveltekit.head%
 	</head>

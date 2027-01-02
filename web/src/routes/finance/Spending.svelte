@@ -49,8 +49,9 @@
 	}
 	.readout {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 1rem;
+		gap: 0.5rem 1rem;
 	}
 	.readout p {
 		display: grid;

@@ -23,6 +23,7 @@
 		position: relative;
 		min-width: 0;
 		border-radius: calc(var(--target) / 2);
+		flex-wrap: nowrap;
 		overflow-x: auto;
 		scrollbar-width: none;
 	}

@@ -250,6 +250,7 @@
 	}
 	.staying {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.625rem;
 		min-height: var(--target);
@@ -270,6 +271,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		margin-inline: -0.5rem;
+		container-type: inline-size;
 	}
 	.items::after {
 		content: '';
@@ -300,6 +302,21 @@
 	}
 	.item > :global(svg) {
 		color: var(--muted);
+	}
+	/* Large text: the time and the cost get lines of their own. */
+	@container (width < 14rem) {
+		.item {
+			grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+		}
+		.item > :is(.time, .cost) {
+			grid-column: 2;
+		}
+		.item > :is(:global(svg), .dot) {
+			grid-column: 1;
+		}
+		.item > .handle {
+			grid-area: 1 / 3 / span 3;
+		}
 	}
 	.dot {
 		justify-self: center;

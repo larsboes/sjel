@@ -74,6 +74,8 @@ bun test/serve.ts /tmp/sjel-web-demo
 - **Glass** (`--glass`, `--glass-strong`) blurs, so only what floats has it. `--surface` is solid, for a field or a choice.
 - **Contrast:** [look.test.ts](src/lib/ui/look.test.ts) checks each text colour on each sky and card, the bar above black and white, and a `.pane` on a picture. Add a new text or sky colour there.
 - **Reduce Transparency and Increase Contrast** remove the sky and make every surface solid.
+- **Text size:** every size is in `rem`, and the pages follow the text size of the iPhone up to `LARGEST_TEXT` ([theme.ts](src/lib/ui/theme.ts)). Large text needs room, so let a row
+  wrap or use a container query in `rem`. `smoke` opens each page with the largest text.
 
 ## Finance and Mac
 
@@ -1327,7 +1329,8 @@ SJEL_RAIL_SOCKET=/tmp/sjel-rail.sock SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=m
 | Refresh and send them each hour | Write the address to `~/.config/sjel/web-url`, then run `shell/schedules/install.sh local.sjel.web-snapshots`. Log: `~/Library/Logs/sjel-web-snapshots.log` |
 | Send the [live activity](#live-activity) every three minutes | `shell/schedules/install.sh local.sjel.web-activity`. It uses the same address. Log: `~/Library/Logs/sjel-web-activity.log` |
 
-A release needs committed changes in `web/` and `rail/`, and unlocked storage on the node. It also contains the four Python files of
+A release always builds this commit and opens every page of that build. It skips the type check and the tests when `shell/verify-all` passed them in the last day
+with the same files and programs. A release needs committed changes in `web/` and `rail/`, and unlocked storage on the node. It also contains the four Python files of
 the train search and restarts `sjel-rail` where that service exists. A problem of the search never stops a release. If the new release does not answer,
 the old one is started again.
 
