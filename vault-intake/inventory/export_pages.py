@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -128,7 +129,21 @@ def assemble(source, scratch, target, pages):
         poppler("pdfunite", *inputs, target)
 
 
-def export(plan, output):
+def check_identity_root(root):
+    support = Path.home() / "Library/Application Support"
+    info = root.lstat()
+    require(
+        root.is_relative_to(support)
+        and root.name == "Identity"
+        and "Identity" in os.listdir(root.parent)
+        and stat.S_ISDIR(info.st_mode)
+        and info.st_uid == os.getuid()
+        and stat.S_IMODE(info.st_mode) == 0o700,
+        "Use an Identity directory you own under ~/Library/Application Support. Set its permissions to 700.",
+    )
+
+
+def export(plan, output, *, identity_review=False):
     count = check_plan(plan)
     source = local(Path(plan["source"]))
     require(
@@ -137,7 +152,8 @@ def export(plan, output):
         and all(
             not part.startswith(".")
             and not protected(part)
-            and part.casefold() not in {"identity", "_private"}
+            and part.casefold() != "_private"
+            and (identity_review or part.casefold() != "identity")
             for part in source.parts
         ),
         "Use an admitted absolute PDF path.",
@@ -159,6 +175,8 @@ def export(plan, output):
         ),
         "Use private local staging outside synced folders.",
     )
+    if identity_review:
+        check_identity_root(root)
     compare.input_root(source.parent)
     require(digest(source) == plan["sha256"], "Source digest mismatch.")
     key = sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
@@ -214,16 +232,23 @@ def export(plan, output):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--output", required=True, type=Path, help="Existing private staging directory"
+    )
+    parser.add_argument(
+        "--identity-review",
+        action="store_true",
+        help="Allow Identity inputs for local review. Use an owner-only Identity folder under ~/Library/Application Support.",
     )
     args = parser.parse_args()
     try:
         raw = sys.stdin.buffer.read(compare.MAX_MANIFEST_BYTES + 1)
         require(len(raw) <= compare.MAX_MANIFEST_BYTES, "Plan exceeds input limit.")
         plan = json.loads(raw, object_pairs_hook=compare.unique_fields)
-        print(json.dumps(export(plan, args.output)))
+        print(
+            json.dumps(export(plan, args.output, identity_review=args.identity_review))
+        )
     except (OSError, compare.CannotCheck, subprocess.SubprocessError, RecursionError):
         parser.exit(
             1,

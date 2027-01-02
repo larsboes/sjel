@@ -351,6 +351,18 @@ It adds no OCR. Inspect the result and retain the original for annotations and m
 The output folder contains the parts and a receipt. Repeating the plan verifies that folder.
 Use [reviewed copies](../drive-publish/README.md#copy-reviewed-files) for cleared files only.
 
+**Local identity review.** The default exporter refuses sources under Identity.
+For explicitly authorized local review, use an existing directory named `Identity` under
+`~/Library/Application Support/`. It must belong to you and have permissions `0700`.
+Check that no custom sync service watches it. Keep restricted pages in `held`.
+
+```sh
+python3 vault-intake/inventory/export_pages.py --identity-review --output "$PRIVATE/Identity" < "$LOCAL/plan.json"
+```
+
+The same option keeps suspected identity pages from other folders in private staging.
+The reviewed copy command rejects paths in Identity. An export grants no permission to upload.
+
 ### Compare one source with the vault
 
 **Source inventory:** Compare an agreed folder or `.tar.gz` with the vault without extracting,

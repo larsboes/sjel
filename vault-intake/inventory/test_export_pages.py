@@ -1,5 +1,6 @@
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -63,14 +64,87 @@ class ExportTest(unittest.TestCase):
             "held": [2],
         }
 
-    def run_cli(self):
+    def run_cli(self, *args):
         return subprocess.run(
-            [sys.executable, export_pages.__file__, "--output", self.output],
+            [sys.executable, export_pages.__file__, "--output", self.output, *args],
             input=json.dumps(self.plan),
             capture_output=True,
             text=True,
             check=False,
         )
+
+    def identity_fixture(self):
+        source = self.source.parent / "Areas/Identity/scan.pdf"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(fixture())
+        self.plan["source"] = str(source)
+        self.output = self.source.parent / "Library/Application Support/Review/Identity"
+        self.output.mkdir(mode=0o700, parents=True)
+        return source
+
+    @has_poppler
+    def test_identity_cli_requires_opt_in_even_on_resume(self):
+        original = self.identity_fixture()
+        with patch.dict(os.environ, HOME=str(self.source.parent)):
+            self.assertNotEqual(self.run_cli().returncode, 0)
+            self.assertNotEqual(self.run_cli("--identity").returncode, 0)
+            self.assertEqual(list(self.output.iterdir()), [])
+            result = self.run_cli("--identity-review")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(result.stdout)
+            self.assertEqual(Path(receipt["folder"]).parent, self.output)
+            self.assertEqual(receipt["held"], [2])
+            self.assertTrue(
+                json.loads(self.run_cli("--identity-review").stdout)["resumed"]
+            )
+            self.assertNotEqual(self.run_cli().returncode, 0)
+        self.assertEqual(original.read_bytes(), fixture())
+
+    def test_identity_staging_restrictions_before_read(self):
+        self.identity_fixture()
+        home = self.source.parent
+        wrong_name = self.output.with_name("Other")
+        outside = home / "Identity"
+        linked = self.output.parent / "OtherReview/Identity"
+        linked.parent.mkdir()
+        linked.symlink_to(self.output)
+        for folder in (outside, wrong_name):
+            folder.mkdir(mode=0o700)
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch("export_pages.digest", side_effect=AssertionError),
+        ):
+            for candidate in (wrong_name, outside, linked):
+                with (
+                    self.subTest(candidate=candidate),
+                    self.assertRaises((ValueError, export_pages.compare.CannotCheck)),
+                ):
+                    export_pages.export(self.plan, candidate, identity_review=True)
+            with (
+                patch("os.getuid", return_value=os.getuid() + 1),
+                self.assertRaises(ValueError),
+            ):
+                export_pages.export(self.plan, self.output, identity_review=True)
+            self.output.chmod(0o750)
+            with self.assertRaises(ValueError):
+                export_pages.export(self.plan, self.output, identity_review=True)
+
+    def test_identity_mode_does_not_admit_other_protected_inputs(self):
+        source = self.identity_fixture()
+        with (
+            patch.object(Path, "home", return_value=self.source.parent),
+            patch("export_pages.digest", side_effect=AssertionError),
+        ):
+            for component in (
+                "_private",
+                "Credentials",
+                "confidential",
+                "PIN",
+                ".hidden",
+            ):
+                self.plan["source"] = str(source.parent / component / source.name)
+                with self.subTest(component=component), self.assertRaises(ValueError):
+                    export_pages.export(self.plan, self.output, identity_review=True)
 
     def test_bad_assignments_and_names_never_start_poppler(self):
         for changes in (
