@@ -1,0 +1,519 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Send what happens on this Mac now to the Sjel web app, as the snapshot `activity`.
+
+Usage: web/push-activity [<url>] [--print]     such as https://<node>.<tailnet>.ts.net:8443
+Without <url> it reads the address from ~/.config/sjel/web-url.
+--print shows the JSON and sends nothing.
+
+It only reads: the repositories that the `stack` snapshot also names, `agent-sessions`, GitHub through `gh`,
+launchd, and the status of the homelab nodes in ~/.config/sjel/apps.json. It never changes or fetches a repository.
+A source that does not answer is named in `problems`, and the rest is still sent.
+A change is sent at once. Without a change it sends at most every QUIET_MINUTES, so that the age stays right.
+Exit 1 when the app did not take it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+
+
+def _neighbour(name: str) -> Any:
+    loader = importlib.machinery.SourceFileLoader(
+        name.replace("-", "_"), str(HERE / name)
+    )
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader(loader.name, loader)
+    )
+    loader.exec_module(module)
+    return module
+
+
+push = _neighbour("push-snapshots")  # It also puts security/ on the path.
+from projects_overview import DEFAULT_DEV_ROOT, discover_projects  # noqa: E402
+from remediate import DRIFT_AGENT_LABEL  # noqa: E402
+
+APPS = Path.home() / ".config/sjel/apps.json"
+LAUNCH_AGENTS = Path.home() / "Library/LaunchAgents"
+SCHEDULES = HERE.parent / "shell/schedules"
+STATE = Path.home() / ".local/state/sjel/web-activity.json"
+
+WORKERS = 6
+GIT_TIMEOUT = 20
+GITHUB_TIMEOUT = 20
+AGENTS_TIMEOUT = 60
+NODE_TIMEOUT = 4
+NODE_BYTES = 1024 * 1024
+AGENT_MINUTES = 120
+QUIET_MINUTES = 10
+MINUTE = 60_000
+RECENT = 30 * 24 * 60 * MINUTE
+# An answer of GitHub counts this long. In the same time after a commit, its checks may not exist yet.
+ANSWER = 30 * MINUTE
+
+FAILED = {"failure", "timed_out", "action_required", "startup_failure", "error"}
+# They say nothing about the commit. With a check that passed beside them, the commit passed, as on GitHub.
+SILENT = {"skipped", "neutral"}
+# A tag such as v1.2, 2026.1.2 or app@1.2, and not backup-2026-01.
+VERSION = re.compile(r"(?:^|[@/-])v?\d+\.\d")
+
+
+def run(command: list[str], timeout: float = GIT_TIMEOUT) -> str | None:
+    """The output of one command that only reads. None when it failed. It never waits for an answer of a person."""
+    try:
+        done = subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            env=os.environ
+            | {
+                "GH_PROMPT_DISABLED": "1",
+                "GH_NO_UPDATE_NOTIFIER": "1",
+                "GIT_TERMINAL_PROMPT": "0",
+            },
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return done.stdout
+
+
+def git(path: Path | str, *args: str) -> str | None:
+    found = run(["git", "--no-optional-locks", "-C", str(path), *args])
+    return None if found is None else found.strip()
+
+
+def millis(iso: str | None) -> int | None:
+    try:
+        return int(datetime.fromisoformat(iso or "").timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+# --- Agents ----------------------------------------------------------------------------------------
+
+
+@functools.cache
+def main_repository(folder: str) -> Path:
+    """The checkout that a worktree belongs to. Any other folder is its own."""
+    common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if common and Path(common).name == ".git":
+        return Path(common).parent.resolve()
+    return Path(folder).resolve()
+
+
+def read_agents() -> tuple[dict[Path, list[dict[str, Any]]], list[str]]:
+    """The sessions by repository, the newest first. One without a known turn is left out."""
+    out = run(
+        ["agent-sessions", "--json", "--minutes", str(AGENT_MINUTES)], AGENTS_TIMEOUT
+    )
+    found: dict[Path, list[dict[str, Any]]] = {}
+    try:
+        for group in json.loads(out or ""):
+            for one in group["sessions"]:
+                at = millis(one["last_at"])
+                if one["turn"] not in ("agent", "yours") or at is None:
+                    continue
+                home = main_repository(one.get("works_in") or group["repo"])
+                found.setdefault(home, []).append(
+                    {
+                        "agent": one["agent"],
+                        "title": " ".join((one["title"] or "").split())[:200],
+                        "turn": one["turn"],
+                        "live": bool(one["live"]),
+                        "at": at,
+                    }
+                )
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {}, ["Agents: agent-sessions gave no answer"]
+    for sessions in found.values():
+        sessions.sort(key=lambda one: -one["at"])
+    return found, []
+
+
+# --- GitHub ----------------------------------------------------------------------------------------
+
+
+def github(path: str, jq: str) -> list[dict[str, Any]] | None:
+    """The rows that `jq` picks from one address of the GitHub API. None when GitHub did not answer."""
+    command = ["gh", "api", "--method", "GET", "--paginate", path, "--jq", jq]
+    if (out := run(command, GITHUB_TIMEOUT)) is None:
+        return None
+    try:
+        return [json.loads(line) for line in out.splitlines() if line]
+    except ValueError:
+        return None
+
+
+def verdict(results: list[str]) -> str:
+    """One state for all checks of a commit. A cancelled, stale or unknown one never counts as passed."""
+    states = set(results) - SILENT
+    if states & FAILED:
+        return "failed"
+    if "running" in states:
+        return "running"
+    return "passed" if states == {"success"} else "missing"
+
+
+def ask_github(slug: str, commit: str, now: int) -> dict[str, Any] | None:
+    runs = github(
+        f"repos/{slug}/commits/{commit}/check-runs?per_page=100",
+        ".check_runs[] | {status, conclusion, url: .html_url}",
+    )
+    # Some services still report this way. Without them, a failure there would look like a pass.
+    statuses = github(
+        f"repos/{slug}/commits/{commit}/status?per_page=100",
+        ".statuses[] | {state, url: .target_url}",
+    )
+    # One page: the newest ones come first.
+    releases = run(
+        [
+            *("gh", "api", "--method", "GET", f"repos/{slug}/releases?per_page=10"),
+            *(
+                "--jq",
+                "map(select(.draft | not) | {name: .tag_name, at: .published_at, url: .html_url})",
+            ),
+        ],
+        GITHUB_TIMEOUT,
+    )
+    if runs is None or statuses is None or releases is None:
+        return None
+    rows = [
+        (
+            (one["conclusion"] or "unknown")
+            if one["status"] == "completed"
+            else "running",
+            one["url"],
+        )
+        for one in runs
+    ]
+    rows += [
+        ("running" if one["state"] == "pending" else one["state"], one["url"])
+        for one in statuses
+    ]
+    state = verdict([result for result, _ in rows])
+    page = f"https://github.com/{slug}/commit/{commit}/checks" if rows else None
+    broken = next((url for result, url in rows if result in FAILED and url), None)
+    try:
+        found = [one | {"at": millis(one["at"])} for one in json.loads(releases)]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return {
+        "commit": commit,
+        "asked": now,
+        "checks": {
+            "state": state,
+            "commit": commit[:7],
+            "at": now,
+            "url": broken if state == "failed" and broken else page,
+        },
+        "release": max(
+            (one for one in found if one["at"]), key=lambda one: one["at"], default=None
+        ),
+    }
+
+
+def is_due(known: dict[str, Any] | None, commit: str, made: int, now: int) -> bool:
+    if not known or known["commit"] != commit or now - known["asked"] > ANSWER:
+        return True
+    state = known["checks"]["state"]
+    # A new commit has no checks until GitHub made them.
+    return state == "running" or (state == "missing" and known["asked"] - made < ANSWER)
+
+
+# --- Repositories ----------------------------------------------------------------------------------
+
+
+def newest_tag(path: Path, ref: str, slug: str) -> dict[str, Any] | None:
+    """The newest version among the tags that are on the remote branch. Another tag was not released."""
+    rows = git(
+        path,
+        *("for-each-ref", "--sort=-creatordate", f"--merged={ref}"),
+        *("--format=%(creatordate:unix) %(refname:strip=2)", "refs/tags"),
+    )
+    for row in (rows or "").splitlines():
+        at, _, name = row.partition(" ")
+        if at and VERSION.search(name):
+            url = f"https://github.com/{slug}/releases/tag/{name}" if slug else None
+            return {"name": name, "at": int(at) * 1000, "url": url}
+    return None
+
+
+def read_repository(
+    name: str, path: Path, agents: list[dict[str, Any]], cache: dict[str, Any], now: int
+) -> tuple[dict[str, Any] | None, str]:
+    """One repository and an error text. None when nobody worked in it for a while. It updates its entry in `cache`."""
+    remote = git(path, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    times = git(
+        path, "log", "-1", "--format=%ct", "HEAD", *([remote] if remote else [])
+    )
+    if not agents and (not times or now - int(times) * 1000 > RECENT):
+        return None, ""
+    status = git(path, "status", "--porcelain")
+    if status is None:
+        return None, f"Git: cannot read {name}"
+    last = git(path, "log", "-1", "--format=%H%x00%ct%x00%s", remote or "HEAD")
+    sha, at, subject = last.split("\0", 2) if last else ("", "0", "")
+    made = int(at) * 1000
+    ahead = (
+        git(path, "rev-list", "--count", "HEAD", "--not", "--remotes") if remote else ""
+    )
+    origin = git(path, "remote", "get-url", "origin") or ""
+    match = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", origin)
+    slug = match[1] if match else ""
+    error = ""
+    if slug and remote and sha and is_due(cache.get(name), sha, made, now):
+        if answer := ask_github(slug, sha, now):
+            cache[name] = answer
+        else:
+            error = name
+    known = cache.get(name) if slug and remote else None
+    tag = newest_tag(path, remote, slug) if remote else None
+    releases = [one for one in (tag, known and known["release"]) if one]
+    return {
+        "path": name,
+        "branch": git(path, "branch", "--show-current") or None,
+        "commit": {"id": sha[:7], "subject": subject, "at": made} if sha else None,
+        "changed": len(status.splitlines()),
+        "ahead": int(ahead or 0),
+        "agents": agents,
+        "checks": known and known["checks"],
+        "release": max(releases, key=lambda one: one["at"], default=None),
+    }, error
+
+
+def read_repositories(
+    root: Path,
+    agents: dict[Path, list[dict[str, Any]]],
+    cache: dict[str, Any],
+    now: int,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    found = [(name, path) for name, path, inner in discover_projects(root) if not inner]
+    for gone in set(cache) - {name for name, _ in found}:
+        del cache[gone]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        rows = list(
+            pool.map(
+                lambda one: read_repository(
+                    *one, agents.get(one[1].resolve(), []), cache, now
+                ),
+                found,
+            )
+        )
+    silent = [error for _, error in rows if error and ":" not in error]
+    problems = [error for _, error in rows if ":" in error]
+    if silent:
+        problems.append(f"GitHub: no answer for {', '.join(silent)}")
+    return [row for row, _ in rows if row], problems
+
+
+# --- The Mac and the homelab -----------------------------------------------------------------------
+
+
+def prefixes(schedules: Path) -> tuple[str, ...]:
+    """How the labels of the owner's jobs start, from the schedules and the security job of this repository."""
+    labels = [file.stem for file in schedules.glob("*.plist")] + [DRIFT_AGENT_LABEL]
+    return tuple(sorted({label.rpartition(".")[0] + "." for label in labels}))
+
+
+def read_jobs(schedules: Path, agents: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """The jobs of launchd. `ok` means that the last run since the login did not fail, or that none was due yet."""
+    out = run(["launchctl", "list"])
+    if out is None:
+        return [], ["Jobs: launchctl gave no answer"]
+    starts = prefixes(schedules)
+    # This job always runs while it looks. What counts is how its last run ended.
+    own = os.environ.get("XPC_SERVICE_NAME")
+    jobs = {
+        file.stem: {"state": "missing", "exit": None}
+        for file in agents.glob("*.plist")
+        if file.stem.startswith(starts)
+    }
+    for line in out.splitlines()[1:]:
+        pid, code, label = line.split("\t", 2)
+        if not label.startswith(starts):
+            continue
+        if pid != "-" and label != own:
+            jobs[label] = {"state": "running", "exit": None}
+        else:
+            jobs[label] = {"state": "failed" if int(code) else "ok", "exit": int(code)}
+    short = {
+        label: next(label.removeprefix(one) for one in starts if label.startswith(one))
+        for label in jobs
+    }
+    return [
+        {"name": short[label]} | jobs[label]
+        for label in sorted(jobs, key=lambda label: short[label])
+    ], []
+
+
+def fetch(url: str) -> Any:
+    """JSON from a node. It raises OSError or ValueError."""
+    try:
+        push.base_url(url)
+    except argparse.ArgumentTypeError as exc:
+        raise ValueError(str(exc)) from None
+    try:
+        with urllib.request.build_opener(push.NoRedirect).open(
+            url, timeout=NODE_TIMEOUT
+        ) as answer:
+            return json.loads(answer.read(NODE_BYTES))
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise
+
+
+def read_node(node: dict[str, Any]) -> dict[str, Any]:
+    demand = bool(node.get("on_demand"))
+    row = {"name": node["name"], "state": "off" if demand else "unknown"}
+    row |= {"on_demand": demand, "generated": None, "alerts": 0, "failed": 0}
+    try:
+        status = fetch(node["status_url"])
+        return row | {
+            "state": "on",
+            "generated": int(status["generated"]) * 1000,
+            "alerts": len(status["alerts"]),
+            "failed": len(status["failed_units"]),
+            "services": [
+                {"name": str(one["name"]), "state": str(one["state"])}
+                for one in status["services"]
+            ],
+        }
+    except OSError:
+        return row | {"services": []}
+    except (ValueError, KeyError, TypeError):
+        # It answers, so it is not off. What it says is not known.
+        return row | {"state": "unknown", "services": []}
+
+
+def read_nodes(
+    setting: Path, last: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """The nodes, the list of them for the next run, and the problems. Without an answer, `last` is the list."""
+    if not setting.exists():
+        return [], [], []
+    try:
+        seed = json.loads(setting.read_text())["homelab"]["node"]
+        address = seed["status_url"]
+        listed = last or [{"name": seed["name"], "status_url": address}]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [], last, [f"Nodes: cannot read {setting.name}"]
+    problems = []
+    try:
+        listed = [
+            {key: one.get(key) for key in ("name", "status_url", "on_demand")}
+            for one in fetch(urljoin(address, "nodes.json"))["nodes"]
+            if one["name"] and one["status_url"]
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        problems = ["Nodes: no list of the nodes"]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return list(pool.map(read_node, listed)), listed, problems
+
+
+# --- One run ---------------------------------------------------------------------------------------
+
+
+def collect(state: dict[str, Any], now: int) -> dict[str, Any]:
+    """The whole snapshot. It keeps in `state` what the next run needs."""
+    with ThreadPoolExecutor(3) as pool:
+        agents = pool.submit(read_agents)
+        jobs = pool.submit(read_jobs, SCHEDULES, LAUNCH_AGENTS)
+        nodes = pool.submit(read_nodes, APPS, state.get("nodes", []))
+        sessions, problems = agents.result()
+        repos, more = read_repositories(
+            DEFAULT_DEV_ROOT, sessions, state.setdefault("github", {}), now
+        )
+        job_rows, job_problems = jobs.result()
+        node_rows, state["nodes"], node_problems = nodes.result()
+    return {
+        "schema_version": 1,
+        "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "problems": [*problems, *more, *job_problems, *node_problems],
+        "repos": repos,
+        "jobs": job_rows,
+        "nodes": node_rows,
+    }
+
+
+def fingerprint(url: str, body: dict[str, Any]) -> str:
+    """Without the times of the measurements, which differ each time. With the address, for a new server."""
+    content = body | {"generated": None}
+    content["nodes"] = [one | {"generated": None} for one in body["nodes"]]
+    return hashlib.sha256(json.dumps([url, content]).encode()).hexdigest()
+
+
+def read_state() -> dict[str, Any]:
+    try:
+        found = json.loads(STATE.read_text())
+        return found if found["version"] == 1 else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def save_state(state: dict[str, Any]) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    part = STATE.with_suffix(f".{os.getpid()}.part")
+    part.write_text(json.dumps(state | {"version": 1}))
+    part.replace(STATE)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("url", type=push.base_url, nargs="?")
+    parser.add_argument(
+        "--print", action="store_true", help="Show the JSON and send nothing."
+    )
+    args = parser.parse_args(argv)
+    if not args.url and not args.print:
+        try:
+            args.url = push.base_url(push.URL_FILE.read_text().strip())
+        except (OSError, argparse.ArgumentTypeError) as exc:
+            parser.error(f"give an address, or write it to {push.URL_FILE}: {exc}")
+    now = int(time.time() * 1000)
+    state = read_state()
+    body = collect(state, now)
+    if args.print:
+        save_state(state)
+        print(json.dumps(body, indent=2, ensure_ascii=False))
+        return 0
+    mark, sent = fingerprint(args.url, body), state.get("sent", {})
+    error = ""
+    if sent.get("mark") != mark or now - sent["at"] >= QUIET_MINUTES * MINUTE:
+        error = push.send_new(args.url, "activity", json.dumps(body).encode())
+        if not error:
+            state["sent"] = {"mark": mark, "at": now}
+    save_state(state)
+    if error:
+        print(f"activity: {error}", file=sys.stderr)
+    return int(bool(error))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
