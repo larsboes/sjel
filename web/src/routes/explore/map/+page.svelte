@@ -635,6 +635,19 @@
 		</div>
 	{/if}
 
+	{#snippet dayBar()}
+		{#if record?.kind === 'trip' && tripDays.length > 1}
+			<nav class="day-bar glass" aria-label="Filter trip by day">
+				<button type="button" aria-pressed={day === ''} onclick={() => pickDay('')}>All days</button>
+				{#each tripDays as item, idx (item.day)}
+					<button type="button" aria-pressed={day === item.day} onclick={() => pickDay(item.day)}>
+						Day {idx + 1} <span class="muted number">{item.day.slice(5)}</span>
+					</button>
+				{/each}
+			</nav>
+		{/if}
+	{/snippet}
+
 	{#if mounted && several.length}
 		{const glance = $derived(glanceOf(several))}
 		<div class="sheet card glass" bind:this={sheet} role="region" aria-label="Records here">
@@ -643,10 +656,13 @@
 	{:else if mounted && record}
 		<aside class={['sheet', 'glass', { peek: !wide && !whole }]} bind:this={sheet} aria-label="Details">
 			{#if !wide}<button class="handle" aria-label={whole ? 'Show less' : 'Show all details'} aria-expanded={whole} {...handle}></button>{/if}
-			{#if wide || whole}{@render details()}
+			{#if wide || whole}
+				{#if !wide}{@render dayBar()}{/if}
+				{@render details()}
 			{:else}
 				{const glance = $derived(glanceOf([selected]))}
 				{#if glance}<div class="card"><GlanceCard {glance} {dark} onopen={() => (whole = true)} onclose={() => (stop(), choose(''))} /></div>{/if}
+				{@render dayBar()}
 			{/if}
 		</aside>
 	{/if}
@@ -657,16 +673,7 @@
 		<div class={['hover', 'card', 'glass', flip, { left }]} style:translate="{pointed.x}px {pointed.y}px" aria-hidden="true"><GlanceCard glance={hover} {dark} /></div>
 	{/if}
 
-	{#if mounted && record?.kind === 'trip' && tripDays.length > 1 && !(panel && !wide)}
-		<nav class="day-bar glass" aria-label="Filter trip by day">
-			<button type="button" aria-pressed={day === ''} onclick={() => pickDay('')}>All days</button>
-			{#each tripDays as item, idx (item.day)}
-				<button type="button" aria-pressed={day === item.day} onclick={() => pickDay(item.day)}>
-					Day {idx + 1} <span class="muted number">{item.day.slice(5)}</span>
-				</button>
-			{/each}
-		</nav>
-	{/if}
+	{#if mounted && wide}{@render dayBar()}{/if}
 
 	{#if mounted && mode === 'trips' && !selected && !panel && !several.length && tripCards.length}
 		<nav class="trip-rail" aria-label="Trips">
@@ -1176,6 +1183,15 @@
 			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
 			0 4px 14px rgb(0 0 0 / 0.12);
 	}
+	/* On a phone it is a part of the sheet, which would cover it. */
+	.sheet .day-bar {
+		position: static;
+		flex: none;
+		margin: 0 0.5rem 0.5rem;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+	}
 	.day-bar button {
 		flex: none;
 		display: inline-flex;
@@ -1549,7 +1565,21 @@
 			min-width: 2.5rem;
 			min-height: 2.5rem;
 		}
-		/* Beside the details. */
+		/* Beside the details, the zoom and the credit. */
+		.stage:has(.sheet) .head {
+			max-width: calc(100% - 23.5rem - 3 * var(--gap));
+		}
+		.stage:has(.sheet) .quick {
+			max-width: calc(100vw - 15.75rem - 23.5rem - 3 * var(--gap));
+		}
+		:global(.screen) .stage:has(.sheet) .quick {
+			max-width: calc(100vw - 23.5rem - 3 * var(--gap));
+		}
+		.stage > .day-bar {
+			right: auto;
+			max-width: calc(100% - 23.5rem - 3.75rem - 4 * var(--gap));
+			margin-bottom: 1rem;
+		}
 		.stage:has(.sheet) .zoom {
 			right: calc(23.5rem + 2 * var(--gap));
 		}
