@@ -255,7 +255,7 @@ struct TripPhotoJournalPlan: Sendable {
             } else {
                 lines.append("[[\(assetPath)/\(entry.displayFile)|Original still]]")
             }
-            if let place = entry.place { lines.append("Place: \(place.wikiLink)") }
+            if let place = entry.place { lines.append("Place: \(place.markdown)") }
             for original in entry.originals where original.file != entry.displayFile {
                 lines.append("[[\(assetPath)/\(original.file)|Original \(original.role)]]")
             }

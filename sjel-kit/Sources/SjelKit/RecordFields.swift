@@ -97,6 +97,7 @@ extension RecordKind {
             RecordField("due", "Due", .date),
             RecordField("repeat", "Repeats", .choice, choices: ["", "daily", "weekly", "monthly", "yearly"]),
             RecordField("remind_at", "Remind me", .moment),
+            RecordField("remind_place", "Remind me at", .record, of: .places),
             RecordField("minutes", "Minutes to plan", .whole),
             RecordField("closed_on", "Closed on", .date),
             RecordField("goal", "Goal", .record, of: .goals),

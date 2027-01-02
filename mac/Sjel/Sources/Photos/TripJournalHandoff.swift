@@ -119,7 +119,7 @@ struct TripJournalHandoff: View {
                             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: SjelRadius.inset, style: .continuous))
                     }
                     if stage.placesUnavailable {
-                        Text("Place notes could not be read. You can still save the photos.")
+                        Text("Your places could not be read. You can still save the photos.")
                             .font(.callout).foregroundStyle(SjelText.secondary)
                     }
                     if days.isEmpty && stage.issues.isEmpty {
@@ -140,7 +140,7 @@ struct TripJournalHandoff: View {
                                 if let place = stage.places[entry.id] {
                                     Toggle("Link \(place.title)", isOn: Binding(get: { confirmedPlaces.contains(entry.id) }, set: {
                                         if $0 { confirmedPlaces.insert(entry.id) } else { confirmedPlaces.remove(entry.id) }
-                                    })).toggleStyle(.checkbox).help("Suggests a nearby Place note. It does not change the trip map or mark a visit.")
+                                    })).toggleStyle(.checkbox).help("Suggests a saved place nearby. It does not change the trip map or mark a visit.")
                                 }
                             }
                         }

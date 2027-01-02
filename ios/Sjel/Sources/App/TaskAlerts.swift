@@ -1,24 +1,50 @@
 import BackgroundTasks
+import CoreLocation
 import SjelKit
 import UIKit
 import UserNotifications
 
-/// Rings for a task at its time, with **Done** and **Tomorrow** in the alert. The tasks are the source: each load plans all alerts again.
+/// Alerts for a task at its time and on arriving at its place, with **Done** and **Tomorrow**. The tasks are the source: each load plans all alerts again.
+/// iOS watches the places itself, so the app needs Location only while it is in use.
 @MainActor
 final class TaskAlerts {
     nonisolated static let refreshID = "io.github.larsboes.sjel.tasks"
-    private nonisolated static let category = "sjel.task", prefix = "sjel.task."
+    private nonisolated static let category = "sjel.task", prefix = "sjel.task.", atPlace = ".place"
     private enum Action { static let done = "sjel.task.done", tomorrow = "sjel.task.tomorrow" }
-    private var planned: [TaskAlert]?
+    private static let location = CLLocationManager()
+    private var planned: Plan?
+    private var planning: Task<Void, Never>?
+
+    struct Plan: Equatable {
+        var times: [TaskAlert] = [], places: [TaskPlaceAlert] = []
+        var isEmpty: Bool { times.isEmpty && places.isEmpty }
+
+        /// Reads the places only when a task names one, and asks the homelab when this iPhone does not know it yet.
+        static func of(_ tasks: [SharedRecord], store: RecordStore?) async -> Plan {
+            var plan = Plan(times: TaskAlert.plan(tasks, now: .now))
+            let named = Set(tasks.compactMap { PlanTask($0) }.filter(\.state.isActive).compactMap(\.remindPlace))
+            guard let store, !named.isEmpty else { return plan }
+            var places = (try? await store.records(.places)) ?? []
+            if !named.isSubset(of: places.map(\.id)), (try? await store.refresh(.places)) != nil { places = (try? await store.records(.places)) ?? places }
+            plan.places = TaskPlaceAlert.plan(tasks, places: places, now: .now)
+            return plan
+        }
+    }
 
     /// Plans again whenever the list changes.
     func follow(_ book: RecordBook) {
         guard book.changed == nil, !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
         book.changed = { [weak self] records in
-            let next = TaskAlert.plan(records, now: .now)
-            guard let self, next != planned else { return }
-            planned = next
-            Task { await Self.schedule(next, asks: true) }
+            guard let self else { return }
+            planning?.cancel()
+            planning = Task {
+                let next = await Plan.of(records, store: Vault.records)
+                guard !Task.isCancelled, next != self.planned else { return }
+                self.planned = next
+                await Self.schedule(next, asks: true)
+                // The owner answers later, and the next load plans the places again.
+                if !next.places.isEmpty, Self.location.authorizationStatus == .notDetermined { self.planned = nil }
+            }
         }
     }
 
@@ -30,28 +56,42 @@ final class TaskAlerts {
 
     nonisolated static func isOne(_ request: UNNotificationRequest) -> Bool { request.identifier.hasPrefix(prefix) }
 
-    /// - Parameter asks: may ask for the permission, which happens with the first task that has a time.
-    static func schedule(_ alerts: [TaskAlert], asks: Bool) async {
+    /// - Parameter asks: may ask for the permissions, which happens with the first task that has a time or a place.
+    static func schedule(_ plan: Plan, asks: Bool) async {
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
-        if !alerts.isEmpty {
+        if !plan.isEmpty {
             let status = await center.notificationSettings().authorizationStatus
             if status == .notDetermined, !asks { return }
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
         }
-        center.removePendingNotificationRequests(withIdentifiers: Array(Set(old).subtracting(alerts.map { prefix + $0.id })))
-        for alert in alerts {
-            let content = UNMutableNotificationContent()
-            (content.title, content.body, content.sound, content.categoryIdentifier, content.interruptionLevel) = (alert.title, alert.detail, .default, category, .timeSensitive)
+        if !plan.places.isEmpty, asks, location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
+        var requests = plan.times.map { alert in
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: alert.at)
-            // The same identifier replaces the older alert of the task.
-            try? await center.add(UNNotificationRequest(identifier: prefix + alert.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            return request(alert.id, alert.title, alert.detail, UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
         }
+        if [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus) {
+            requests += plan.places.map { alert in
+                let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: alert.place.latitude, longitude: alert.place.longitude), radius: TaskPlaceAlert.radius, identifier: prefix + alert.id)
+                (region.notifyOnEntry, region.notifyOnExit) = (true, false)
+                // Each arrival alerts until the task is done.
+                return request(alert.id + atPlace, alert.title, alert.detail, UNLocationNotificationTrigger(region: region, repeats: true))
+            }
+        }
+        center.removePendingNotificationRequests(withIdentifiers: Array(Set(old).subtracting(requests.map(\.identifier))))
+        // The same identifier replaces the older alert of the task.
+        for request in requests { try? await center.add(request) }
+    }
+
+    private static func request(_ id: String, _ title: String, _ detail: String, _ trigger: UNNotificationTrigger) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        (content.title, content.body, content.sound, content.categoryIdentifier, content.interruptionLevel) = (title, detail, .default, category, .timeSensitive)
+        return UNNotificationRequest(identifier: prefix + id, content: content, trigger: trigger)
     }
 
     /// Done and Tomorrow work without opening the app. A tap on the alert opens the task.
     static func answer(_ request: String, action: String) async {
-        let id = String(request.dropFirst(prefix.count))
+        let name = request.dropFirst(prefix.count), id = String(name.hasSuffix(atPlace) ? name.dropLast(atPlace.count) : name)
         guard [Action.done, Action.tomorrow].contains(action) else {
             if action == UNNotificationDefaultActionIdentifier { await UIApplication.shared.open(SjelRoute.task(id).url) }
             return
@@ -62,7 +102,7 @@ final class TaskAlerts {
         if action == Action.done { await book.move(task, to: .done) } else {
             await book.postpone(task, to: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!)
         }
-        await schedule(TaskAlert.plan(book.records, now: .now), asks: false)
+        await schedule(Plan.of(book.records, store: Vault.records), asks: false)
     }
 
     // MARK: Without the app open
@@ -77,6 +117,6 @@ final class TaskAlerts {
     static func refresh() async {
         askForBackgroundTime()
         guard let store = Vault.records, (try? await store.refresh(.tasks)) != nil, let records = try? await store.records(.tasks) else { return }
-        await schedule(TaskAlert.plan(records, now: .now), asks: false)
+        await schedule(Plan.of(records, store: store), asks: false)
     }
 }

@@ -1088,6 +1088,8 @@ It is the only task list. Small errands belong here too.
 - **Goal:** a step of a [goal](#goals-and-the-board) shows the name and the picture of the goal.
 - **Ideas:** a task with the state `idea` is written down and not decided. It stands under **Ideas** and never on Home or Today. **Make a task** keeps its ID.
 - **Reminder:** `remind_at` is a local date with a time. The iPhone alerts. `due` stays a day.
+- **Reminder at a place:** `remind_place` is a [place](#records) with a position. The iPhone alerts on each arrival until the task is done, from the due day on.
+  iOS watches the places itself, so the position of the iPhone goes nowhere.
 - **Repeats:** `repeat` is `daily`, `weekly`, `monthly` or `yearly`. When the task is done, the server adds the next one in the same change, so one undo takes both back
   ([edit.ts](src/lib/server/records/edit.ts)). It works for every app, also for one that does not know the field.
   - The next day counts from the due day, else from the reminder, else from today. It is always after today, so missed days do not pile up ([repeat.ts](src/lib/tasks/repeat.ts)).

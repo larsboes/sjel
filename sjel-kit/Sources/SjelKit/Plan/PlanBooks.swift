@@ -111,6 +111,25 @@ public struct TaskAlert: Equatable, Sendable, Identifiable {
     }
 }
 
+/// One alert for a task on arriving at a place.
+public struct TaskPlaceAlert: Equatable, Sendable, Identifiable {
+    /// A building with its street. A smaller circle can be missed by the iPhone.
+    public static let radius = 150.0
+    public let id, title, detail: String
+    public let place: RoutePoint
+
+    /// The open tasks with a place, the most important first. A task with a later day waits for it. iOS watches at most 20 places for an app.
+    public static func plan(_ records: [SharedRecord], places: [SharedRecord], now: Date, limit: Int = 15, calendar: Calendar = .current) -> [TaskPlaceAlert] {
+        let points = Dictionary(places.compactMap { place in place.point.map { (place.id, $0) } }) { first, _ in first }
+        let today = calendar.startOfDay(for: now)
+        let open = records.compactMap { PlanTask($0, calendar: calendar) }.filter { $0.state.isActive && ($0.due ?? today) <= today }
+        return PlanTask.inOrder(open, now: now, calendar: calendar).compactMap { task in
+            guard let place = task.remindPlace.flatMap({ points[$0] }) else { return nil }
+            return TaskPlaceAlert(id: task.id, title: task.title, detail: ["At \(place.name)", task.project].filter { !$0.isEmpty }.joined(separator: " · "), place: place)
+        }.prefix(limit).map(\.self)
+    }
+}
+
 #if DEBUG
 /// Invented records of each kind, for the previews and the UI tests.
 public enum PlanSample {

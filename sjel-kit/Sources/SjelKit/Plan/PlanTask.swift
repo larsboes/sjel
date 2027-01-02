@@ -30,6 +30,10 @@ public struct PlanTask: Identifiable, Equatable, Sendable {
     /// The start of the day.
     public let due: Date?
     public let remindAt: Date?
+    /// The ID of the place that alerts on arriving.
+    public let remindPlace: String?
+    /// `Every week`, or nil. The web app adds the next task when this one is done.
+    public let repeats: String?
     public let minutes: Int?
     public let closedOn: Date?
     /// The ID of its goal.
@@ -48,6 +52,8 @@ public struct PlanTask: Identifiable, Equatable, Sendable {
         project = RecordValue.linkTarget(text("project"))
         due = PlanDate.day(text("due"), calendar)
         remindAt = PlanDate.moment(text("remind_at"), calendar)
+        remindPlace = text("remind_place").isEmpty ? nil : text("remind_place")
+        repeats = ["daily": "Every day", "weekly": "Every week", "monthly": "Every month", "yearly": "Every year"][text("repeat")]
         minutes = Int(text("minutes")).flatMap { $0 > 0 ? $0 : nil }
         closedOn = PlanDate.day(text("closed_on"), calendar)
         goal = text("goal").isEmpty ? nil : text("goal")
@@ -63,6 +69,16 @@ public struct PlanTask: Identifiable, Equatable, Sendable {
         guard let due else { return nil }
         let day = PlanDate.label(due, now: now, calendar)
         return isOverdue(now, calendar) ? "Overdue · \(due.formatted(.dateTime.day().month(.abbreviated)))" : day
+    }
+
+    /// What to add to the message after tasks are done: the day when a repeating one comes again.
+    /// - Parameter known: the IDs before the change. The web app made the next task, so its ID is new.
+    static func nextText(after ids: [String], known: Set<String>, in records: [SharedRecord], now: Date = .now, calendar: Calendar = .current) -> String {
+        let tasks = records.compactMap { Self($0, calendar: calendar) }
+        let finished = Set(tasks.filter { ids.contains($0.id) && $0.state == .done && $0.repeats != nil }.map(\.title))
+        let next = tasks.filter { !known.contains($0.id) && $0.state.isActive && $0.repeats != nil && finished.contains($0.title) }
+        if next.count == 1, let due = next[0].due { return ". Next: \(PlanDate.label(due, now: now, calendar))" }
+        return next.isEmpty ? "" : ". \(next.count) of them come again"
     }
 
     /// Home's order: overdue, priority, day, work in progress, name.

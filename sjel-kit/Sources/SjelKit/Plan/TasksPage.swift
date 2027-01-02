@@ -18,6 +18,8 @@ public struct TasksPage: View {
     let server: URL?
     let book: RecordBook
     let goals: [SharedRecord]
+    /// The places that a task can alert at. Each one has a position.
+    let places: [SharedRecord]
     /// The projects with their next steps. Without them the page knows only the names in the tasks.
     let projectBook: RecordBook?
     let hour: Int
@@ -33,8 +35,9 @@ public struct TasksPage: View {
     private struct Sorting: Identifiable { let id = UUID(), tasks: [PlanTask] }
 
     /// - Parameter note: writes a line that is no task into the vault.
-    public init(_ book: RecordBook, goals: [SharedRecord] = [], projects: RecordBook? = nil, server: URL? = nil, hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
+    public init(_ book: RecordBook, goals: [SharedRecord] = [], places: [SharedRecord] = [], projects: RecordBook? = nil, server: URL? = nil, hour: Int, chosen: Binding<String?> = .constant(nil), note: @escaping (String) throws -> Void, slots: ((PlanTask) -> AnyView)? = nil, extra: AnyView? = nil) {
         self.server = server
+        self.places = places.filter { $0.point != nil }
         (self.book, self.goals, projectBook, self.hour, _chosen, self.note, self.slots, self.extra) = (book, goals, projects, hour, chosen, note, slots, extra)
     }
 
@@ -74,8 +77,8 @@ public struct TasksPage: View {
         }
         .sheet(item: $editing) { record in
             NavigationStack {
-                RecordForm(RecordDraft(.tasks, record: record), book: book, first: ["status", "priority", "due", "remind_at", "minutes", "project", "goal"],
-                           hidden: ["closed_on"], noun: PlanTask(record)?.state == .idea ? "Idea" : "Task", hour: hour, options: [.goals: goals])
+                RecordForm(RecordDraft(.tasks, record: record), book: book, first: ["status", "priority", "due", "repeat", "remind_at", "remind_place", "minutes", "project", "goal"],
+                           hidden: ["closed_on"], noun: PlanTask(record)?.state == .idea ? "Idea" : "Task", hour: hour, options: [.goals: goals, .places: places])
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 560)
@@ -333,6 +336,7 @@ struct TaskRow: View {
                             if task.isOverdue(now) { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).accessibilityHidden(true) }
                             Text(details)
                             if task.remindAt.map({ $0 > now }) ?? false { Image(systemName: "bell.fill").imageScale(.small).accessibilityLabel("Alert") }
+                            if task.remindPlace != nil, task.state.isActive { Image(systemName: "mappin.circle.fill").imageScale(.small).accessibilityLabel("Alert at a place") }
                         }
                         .font(.subheadline).foregroundStyle(SjelText.secondary)
                     }
@@ -367,7 +371,7 @@ struct TaskRow: View {
 
     private var details: String {
         if task.state.isClosed { return [task.closedOn.map { PlanDate.label($0, now: now) }, task.project].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ") }
-        return [task.dueText(now), task.minutes.map(sjelDuration), namesProject ? task.project : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
+        return [task.dueText(now), task.repeats, task.minutes.map(sjelDuration), namesProject ? task.project : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

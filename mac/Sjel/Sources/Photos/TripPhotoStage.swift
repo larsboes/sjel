@@ -69,7 +69,7 @@ final class TripPhotoStage: Sendable {
             try Task.checkCancellation()
             await report(ids.count, ids.count)
             let plan = try TripPhotoJournalPlan(vaultRoot: vaultRoot, tripNote: tripNote, photos: photos)
-            let places = plan.newEntries.contains { $0.location != nil } ? try? TripVaultNotes.places(in: vaultRoot) : []
+            let places = plan.newEntries.contains { $0.location != nil } ? try? await TripPlace.all(in: SjelPaths.records) : []
             return TripPhotoStage(plan: plan, folder: folder, issues: issues, places: places)
         } catch {
             try? fm.removeItem(at: folder)

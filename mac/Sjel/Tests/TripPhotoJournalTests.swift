@@ -1,6 +1,7 @@
 import CoreGraphics
 import Testing
 import Foundation
+import SjelKit
 import ImageIO
 import UniformTypeIdentifiers
 @testable import Sjel
@@ -52,17 +53,15 @@ enum TripPhotoJournalTests {
         try fm.copyItem(at: first, to: duplicate)
         let location = TripPhotoInput.Location(latitude: 35.681, longitude: 139.766, altitude: 18, horizontalAccuracy: 5)
         let captured = iso.date(from: "2026-11-05T19:00:00Z")!
-        let placesFolder = vault.appending(path: "Atlas/Places")
-        try fm.createDirectory(at: placesFolder, withIntermediateDirectories: true)
-        let placeNote = placesFolder.appending(path: "Tokyo Station.md")
-        let placeText = "---\ntype: place\ncoordinates:\n  - '35.681'\n  - \"139.766\"\n---\n"
-        try placeText.write(to: placeNote, atomically: true, encoding: .utf8)
-        let unlinked = placesFolder.appending(path: "Across town.md")
-        try "---\ntype: place\ncoordinates: [35.700, 139.766]\n---\n".write(to: unlinked, atomically: true, encoding: .utf8)
-        let places = try TripVaultNotes.places(in: vault)
+        func record(_ id: String, _ name: String, _ position: [String]) -> SharedRecord {
+            SharedRecord(id: id, name: name, revision: "1", fields: ["coordinates": .words(position)])
+        }
+        let places = [record("station", "Tokyo Station", ["35.681", "139.766"]), record("across", "Across town", ["35.700", "139.766"]), record("unknown", "Somewhere", [])].compactMap(TripPlace.init)
         #expect(places.count == 2)
         let nearby = TripPlace.suggestion(for: location, among: places)!
-        #expect(nearby.link.wikiLink == "[[Atlas/Places/Tokyo Station|Tokyo Station]]", "\(nearby.link.wikiLink)")
+        #expect(nearby.link.markdown == "[Tokyo Station](sjel://web/places/station)", "\(nearby.link.markdown)")
+        // A journal from before the records keeps the link to its note.
+        #expect(TripPlaceLink(path: "Atlas/Places/Pier", title: "Pier").markdown == "[[Atlas/Places/Pier|Pier]]")
         #expect(TripPlace.suggestion(for: location, among: [nearby, nearby]) == nil)
         #expect(TripPlace.suggestion(for: .init(latitude: 35.681, longitude: 139.766, altitude: nil, horizontalAccuracy: 350), among: places) == nil)
         func input(_ file: URL, name: String = "IMG_original.jpg", preview: URL? = nil,
@@ -95,7 +94,7 @@ enum TripPhotoJournalTests {
         #expect(gps["latitude"] == location.latitude && gps["longitude"] == location.longitude)
         let journal = try String(contentsOf: initial.noteURL, encoding: .utf8)
         #expect(journal.contains(initial.tripLink) && journal.contains(initial.gallery))
-        #expect(!journal.contains(nearby.link.wikiLink))
+        #expect(!journal.contains(nearby.link.markdown))
         let rerun = try TripPhotoJournalPlan(vaultRoot: vault, tripNote: planFile, photos: [input(first)])
         #expect(rerun.newEntries.isEmpty && rerun.alreadyAttached == 1 && rerun.skippedDuplicates == 0)
         try rerun.save()
@@ -118,11 +117,9 @@ enum TripPhotoJournalTests {
         #expect(merged.hasSuffix("## Reflection\n\nMy own notes.\n"))
         #expect(merged.components(separatedBy: "## Photos").count == 2)
         #expect(merged.contains("Original Live Photo video"))
-        #expect(merged.components(separatedBy: nearby.link.wikiLink).count == 2)
+        #expect(merged.components(separatedBy: nearby.link.markdown).count == 2)
         let linkedRerun = try TripPhotoJournalPlan(vaultRoot: vault, tripNote: planFile, photos: [live])
         #expect(linkedRerun.newEntries.isEmpty && linkedRerun.alreadyAttached == 1)
-        let originalPlace = try String(contentsOf: placeNote, encoding: .utf8)
-        #expect(originalPlace == placeText)
         let originalPlan = try String(contentsOf: planFile, encoding: .utf8)
         #expect(originalPlan == planningText)
 

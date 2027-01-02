@@ -53,6 +53,35 @@ import Testing
         #expect(Set(lists.unsorted.map(\.title)) == ["Lens", "Roof", "Bench"])
     }
 
+    @Test func theMessageNamesTheNextDayOfARepeatingTask() {
+        func text(_ records: [SharedRecord], _ ids: [String]) -> String { PlanTask.nextText(after: ids, known: ["1", "2", "3"], in: records, now: now, calendar: calendar) }
+        let tomorrow = PlanDate.text(day: calendar.date(byAdding: .day, value: 1, to: now)!, calendar)
+        let done = Self.task("1", "Water", ["status": "done", "repeat": "daily"]), next = Self.task("9", "Water", ["repeat": "daily", "due": .text(tomorrow)])
+        #expect(PlanTask(next)?.repeats == "Every day")
+        #expect(text([done, next], ["1"]) == ". Next: Tomorrow")
+        // Another device can add a task in the same moment, and a task can have the same name.
+        #expect(text([done, Self.task("9", "Water")], ["1"]).isEmpty && text([Self.task("1", "Water", ["status": "done"]), next], ["1"]).isEmpty)
+        #expect(text([done, next, Self.task("2", "Sweep", ["status": "done", "repeat": "weekly"]), Self.task("8", "Sweep", ["repeat": "weekly", "due": "2027-03-01"])], ["1", "2"]) == ". 2 of them come again")
+    }
+
+    @Test func aTaskAlertsAtItsPlaceFromItsDayOn() {
+        let pier = SharedRecord(id: "pier", name: "Salt Pier", revision: "1", fields: ["coordinates": .words(["36.7", "-4.4"])])
+        let nowhere = SharedRecord(id: "nowhere", name: "Nowhere", revision: "1")
+        let today = PlanDate.text(day: now, calendar), later = PlanDate.text(day: calendar.date(byAdding: .day, value: 2, to: now)!, calendar)
+        let at: [String: RecordValue] = ["remind_place": "pier"]
+        func plan(_ tasks: [SharedRecord], limit: Int = 15) -> [TaskPlaceAlert] { TaskPlaceAlert.plan(tasks, places: [pier, nowhere], now: now, limit: limit, calendar: calendar) }
+        let tasks = [
+            Self.task("1", "Buy rope", at.merging(["project": "Boat"]) { $1 }), Self.task("2", "Today", at.merging(["due": .text(today)]) { $1 }),
+            Self.task("3", "Not yet", at.merging(["due": .text(later)]) { $1 }), Self.task("4", "Finished", at.merging(["status": "done"]) { $1 }),
+            Self.task("5", "An idea", at.merging(["status": "idea"]) { $1 }), Self.task("6", "No position", ["remind_place": "nowhere"]), Self.task("7", "Deleted place", ["remind_place": "gone"])
+        ]
+        let found = plan(tasks)
+        #expect(Set(found.map(\.id)) == ["1", "2"])
+        #expect(found.first { $0.id == "1" }?.detail == "At Salt Pier · Boat")
+        #expect(found[0].place.latitude == 36.7 && found[0].place.longitude == -4.4)
+        #expect(plan(tasks, limit: 1).count == 1)
+    }
+
     /// The same table as `moves.test.ts` of the web app.
     @Test(arguments: [[:], ["status": "doing"], ["priority": "now", "due": "2027-01-01"], ["status": "idea"], ["due": "2027-01-08", "remind_at": "2027-01-08T09:00"]] as [[String: RecordValue]])
     func eachMoveReachesItsList(_ fields: [String: RecordValue]) async throws {

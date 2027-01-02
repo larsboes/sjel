@@ -67,7 +67,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Headphone Alarm wakes you near your destination while the phone is locked.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Explore shows you on the map when requested. Transit finds the nearest station and when to leave, and Headphone Alarm watches for your destination.</string>
+	<string>Explore shows you on the map when requested. Transit finds the nearest station and when to leave, Headphone Alarm watches for your destination, and a task can alert when you arrive at its place.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate quick notes or record a custom VanMoof bell.</string>
 	<key>NSSupportsLiveActivities</key>

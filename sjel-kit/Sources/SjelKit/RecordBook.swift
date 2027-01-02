@@ -172,10 +172,12 @@ public final class RecordBook {
         guard let store, !ids.isEmpty, saving.isDisjoint(with: ids) else { return nil }
         saving.formUnion(ids)
         defer { saving.subtract(ids) }
+        let known = Set(records.map(\.id))
         do {
-            let change = Done(text: done, undo: try await work(store))
-            (last, problem) = (change, nil)
+            let undo = try await work(store)
             await read()
+            let change = Done(text: done + (kind == .tasks ? PlanTask.nextText(after: ids, known: known, in: records) : ""), undo: undo)
+            (last, problem) = (change, nil)
             return change
         } catch {
             (last, problem) = (nil, error.localizedDescription)

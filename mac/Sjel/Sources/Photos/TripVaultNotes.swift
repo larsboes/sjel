@@ -1,6 +1,7 @@
 import CoreLocation
 import CryptoKit
 import Foundation
+import SjelKit
 
 struct TripVaultNote: Identifiable, Sendable {
     let id: String // Vault-relative filename, including .md.
@@ -11,16 +12,30 @@ struct TripVaultNote: Identifiable, Sendable {
 }
 
 struct TripPlaceLink: Codable, Equatable, Sendable {
+    /// The `sjel://` link of the place. A journal from before 2027 has the path of a note.
     let path: String
     let title: String
 
-    var wikiLink: String { "[[\(path)|\(title)]]" }
+    var markdown: String { path.hasPrefix("sjel://") ? "[\(title)](\(path))" : "[[\(path)|\(title)]]" }
 }
 
 struct TripPlace: Sendable {
     let link: TripPlaceLink
     let latitude: Double
     let longitude: Double
+
+    /// The places of the web app with a position. The copy on this Mac also works without a connection.
+    static func all(in store: RecordStore?) async throws -> [Self] {
+        guard let store else { throw RecordStore.Failure.unreachable }
+        do { try await store.refresh(.places) } catch RecordStore.Failure.unreachable where await store.canEdit(.places) {}
+        return try await store.records(.places).compactMap(Self.init)
+    }
+
+    init?(_ record: SharedRecord) {
+        guard let point = record.point else { return nil }
+        self.init(link: .init(path: SjelRoute.webRecord(.places, record.id).url.absoluteString, title: record.name), latitude: point.latitude, longitude: point.longitude)
+    }
+    init(link: TripPlaceLink, latitude: Double, longitude: Double) { (self.link, self.latitude, self.longitude) = (link, latitude, longitude) }
 
     static func suggestion(for location: TripPhotoInput.Location, among places: [Self]) -> Self? {
         // Stay conservative: no suggestion for a low-accuracy fix or multiple plausible places.
@@ -35,7 +50,6 @@ struct TripPlace: Sendable {
 
 enum TripVaultNotes {
     static let plansPath = "Atlas/Events/Trips"
-    static let placesPath = "Atlas/Places"
 
     static func plans(in vault: URL) throws -> [TripVaultNote] {
         try files(in: plansPath, vault: vault)
@@ -72,21 +86,6 @@ enum TripVaultNotes {
         } else { dates = nil }
         return TripVaultNote(id: relative.joined(separator: "/"), url: trip,
                              title: trip.deletingPathExtension().lastPathComponent, timeZone: zone, dates: dates)
-    }
-
-    static func places(in vault: URL) throws -> [TripPlace] {
-        let root = vault.resolvingSymlinksInPath().standardizedFileURL
-        return try files(in: placesPath, vault: root).compactMap { url in
-            let relative = url.standardizedFileURL.pathComponents.dropFirst(root.pathComponents.count)
-            guard relative.prefix(2).joined(separator: "/") == placesPath, relative.count >= 3,
-                  relative.allSatisfy(isSafeLinkComponent), let file = relative.last,
-                  let text = try? String(contentsOf: url, encoding: .utf8), field("type", in: text) == "place",
-                  let coordinates = coordinatePair(in: text) else { return nil }
-            let title = (file as NSString).deletingPathExtension
-            let path = (relative.joined(separator: "/") as NSString).deletingPathExtension
-            return TripPlace(link: .init(path: path, title: title),
-                             latitude: coordinates.0, longitude: coordinates.1)
-        }
     }
 
     private static func files(in path: String, vault: URL) throws -> [URL] {
@@ -131,21 +130,6 @@ enum TripVaultNotes {
         let matches = lines.filter { $0.hasPrefix(prefix) }
         guard matches.count == 1, let line = matches.first else { return nil }
         return unquote(line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces))
-    }
-
-    private static func coordinatePair(in text: String) -> (Double, Double)? {
-        guard let lines = frontmatter(text), let scalar = field("coordinates", in: text) else { return nil }
-        let values: [String]
-        if scalar.hasPrefix("["), scalar.hasSuffix("]") {
-            values = scalar.dropFirst().dropLast().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        } else if scalar.isEmpty, let row = lines.firstIndex(where: { $0.hasPrefix("coordinates:") }) {
-            values = lines.dropFirst(row - lines.startIndex + 1).prefix { $0.hasPrefix(" ") || $0.hasPrefix("-") }
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .compactMap { $0.hasPrefix("- ") ? String($0.dropFirst(2)) : nil }
-        } else { return nil }
-        guard values.count == 2, let lat = Double(unquote(values[0])), let lon = Double(unquote(values[1])),
-              (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
-        return (lat, lon)
     }
 
     private static func unquote(_ value: String) -> String {

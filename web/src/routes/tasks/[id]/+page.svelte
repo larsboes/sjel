@@ -14,6 +14,7 @@
 	const value = (name: string) => data.form.find((f) => f.name === name)?.value ?? '';
 	const status = $derived(value('status'));
 	const repeat = $derived(value('repeat'));
+	const place = $derived(data.form.find((f) => f.name === 'remind_place')?.options?.find((o) => o.value && o.value === value('remind_place')));
 	const closed = $derived(status === 'done' || status === 'cancelled');
 	const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
@@ -59,6 +60,7 @@
 		{#if value('due')}<span>Due {value('due')}</span>{/if}
 		{#if isEvery(repeat)}<span>{EVERY[repeat]}</span>{/if}
 		{#if value('remind_at')}<span>Reminds {value('remind_at').replace('T', ' ')}</span>{/if}
+		{#if place}<span>Reminds at <a href="/places/{encodeURIComponent(place.value)}">{place.label}</a></span>{/if}
 		{#if value('minutes')}<span>{value('minutes')} min</span>{/if}
 	</p>
 	{#if value('summary')}<p class="words">{value('summary')}</p>{/if}

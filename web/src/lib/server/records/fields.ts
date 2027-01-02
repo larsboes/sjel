@@ -131,6 +131,8 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		/** When the task is done, the server adds the next one. */
 		repeat: { label: 'Repeats', type: 'choice', choices: ['', 'daily', 'weekly', 'monthly', 'yearly'] },
 		remind_at: { label: 'Remind me', type: 'moment' },
+		/** The iPhone alerts on arriving there, from the due day on. */
+		remind_place: { label: 'Remind me at', type: 'record', of: 'places' },
 		minutes: { label: 'Minutes to plan', type: 'whole' },
 		/** The server sets it with the state, so the week review knows what got done. */
 		closed_on: { label: 'Closed on', type: 'date' },

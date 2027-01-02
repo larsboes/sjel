@@ -60,7 +60,7 @@ public struct PlanEvent: Identifiable, Equatable, Sendable {
 
 extension SharedRecord {
     /// The position of a place, a person or an event.
-    var point: RoutePoint? {
+    public var point: RoutePoint? {
         let point = fields["coordinates"]?.words.compactMap(Double.init) ?? []
         return point.count == 2 && abs(point[0]) <= 90 && abs(point[1]) <= 180 ? RoutePoint(name: name, latitude: point[0], longitude: point[1]) : nil
     }
