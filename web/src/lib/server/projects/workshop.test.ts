@@ -57,3 +57,16 @@ test('a template says what each repository added or lacks, and names a project t
 		templates: [{ repository: 'own/auto', name: 'Starter', known: true, same: 0, added: ['Alpha/UI'], missing: ['Beta'] }, { repository: 'clients/bakery', known: false }]
 	});
 });
+
+test('a shared tool with another version than the template says both', () => {
+	put('stars', stars);
+	const use = (name: string, version: string) => ({ name, findings: 0, uses: [{ id: 'npm:alpha', folder: '', spec: version, versions: [version] }] });
+	const [alpha, ...rest] = stack.technologies;
+	put('stack', { ...stack, technologies: [{ ...alpha!, projects: [use('own/auto', '1.0.0'), use('own/starter', '2.0.0')] }, ...rest] });
+	put('templates', { schema_version: 1, generated: '2030-01-01T12:00:00', templates: [{ name: 'Starter', source: 'own/starter', projects: ['own/auto'] }] });
+	const { versions } = read('own/auto')!.templates[0]!;
+	expect(versions).toHaveLength(1);
+	expect(versions[0]).toMatchObject({ name: alpha!.name });
+	expect(versions[0]!.project).toContain('1.0.0');
+	expect(versions[0]!.template).toContain('2.0.0');
+});

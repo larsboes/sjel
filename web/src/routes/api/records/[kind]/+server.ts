@@ -1,10 +1,10 @@
 import { getApp } from '#lib/server/app.js';
 import { answer, parseJson, readJsonBytes } from '#lib/server/body.js';
 import { canEdit, changeRecords, createRecord } from '#lib/server/records/edit.js';
-import { similarTasks } from '#lib/server/overview/similar.js';
 import { isKind } from '#lib/server/records/fields.js';
 import { MAX_EDIT_BYTES, parseEdits, parseKind, parseNew } from '#lib/server/records/requests.js';
 import { changeCursor, changesSince, FORMAT, readAllShared, stateOf } from '#lib/server/records/store.js';
+import { similarTasks } from '#lib/tasks/similar.js';
 import type { RequestHandler } from './$types.js';
 
 /** Every record of a kind, or only the changes with `?since=<cursor>`. A device sends the state of its copy as `If-None-Match`. */

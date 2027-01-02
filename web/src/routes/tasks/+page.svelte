@@ -9,6 +9,7 @@
 	import SortSheet, { type SortCard } from '#lib/records/SortSheet.svelte';
 	import ChangeTasks from '#lib/tasks/ChangeTasks.svelte';
 	import { DAYS, MOVES } from '#lib/tasks/moves.js';
+	import { similarTo } from '#lib/tasks/similar.js';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import type { TaskRow } from '#lib/server/overview/tasks.js';
 	import { addDays } from '#lib/trips/time.js';
@@ -40,6 +41,9 @@
 		const groups = [...Map.groupBy(later, (task) => task.project)].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b, 'en'));
 		return groups.length > 1 ? groups : [];
 	});
+
+	/** What a new task may repeat: everything open and the ideas. */
+	const known = $derived([...all.map(({ href, title }) => ({ id: href, name: title, href })), ...data.ideas.map(({ href, title }) => ({ id: href, name: title, href }))]);
 
 	let sheet = $state<ReturnType<typeof RecordForm>>();
 	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
@@ -194,7 +198,7 @@
 {#if sorting}<SortSheet title="Later" kind="tasks" cards={unsorted.map(card)} {answers} onclose={sorted} />{/if}
 <div class={{ raised: choosing }}><Notice {saved} /></div>
 
-<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={project ? { project } : {}} saved={added} />
+<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} preset={project ? { project } : {}} alike={(name) => similarTo(name, known)} saved={added} />
 
 <style>
 	/* Over the link that fills the row. */

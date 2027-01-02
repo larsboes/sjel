@@ -428,6 +428,17 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.waitForTimeout(1000);
 			is('the new page stays', new URL(tab.url()).pathname, '/settings');
 		},
+		async 'a new task names the one that it may repeat'(tab) {
+			await tab.goto(`${origin}/tasks`);
+			const known = (await tab.evaluate(() => [...document.querySelectorAll('main a[href^="/tasks/"]')].map((a) => a.textContent.trim()))).find((name) => name.split(' ').length > 2);
+			await tab.getByRole('button', { name: 'New task' }).click();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('Name').fill('Zzyx');
+			is('no hint for a new topic', await form.getByText('Similar:').count(), 0);
+			await form.getByLabel('Name').fill(known);
+			await form.getByText('Similar:').getByRole('link', { name: known }).tap();
+			await tab.getByRole('heading', { level: 1, name: known }).waitFor();
+		},
 		async 'add a task, tick its steps, finish it and take that back'(tab) {
 			await tab.goto(`${origin}/projects/plan/Projects/Demo/Demo`);
 			await tab.getByRole('button', { name: 'New task' }).click();

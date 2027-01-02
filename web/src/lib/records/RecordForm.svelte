@@ -16,9 +16,11 @@
 		record?: Existing;
 		/** The text and the end of the record belong to a note, so the form leaves them out. */
 		hasNote?: boolean;
+		/** The records that a new one with this name may repeat. It is only a hint. */
+		alike?: (name: string) => { name: string; href: string }[];
 		saved: (result: { id: string; name: string; batch: string; deleted: boolean }) => void;
 	};
-	let { kind, one, form, preset = {}, record, hasNote = false, saved }: Props = $props();
+	let { kind, one, form, preset = {}, record, hasNote = false, alike, saved }: Props = $props();
 
 	/** One page can hold two forms, such as a project and its new task. */
 	const uid = $props.id();
@@ -46,6 +48,8 @@
 		deleting = false;
 		dialog.showModal();
 	}
+
+	const repeats = $derived(from || !alike ? [] : alike(name));
 
 	const isList = (type: FormField['type']) => type === 'words' || type === 'list' || type === 'days';
 	function changes(): Record<string, unknown> {
@@ -88,6 +92,9 @@
 		<div class="field">
 			<label for="{uid}-name">Name</label>
 			<input id="{uid}-name" class="input" maxlength="200" autocomplete="off" required bind:value={name} />
+			{#if alike}
+				<p class="small muted" role="status">{#if repeats.length}Similar: {#each repeats as one, i (one.href)}{i ? ', ' : ''}<a href={one.href}>{one.name}</a>{/each}{/if}</p>
+			{/if}
 		</div>
 		{#each form as field (field.name)}
 			{const id = $derived(`${uid}-field-${field.name}`)}

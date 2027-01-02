@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { getApp } from '#lib/server/app.js';
 import { recordContext } from '#lib/server/explore/neighbors.js';
-import { similarLinks } from '#lib/server/overview/similar.js';
+import { similarLinks } from '#lib/server/overview/tasks.js';
 import { projectsOf } from '#lib/server/projects/all.js';
 import { readAllShared, readShared } from '#lib/server/records/store.js';
 import { taskForm } from '#lib/server/tasks.js';

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { similarTasks } from './similar.js';
+import { similarTasks, similarTo } from './similar.js';
 
 const find = (...names: (string | [string, string])[]) => {
 	const records = names.map((one, n) => ({ id: String(n), name: typeof one === 'string' ? one : one[0], revision: '', text: '', fields: typeof one === 'string' ? {} : { status: one[1] } }));
@@ -23,4 +23,14 @@ test('a word of many tasks says little, and finished tasks do not count', () => 
 	expect(find(...many)).toEqual({});
 	expect(find('Oil the bench', ['Oil the bench', 'done'], ['Oil the bench', 'idea'])).toEqual({ 0: ['2'], 2: ['0'] });
 	expect(find('Oil the bench', 'Oil the bench', 'Oil the bench', 'Oil the bench', 'Oil the bench')[0]).toHaveLength(3);
+});
+
+test('a name that somebody types finds the task it may repeat', () => {
+	const tasks = ['Replace the brake pads', 'Water the fern', 'Order lamp oil'].map((name, n) => ({ id: String(n), name }));
+	const typed = (name: string) => similarTo(name, tasks).map(({ name }) => name);
+	expect(typed('Brake pads')).toEqual(['Replace the brake pads']);
+	expect(typed('Buy')).toEqual([]);
+	expect(typed('')).toEqual([]);
+	expect(typed('Paint the shed')).toEqual([]);
+	expect(similarTo('Brake pads', [])).toEqual([]);
 });

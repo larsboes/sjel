@@ -88,9 +88,10 @@ export function workshop(all: All, snapshots: SnapshotStore, repositories: strin
 		shared: shared.filter(({ here }) => here > 1),
 		elsewhere: shared.filter(({ here, others }) => here === 1 && others.length),
 		templates: repositories.flatMap((name) =>
-			templatesOf(s, nodeId('project', name)).map(({ template, known, same, added, missing }) => ({
+			templatesOf(s, nodeId('project', name)).map(({ template, known, same, added, missing, versions }) => ({
 				repository: name, name: template.label, summary: template.detail, href: `/explore?scope=technology&at=${encodeURIComponent(template.id)}`,
-				known, same, added: names(added), missing: names(missing)
+				known, same, added: names(added), missing: names(missing),
+				versions: versions.map(({ node, project, template }) => ({ name: node.label, project, template }))
 			}))
 		),
 		/** Old or missing data always shows. */

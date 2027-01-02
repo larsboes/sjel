@@ -660,7 +660,7 @@ Open `/explore` from Search. Select a record and switch between Graph, Map and L
 Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
 
 - **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
-  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project record to its explicit `repository` field (and leaves unlinked project records unjoined). Vault tasks without a project record still match unambiguous folder names, by the rule of `/api/projects`.
+  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project record to its explicit `repository` field (and leaves unlinked project records unjoined). A project that is only a note joins the repositories of its own page. Vault tasks without either still match unambiguous folder names, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
 - **Technology view:** `/explore?by=area` opens with only the projects, templates, technologies and packages. A tool stands in its area, with its packages beside it.
   `/explore?by=folder` puts each tool into the one folder of projects that uses it, or into **Shared tools**. Kind, Area and Folder in the picture, or **Arrange by** in the list, change it in place.
@@ -1075,7 +1075,7 @@ It is the only task list. Small errands belong here too.
   A task that stays under **Later** does not come up again on this device for `ASK_AGAIN` days ([sorted.ts](src/lib/records/sorted.ts)).
 - **Change:** the three dots of a row, or **Select** for several, open the same [quick changes](src/lib/tasks/ChangeTasks.svelte): list, state, day and project. Several tasks change together, with one undo.
   A move to **Next** or **Later** takes a day away that would keep the task in an earlier list ([moves.ts](src/lib/tasks/moves.ts)).
-- **Similar:** the sorting and the page of a task name open tasks that may be about the same thing ([similar.ts](src/lib/server/overview/similar.ts)). It is only a hint.
+- **Similar:** the sorting and the page of a task name open tasks that may be about the same thing ([similar.ts](src/lib/tasks/similar.ts)), and so does the form of a new task while you type its name. It is only a hint.
   `GET /api/records/tasks` has the same answer as `similar`, for the native apps.
 - **Now** holds what is started, due by today or has the priority `now`. **Next** holds the priority `soon` and what is due in the next seven days.
   Each group has the order of [Home](#home).

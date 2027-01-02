@@ -1,9 +1,8 @@
 /**
  * Open tasks and ideas that may be about the same thing. It is a hint for the owner, so nothing merges by itself.
- * The pages and the native apps show this one answer.
+ * The server asks for its pages and for the native apps, and the form of a new task asks while the owner types.
  */
-import type { SharedRecord } from '../records/store.js';
-import { taskPage } from './tasks.js';
+type Named = { id: string; name: string };
 
 /** Words that say what to do or nothing at all. Two tasks that share only these have nothing in common. */
 const COMMON = new Set(
@@ -26,12 +25,12 @@ function topics(name: string): string[] {
 }
 const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= LONG && (a.startsWith(b) || b.startsWith(a)));
 
-/** For each task the IDs of the most similar ones, the best first. A task without one is not in the answer. */
-export function similarTasks(records: SharedRecord[]): Record<string, string[]> {
-	const open = records
-		.filter(({ fields }) => !['done', 'cancelled'].includes(String(fields.status ?? 'open')))
-		.map(({ id, name }) => ({ id, name, words: topics(name) }))
-		.filter(({ words }) => words.length);
+type Found = Named & { score: number };
+const best = (found: Found[]) => found.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en')).slice(0, MOST);
+
+/** The tasks with the words of their names, and how much two of them have in common, from 0 to 1. */
+function compared(tasks: Named[]) {
+	const open = tasks.map(({ id, name }) => ({ id, name, words: topics(name) })).filter(({ words }) => words.length);
 	const uses = new Map<string, number>();
 	for (const { words } of open) for (const word of words) uses.set(word, (uses.get(word) ?? 0) + 1);
 	/** A word in many tasks, such as the name of an app, says little. */
@@ -43,7 +42,8 @@ export function similarTasks(records: SharedRecord[]): Record<string, string[]> 
 		for (const word of words) total += weights.get(word)!;
 		return { id, name, words, wordSet, total };
 	});
-	const sharedWeight = (from: (typeof prepared)[number], against: (typeof prepared)[number]) => {
+	type Prepared = (typeof prepared)[number];
+	const sharedWeight = (from: Prepared, against: Prepared) => {
 		let total = 0;
 		for (const word of from.words) {
 			if (against.wordSet.has(word) || (word.length >= LONG && against.words.some((other) => same(word, other))))
@@ -51,28 +51,32 @@ export function similarTasks(records: SharedRecord[]): Record<string, string[]> 
 		}
 		return total;
 	};
-	const found = new Map<string, { id: string; name: string; score: number }[]>();
-	const add = (to: string, id: string, name: string, score: number) => {
-		const list = found.get(to);
-		if (list) list.push({ id, name, score });
-		else found.set(to, [{ id, name, score }]);
-	};
+	return { prepared, score: (a: Prepared, b: Prepared) => (sharedWeight(a, b) + sharedWeight(b, a)) / (a.total + b.total) };
+}
+
+/** For each task the IDs of the most similar ones, the best first. A task without one is not in the answer. */
+export function similarTasks(records: (Named & { fields: Record<string, unknown> })[]): Record<string, string[]> {
+	const { prepared, score } = compared(records.filter(({ fields }) => !['done', 'cancelled'].includes(String(fields.status ?? 'open'))));
+	const found = new Map<string, Found[]>(prepared.map(({ id }) => [id, []]));
 	for (let i = 0; i < prepared.length; i++) {
 		const a = prepared[i]!;
 		for (let j = i + 1; j < prepared.length; j++) {
 			const b = prepared[j]!;
-			const shared = sharedWeight(a, b) + sharedWeight(b, a);
-			const score = shared / (a.total + b.total);
-			if (score < ENOUGH) continue;
-			add(a.id, b.id, b.name, score);
-			add(b.id, a.id, a.name, score);
+			const both = score(a, b);
+			if (both < ENOUGH) continue;
+			found.get(a.id)!.push({ id: b.id, name: b.name, score: both });
+			found.get(b.id)!.push({ id: a.id, name: a.name, score: both });
 		}
 	}
-	return Object.fromEntries([...found].map(([id, list]) => [id, list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en')).slice(0, MOST).map((one) => one.id)]));
+	return Object.fromEntries([...found].filter(([, list]) => list.length).map(([id, list]) => [id, best(list).map((one) => one.id)]));
 }
 
-/** The same for a page: the names and addresses of the similar ones. */
-export function similarLinks(records: SharedRecord[]): Record<string, { title: string; href: string }[]> {
-	const names = new Map(records.map(({ id, name }) => [id, name]));
-	return Object.fromEntries(Object.entries(similarTasks(records)).map(([id, others]) => [id, others.map((other) => ({ title: names.get(other)!, href: taskPage(other) }))]));
+/** The open `tasks` that a new one with this name may repeat, the best first. */
+export function similarTo<T extends Named>(name: string, tasks: T[]): T[] {
+	const { prepared, score } = compared([{ id: '', name }, ...tasks]);
+	const typed = prepared.find(({ id }) => !id);
+	if (!typed) return [];
+	const found = prepared.filter((one) => one !== typed).map((one) => ({ id: one.id, name: one.name, score: score(typed, one) }));
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	return best(found.filter((one) => one.score >= ENOUGH)).map(({ id }) => byId.get(id)!);
 }

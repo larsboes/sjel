@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { addDays, isDate, localTime } from '#lib/trips/time.js';
 import { ZONE } from '#lib/overview-time.js';
+import { similarTasks } from '#lib/tasks/similar.js';
 import { readAllShared, type SharedRecord } from '../records/store.js';
 import { flag, integer, nullable, object, ShapeError, text } from '../shape.js';
 
@@ -112,4 +113,10 @@ export function byNext(rows: OpenTask[], now: number) {
 		doing || priority === 1 || until(today, due) ? 'Now' : priority === 2 || until(addDays(today, SOON), due) ? 'Next' : 'Later'
 	);
 	return (['Now', 'Next', 'Later'] as const).map((name) => ({ name, tasks: priorities(groups.get(name) ?? [], now) }));
+}
+
+/** The open tasks that may be about the same thing, with their names and addresses for a page. */
+export function similarLinks(records: SharedRecord[]): Record<string, { title: string; href: string }[]> {
+	const names = new Map(records.map(({ id, name }) => [id, name]));
+	return Object.fromEntries(Object.entries(similarTasks(records)).map(([id, others]) => [id, others.map((other) => ({ title: names.get(other)!, href: taskPage(other) }))]));
 }

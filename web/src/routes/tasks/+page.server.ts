@@ -1,7 +1,6 @@
 import { getApp } from '#lib/server/app.js';
 import { goalMarks } from '#lib/server/life/views.js';
-import { similarLinks } from '#lib/server/overview/similar.js';
-import { byNext, closedTasks, ideas, recordTasks, taskWords } from '#lib/server/overview/tasks.js';
+import { byNext, closedTasks, ideas, recordTasks, similarLinks, taskWords } from '#lib/server/overview/tasks.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import { openProjects } from '#lib/server/projects/all.js';
 import { readAllShared } from '#lib/server/records/store.js';
