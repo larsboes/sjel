@@ -328,7 +328,8 @@ summary {
 summary::-webkit-details-marker {
 	display: none;
 }
-summary:is(.arrow, :not(:has(svg)))::before {
+summary:not(:has(svg))::before,
+summary:where(.arrow)::before {
 	content: '';
 	display: inline-block;
 	width: 0.4375rem;
