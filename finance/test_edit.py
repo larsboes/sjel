@@ -378,10 +378,19 @@ if __name__ == "__main__":
         first = self.apply({"op": "instrument", "isin": isin, "class": "Real Estate"})
         added = '\n[[instruments]]\nisin = "XX0000000001"\nclass = "real estate"\n'
         self.assertEqual(self.read("accounts.toml"), ACCOUNTS + added)
-        second = self.apply({"op": "instrument", "isin": isin, "ter_pct": "0.20", "currency": "USD"})  # fmt: skip
+        second = self.apply({"op": "instrument", "isin": isin, "ter_pct": "0.20", "currency": "USD", "sector": "Banks", "region": "Singapore"})  # fmt: skip
         self.assertEqual(
             tomllib.loads(self.read("accounts.toml"))["instruments"],
-            [{"isin": isin, "class": "real estate", "ter_pct": 0.2, "currency": "USD"}],
+            [
+                {
+                    "isin": isin,
+                    "class": "real estate",
+                    "ter_pct": 0.2,
+                    "currency": "USD",
+                    "sector": "banks",
+                    "region": "singapore",
+                }
+            ],  # fmt: skip
         )
         self.cli("undo", second["change_id"])
         self.cli("undo", first["change_id"])
@@ -408,6 +417,7 @@ if __name__ == "__main__":
             ("must name a class", {"op": "instrument", "isin": "XX1", "class": "unclassified"}),
             ("from 0 to 100", {"op": "instrument", "isin": "XX1", "ter_pct": "-1"}),
             ("code such as", {"op": "instrument", "isin": "XX1", "currency": "eur"}),
+            ("leave it out", {"op": "instrument", "isin": "XX1", "sector": "unknown"}),
             ("add up to 100", {"op": "targets", "targets": {"equity": "99"}}),
             ("nonnegative", {"op": "targets", "targets": {"a": "101", "b": "-1"}}),
             ("appears twice", {"op": "targets", "targets": {"A": "50", "a": "50"}}),

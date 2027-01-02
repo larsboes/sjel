@@ -1,0 +1,90 @@
+# The themes that `finance themes` measures. One listed fund, or an equal basket, stands in for each theme.
+# These are measuring tools, not proposals. Every ticker goes to a public price service, so never add a holding here.
+# `sector` and `region` name the facts under [[instruments]] that count as the same theme.
+
+[world]
+name = "World shares"
+tickers = ["ACWI"]
+
+[[themes]]
+key = "singapore"
+name = "Singapore"
+stand_in = "A fund on the Singapore index"
+tickers = ["EWS"]
+region = "singapore"
+
+[[themes]]
+key = "singapore-banks"
+name = "Singapore’s banks"
+stand_in = "The three large banks, equal parts"
+tickers = ["D05.SI", "O39.SI", "U11.SI"]
+
+[[themes]]
+key = "container-shipping"
+name = "Container shipping"
+stand_in = "One large container line"
+tickers = ["MAERSK-B.CO"]
+sector = "shipping"
+
+[[themes]]
+key = "shipping"
+name = "Shipping, mixed"
+stand_in = "A fund on containers, tankers and bulk carriers"
+tickers = ["BOAT"]
+sector = "shipping"
+
+[[themes]]
+key = "banks"
+name = "European banks"
+stand_in = "A fund on European banks"
+tickers = ["EXV1.DE"]
+sector = "banks"
+
+[[themes]]
+key = "solar-makers"
+name = "Solar manufacturers"
+stand_in = "A fund on solar companies"
+tickers = ["TAN"]
+sector = "solar"
+
+[[themes]]
+key = "energy-parks"
+name = "Wind and solar parks"
+stand_in = "Four listed UK trusts, equal parts"
+tickers = ["UKW.L", "TRIG.L", "BSIF.L", "NESF.L"]
+sector = "energy parks"
+
+[[themes]]
+key = "infrastructure"
+name = "Infrastructure"
+stand_in = "A fund on airports, grids and pipelines"
+tickers = ["IGF"]
+sector = "infrastructure"
+
+[[themes]]
+key = "utilities"
+name = "Utilities"
+stand_in = "A fund on US utilities"
+tickers = ["XLU"]
+sector = "utilities"
+
+[[themes]]
+key = "gold"
+name = "Gold"
+stand_in = "A fund that holds gold"
+tickers = ["GLD"]
+sector = "gold"
+
+[[themes]]
+key = "bonds"
+name = "Euro government bonds"
+stand_in = "A fund on euro government bonds"
+tickers = ["EUNH.DE"]
+sector = "government bonds"
+
+[[themes]]
+key = "managed-futures"
+name = "Managed futures"
+stand_in = "A fund that follows trends in both directions"
+tickers = ["DBMF"]
+sector = "managed futures"

@@ -1,4 +1,4 @@
-"""Target against actual weights, currencies and running cost of the securities.
+"""Target against actual weights, running cost, and the sectors, regions and currencies that the securities depend on.
 
 It compares the holdings of `networth` with the [targets] of the policy. It never names an amount to buy.
 """
@@ -19,7 +19,9 @@ from risk import _merge, risk
 from sale_plan import _fields, _number
 
 ZERO = Decimal(0)
-FIELDS = {"isin", "class", "ter_pct", "currency"}
+FIELDS = {"isin", "class", "ter_pct", "currency", "sector", "region"}
+# What `depends` adds up. Each one names a fact about a security.
+GROUPS = ("sector", "region", "currency")
 # An index fund can hold many currencies.
 MIXED = "mixed"
 CURRENCY = re.compile(rf"[A-Z]{{3}}|{MIXED}")
@@ -32,6 +34,14 @@ def class_name(value, label="class"):
         raise ValueError(f"{label} must be one line of at most {MAX_CLASS} characters.")
     if name == "unclassified":
         raise ValueError(f"{label} must name a class, such as equity or bonds.")
+    return name
+
+
+def group_name(value, label):
+    """A sector or a region: one word or a few, or "mixed" for a broad fund."""
+    name = class_name(value, label)
+    if name == "unknown":
+        raise ValueError(f"{label}: leave it out while you do not know it.")
     return name
 
 
@@ -57,7 +67,7 @@ def load_instruments(entries):
         isin = accounts_file.text(entry["isin"], f"{label}: isin").upper()
         if isin in found:
             raise ValueError(f"{label}: duplicate ISIN.")
-        checks = {"class": class_name, "ter_pct": ter, "currency": currency}
+        checks = {"class": class_name, "ter_pct": ter, "currency": currency, "sector": group_name, "region": group_name}  # fmt: skip
         found[isin] = {
             key: check(entry[key], f"{label}: {key}")
             for key, check in checks.items()
@@ -138,6 +148,37 @@ def _currencies(held, total):
     ]  # fmt: skip
 
 
+def _depends(held, derivatives, total):
+    """Shares of the securities by sector, region and currency. A certificate counts with the amount that it moves."""
+    exposure = {row["isin"]: Decimal(row["exposure_eur"]) for row in derivatives}
+    moved = [(row, exposure.get(row["isin"], row["value"])) for row in held]
+    # A securities account with a total only has no facts at all.
+    unlisted = max(total - sum((row["value"] for row in held), ZERO), ZERO)
+    everything = sum((amount for _, amount in moved), unlisted)
+    report = {}
+    for group in GROUPS:
+        values, count = {}, {}
+        for row, amount in moved:
+            if name := row[group]:
+                values[name] = values.get(name, ZERO) + amount
+                count[name] = count.get(name, 0) + 1
+        ranked = sorted(values.items(), key=lambda pair: (-pair[1], pair[0]))
+        report[group] = {
+            # Of everything that moves, so 100 means that each security has this fact.
+            "known_pct": _share(sum(values.values(), ZERO), everything),
+            # Of the securities, as the limit for one company. Certificates can bring the sum over 100.
+            "rows": [
+                {
+                    "name": name,
+                    "exposure_pct": _share(amount, total),
+                    "positions": count[name],
+                }
+                for name, amount in ranked
+            ],
+        }
+    return report
+
+
 def _cost(held, total):
     known = [row for row in held if row["ter_pct"] is not None]
     covered = sum((row["value"] for row in known), ZERO)
@@ -202,6 +243,8 @@ def targets(accounts_path, ledger_dir, today, worth=None, *, exact_drift=False):
                 "class": row["class"],
                 "ter_pct": None if row["ter_pct"] is None else f"{row['ter_pct']:f}",
                 "currency": row["currency"],
+                "sector": row["sector"],
+                "region": row["region"],
             }
             for row in held
         ],
@@ -213,6 +256,7 @@ def targets(accounts_path, ledger_dir, today, worth=None, *, exact_drift=False):
         "currency_known_pct": _share(
             sum((row["value"] for row in held if row["currency"]), ZERO), total
         ),
+        "depends": _depends(held, report["derivatives"], total),
         "cost": _cost(held, total),
         "largest_company": company
         and {key: company[key] for key in ("name", "exposure_eur", "exposure_pct")},
@@ -249,6 +293,10 @@ def render(report, paint):
             f"{row['currency']} {row['share_pct']}%" for row in report["currencies"]
         )
         out += ["", f"Currencies: {shares}"]
+    for group in ("sector", "region"):
+        if rows := report["depends"][group]["rows"]:
+            shares = ", ".join(f"{row['name']} {row['exposure_pct']}%" for row in rows)
+            out.append(f"By {group}, with leverage: {shares}")
     if cost := report["cost"]["known_annual_eur"]:
         out.append(
             f"Running cost: {cost} EUR a year on {report['cost']['known_pct']}% of the securities"

@@ -6,10 +6,13 @@
 
 	let {
 		age,
-		heading = 'Finance'
+		heading = 'Finance',
+		back
 	}: {
 		age?: Freshness;
 		heading?: string;
+		/** The page that this one stands behind. It takes the place of the tabs. */
+		back?: { href: string; label: string };
 	} = $props();
 
 	const TABS = [
@@ -23,7 +26,8 @@
 <svelte:head><title>{current === 'Finance' ? '' : `${current} · `}Finance · Sjel</title></svelte:head>
 
 <div class="block">
+	{#if back}<p><a class="back" href={back.href}>{back.label}</a></p>{/if}
 	<h1>{heading}</h1>
-	<Tabs label="Finance views" tabs={TABS} />
+	{#if !back}<Tabs label="Finance views" tabs={TABS} />{/if}
 	{#if age}<DataAge of={age} />{/if}
 </div>

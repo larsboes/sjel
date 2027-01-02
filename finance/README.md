@@ -690,6 +690,8 @@ missing = "Exemption order not checked"   # instead of the amounts and as_of
 isin = "XX0000000009"
 class = "equity"                # a name from [targets] in policy.toml
 ter_pct = 0.20                  # optional, running cost in percent a year
+sector = "mixed"                # optional, such as "shipping". Use "mixed" for a broad fund
+region = "world"                # optional, the region whose economy carries it
 currency = "mixed"              # optional, a code such as USD, or mixed
 
 [[derivatives]]                 # optional, for risk: long knock-out certificates
@@ -737,6 +739,26 @@ as_of = 2026-12-22
 - A security without a class is listed by name. Until each one has a class, there is no total difference, because every class can be larger than shown.
 - The other figures are the currency split, the running cost and the largest company. Each names the share of the securities that it covers. The largest company counts with its [exposure](#risk).
 - `policy.missing` lists the decisions that the policy lacks, in the order to make them.
+
+- `depends` in the JSON report adds up the sectors, regions and currencies. A certificate counts with the amount that it moves, as in [Risk](#risk).
+  Shares are percent of the securities, so leverage can bring a sum over 100. `known_pct` says how much of it has this fact.
+
+## Themes
+
+```sh
+./finance/finance themes
+./finance/finance themes --refresh
+```
+
+Shows how investment themes moved each time world shares fell by at least 15 percent, in euros and with dividends.
+The JSON report adds what 5, 10 and 20 percent of a theme beside world shares would have done.
+
+- [`themes.toml`](themes.toml) names one public fund, or an equal basket, for each theme. They are measuring tools, not proposals.
+- Prices come from Yahoo Finance, an unofficial source that can stop. They serve this research only. No portfolio value uses them.
+- Only `--refresh` uses the network. It sends the tickers of `themes.toml` and nothing else, so never add a holding there. It reads a price again after 30 days and keeps the last file when that fails.
+- A theme without a price at the start of a fall has no figure for it. A theme younger than ten years has no yearly figures.
+- The falls mix at the high and then leave both parts alone. The yearly figures balance the mix each month.
+- The report does not mix a theme with your own holdings. Their price histories are weekly or monthly, and some are too short for a past fall.
 
 ## Sources
 
@@ -1010,7 +1032,7 @@ state = "proposed"              # proposed, decided or done
 - `same_merchant` in `payments` counts the rows that scope `merchant` would change. `merchant` is null when no safe rule exists.
 - Money is text such as `"12.34"`. Indices start at 0, as `values` prints them. Each change sees the result of the changes before it.
 - A `step` can also carry `name` and `when` from `values`. Then a list that changed in between is refused. Without them, only an index outside the list is refused.
-- `instrument` changes only the fields that it names. `targets` replaces all target weights, in percent. They must total 100. It creates `policy.toml` when there is none.
+- `instrument` changes only the fields that it names: `class`, `ter_pct`, `currency`, `sector` and `region`. `targets` replaces all target weights, in percent. They must total 100. It creates `policy.toml` when there is none.
 - TOML edits keep comments and order. A layout that cannot be edited safely, such as an inline table, is refused.
 - `undo` takes back only the newest change, and only while its files are unchanged since. Copies stay in `~/Library/Application Support/Sjel/ledger-backups`. `SJEL_FINANCE_BACKUPS` sets another folder.
 

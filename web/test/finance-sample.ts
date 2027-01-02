@@ -178,8 +178,48 @@ const step = (share_pct: number, proceeds: number, gain: number, tax: string, le
 		{ name: 'funds', actual_pct: '57.1', after_pct: after[1], target_pct: '80.0' }
 	]
 });
+const shares = (known_pct: string, ...rows: [string, string][]) => ({ known_pct, rows: rows.map(([name, exposure_pct]) => ({ name, exposure_pct })) });
+const mixes = (...rows: [number, (string | null)[], string | null, string | null, string | null][]) =>
+	rows.map(([share_pct, crashes, year_pct, swing_pct, worst_pct]) => ({ share_pct, crashes, year_pct, swing_pct, worst_pct }));
+const themes = {
+	as_of: '2026-12-28', model: 'Past prices, not a forecast. Dividends are in, taxes and trading costs are not.', years: 10,
+	base: { name: 'World shares', crashes: ['-50.0', '-30.0', '-20.0'], year_pct: '10.0', swing_pct: '14.0', worst_pct: '-25.0' },
+	crashes: [
+		{ name: '2007–09', from: '2007-06-01', to: '2009-03-09' }, { name: '2020', from: '2020-02-19', to: '2020-03-23' }, { name: '2025', from: '2025-02-19', to: '2025-04-08' }
+	],
+	themes: [
+		{
+			key: 'shipping', name: 'Shipping', stand_in: 'A fund on ships', sector: 'shipping', region: null, since: '2001-09-10',
+			crashes: ['-60.0', '-40.0', '-10.0'], correlation: '0.60', year_pct: '12.0', swing_pct: '30.0', worst_pct: '-60.0',
+			mixes: mixes([5, ['-50.5', '-30.5', '-19.5'], '10.1', '14.2', '-25.8'], [10, ['-51.0', '-31.0', '-19.0'], '10.3', '14.5', '-26.5'], [20, ['-52.0', '-32.0', '-18.0'], '10.5', '15.3', '-28.0'])
+		},
+		{
+			key: 'gold', name: 'Gold', stand_in: 'A fund that holds gold', sector: 'gold', region: null, since: '2004-11-18',
+			crashes: ['20.0', '-2.0', '4.0'], correlation: '-0.05', year_pct: '8.0', swing_pct: '15.0', worst_pct: '-18.0',
+			mixes: mixes([5, ['-46.5', '-28.6', '-18.8'], '9.9', '13.3', '-23.6'], [10, ['-43.0', '-27.2', '-17.6'], '9.8', '12.7', '-22.1'], [20, ['-36.0', '-24.4', '-15.2'], '9.6', '11.6', '-19.0'])
+		},
+		{
+			key: 'parks', name: 'Wind and solar parks', stand_in: 'Four listed trusts, equal parts', sector: 'energy parks', region: null, since: '2019-03-27',
+			crashes: [null, '-28.0', '-6.0'], correlation: '0.35', year_pct: null, swing_pct: null, worst_pct: null,
+			mixes: mixes([5, [null, '-29.9', '-19.3'], null, null, null], [10, [null, '-29.8', '-18.6'], null, null, null], [20, [null, '-29.6', '-17.2'], null, null, null])
+		}
+	],
+	gaps: []
+};
 /** The parts that a snapshot from before 2027 does not have. Also invented. */
 export const own = {
+	themes,
+	allocation: {
+		as_of: '2026-12-28', securities_eur: '35000.00', unmapped_pct: '0.0', drift_pp: null,
+		// Without a class, the questions of the plan propose their own names.
+		classes: [] as { name: string; target_pct: string; actual_pct: string; drift_pp: string }[],
+		cost: { known_pct: '57.1', known_annual_eur: '40.00', weighted_pct: null },
+		depends: {
+			sector: shares('48.8', ['shipping', '57.1']),
+			region: shares('100.0', ['united states', '60.0'], ['world', '57.1']),
+			currency: shares('100.0', ['USD', '60.0'], ['mixed', '57.1'])
+		}
+	},
 	rules: {
 		as_of: '2026-12-28',
 		rules: [
@@ -217,6 +257,10 @@ export const own = {
 
 /** The same after the owner decided on a plan. */
 export const planned = {
+	allocation: {
+		...own.allocation, drift_pp: '22.9',
+		classes: [{ name: 'shares', target_pct: '20.0', actual_pct: '42.9', drift_pp: '22.9' }, { name: 'funds', target_pct: '80.0', actual_pct: '57.1', drift_pp: '-22.9' }]
+	},
 	policy: {
 		ready: true, blockers: [],
 		decided: {

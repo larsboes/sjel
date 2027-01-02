@@ -137,12 +137,45 @@ class Targets(unittest.TestCase):
         self.assertEqual(self.unmapped(report), [])
         self.assertIsNone(report["drift_pp"])
 
+    def test_adds_up_what_the_securities_depend_on(self):
+        facts = MAPPED.replace('currency = "mixed"', 'currency = "mixed"\nsector = "mixed"\nregion = "World"')  # fmt: skip
+        share = SHARE + 'sector = "Shipping"\n'
+        turbo = f"""
+[[derivatives]]
+isin = "{ACME}"
+underlying_price_eur = 100
+strike_eur = 50
+knock_out_eur = 50
+as_of = 2026-04-20
+"""
+        depends = self.report(ACCOUNTS + facts + share + turbo)["depends"]
+        # The certificate moves like twice its value of 300.
+        self.assertEqual(
+            depends["sector"],
+            {
+                "known_pct": "92.3",
+                "rows": [
+                    {"name": "mixed", "exposure_pct": "60.0", "positions": 1},
+                    {"name": "shipping", "exposure_pct": "60.0", "positions": 1},
+                ],
+            },
+        )
+        self.assertEqual([row["name"] for row in depends["region"]["rows"]], ["world"])
+        self.assertEqual(depends["region"]["known_pct"], "46.2")
+        self.assertEqual(depends["currency"]["known_pct"], "100.0")
+
+    def test_a_depot_without_positions_keeps_the_facts_incomplete(self):
+        total = '\n[[accounts]]\nid = "x"\nname = "X"\nkind = "securities"\nvalue_eur = 1000\nas_of = 2026-04-20\n'
+        report = self.report(ACCOUNTS + total + MAPPED + SHARE)
+        self.assertEqual(report["depends"]["currency"]["known_pct"], "50.0")
+
     def test_bad_entries_are_refused(self):
         for bad, message in [
             (MAPPED + MAPPED, "duplicate ISIN"),
             (MAPPED.replace("0.2", "-1"), "from 0 to 100"),
             (MAPPED.replace('"EUR"', '"Euro"'), "code such as EUR"),
             (MAPPED.replace("ter_pct", "fee"), "unknown fields"),
+            (MAPPED + 'sector = "unknown"\n', "leave it out"),
         ]:
             with self.assertRaisesRegex(ValueError, message):
                 self.report(ACCOUNTS + bad)

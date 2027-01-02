@@ -590,6 +590,15 @@ class PushTests(unittest.TestCase):
                     "cost": dict.fromkeys(
                         ("known_pct", "known_annual_eur", "weighted_pct")
                     ),
+                    "depends": dict.fromkeys(
+                        ("sector", "region", "currency"),
+                        {
+                            "known_pct": "100.0",
+                            "rows": [
+                                {"name": "x", "exposure_pct": "9", "positions": "omit"}
+                            ],
+                        },
+                    ),
                     "holdings": ["omit"],
                 }
                 return mock.Mock(stdout=json.dumps(report).encode())
@@ -609,7 +618,11 @@ class PushTests(unittest.TestCase):
             body = self.requests[-1][2]
             self.assertEqual(json.loads(body)["allocation"]["drift_pp"], "2")
             self.assertEqual(json.loads(body)["broker_returns"], {"points": []})
-            for part in ("rules", "month", "sales"):
+            self.assertEqual(
+                json.loads(body)["allocation"]["depends"]["region"]["rows"],
+                [{"name": "x", "exposure_pct": "9"}],
+            )
+            for part in ("rules", "month", "sales", "themes"):
                 self.assertEqual(json.loads(body)[part], figures)
             self.assertEqual(
                 json.loads(body)["year"], [dict.fromkeys(self.push.YEAR, 1)]
@@ -626,6 +639,18 @@ class PushTests(unittest.TestCase):
             figures["total_eur"] = None
             self.assertIn("cannot read plan", check()[1])
             self.assertEqual(len(self.requests), requests, "a gap replaces nothing")
+
+    def test_a_price_service_that_fails_stops_no_upload(self):
+        self.file.with_name("web-url").write_text(self.url)
+        self.file.with_name("finance-on-web").touch()
+        for error in (OSError, self.push.subprocess.TimeoutExpired("x", 1)):
+            with mock.patch.object(
+                self.push, "push_finance", return_value=("sent", "")
+            ) as send:
+                with mock.patch.object(self.push.subprocess, "run", side_effect=error):
+                    self.push.refresh_themes()
+                self.assertEqual(self.run_main(self.url, "--refresh")[0], 0)
+                send.assert_called_once()
 
     def test_a_redirect_is_not_followed(self):
         self.answer.update(code=307, headers={"Location": f"{self.url}/other"})

@@ -51,6 +51,7 @@ from scalable_fetch import cmd_scalable_fetch
 from sources import cmd_sources
 from summary import cmd_summary, summarize_vault_ledger
 from targets import cmd_targets, instrument_classes
+from themes import cmd_themes
 from tax_review import cmd_tax_review
 from tax_returns import cmd_tax_returns
 from tax_year import cmd_tax_year
@@ -799,6 +800,16 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[sub_common],
         help="Compare the securities with the target weights of the policy. Prints holdings by name",
     )
+    p_themes = sub.add_parser(
+        "themes",
+        parents=[sub_common],
+        help="Show how investment themes moved when world shares fell. Uses public prices, never a holding",
+    )
+    p_themes.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Read prices again that are older than a month. Exit 1 when one fails",
+    )
     p_sources = sub.add_parser(
         "sources",
         parents=[sub_common],
@@ -1025,6 +1036,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "propose": proposals.cmd_propose,
         "proposals": proposals.cmd_proposals,
         "targets": cmd_targets,
+        "themes": cmd_themes,
         "sources": cmd_sources,
         "worth-history": cmd_worth_history,
         "overview": cmd_overview,

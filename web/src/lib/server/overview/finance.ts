@@ -327,7 +327,11 @@ const overview = object({
 /** The last complete months for the chart. A month without rows is not in the ledger, which is not the same as zero. */
 const year = list(object({ month: text, income: text, spending: text, net: text, rows: integer, statement_checked: flag }));
 
+const shares = object({ known_pct: nullable(text), rows: list(object({ name: text, exposure_pct: nullable(text) })) });
+
 const allocation = object({
+	/** What the securities depend on, with leverage. An older upload does not have it. */
+	depends: optional(nullable(object({ sector: shares, region: shares, currency: shares })), null),
 	as_of: text,
 	securities_eur: text,
 	unmapped_pct: nullable(text),
@@ -402,6 +406,24 @@ const sales = object({
 	)
 });
 
+/** `themes` of finance/: how a public fund moved when world shares fell. It holds no figure of the owner. */
+const path = { year_pct: nullable(text), swing_pct: nullable(text), worst_pct: nullable(text) };
+const themes = object({
+	as_of: nullable(text),
+	model: text,
+	years: integer,
+	base: nullable(object({ name: text, crashes: list(text), ...path })),
+	crashes: list(object({ name: text, from: text, to: text })),
+	themes: list(
+		object({
+			key: text, name: text, stand_in: text, sector: nullable(text), region: nullable(text), since: text,
+			crashes: list(nullable(text)), correlation: nullable(text), ...path,
+			mixes: list(object({ share_pct: integer, crashes: list(nullable(text)), ...path }))
+		})
+	),
+	gaps: list(text)
+});
+
 const flows = {
 	deposits: integer, withdrawals: integer, moved_in: integer, moved_out: integer,
 	dividends: integer, interest: integer, fees: integer, taxes: integer, trades: integer, other: integer
@@ -457,6 +479,7 @@ export const finance = object({
 	rules: optional(nullable(rules), null),
 	month: optional(nullable(month), null),
 	sales: optional(nullable(sales), null),
+	themes: optional(nullable(themes), null),
 	year: optional(nullable(year), null)
 });
 
@@ -468,6 +491,8 @@ export type FinanceTaxReturn = Of<typeof taxReturns>['returns'][number];
 export type FinanceRules = Of<typeof rules>;
 export type FinanceMonth = Of<typeof month>;
 export type FinanceSales = Of<typeof sales>;
+export type FinanceThemes = Of<typeof themes>;
+export type Depends = NonNullable<Of<typeof allocation>['depends']>;
 export type FinanceYear = Of<typeof year>;
 export type FinancePolicy = Of<typeof policy>;
 export type GuidePosition = FinanceGuide['positions'][number];

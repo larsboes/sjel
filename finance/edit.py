@@ -32,7 +32,7 @@ from planning import target_weights
 from policy import FILE as POLICY_FILE
 from rules import ClassificationRule, RulesConfig, classify_row, load_rules_config
 from sale_plan import _fields, _number
-from targets import class_name, currency, load_instruments, ter
+from targets import class_name, currency, group_name, load_instruments, ter
 
 ZERO = Decimal(0)
 CATEGORY = re.compile(
@@ -688,8 +688,8 @@ class Batch:
         self.labels.append("Update an account value")
 
     def instrument(self, op):
-        """What a security is: its class, its yearly cost and its currency."""
-        keys = {"class", "ter_pct", "currency"}
+        """What a security is: its class, yearly cost, currency, sector and region."""
+        keys = {"class", "ter_pct", "currency", "sector", "region"}
         _fields(op, {"op", "isin"} | keys, {"isin"}, "instrument")
         isin = op["isin"]
         if not isinstance(isin, str) or not ISIN.fullmatch(isin):
@@ -703,6 +703,9 @@ class Batch:
             new["ter_pct"] = ter(_amount(op["ter_pct"], "ter_pct", places=3, positive=False))  # fmt: skip
         if "currency" in op:
             new["currency"] = currency(op["currency"])
+        for key in ("sector", "region"):
+            if key in op:
+                new[key] = group_name(op[key], key)
         entries = self.accounts.data.get("instruments", [])
         load_instruments(entries)
         index = next(
@@ -710,7 +713,7 @@ class Batch:
             None,
         )
         old = {} if index is None else entries[index]
-        for key, label in (("class", "Class"), ("ter_pct", "Yearly cost"), ("currency", "Currency")):  # fmt: skip
+        for key, label in (("class", "Class"), ("ter_pct", "Yearly cost"), ("currency", "Currency"), ("sector", "Sector"), ("region", "Region")):  # fmt: skip
             if key not in new:
                 continue
             before, unit = old.get(key), "pct" if key == "ter_pct" else "text"

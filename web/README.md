@@ -81,9 +81,16 @@ bun test/serve.ts /tmp/sjel-web-demo
 
 `/finance`, `/finance/investments`, `/finance/taxes` and `/mac` read snapshots. Imports, corrections and financial actions stay on the Mac.
 Without a snapshot, each page says how to send one.
-Investments answers three questions in this order: **Portfolio**, **Your rules** and **This month's money**. **Holdings** follow, five at first.
+Investments goes from now to next: **Portfolio** and **Your rules**, **What I depend on** with **Holdings**, **Ideas** with **Try a mix**, then **This month's money**.
+**What I depend on** adds up sectors, regions and currencies from the [facts about each security](../finance/README.md#targets), and says how much has no such fact.
+**Records** (`/finance/investments/records`) shows where the figures come from: statements, funding, performance and all securities accounts.
 Every other part is a closed row under **Look closer** with its answer beside the name. One row is open at a time. A link to a part opens it.
 Lay out a form there in columns, not in grids inside grids. WebKit needed seconds for six levels, and Chromium did not show it.
+
+**Ideas** keeps what you consider, what speaks for and against it, and what would prove it wrong. An idea can name a theme. Then it shows how that theme fell, and how much of it you hold.
+The ideas live in the app, in `finance_idea_versions` ([ideas.ts](src/lib/server/finance/ideas.ts)). Each save adds a version, so **Undo** can put the last one back.
+`GET /api/finance/ideas` lists them. `PUT` saves one with its last revision, and `POST` takes the last change back. A stale revision returns 409.
+**Try a mix** shows the [themes report](../finance/README.md#themes): past falls of world shares, of the theme, and of both together. Your own holdings are not in it.
 
 **All securities accounts** keeps one line for each day on which a broker valued the securities, in the table `securities_days`. The server adds it when a snapshot arrives.
 A day without a new broker value adds nothing. The line breaks when a depot joins or leaves, because totals of different depots do not compare.
@@ -102,8 +109,8 @@ Expand a source, year and month to see the recorded activity. Ledger activity al
 On dates without a broker value, the chart uses a saved snapshot, then a [reconstructed value](../finance/README.md#daily-snapshots-and-historical-prices).
 Choose a range or a year, and touch the chart to inspect a date. Under **About these readings**, **Compare estimates** shows same-day differences and possible explanations.
 Expand **Verified share adjustments** to inspect the original and corrected estimates. Differences use the corrected value.
-Open **Statements and funding** for the [funding review](../finance/README.md#funding-review) and the last completed mailbox check.
-Choose a year to filter changes. Select a change to see that day on the chart.
+Open **Records** for the [funding review](../finance/README.md#funding-review) and the last completed mailbox check.
+Choose a year to filter changes. Select a change to see that day on the chart of Investments.
 Amounts matched to taxes and refunds stay collapsed. Estimates and unexplained changes appear separately.
 The [Mac collector](../finance/README.md#scalable-statements) keeps the PDFs private.
 The next broker reading provides timing context only. Estimates never enter plan comparisons.
@@ -150,12 +157,12 @@ Change a rule on the Mac. The page shows it after the next upload. `SJEL_DEMO_PL
 A month without rows in the ledger has no bar. **Months in detail** lists income and spending of each.
 
 **Portfolio mix** uses the [Mac targets report](../finance/README.md#targets).
-This part of the snapshot carries only class weights, differences, coverage and cost totals.
+This part of the snapshot carries only weights by class, sector, region and currency, differences, coverage and cost totals.
 Missing classifications hide the overall difference. Partial cost coverage hides the full cost rate.
 
 | Option of `web/push-snapshots` | Sends |
 |---|---|
-| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, own rules, monthly amounts, sale estimates, broker funding and gains, taxes, tax returns and spending |
+| `--finance` | Read-only [Finance](../finance/README.md) reports for net worth, accounts, holdings, price steps, policy, allocation, own rules, past falls of investment themes, monthly amounts, sale estimates, broker funding and gains, taxes, tax returns and spending |
 | `--mac` | Open ports, services, outdated Homebrew packages, and the names and sizes of the storage report. No command, path or process ID |
 
 **Finance on each change:** `touch ~/.config/sjel/finance-on-web`. The hourly job then compares the figures with the last ones sent, and sends them only when

@@ -1,0 +1,102 @@
+<script lang="ts">
+	import { formatPct, toNumber } from '#lib/finance-format.js';
+	import type { Depends } from '#lib/server/overview/finance.js';
+	import Bar from '#lib/ui/Bar.svelte';
+
+	/** The sectors, regions and currencies that carry the securities. The companies stand in the list of holdings. */
+	let { report }: { report: Depends } = $props();
+	const SHORT = 5;
+	const groups = $derived(
+		([['sector', 'Sectors'], ['region', 'Regions'], ['currency', 'Currencies']] as const).map(([key, name]) => {
+			const { rows, known_pct } = report[key];
+			const known = toNumber(known_pct) ?? 0;
+			return { key, name, rows, open: known < 100 ? formatPct((100 - known).toFixed(1)) : '', none: !rows.length };
+		})
+	);
+	const shown = $derived(groups.filter((g) => !g.none));
+	const silent = $derived(groups.filter((g) => g.none).map((g) => g.name.toLowerCase()));
+	const most = $derived(Math.max(1, ...shown.flatMap((g) => g.rows.map((r) => toNumber(r.exposure_pct) ?? 0))));
+</script>
+
+{#snippet list(rows: Depends['sector']['rows'], key: keyof Depends)}
+	<ul role="list" class={{ places: key === 'region' }}>
+		{#each rows as row (row.name)}
+			<li>
+				<span class="label">{row.name}</span>
+				<span class="number">{formatPct(row.exposure_pct)}</span>
+				<Bar parts={[{ share: ((toNumber(row.exposure_pct) ?? 0) / most) * 100 }]} />
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<section class="panel block" aria-labelledby="depends-title">
+	<h2 id="depends-title">What I depend on</h2>
+	{#if shown.length}
+		<p class="muted small">Percent of your securities, with leverage</p>
+		<div class="groups">
+			{#each shown as group (group.key)}
+				<div class="group">
+					<div class="row tight">
+						<h3>{group.name}</h3>
+						{#if group.open}<span class="small warn">{group.open} not described</span>{/if}
+					</div>
+					{@render list(group.rows.slice(0, SHORT), group.key)}
+					{#if group.rows.length > SHORT}
+						<details>
+							<summary class="small">{group.rows.length - SHORT} more</summary>
+							{@render list(group.rows.slice(SHORT), group.key)}
+						</details>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+	{#if silent.length}
+		<p class="small muted">No {new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(silent)} yet. They come from the facts about your securities on the Mac.</p>
+	{/if}
+</section>
+
+<style>
+	.groups {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1.25rem 2.5rem;
+	}
+	.group {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	ul {
+		display: flex;
+		flex-direction: column;
+		gap: 0.625rem;
+		margin-top: 0.5rem;
+	}
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.1875rem 0.75rem;
+	}
+	li > :global(svg) {
+		grid-column: 1 / -1;
+	}
+	.label {
+		overflow-wrap: anywhere;
+	}
+	.label::first-letter {
+		text-transform: uppercase;
+	}
+	/* The Mac stores each name in small letters. */
+	.places .label {
+		text-transform: capitalize;
+	}
+	.warn {
+		color: var(--warn);
+	}
+	summary {
+		min-height: var(--target);
+		align-content: center;
+		cursor: pointer;
+	}
+</style>

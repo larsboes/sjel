@@ -1,21 +1,22 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { formatDay, formatEur, formatMonth, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
+	import { formatDay, formatMonth, formatPct, formatWholeEur, toNumber } from '#lib/finance-format.js';
 	import { monthName } from '#lib/life/scenario.js';
 	import FinanceHead from '#lib/ui/FinanceHead.svelte';
 	import Allocation from './Allocation.svelte';
 	import BrokerNotice from './BrokerNotice.svelte';
 	import BrokerTimeline from './BrokerTimeline.svelte';
+	import Depends from './Depends.svelte';
 	import Fold from './Fold.svelte';
 	import Funding from './Funding.svelte';
 	import Holdings from './Holdings.svelte';
+	import Ideas from './Ideas.svelte';
+	import Mix from './Mix.svelte';
 	import Month from './Month.svelte';
-	import Performance from './Performance.svelte';
 	import Plan from './Plan.svelte';
 	import Rules from './Rules.svelte';
 	import Sale from './Sale.svelte';
-	import Statements from './Statements.svelte';
 	import Stress from './Stress.svelte';
 	import ValueChart from './ValueChart.svelte';
 
@@ -23,6 +24,8 @@
 
 	const finance = $derived(data.finance);
 	const risk = $derived(finance?.risk ?? null);
+	const themes = $derived(finance?.themes ?? null);
+	const depends = $derived(finance?.allocation?.depends ?? null);
 	const broker = $derived(finance?.broker_returns ?? null);
 	const holdings = $derived(data.holdings);
 	const missing = $derived(finance?.net_worth?.securities?.missing ?? []);
@@ -45,6 +48,7 @@
 	const unexplained = $derived(review?.changes.filter((p) => p.remaining !== 0).length ?? 0);
 	const estimated = $derived(review?.changes.filter((p) => p.interest !== 0).length ?? 0);
 	const paused = $derived(['check', 'safari', 'login'].includes(broker?.statements?.state ?? ''));
+	const records = $derived([...(paused ? ['Mailbox paused'] : []), ...(review ? [`${unexplained} open`, ...(estimated ? [`${estimated} estimated`] : [])] : [])].join(' · '));
 	const scenario = $derived(data.saved.find((s) => !s.archived));
 
 	/** The answer of a part in a few words, so that most visits need no tap. */
@@ -64,6 +68,15 @@
 
 	let list = $state<Holdings>();
 	let chart = $state<BrokerTimeline>();
+	/** The theme in Try a mix. It starts with the first idea that has one, and a saved idea does not change it. */
+	let chosen = $state('');
+	const theme = $derived(chosen || (data.ideas.find((i) => i.state !== 'rejected' && themes?.themes.some((t) => t.key === i.theme))?.theme ?? ''));
+	function tryMix(key: string) {
+		chosen = key;
+		const title = document.getElementById('mix-title');
+		title?.scrollIntoView();
+		title?.focus({ preventScroll: true });
+	}
 	/** Opens the folded part that holds a place on this page. */
 	async function open(hash: string, scroll = false) {
 		const id = hash.slice(1);
@@ -80,6 +93,11 @@
 	}
 	// A link from Life or from the overview names a part.
 	$effect(() => void open(page.url.hash, true));
+	// A record names the day of its reading.
+	$effect(() => {
+		const day = page.url.searchParams.get('day');
+		if (day) untrack(() => chart?.inspect(day));
+	});
 </script>
 
 <div class="inv-page" data-wide>
@@ -104,12 +122,17 @@
 			{#if data.own.rules}
 				<Rules report={data.own.rules} {holdingLink} {open} mix={Boolean(finance.allocation)} plan={Boolean(decided)} />
 			{/if}
-			{#if data.own.month || finance.policy}
-				<Month finance={{ ...finance, month: data.own.month }} {custodians} />
-			{/if}
 		</div>
 
+		{#if depends}<Depends report={depends} />{/if}
 		<Holdings bind:this={list} {holdings} {risk} guide={finance.guide} {total} />
+	{/if}
+
+	<Ideas ideas={data.ideas} {themes} {depends} {tryMix} />
+	{#if themes}<Mix report={themes} bind:theme={() => theme, (key) => (chosen = key)} />{/if}
+
+	{#if finance && (data.own.month || finance.policy)}
+		<Month finance={{ ...finance, month: data.own.month }} {custodians} />
 	{/if}
 
 	<section class="panel closer" aria-labelledby="closer-title">
@@ -141,21 +164,11 @@
 			answer={!scenario ? 'Compare scenarios' : scenario.firstGap === null ? `${formatWholeEur(scenario.last)} left in ${formatMonth(monthName(scenario.end))}` : `First gap in ${formatMonth(monthName(scenario.firstGap))}`}>
 			<Funding report={broker} plan={data.planning} saved={data.saved} history={data.history} />
 		</Fold>
-		{#if broker}
-			<Fold id="performance" name="Funding and performance" answer="Deposits, fees, taxes">
-				<Performance report={broker} />
-			</Fold>
-			{#if review || broker.statements}
-				<Fold id="statements" name="Statements and funding" warn={paused}
-					answer={[...(paused ? ['Mailbox paused'] : []), ...(review ? [`${unexplained} open`, ...(estimated ? [`${estimated} estimated`] : [])] : [])].join(' · ')}>
-					<Statements {review} statements={broker.statements} inspect={(day) => chart?.inspect(day)} />
-				</Fold>
-			{/if}
-		{/if}
-		{#if charted && data.history.length}
-			<Fold id="history" name="All securities accounts" answer={formatEur(data.history.at(-1)!.value_eur)}>
-				<ValueChart history={data.history} {missing} />
-			</Fold>
+		{#if broker || data.history.length}
+			<a class="records" href="/finance/investments/records">
+				<span class="name">Records</span>
+				{#if records}<span class={['small', paused ? 'warn' : 'muted']}>{records}</span>{/if}
+			</a>
 		{/if}
 	</section>
 </div>
@@ -183,15 +196,33 @@
 	h2 {
 		margin-bottom: 0.625rem;
 	}
+	/* A row like the parts above it, but it leads to a page. */
+	.records {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.5625rem;
+		min-height: 2.75rem;
+		padding-block: 0.6875rem;
+		border-top: 1px solid var(--line);
+		color: inherit;
+		text-decoration: none;
+	}
+	.records .name {
+		flex: 1 0 auto;
+	}
+	.records::after {
+		content: '›';
+		color: var(--muted);
+	}
+	.records .warn {
+		color: var(--warn);
+	}
 	@media (width >= 75rem) {
 		.answers {
 			display: grid;
 			grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-			grid-template-rows: auto 1fr;
 			align-items: start;
-		}
-		.value {
-			grid-row: 1 / span 2;
 		}
 	}
 </style>

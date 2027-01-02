@@ -2,23 +2,16 @@
 	import { formatDay, formatEur } from '#lib/finance-format.js';
 	import type { BrokerReturns } from '#lib/server/overview/finance.js';
 
-	let { review, statements, inspect }: {
+	let { review, statements }: {
 		review: BrokerReturns['reconciliation'];
 		statements: BrokerReturns['statements'];
-		/** Opens a day in the chart. */
-		inspect: (day: string) => void;
 	} = $props();
 	let year = $state('');
-	let day = $state('');
 	let showMatched = $state(false);
 	const years = $derived([...new Set(review?.changes.map((p) => p.day.slice(0, 4)))].toReversed());
 	const changes = $derived(review?.changes.filter((p) => p.day.startsWith(year)).toReversed() ?? []);
 	const matched = $derived(changes.filter((p) => !p.remaining && !p.interest));
 	const euro = (value: number, signed = false) => formatEur(value / 100, signed);
-	function show(chosen: string) {
-		day = chosen;
-		inspect(chosen);
-	}
 </script>
 
 {#if review}
@@ -46,8 +39,7 @@
 	{#each changes.filter((p) => showMatched || p.interest || p.remaining) as row (row.day)}
 		<div class="change">
 			<div class="controls">
-				<button type="button" class="button quiet" aria-pressed={day === row.day}
-					onclick={() => show(row.day)}>View {formatDay(row.day)} on chart</button>
+				<a class="button quiet" href="/finance/investments?day={row.day}">View {formatDay(row.day)} on chart</a>
 				<strong>{euro(row.change, true)}</strong>
 			</div>
 			{#if row.taxes || row.refunds}
@@ -92,5 +84,4 @@
 	.funding { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); gap: 0.75rem; }
 	.funding dt { color: var(--muted); font-size: 0.8125rem; }
 	.funding dd { overflow-wrap: anywhere; font-weight: 600; font-variant-numeric: tabular-nums; }
-	button[aria-pressed='true'] { outline: 2px solid var(--accent); }
 </style>

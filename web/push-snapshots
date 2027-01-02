@@ -24,6 +24,7 @@ Tailscale adds the login. A file that is missing or refused does not stop the ot
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -331,7 +332,7 @@ def push_journal(url: str, setting: Path) -> str:
 
 
 def allocation_summary(report: dict) -> dict:
-    """Keep the class totals and cost coverage. Omit the list of holdings and policy details."""
+    """Keep the totals by class, sector, region and currency, and the cost coverage. Omit the list of holdings and policy details."""
     return {
         "as_of": report["as_of"],
         "securities_eur": report["securities_eur"],
@@ -344,6 +345,16 @@ def allocation_summary(report: dict) -> dict:
         "cost": {
             key: report["cost"][key]
             for key in ("known_pct", "known_annual_eur", "weighted_pct")
+        },
+        "depends": {
+            group: {
+                "known_pct": report["depends"][group]["known_pct"],
+                "rows": [
+                    {key: row[key] for key in ("name", "exposure_pct")}
+                    for row in report["depends"][group]["rows"]
+                ],
+            }
+            for group in ("sector", "region", "currency")
         },
     }
 
@@ -383,6 +394,20 @@ def capture_finance() -> str:
     return "Check finance/finance broker-daily on the Mac."
 
 
+def refresh_themes() -> None:
+    """Public prices for the research on themes. The tool asks once a month, and keeps its last prices when that fails.
+
+    So a service that stopped is no failure here. The page shows the day of the prices."""
+    command = ["uv", "run", "--directory", str(FINANCE), "python", "finance.py"]
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(
+            [*command, "themes", "--refresh", "--json"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=REFRESH_TIMEOUT,
+        )
+
+
 def push_finance(url: str, always: bool = True) -> tuple[str, str]:
     """Reads the finance CLI and sends one snapshot. Returns what it did and an error text.
 
@@ -404,6 +429,8 @@ def push_finance(url: str, always: bool = True) -> tuple[str, str]:
         "rules": ["rules-check", "--json"],
         "month": ["month-plan", "--json"],
         "sales": ["sale-steps", "--json"],
+        # It reads its cache only. `refresh_themes` asks the price service.
+        "themes": ["themes", "--json"],
     }
     parts: dict[str, object] = {}
     for key, args in commands.items():
@@ -815,6 +842,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"tasks: {error or 'sent'}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)
     if args.finance or FINANCE_SETTING.exists():
+        if args.finance or args.refresh:
+            refresh_themes()
         done, error = push_finance(args.url, always=args.finance)
         print(f"finance: {error or done}", file=sys.stderr if error else sys.stdout)
         failed |= bool(error)

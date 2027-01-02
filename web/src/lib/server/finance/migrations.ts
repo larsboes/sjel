@@ -52,6 +52,19 @@ export const finance: Area = {
 				saved_at text not null,
 				login text not null
 			) strict;`
+		},
+		{
+			name: 'investment ideas',
+			// Each save is a new row, so a change never loses what stood there before.
+			sql: `create table finance_idea_versions (
+				revision integer primary key,
+				idea text not null,
+				removed integer not null check (removed in (0, 1)),
+				content text not null check (json_valid(content)),
+				saved_at text not null,
+				login text not null
+			) strict;
+			create index idea_versions on finance_idea_versions(idea, revision);`
 		}
 	]
 };

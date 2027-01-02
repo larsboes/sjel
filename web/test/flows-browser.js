@@ -1571,12 +1571,47 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('one reading further', await date.getAttribute('aria-valuetext').then((t) => t.slice(0, 11)), '13 Nov 2026');
 			await portfolio.getByRole('button', { name: 'Latest' }).tap();
 			await portfolio.getByText('28 Dec 2026 · Securities and broker cash').waitFor();
-			await tab.getByText('Statements and funding').tap();
-			await tab.getByRole('button', { name: 'View 28 Nov 2026 on chart' }).tap();
-			await portfolio.getByText('28 Nov 2026 · Securities and broker cash').waitFor();
-			await tab.getByText('All securities accounts').tap();
+			await tab.getByRole('link', { name: /^Records/ }).tap();
 			await tab.getByRole('slider', { name: 'Date in the value chart' }).waitFor({ state: 'attached' });
+			await tab.getByRole('link', { name: 'View 28 Nov 2026 on chart' }).tap();
+			await portfolio.getByText('28 Nov 2026 · Securities and broker cash').waitFor();
+			await tab.getByText('Portfolio mix').tap();
+			await tab.getByText('Plan for your goals').tap();
+			await tab.locator('#allocation-title:not([open])').waitFor();
 			is('one part is open at a time', await tab.locator('details[name="closer"][open]').count(), 1);
+		},
+		async 'weigh an investment idea'(tab) {
+			await tab.goto(`${origin}/finance/investments`);
+			const ideas = tab.getByRole('region', { name: /^Ideas/ });
+			const mix = tab.getByRole('region', { name: 'Try a mix' });
+			await ideas.getByText('More ships').tap();
+			await ideas.getByText('You hold 57.1%').waitFor();
+			await ideas.getByText('Fell more than world shares in 2 of 3 falls. The deepest: −60% in 2007–09.').waitFor();
+			await ideas.getByRole('button', { name: 'Try a mix' }).tap();
+			await mix.getByRole('row', { name: /^2020 −30% −40% −31%/ }).waitFor();
+			await mix.getByText('20%', { exact: true }).tap();
+			await mix.getByRole('row', { name: /^2020 −30% −40% −32%/ }).waitFor();
+			await mix.getByLabel('Beside world shares').selectOption({ label: 'Wind and solar parks' });
+			// A fund that did not exist yet was not calm.
+			await mix.getByRole('row', { name: /^2007–09 −50% – –/ }).waitFor();
+			await ideas.getByRole('button', { name: 'Add an idea' }).tap();
+			const sheet = tab.getByRole('dialog');
+			await sheet.getByLabel('Name').fill('An invented harbour');
+			await sheet.getByText('In the plan').tap();
+			await sheet.getByLabel('What would prove me wrong').fill('Fewer ships');
+			await sheet.getByRole('button', { name: 'Save' }).tap();
+			await ideas.getByText('Saved.').waitFor();
+			await ideas.getByText('An invented harbour').tap();
+			await ideas.getByText('Fewer ships').waitFor();
+			await ideas.getByRole('button', { name: 'Change An invented harbour' }).tap();
+			await sheet.getByRole('button', { name: 'Remove' }).tap();
+			await ideas.getByText('An invented harbour is removed.').waitFor();
+			await ideas.getByRole('button', { name: 'Undo' }).tap();
+			await ideas.getByText('Undone.').waitFor();
+			await ideas.getByText('An invented harbour').waitFor();
+			await tab.reload();
+			await ideas.getByText('An invented harbour').waitFor();
+			is('no order from an idea', await tab.getByRole('button', { name: /buy|sell|order|transfer|pay/i }).count(), 0);
 		},
 		async 'make an investment plan'(tab) {
 			await tab.goto(`${origin}/finance`);

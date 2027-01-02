@@ -38,6 +38,7 @@ const send = (method: string, path: string, body: unknown, headers: Record<strin
 const AREA_WRITES = [
 	['POST', '/api/life/week'],
 	['POST', '/api/finance/scenarios'], ['PATCH', '/api/finance/scenarios'],
+	['PUT', '/api/finance/ideas'], ['POST', '/api/finance/ideas'],
 	['PUT', '/api/finance/draft'], ['DELETE', '/api/finance/draft'],
 	['POST', '/api/explore'], ['POST', '/api/records/people/explore'],
 	['PATCH', '/api/records/items/item-1'],
@@ -121,6 +122,7 @@ test('pages and writes refuse a missing or unknown login or device', async () =>
 	for (const login of strangers) {
 		expect((await get('/api/finance/scenarios', { headers: login })).status).toBe(403);
 		expect((await get('/api/finance/draft', { headers: login })).status).toBe(403);
+		expect((await get('/api/finance/ideas', { headers: login })).status).toBe(403);
 		expect((await get('/api/life/week', { headers: login })).status).toBe(403);
 		expect((await get('/api/records/reading', { headers: login })).status).toBe(403);
 		expect((await get('/api/reading/metadata', { headers: login })).status).toBe(403);

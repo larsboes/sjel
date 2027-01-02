@@ -17,7 +17,7 @@ describe('finance snapshot schema & mergeHoldings', () => {
 			classes: [{ name: 'Funds', target_pct: '80', actual_pct: '75', drift_pp: '-5' }],
 			cost: { known_pct: '75', known_annual_eur: '0.30', weighted_pct: null }
 		};
-		expect(finance({ ...sample, allocation }, '').allocation).toEqual(allocation);
+		expect(finance({ ...sample, allocation }, '').allocation).toEqual({ ...allocation, depends: null });
 	});
 
 	test('keeps a company limit breach even without positions or price steps', () => {

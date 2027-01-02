@@ -19,7 +19,8 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		securities_coverage: { title: 'Verified accounts', summary: 'The set of securities accounts that reported complete values for the same day.' },
 		finance_scenarios: { title: 'Funding scenarios', summary: 'A dated copy of selected goals, assumptions and monthly results.' },
 		finance_scenario_events: { title: 'Scenario history', summary: 'Each time a saved comparison was archived or restored.' },
-		finance_draft: { title: 'Draft of the investment plan', summary: 'The unfinished answers, until the plan is saved on the Mac. This view never shows them.' }
+		finance_draft: { title: 'Draft of the investment plan', summary: 'The unfinished answers, until the plan is saved on the Mac. This view never shows them.' },
+		finance_idea_versions: { title: 'Investment ideas', summary: 'Every saved version of an idea: what speaks for it, what against it, and its state.' }
 	},
 	Trips: {
 		trip_plans: { title: 'Trip plan', summary: 'The whole plan as one document. Each change adds a revision.', links: { trip_id: ['trips'] } },

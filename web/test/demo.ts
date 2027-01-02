@@ -18,6 +18,7 @@ import { sizeFor, tidy, type Placed } from '../src/lib/life/layout.js';
 import { storePicture as storeGearPicture } from '../src/lib/server/gear/pictures.js';
 import { storePicture, storeSmall } from '../src/lib/server/life/pictures.js';
 import { recordDay } from '../src/lib/server/finance/history.js';
+import { saveIdea } from '../src/lib/server/finance/ideas.js';
 import { finance as financeArea } from '../src/lib/server/finance/migrations.js';
 import { finance as financeShape } from '../src/lib/server/overview/finance.js';
 import { records } from '../src/lib/server/records/migrations.js';
@@ -372,5 +373,10 @@ for (let back = 40; back >= 0; back -= back === 21 ? 5 : 1) {
 	const securities = { as_of: addDays(today, -back), value_eur: `${value}.00`, cost_eur: `${cost}.00`, accounts: ['broker-a'], missing: ['Old depot'] };
 	recordDay(db, financeShape({ ...financeSample, net_worth: { ...financeSample.net_worth, securities } }, ''));
 }
+for (const [n, idea] of [
+	{ name: 'More ships', state: 'rejected', theme: 'shipping', why: 'Goods always move.', against: 'It fell with everything else.', wrong: '', note: '' },
+	{ name: 'Wind and solar parks', state: 'looking', theme: 'parks', why: 'Contracts fix a part of the income.', against: 'The value falls when interest rises.', wrong: 'It falls as deep as world shares in the next fall.', note: 'https://example.com/note' }
+].entries())
+	saveIdea(db, 'demo', { id: `00000000-0000-4000-8000-00000000000${n}`, revision: null, idea });
 db.close();
 console.log(`/trips/${id}`);
