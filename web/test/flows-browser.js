@@ -682,7 +682,13 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.request.post(`${origin}/api/records/projects`, { headers: { 'X-Sjel': '1', Origin: origin }, data: { id: boat, name: 'Paper boat', values: { next: 'Fold the hull.' } } });
 			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
 			await tab.getByRole('button', { name: 'Select', exact: true }).click();
-			for (const name of ['Renew the library card', 'Return the borrowed tent']) await tab.getByRole('checkbox', { name: `Choose ${name}` }).check();
+			const ticked = () => tab.getByRole('checkbox', { name: /^Choose / }).evaluateAll((all) => all.map((one) => `${one.checked ? '✓' : '○'} ${one.ariaLabel}`).join(', '));
+			for (const name of ['Renew the library card', 'Return the borrowed tent']) {
+				const before = await ticked();
+				await tab.getByRole('checkbox', { name: `Choose ${name}` }).check().catch(async (error) => {
+					throw new Error(`${error.message.split('\n')[0]} Before: ${before}. After: ${await ticked()}.`);
+				});
+			}
 			await tab.getByText('2 selected').waitFor();
 			await tab.getByRole('button', { name: 'Change', exact: true }).click();
 			const sheet = tab.getByRole('dialog', { name: '2 tasks' });
@@ -1887,11 +1893,17 @@ async (page, { origin, trip, engine, workers, filter }) => {
 	if (matches('offline pages')) await offlinePages();
 	const more = Number(matches('offline goals')) + Number(matches('offline pages'));
 	if (!matches('offline packing')) return { count: count + more, problems };
+	// A reload here was cancelled a few times and never in a run alone. So a failure says what the page loaded.
+	const loads = [];
 	// Run after the other flows: a tick changes the same trip without changing its revision.
 	const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 	try {
 		const tab = await context.newPage();
 		tab.setDefaultTimeout(TIMEOUT);
+		const began = Date.now();
+		const note = (what, url) => loads.push(`${Date.now() - began} ms ${what} ${new URL(url).pathname}`);
+		tab.on('request', (request) => request.isNavigationRequest() && note('opens', request.url()));
+		tab.on('requestfailed', (request) => note('lost', request.url()));
 		await tab.goto(`${origin}${trip}?view=packing`);
 		await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
 		const tick = tab.getByRole('checkbox', { name: 'Wash Bag' });
@@ -1905,6 +1917,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			if (Date.now() >= end) throw new Error('The saved tick never reached the cache');
 			await tab.waitForTimeout(100);
 		}
+		note('offline', tab.url());
 		await context.setOffline(true);
 		await tab.reload();
 		await tab.getByRole('link', { name: /Try live/ }).waitFor();
@@ -1925,7 +1938,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 		is('revoked', await tab.evaluate(async () => (await fetch('/api/trips/offline')).status), 403);
 		is('copy gone', await cached(), undefined);
 	} catch (error) {
-		problems.push({ path: 'offline packing', view: engine, problem: error.message.split('\n').slice(0, 3).join(' ') });
+		problems.push({ path: 'offline packing', view: engine, problem: [...error.message.split('\n').slice(0, 3), ...loads].join(' · ') });
 	} finally {
 		await context.close();
 	}
