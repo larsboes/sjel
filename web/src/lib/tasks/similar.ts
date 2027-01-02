@@ -54,9 +54,11 @@ function compared(tasks: Named[]) {
 	return { prepared, score: (a: Prepared, b: Prepared) => (sharedWeight(a, b) + sharedWeight(b, a)) / (a.total + b.total) };
 }
 
+const isOpen = ({ fields }: { fields: Record<string, unknown> }) => !['done', 'cancelled'].includes(String(fields.status ?? 'open'));
+
 /** For each task the IDs of the most similar ones, the best first. A task without one is not in the answer. */
 export function similarTasks(records: (Named & { fields: Record<string, unknown> })[]): Record<string, string[]> {
-	const { prepared, score } = compared(records.filter(({ fields }) => !['done', 'cancelled'].includes(String(fields.status ?? 'open'))));
+	const { prepared, score } = compared(records.filter(isOpen));
 	const found = new Map<string, Found[]>(prepared.map(({ id }) => [id, []]));
 	for (let i = 0; i < prepared.length; i++) {
 		const a = prepared[i]!;
@@ -71,12 +73,20 @@ export function similarTasks(records: (Named & { fields: Record<string, unknown>
 	return Object.fromEntries([...found].filter(([, list]) => list.length).map(([id, list]) => [id, best(list).map((one) => one.id)]));
 }
 
+/** The IDs of the most similar tasks for the one with this ID, without comparing all the others with each other. */
+function nearest(id: string, tasks: Named[]): string[] {
+	const { prepared, score } = compared(tasks);
+	const task = prepared.find((one) => one.id === id);
+	if (!task) return [];
+	const found = prepared.filter((one) => one !== task).map((one) => ({ id: one.id, name: one.name, score: score(task, one) }));
+	return best(found.filter((one) => one.score >= ENOUGH)).map((one) => one.id);
+}
+
+/** What `similarTasks` says for one task. */
+export const similarOf = (id: string, records: Parameters<typeof similarTasks>[0]): string[] => nearest(id, records.filter(isOpen));
+
 /** The open `tasks` that a new one with this name may repeat, the best first. */
 export function similarTo<T extends Named>(name: string, tasks: T[]): T[] {
-	const { prepared, score } = compared([{ id: '', name }, ...tasks]);
-	const typed = prepared.find(({ id }) => !id);
-	if (!typed) return [];
-	const found = prepared.filter((one) => one !== typed).map((one) => ({ id: one.id, name: one.name, score: score(typed, one) }));
 	const byId = new Map(tasks.map((task) => [task.id, task]));
-	return best(found.filter((one) => one.score >= ENOUGH)).map(({ id }) => byId.get(id)!);
+	return nearest('', [{ id: '', name }, ...tasks]).map((id) => byId.get(id)!);
 }

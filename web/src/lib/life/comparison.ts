@@ -39,6 +39,13 @@ export function overlap(a: Series, b: Series | undefined) {
 	return { start, end, first, second, peak: Math.max(1, ...first, ...second) };
 }
 
+/** Each scenario once, in its last version, the last saved one first. Nothing deletes a scenario, so an older list only lacks some. */
+export function newest<S extends Pick<SavedScenario, 'id' | 'revision' | 'savedAt'>>(...lists: S[][]): S[] {
+	const byId = new Map<string, S>();
+	for (const one of lists.flat()) if (one.revision >= (byId.get(one.id)?.revision ?? 0)) byId.set(one.id, one);
+	return [...byId.values()].toSorted((a, b) => b.savedAt.localeCompare(a.savedAt));
+}
+
 type Cost = SavedScenario['withdrawals'][number];
 
 /** Life IDs survive renames. A policy position can be reassigned to another goal. */

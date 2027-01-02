@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ZONE } from '#lib/overview-time.js';
 	import type { Saved } from '#lib/life/saved.svelte.js';
 	import type { TaskRow } from '#lib/server/overview/tasks.js';
@@ -64,7 +65,7 @@
 			{#if saved.message && !saved.batch}<p class="notice" role="alert">{saved.message}</p>{/if}
 			<div class="end">
 				<button class="button primary" disabled={saved.busy || !differs}>Save</button>
-				{#if one}<a class="button quiet" href={one.href}>Open the task</a>{/if}
+				{#if one && one.href !== page.url.pathname}<a class="button quiet" href={one.href}>Open the task</a>{/if}
 			</div>
 		</form>
 	</div>

@@ -287,6 +287,7 @@ The matching runs in the browser, so no typed text leaves it. `schema` and `save
   Search for “splat”, “3D rooms” or the flat name. Without a trained scan, the action is absent.
 - **Tasks:** the open ones and the ideas. Finished tasks stay out, because a task that repeats leaves one behind each time. A task of the vault opens in Obsidian.
 - **Goals:** all but the dropped ones.
+- **Nothing found:** the search then offers a new task with the typed words.
 - **People** are not in the index. The name of a task can still name a person.
 - **Creating** opens the form of the area. Nothing is stored before **Save**. The action is missing while the vault owns the records.
   **New wish** opens the form of the wishlist.
@@ -1026,7 +1027,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **Contacts:** after a verified transfer, [People contacts](../people-contacts/README.md) can remove imported `phones`, `emails`
   and `birthday` with `values.remove_contact_fields`, a list of those keys. Normal revision and undo rules apply.
 - **Reminders:** a new `due` moves `remind_at` by as many days, unless the change names a reminder too.
-- **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once.
+- **Saved places:** `values.save_for_trip` takes one editable trip ID on a place create or edit. It adds a link once. `values.unsave_for_trip` takes it away. The page of a place has both.
   The trip lists the place in `places` and, until scheduled, in `loose`. This changes the place revision, not the itinerary.
   `google_cid` is decimal text, not a JavaScript number. Keep the original `google_url` and geocoding source `osm_url` separate from the website.
 - **Projects:** a record holds the state, priority, next step, dates and goal of a project. Its text can stay in a [project note](#projects).
@@ -1088,10 +1089,11 @@ curl http://127.0.0.1:5198/api/actions/finish -H 'X-Sjel: 1' -H 'Content-Type: a
 `/tasks` shows every open task under **Now**, **Next** or **Later**, with a search and a menu of projects. A task is a [record](#records) that the app owns.
 It is the only task list. Small errands belong here too.
 
+- **Search:** it also looks in the ideas and the finished tasks. Without a result, one tap opens the form of a new task with the typed words.
 - **Later** shows its projects, and one is open at a time. A search or a project in the menu shows the tasks at once.
 - **Sort** beside **Later** asks about one task without a day after the other. Each answer is one tap or a key from 1 to 9, is saved at once and has an undo (`u`, ⌘Z).
   A task that stays under **Later** does not come up again on this device for `ASK_AGAIN` days ([sorted.ts](src/lib/records/sorted.ts)).
-- **Change:** the three dots of a row, or **Select** for several, open the same [quick changes](src/lib/tasks/ChangeTasks.svelte): list, state, day and project. Several tasks change together, with one undo.
+- **Change:** the three dots of a row, **Change…** on the page of an open task, or **Select** for several, open the same [quick changes](src/lib/tasks/ChangeTasks.svelte): list, state, day and project. Several tasks change together, with one undo.
   A move to **Next** or **Later** takes a day away that would keep the task in an earlier list ([moves.ts](src/lib/tasks/moves.ts)).
 - **Similar:** the sorting and the page of a task name open tasks that may be about the same thing ([similar.ts](src/lib/tasks/similar.ts)), and so does the form of a new task while you type its name. It is only a hint.
   `GET /api/records/tasks` has the same answer as `similar`, for the native apps.
@@ -1121,6 +1123,7 @@ It is the only task list. Small errands belong here too.
 An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `maybe` or `not`, or empty until I judge it). `/events` lists them with the next one first, and
 [Explore](#explore) shows them on the map. `day` and `time` are local at the venue.
 `kind` is a word such as `music`, from the page of the event. `reason` says in my words why I judged it so. Both are optional.
+The page of an event has the verdict as three buttons. The same button again takes it back.
 
 The server never opens the link, because it has no way out to the internet. The app that receives the link reads the page.
 
@@ -1153,6 +1156,7 @@ Closing a goal removes it from new plans. Earlier saved scenarios retain its ori
 - **From the share sheet**, a pin has a shape but no place. The board shows it at a free place until someone moves it.
 
 - **Steps:** a task with the ID of a goal in `goal`. So a step also shows in Tasks and on Home. The next step is the one in progress, else the first by priority and day, as on the iPhone. An idea is listed apart and is never the next step.
+  The arrow beside another step makes it the next one: it is then in progress, and the other steps of the goal that were in progress wait again. One undo takes both back.
 - **Focus:** `MOST_IN_FOCUS` open goals at most. To swap two, change both in one `PATCH`.
 - **Links:** a goal names its pins by ID. A deleted pin leaves its ID in the goal, so undo brings the link back. A page skips an ID without a record.
 - **Place on the board:** `x`, `y`, `width`, `height` and `order` mean the same as in [JSON Canvas](https://jsoncanvas.org).

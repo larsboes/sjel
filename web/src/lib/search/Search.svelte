@@ -48,8 +48,13 @@
 	let shown = $state(false);
 
 	const pages = $derived(areas.map(({ href, label }): Entry => ({ kind: 'page', title: label, detail: '', href })));
+	/** Without a result, the words can become a task. */
+	const offer = $derived(action(`New task “${text.trim()}”`, `/tasks${NEW}`));
 	const groups = $derived.by((): Found[] => {
-		if (text.trim()) return find([...ACTIONS, ...pages, ...entries], text);
+		if (text.trim()) {
+			const found = find([...ACTIONS, ...pages, ...entries], text);
+			return found.length ? found : [{ kind: 'action', entries: [offer] }];
+		}
 		const trips = entries.filter(({ kind }) => kind === 'trip').slice(0, 3);
 		return [
 			...(trips.length ? [{ kind: 'trip' as const, entries: trips }] : []),
@@ -57,9 +62,10 @@
 			{ kind: 'page', entries: pages }
 		];
 	});
+	const nothing = $derived(groups[0]?.entries[0] === offer);
 	const list = $derived(groups.flatMap((group) => group.entries));
 	const active = $derived(Math.min(at, list.length - 1));
-	const status = $derived(text.trim() ? (list.length ? counted(list.length, 'result') : `Nothing matches “${text.trim()}”.`) : '');
+	const status = $derived(text.trim() ? (nothing ? `Nothing matches “${text.trim()}”.` : counted(list.length, 'result')) : '');
 
 	export function open() {
 		if (dialog.open) return;
@@ -92,7 +98,7 @@
 		} else if (!entry.href.startsWith('/') || entry.href.startsWith('/rooms/') || entry.href.startsWith('/explore')) {
 			// A task of the vault opens in Obsidian. The renderer needs the room page's own security policy, also when Enter opens it.
 			location.assign(entry.href);
-		} else if (entry.href.endsWith(NEW)) await goto(entry.href.slice(0, -NEW.length), { state: { create: true } });
+		} else if (entry.href.endsWith(NEW)) await goto(entry.href.slice(0, -NEW.length), { state: { create: true, ...(entry === offer ? { name: text.trim() } : {}) } });
 		else await goto(entry.href);
 	}
 	function click(event: MouseEvent, entry: Entry) {
@@ -184,7 +190,7 @@
 				</div>
 			{/each}
 		</div>
-		<p class={['status', 'small', 'muted', { 'visually-hidden': list.length > 0 }]} role="status">{status}</p>
+		<p class={['status', 'small', 'muted', { 'visually-hidden': !nothing }]} role="status">{status}</p>
 		{#if failed}<p class="status small muted">The names did not load. Pages and actions still work.</p>{/if}
 	</div>
 </dialog>

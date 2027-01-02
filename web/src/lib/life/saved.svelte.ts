@@ -3,8 +3,8 @@ import { send } from '#lib/records/send.js';
 import type { HoursEdit, NextTask } from '#lib/server/records/edit.js';
 import { nextText } from '#lib/tasks/repeat.js';
 
-type Kind = 'goals' | 'pins' | 'tasks' | 'projects' | 'events';
-export type Edit = { id: string; revision: string; name?: string; values?: Record<string, unknown> };
+type Kind = 'goals' | 'pins' | 'tasks' | 'projects' | 'events' | 'places';
+export type Edit = { id: string; revision: string; name?: string; text?: string; values?: Record<string, unknown> };
 
 /** Sends the changes of one page and holds what `Notice` says about the last one. */
 export class Saved {

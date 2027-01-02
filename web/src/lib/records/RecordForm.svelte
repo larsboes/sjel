@@ -36,11 +36,11 @@
 	let deleting = $state(false);
 
 	/** The form keeps the revision it was opened with, so a refresh behind it cannot hide a newer value. */
-	export function open() {
+	export function open(named = '') {
 		start = Object.fromEntries(form.map((f) => [f.name, f.value]));
 		values = { ...start, ...(record ? {} : preset) };
 		from = record;
-		name = record?.name ?? '';
+		name = record?.name ?? named;
 		text = record?.text ?? '';
 		// A second try after a lost answer sends the same ID, so it cannot make the record twice.
 		id = record?.id ?? crypto.randomUUID();

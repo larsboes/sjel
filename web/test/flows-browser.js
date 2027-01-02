@@ -148,6 +148,79 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.request.post(`${origin}/api/records/tasks`, { headers: { 'X-Sjel': '1' }, data: { id: '77777777-7777-4777-8777-777777777777', name: 'Added by the phone', values: { priority: 'now' }, text: '' } });
 			await tab.getByRole('link', { name: 'Added by the phone' }).waitFor();
 		},
+		async 'search the ideas and the finished tasks, and make what is missing'(tab) {
+			await tab.goto(`${origin}/tasks`, { waitUntil: 'networkidle' });
+			const box = tab.getByRole('searchbox', { name: 'Search tasks' });
+			await box.fill('shelf that folds');
+			await tab.getByText('No open task matches.').waitFor();
+			await tab.getByRole('link', { name: 'A shelf that folds away' }).waitFor();
+			await box.fill('Unheard of errand');
+			await tab.getByText('Nothing matches.').waitFor();
+			await tab.getByRole('button', { name: 'New task “Unheard of errand”' }).tap();
+			is('the words are the name', await tab.getByRole('dialog').getByLabel('Name', { exact: true }).inputValue(), 'Unheard of errand');
+			await tab.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
+			await tab.goto(origin, { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'Search', exact: true }).first().click();
+			await tab.getByRole('combobox').fill('Unheard of errand');
+			await tab.getByText('Nothing matches “Unheard of errand”.').waitFor();
+			await tab.getByRole('combobox').press('Enter');
+			const form = tab.getByRole('dialog', { name: 'New task' });
+			is('also from the search of the app', await form.getByLabel('Name', { exact: true }).inputValue(), 'Unheard of errand');
+		},
+		async 'change a task on its page, with its goal and its link'(tab) {
+			const write = (method, path, data) => tab.request[method](`${origin}/api/records/${path}`, { headers: { 'X-Sjel': '1' }, data });
+			const [goal, first, second] = ['a', 'b', 'c'].map((n) => `88888888-0000-4000-8000-00000000000${n}`);
+			is('a goal', (await write('post', 'goals', { id: goal, name: 'Invented garden', values: {}, text: '' })).status(), 200);
+			is('a first step', (await write('post', 'tasks', { id: first, name: 'Draw the beds', values: { goal, priority: 'now', status: 'doing' }, text: '' })).status(), 200);
+			is('a second step', (await write('post', 'tasks', { id: second, name: 'Order the seeds', values: { goal, url: 'https://www.seeds.example/list' }, text: '' })).status(), 200);
+
+			await tab.goto(`${origin}/life/goals/${goal}`, { waitUntil: 'networkidle' });
+			const steps = () => tab.locator('#goal-steps li a').allInnerTexts().then((all) => all.join());
+			is('the order before', await steps(), 'Draw the beds,Order the seeds');
+			await saved(tab, () => tab.getByRole('button', { name: 'Make “Order the seeds” the next step' }).tap());
+			await tab.getByText('Next: “Order the seeds”. It is in progress now.').waitFor();
+			await tab.getByRole('button', { name: 'Make “Draw the beds” the next step' }).waitFor();
+			is('the order after', await steps(), 'Order the seeds,Draw the beds');
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
+			await tab.getByRole('button', { name: 'Make “Order the seeds” the next step' }).waitFor();
+			is('undo brings both back', await steps(), 'Draw the beds,Order the seeds');
+
+			await tab.getByRole('link', { name: 'Order the seeds' }).tap();
+			await tab.getByRole('heading', { level: 1, name: 'Order the seeds' }).waitFor();
+			await tab.getByRole('link', { name: 'Invented garden' }).first().waitFor();
+			is('the link', await tab.getByRole('link', { name: 'seeds.example' }).getAttribute('href'), 'https://www.seeds.example/list');
+			await tab.getByRole('button', { name: 'Change…' }).tap();
+			await saved(tab, () => tab.getByRole('dialog').getByRole('button', { name: 'In a week' }).tap());
+			await tab.getByText(/^Due 20/).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
+			await tab.getByText(/^Due 20/).waitFor({ state: 'detached' });
+		},
+		async 'judge an event and save a place for a trip on their pages'(tab) {
+			const write = (path, data) => tab.request.post(`${origin}/api/${path}`, { headers: { 'X-Sjel': '1' }, data });
+			const [event, place] = ['d', 'e'].map((n) => `88888888-0000-4000-8000-00000000000${n}`);
+			is('an event', (await write('records/events', { id: event, name: 'Invented concert', values: { coordinates: '51.5, -0.12' }, text: '' })).status(), 200);
+			await tab.goto(`${origin}/events/${event}`, { waitUntil: 'networkidle' });
+			is('no raw position', await tab.locator('dt', { hasText: 'Position' }).count(), 0);
+			const go = tab.getByRole('button', { name: 'Go', exact: true });
+			await saved(tab, () => go.tap());
+			await tab.locator('button[aria-pressed="true"]', { hasText: 'Go' }).waitFor();
+			await saved(tab, () => go.tap());
+			await tab.locator('button[aria-pressed="false"]', { hasText: 'Go' }).waitFor();
+
+			is('a place', (await write('records/places', { id: place, name: 'Invented pier', values: {}, text: '' })).status(), 200);
+			const made = await write('trips', { title: 'Invented weekend', start: '2031-09-01', end: '2031-09-03', timezone: 'Europe/Berlin', currency: 'EUR' });
+			is('a trip', made.status(), 200);
+			const { id } = await made.json();
+			await tab.goto(`${origin}/places/${place}`, { waitUntil: 'networkidle' });
+			await tab.getByLabel('Trip', { exact: true }).selectOption(id);
+			await saved(tab, () => tab.getByRole('button', { name: 'Save', exact: true }).tap());
+			const remove = tab.getByRole('button', { name: 'Remove from “Invented weekend”' });
+			await remove.waitFor();
+			await saved(tab, () => remove.tap());
+			await remove.waitFor({ state: 'detached' });
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
+			await remove.waitFor();
+		},
 		async 'find a goal and an idea with the search'(tab) {
 			for (const [words, name] of [['high route', 'Cross the high route'], ['shelf that folds', 'A shelf that folds away']]) {
 				await tab.goto(origin, { waitUntil: 'networkidle' });
@@ -982,7 +1055,7 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			is('and back', await active(), first);
 			await box.fill('ada');
 			await tab.getByText('Nothing matches “ada”.').waitFor();
-			is('no people', await tab.getByRole('option').count(), 0);
+			is('no people, only a new task', (await tab.getByRole('option').allInnerTexts()).join().trim(), ['New task “ada”'].join());
 			await box.press('Escape');
 			await box.waitFor({ state: 'hidden' });
 			await tab.getByRole('button', { name: 'Search', exact: true }).first().click();

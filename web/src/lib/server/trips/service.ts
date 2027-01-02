@@ -65,8 +65,8 @@ function current(db: Database, id: string): { revision: number; plan: Plan } {
 export function listTrips(db: Database): TripSummary[] {
 	return summaries(db, false);
 }
-/** Both scheduled stops and candidates saved for later. */
-export function tripsWithPlace(db: Database, placeId: string): TripSummary[] {
+/** Both scheduled stops and candidates saved for later, which are `saved`. */
+export function tripsWithPlace(db: Database, placeId: string): (TripSummary & { saved: boolean })[] {
 	const linked = db.query<{ id: string }, [string]>(
 		`select value ->> 'id' as id from places, json_each(places.links)
 		 where places.id = ? and value ->> 'in' = 'trips'`
@@ -75,7 +75,9 @@ export function tripsWithPlace(db: Database, placeId: string): TripSummary[] {
 	const trips = listTrips(db).filter(({ newer }) => !newer);
 	const unchecked = trips.filter(({ id }) => !saved.has(id)).map(({ id }) => id);
 	const plans = readTripsForExplore(db, unchecked);
-	return trips.filter(({ id }) => saved.has(id) || plans.get(id)!.plan.days.some((d) => d.items.some((item) => item.place_id === placeId)));
+	return trips
+		.filter(({ id }) => saved.has(id) || plans.get(id)!.plan.days.some((d) => d.items.some((item) => item.place_id === placeId)))
+		.map((trip) => ({ ...trip, saved: saved.has(trip.id) }));
 }
 /** The trips that a booking can go into: with dates, open for changes, and neither an example nor cancelled. */
 export function bookingTrips(db: Database): BookingTrip[] {

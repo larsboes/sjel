@@ -6,7 +6,8 @@ import { openProjects } from '#lib/server/projects/all.js';
 import { readAllShared } from '#lib/server/records/store.js';
 import { taskForm } from '#lib/server/tasks.js';
 
-const CLOSED = 30;
+/** The browser searches in them, so no typed text leaves it. */
+const CLOSED = 1000;
 
 export function load() {
 	const { db, snapshots } = getApp();

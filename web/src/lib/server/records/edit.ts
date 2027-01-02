@@ -243,14 +243,15 @@ function apply(db: Database, kind: RecordKind, row: Row, values: Record<string, 
 			continue;
 		}
 		// Save a candidate for a trip, not a scheduled stop. Keep the existing links, including imported ones.
-		if (kind === 'places' && name === 'save_for_trip') {
+		if (kind === 'places' && (name === 'save_for_trip' || name === 'unsave_for_trip')) {
 			if (typeof value !== 'string' || !value.trim()) return refuse(422, 'Give a trip ID.');
 			const trip = readTrip(db, value);
 			if (trip.locked) return refuse(409, 'This trip is read-only.');
-			if (!links.some((link) => link.in === 'trips' && link.id === value)) {
-				links.push({ in: 'trips', id: value, text: value });
-				differs = true;
-			}
+			const others = links.filter((link) => link.in !== 'trips' || link.id !== value);
+			const isSaved = others.length < links.length;
+			if (isSaved === (name === 'save_for_trip')) continue;
+			links = isSaved ? others : [...links, { in: 'trips', id: value, text: value }];
+			differs = true;
 			continue;
 		}
 		if (!Object.hasOwn(FIELDS[kind], name)) refuse(422, 'A field in this change cannot be edited.');

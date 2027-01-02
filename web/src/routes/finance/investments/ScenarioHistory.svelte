@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatDay, formatEur, formatMonth } from '#lib/finance-format.js';
-	import { differences, overlap } from '#lib/life/comparison.js';
+	import { differences, newest, overlap } from '#lib/life/comparison.js';
 	import { ZONE } from '#lib/overview-time.js';
 	import { monthName, type Choices } from '#lib/life/scenario.js';
 	import { send } from '#lib/records/send.js';
@@ -21,13 +21,18 @@
 		reuse: (scenario: SavedScenario) => string;
 	} = $props();
 
-	let items = $derived(saved);
+	/** The answer to the last change. A page load that began before it can still bring the older list. */
+	let answered = $state.raw<SavedScenario[]>([]);
+	const items = $derived(newest(saved, answered));
 	const active = $derived(items.filter((s) => !s.archived));
 	const archived = $derived(items.filter((s) => s.archived));
-	let firstId = $derived(active[0]?.id ?? '');
+	/** What the owner chose stays over a page load. An empty B means none. */
+	let chosenA = $state('');
+	let chosenB = $state<string>();
+	const firstId = $derived(active.some((s) => s.id === chosenA) ? chosenA : (active[0]?.id ?? ''));
 	const a = $derived(active.find((s) => s.id === firstId));
 	const others = $derived(active.filter((s) => s.id !== firstId));
-	let secondId = $derived(others[0]?.id ?? '');
+	const secondId = $derived(chosenB === '' || others.some((s) => s.id === chosenB) ? chosenB! : (others[0]?.id ?? ''));
 	const b = $derived(others.find((s) => s.id === secondId));
 	const chart = $derived(a ? overlap(a, b) : null);
 	const changes = $derived(a && b ? differences(a, b) : []);
@@ -57,9 +62,9 @@
 		busy = false;
 		if ('problem' in answer) { message = answer.problem; return; }
 		const before = firstId;
-		items = answer.done.scenarios;
-		firstId = answer.done.id;
-		if (before && before !== firstId && others.some((s) => s.id === before)) secondId = before;
+		answered = answer.done.scenarios;
+		chosenA = answer.done.id;
+		if (before && before !== chosenA) chosenB = before;
 		message = 'Saved a dated copy. Earlier versions are unchanged.';
 		previous = '';
 	}
@@ -70,8 +75,8 @@
 			{ id: s.id, revision: s.revision, archived: !s.archived });
 		busy = false;
 		if ('problem' in answer) { message = answer.problem; return; }
-		items = answer.done.scenarios;
-		if (s.archived) firstId = s.id;
+		answered = answer.done.scenarios;
+		if (s.archived) chosenA = s.id;
 		message = s.archived ? 'Restored.' : 'Archived. Restore it under Archived scenarios.';
 	}
 </script>
@@ -131,14 +136,14 @@
 		<div class="pair">
 			<div class="field">
 				<label for="version-a">A · Saved scenario</label>
-				<select class="input" id="version-a" bind:value={firstId}>
+				<select class="input" id="version-a" bind:value={() => firstId, (id) => (chosenA = id)}>
 					{#each active as s (s.id)}<option value={s.id}>{label(s)}</option>{/each}
 				</select>
 			</div>
 			{#if others.length}
 				<div class="field">
 					<label for="version-b">B · Compare with</label>
-					<select class="input" id="version-b" bind:value={secondId}>
+					<select class="input" id="version-b" bind:value={() => secondId, (id) => (chosenB = id)}>
 						<option value="">None</option>
 						{#each others as s (s.id)}<option value={s.id}>{label(s)}</option>{/each}
 					</select>

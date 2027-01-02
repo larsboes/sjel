@@ -11,10 +11,16 @@
 		const ok = await saved.change('tasks', [{ id: step.id, revision: step.revision, values: { status: done ? 'done' : 'open' } }], done ? `Done: “${step.name}”.` : 'Open again.');
 		if (!ok) box.checked = !done;
 	}
+	/** The one in progress is the next step, here and on the iPhone. So the others of this goal wait again. */
+	const next = (step: Step) =>
+		saved.change('tasks', [
+			{ id: step.id, revision: step.revision, values: { status: 'doing' } },
+			...steps.filter(({ id, doing }) => doing && id !== step.id).map(({ id, revision }) => ({ id, revision, values: { status: 'open' } }))
+		], `Next: “${step.name}”. It is in progress now.`);
 </script>
 
 <ul role="list">
-	{#each steps as step (step.id)}
+	{#each steps as step, i (step.id)}
 		<li class={{ done: step.done }}>
 			<label>
 				<input type="checkbox" checked={step.done} disabled={saved.busy} aria-label="Finish {step.name}" onchange={({ currentTarget }) => tick(step, currentTarget)} />
@@ -22,6 +28,7 @@
 				{#if !open}<span class="words">{step.name}</span>{/if}
 			</label>
 			{#if open}<a class="words" href={step.href}>{step.name}</a>{/if}
+			{#if open && i && !step.done}<button type="button" class="button icon quiet" disabled={saved.busy} aria-label="Make “{step.name}” the next step" title="Make it next" onclick={() => next(step)}><Icon name="up" /></button>{/if}
 		</li>
 	{/each}
 </ul>

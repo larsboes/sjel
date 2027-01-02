@@ -173,6 +173,12 @@ test('Saved places are available to a trip without changing its days or replacin
 	refused(409, () => changeRecords(db, 'places', ME, [{ id: ID, revision: saved.revision, values: { coordinates: '1, 2' } }]));
 	refused(404, () => change('places', ID, { values: { save_for_trip: 'missing' } }));
 	refused(422, () => add('items', 'Lamp', { save_for_trip: first }, OTHER));
+	// Away again, and only from this trip.
+	const away = change('places', ID, { values: { unsave_for_trip: second } });
+	expect([readTrip(db, second).loose, readTrip(db, first).loose]).toEqual([[], [ID]]);
+	expect(change('places', ID, { values: { unsave_for_trip: second } }).changed).toBe(0);
+	undoChange(db, ME, away.batch);
+	expect(readTrip(db, second).loose).toEqual([ID]);
 	undoChange(db, ME, batch);
 	expect(readTrip(db, second).loose).toEqual([]);
 	expect(readTrip(db, first).loose).toEqual([ID]);

@@ -5,12 +5,13 @@
 
 <script lang="ts">
 	/** What a place or a person holds, for its page and for the panel beside the list. */
-	let { data }: { data: RecordData } = $props();
+	let { data, without = '' }: { data: RecordData; without?: string } = $props();
 	const { record } = $derived(data);
 	const summary = $derived(data.form.find((f) => f.name === 'summary')?.value);
 	/** The host of a web address, or nothing for a value that is none, such as an imported one. */
 	const hostOf = (value: string) => (/^https?:/i.test(value) ? (URL.parse(value)?.hostname ?? '') : '');
-	const facts = $derived(data.form.filter((f) => f.value && f.name !== 'summary'));
+	/** A map shows a position better than its two numbers, which stay in the form. */
+	const facts = $derived(data.form.filter((f) => f.value && f.name !== 'summary' && f.type !== 'point' && f.name !== without));
 </script>
 
 {#if summary}<p class="words">{summary}</p>{/if}

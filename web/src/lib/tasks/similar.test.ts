@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
-import { similarTasks, similarTo } from './similar.js';
+import { similarOf, similarTasks, similarTo } from './similar.js';
 
 const find = (...names: (string | [string, string])[]) => {
 	const records = names.map((one, n) => ({ id: String(n), name: typeof one === 'string' ? one : one[0], revision: '', text: '', fields: typeof one === 'string' ? {} : { status: one[1] } }));
-	return similarTasks(records);
+	const all = similarTasks(records);
+	// The page of one task asks only for itself and must say the same.
+	for (const { id } of records) expect(similarOf(id, records)).toEqual(all[id] ?? []);
+	return all;
 };
 
 test('names with the same topic are similar, whatever the verb, the year or the ending', () => {

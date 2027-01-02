@@ -33,11 +33,22 @@
 		const keep = ({ title, project: of, record }: TaskRow) => (!project || of === project) && matches(title, of, goalOf(record)?.name ?? '');
 		return data.groups.map(({ name, tasks }) => ({ name, tasks: tasks.filter(keep) })).filter(({ tasks }) => tasks.length);
 	});
+	const narrowed = $derived(!!(search || project));
+	/** The ideas and the finished tasks that the search and the filter leave. */
+	const among = <T extends { title: string; project: string }>(rows: T[]) => {
+		const matches = matcher(search);
+		return rows.filter(({ title, project: of }) => (!project || of === project) && matches(title, of));
+	};
+	const ideas = $derived(among(data.ideas));
+	const closed = $derived(among(data.closed));
+	/** So many finished tasks show without a search. */
+	const LAST = 30;
+	const total = $derived(all.length + data.ideas.length + data.closed.length);
 	const shown = $derived(found.flatMap(({ tasks }) => tasks));
 	const later = $derived(found.find(({ name }) => name === 'Later')?.tasks ?? []);
 	/** The projects of **Later** open one at a time. A search and a filter show their few tasks at once. */
 	const folded = $derived.by(() => {
-		if (search || project) return [];
+		if (narrowed) return [];
 		const groups = [...Map.groupBy(later, (task) => task.project)].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b, 'en'));
 		return groups.length > 1 ? groups : [];
 	});
@@ -50,7 +61,7 @@
 	$effect(() => {
 		if (!page.state.create) return;
 		untrack(() => {
-			sheet?.open();
+			sheet?.open(page.state.name);
 			replaceState('', {});
 		});
 	});
@@ -113,8 +124,8 @@
 	{#if data.age.state !== 'ok'}<DataAge of={data.age} />{/if}
 </div>
 
-{#if all.length}
-	<Filters label="Search tasks" {search} name="filter" legend="Filter" options={[]} selected="" tight narrowed={!!(search || project)} result="{shown.length} of {counted(all.length, 'task')}">
+{#if total}
+	<Filters label="Search tasks" {search} name="filter" legend="Filter" options={[]} selected="" tight {narrowed} result="{shown.length + ideas.length + closed.length} of {counted(total, 'task')}">
 		{#snippet more()}
 			<select name="project" aria-label="Project" value={project}>
 				<option value="">All projects</option>
@@ -150,14 +161,21 @@
 		{:else}{@render rows(tasks, !project)}{/if}
 	</section>
 {:else}
-	<p class="muted">{all.length ? 'Nothing matches.' : 'No open tasks.'}</p>
+	{#if !narrowed}<p class="muted">No open tasks.</p>
+	{:else if ideas.length || closed.length}<p class="muted">No open task matches.</p>
+	{:else}
+		<div class="nothing">
+			<p class="muted">Nothing matches.</p>
+			{#if search.trim()}<button type="button" class="button" onclick={() => sheet?.open(search.trim())}>New task “{search.trim()}”</button>{/if}
+		</div>
+	{/if}
 {/each}
 
-{#if data.ideas.length}
-	<details>
-		<summary>Ideas <span class="count">{data.ideas.length}</span></summary>
+{#if ideas.length}
+	<details open={narrowed}>
+		<summary>Ideas <span class="count">{ideas.length}</span></summary>
 		<ul class="rows" role="list">
-			{#each data.ideas as idea (idea.id)}
+			{#each ideas as idea (idea.id)}
 				<li class="row tight opens">
 					<a class="name" href={idea.href}>{idea.title}</a>
 					<span class="facts">
@@ -170,11 +188,11 @@
 	</details>
 {/if}
 
-{#if data.closed.length}
-	<details>
-		<summary>Finished <span class="count">{data.closed.length}</span></summary>
+{#if closed.length}
+	<details open={narrowed}>
+		<summary>Finished <span class="count">{closed.length}</span></summary>
 		<ul class="rows" role="list">
-			{#each data.closed as task (task.href)}
+			{#each narrowed ? closed : closed.slice(0, LAST) as task (task.href)}
 				<li class="row opens">
 					<a class="name" href={task.href}>{task.title}</a>
 					<span class="facts">
@@ -184,6 +202,7 @@
 				</li>
 			{/each}
 		</ul>
+		{#if !narrowed && closed.length > LAST}<p class="muted small">These are the last {LAST}. The search finds the others.</p>{/if}
 	</details>
 {/if}
 
@@ -205,6 +224,11 @@
 	.above {
 		position: relative;
 		z-index: 1;
+	}
+	.nothing {
+		display: grid;
+		justify-items: start;
+		gap: 0.75rem;
 	}
 	summary {
 		width: fit-content;

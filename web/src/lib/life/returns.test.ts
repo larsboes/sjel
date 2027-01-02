@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { observed } from './comparison.js';
+import { observed, newest } from './comparison.js';
 import { monthIndex } from './scenario.js';
 import { finance } from '#lib/server/overview/finance.js';
 import { attribution, brokerHistory, funding, period, plannedFunding, sumActivity, timeline } from './returns.js';
@@ -104,4 +104,13 @@ test('missing history, non-comparable portfolios and revised values never imply 
 	const broken = [start, { ...end, continuous: false }, { ...end, day: '2030-03-02' }];
 	expect(period(broken, 0, 2)).toBeNull();
 	expect(period(broken, 1, 2)?.gain).toBe(0);
+});
+
+test('a page load that began before a change does not bring the older version back', () => {
+	const version = (id: string, revision: number, archived = false) => ({ id, revision, archived, savedAt: `2031-01-0${id}` });
+	const answered = [version('2', 1, true), version('1', 0)];
+	expect(newest([version('2', 0), version('1', 0)], answered)).toEqual(answered);
+	// A later load knows more: a third one, and the second one back again.
+	expect(newest([version('3', 0), version('2', 2), version('1', 0)], answered)).toEqual([version('3', 0), version('2', 2), version('1', 0)]);
+	expect(newest([], answered)).toEqual(answered);
 });

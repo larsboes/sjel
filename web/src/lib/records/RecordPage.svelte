@@ -1,12 +1,14 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import Notice from '#lib/life/Notice.svelte';
+	import { Saved } from '#lib/life/saved.svelte.js';
 	import type { RecordContext } from '#lib/server/explore/neighbors.js';
 	import type { FormField } from '#lib/server/records/pages.js';
 	import type { SharedRecord } from '#lib/server/records/store.js';
 	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import RecordFacts from './RecordFacts.svelte';
 	import RecordForm from './RecordForm.svelte';
-	import Undo from './Undo.svelte';
 
 	type Props = {
 		data: {
@@ -21,16 +23,18 @@
 			editable: boolean;
 			ontology?: RecordContext;
 		};
+		/** What the owner can do here without the form. */
+		lead?: Snippet<[Saved]>;
+		/** The field that `lead` shows already. */
+		without?: string;
 	};
-	let { data }: Props = $props();
+	let { data, lead, without }: Props = $props();
 	const { record } = $derived(data);
 	let sheet = $state<ReturnType<typeof RecordForm>>();
-	let message = $state('');
-	let batch = $state('');
-	async function saved(result: { batch: string; name: string; deleted: boolean }) {
+	const saved = new Saved();
+	async function edited(result: { batch: string; name: string; deleted: boolean }) {
 		if (result.deleted) return goto(`/${data.kind}`, { state: { deleted: { name: result.name, batch: result.batch } } });
-		message = result.batch ? 'Saved.' : 'Nothing was different.';
-		batch = result.batch;
+		[saved.message, saved.batch] = [result.batch ? 'Saved.' : 'Nothing was different.', result.batch];
 		await refreshAll();
 	}
 </script>
@@ -45,10 +49,10 @@
 		{#if data.editable}<button type="button" class="button" onclick={() => sheet?.open()}>Edit</button>{/if}
 	</div>
 	{#if !data.editable}<p class="muted small">Read-only, because the vault still owns the {data.many}. Change the note in the vault.</p>{/if}
-	<Undo bind:message bind:batch />
+	{#if data.editable}{@render lead?.(saved)}{/if}
 </div>
 
-<RecordFacts {data} />
+<RecordFacts {data} without={data.editable ? without : ''} />
 
 {#if data.ontology}<OntologyTrail context={data.ontology} />{/if}
 
@@ -59,8 +63,9 @@
 	</dl>
 </details>
 
+<Notice {saved} />
 {#if data.editable}
-	{#key record.id}<RecordForm bind:this={sheet} kind={data.kind} one={data.one} form={data.form} {record} {saved} />{/key}
+	{#key record.id}<RecordForm bind:this={sheet} kind={data.kind} one={data.one} form={data.form} {record} saved={edited} />{/key}
 {/if}
 
 <style>

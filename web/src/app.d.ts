@@ -9,6 +9,8 @@ declare global {
 			deleted?: { name: string; batch: string };
 			/** The search asked for a new trip, item or place. */
 			create?: boolean;
+			/** The name that the search already has for it. */
+			name?: string;
 		}
 	}
 }
