@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readingLink } from '#lib/reading.js';
+import { isLoose, readingGroup, readingLink, readingTitle } from '#lib/reading.js';
 import { backupDatabase, migrate, openDatabase } from '../database.js';
 import { act } from './actions.js';
 import { changeRecords, createRecord, deleteRecord, undoChange } from './edit.js';
@@ -144,4 +144,29 @@ test('the shell action previews, creates, exports and restores a link with all i
 	add({ url });
 	expect(undoChange(db, login, deletion.batch).kept).toBe(1);
 	expect(readingRows(db)).toHaveLength(1);
+});
+
+test('a Reel has one identity, and a bookmark stays one until I save the link in another way', () => {
+	const reel = 'https://www.instagram.com/reel/Example-01_/';
+	for (const address of [reel, 'https://instagram.com/reels/Example-01_?igsh=abc', 'https://www.instagram.com/some.body/p/Example-01_/'])
+		expect(readingLink(address)).toEqual({ url: address, kind: 'reel', key: 'instagram:Example-01_' });
+	expect(readingTitle(readingLink(reel)!)).toBe('Reel Example-01_');
+	expect(readingLink('https://www.instagram.com/some.body/')?.kind).toBe('article');
+
+	add({ url: reel, source: 'iPhone', saved_at: '2026-01-02' });
+	expect(current().fields).toMatchObject({ saved_at: '2026-01-02T00:00:00.000Z', status: 'unread' });
+	expect([readingGroup(current().fields), isLoose(current().fields)]).toEqual(['reels', true]);
+	edit({ status: 'kept' });
+	expect(isLoose(current().fields)).toBe(false);
+
+	const page = 'https://blog.example/knots';
+	const id = crypto.randomUUID();
+	add({ url: page, source: 'Bookmarks', saved_at: '2026-01-02' }, id);
+	const found = () => readingRows(db).find((r) => r.fields.url === page)!.fields;
+	expect(readingGroup(found())).toBe('bookmarks');
+	// The same import again changes nothing.
+	expect(add({ url: page, source: 'Bookmarks', saved_at: '2026-01-02' }, id)).toMatchObject({ known: true, batch: '' });
+	add({ url: page, source: 'Mac' });
+	expect([readingGroup(found()), found().captures.length]).toEqual(['links', 2]);
+	for (const saved_at of ['2999-01-01', 'yesterday', 5]) expect(() => add({ url: 'https://blog.example/other', saved_at })).toThrow('date');
 });

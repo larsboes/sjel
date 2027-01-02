@@ -22,6 +22,8 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		goal: { title: 'Goal', summary: 'Something that I want.', records: 'goals' },
 		pin: { title: 'Pin', summary: 'A picture, line or link on the board.', records: 'pins' },
 		task: { title: 'Task', summary: 'Something to do, or an idea.', records: 'tasks' },
+		application: { title: 'Application', summary: 'A programme, scholarship or job that I apply for, with its deadline.', records: 'applications' },
+		book: { title: 'Book', summary: 'A book that I want to read, or have read.', records: 'books' },
 		hours: { title: 'Hours', summary: 'When I work and when I have time, for a weekday or one date.', records: 'hours' }
 	},
 	Finance: {

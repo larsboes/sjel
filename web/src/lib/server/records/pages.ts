@@ -19,6 +19,8 @@ export type View = {
 	/** One more choice in that menu, for a question that no single value answers. */
 	pick?: { label: string; has: (value: (field: string) => string) => boolean };
 };
+/** The states in which I still do something for an application. */
+export const OPEN_APPLICATION = ['idea', 'drafting'];
 export const VIEWS = {
 	people: {
 		title: 'People',
@@ -41,6 +43,21 @@ export const VIEWS = {
 		detail: ['verdict', 'venue', 'city'],
 		filter: { field: 'verdict', all: 'Every verdict' },
 		recent: { field: 'day', next: 'Coming first', end: 'end_day' }
+	},
+	applications: {
+		title: 'Applications',
+		one: 'application',
+		detail: ['status', 'kind', 'provider'],
+		filter: { field: 'status', all: 'Every state' },
+		recent: { field: 'deadline', next: 'Next deadline first' },
+		pick: { label: 'Still open', has: (value) => OPEN_APPLICATION.includes(value('status')) }
+	},
+	books: {
+		title: 'Books',
+		one: 'book',
+		detail: ['status', 'author'],
+		filter: { field: 'status', all: 'Every state' },
+		recent: { field: 'finished', label: 'Finished last' }
 	}
 } satisfies Partial<Record<RecordKind, View>>;
 export type Listed = keyof typeof VIEWS;

@@ -91,3 +91,14 @@ test('a job shows only the times that a source has, and the days that it missed'
 	expect([checked.rows, checked.note]).toEqual([['Web app', 'Nightly checks'], '']);
 	expect(checked.items.at(-1)).toMatchObject({ row: 'Nightly checks', state: 'failed', detail: 'Failed: web', href: '/#nightly' });
 });
+
+test('the deadline of an application stands with the tasks until I send it', () => {
+	const add = (n: number, name: string, values: object) => createRecord(db, 'applications', 'me', { id: `aaaaaaaa-0000-4000-8000-00000000000${n}`, name, values: { ...values }, text: '' });
+	add(1, 'Summer school', { deadline: '2030-01-20' });
+	add(2, 'Fellowship', { status: 'drafting', deadline: '2030-01-02' });
+	add(3, 'Sent already', { status: 'submitted', deadline: '2030-01-20' });
+	add(4, 'Without a day', {});
+	expect(taskSource(db, snapshots, now).items.map(({ title, from, detail, state }) => [title, from - DAY, detail, state]).sort()).toEqual([
+		['Fellowship', -6, 'Deadline over', 'late'], ['Summer school', 12, 'Deadline', undefined]
+	]);
+});

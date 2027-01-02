@@ -1,7 +1,7 @@
 // Generated from web/src/lib/server/records/fields.ts by swift.ts beside it. Do not edit.
 
 /// The kinds that have one format in the web app. `web/README.md#records` owns the format and the API.
-public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects, hours, reading }
+public enum RecordKind: String, Codable, Sendable, CaseIterable { case items, places, people, tasks, goals, pins, events, outfits, projects, hours, reading, applications, books }
 
 /// One field that the owner can change.
 public struct RecordField: Sendable, Hashable, Identifiable {
@@ -171,6 +171,31 @@ extension RecordKind {
             RecordField("url", "Link", .address),
             RecordField("reason", "Why save this?", .long),
             RecordField("status", "State", .choice, choices: ["unread", "kept", "dismissed"], unset: "unread"),
+        ],
+        .applications: [
+            RecordField("status", "State", .choice, choices: ["idea", "drafting", "submitted", "accepted", "rejected", "ineligible", "withdrawn", "expired"], unset: "idea"),
+            RecordField("kind", "Kind", .choice, choices: ["", "programme", "scholarship", "fellowship", "grant", "job", "talk"]),
+            RecordField("provider", "Provider", .text),
+            RecordField("deadline", "Deadline", .date),
+            RecordField("next", "Next step", .text),
+            RecordField("submitted_on", "Submitted on", .date),
+            RecordField("starts", "Starts on", .date),
+            RecordField("value_eur", "Value in euros", .number),
+            RecordField("fit", "Fit, from 1 to 10", .whole),
+            RecordField("goal", "Goal", .record, of: .goals),
+            RecordField("url", "Link", .address),
+            RecordField("summary", "Summary", .long),
+        ],
+        .books: [
+            RecordField("status", "State", .choice, choices: ["want", "reading", "read", "stopped"], unset: "want"),
+            RecordField("author", "Author", .text),
+            RecordField("started", "Started on", .date),
+            RecordField("finished", "Finished on", .date),
+            RecordField("rating", "Rating, from 1 to 5", .whole),
+            RecordField("idea", "The idea that I carry", .long),
+            RecordField("goal", "Goal", .record, of: .goals),
+            RecordField("url", "Link", .address),
+            RecordField("summary", "Summary", .long),
         ]
     ]
 }

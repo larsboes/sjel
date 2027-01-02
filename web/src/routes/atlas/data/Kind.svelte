@@ -20,6 +20,8 @@
 		place: '/places',
 		person: '/people',
 		event: '/events',
+		application: '/applications',
+		book: '/books',
 		trip: '/trips',
 		project: '/projects',
 		reading: '/reading',

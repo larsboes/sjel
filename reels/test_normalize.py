@@ -96,6 +96,11 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(
             plistlib.loads(self.plist.read_bytes())["WatchPaths"], [str(watched)]
         )
+        # Only an agent that asked for it writes to the web app.
+        for given in ([], ["--reading"]):
+            self.cli("--write-launch-agent", *given)
+            program = plistlib.loads(self.plist.read_bytes())["ProgramArguments"]
+            self.assertEqual(program[-1] == "--reading", bool(given))
 
 
 if __name__ == "__main__":

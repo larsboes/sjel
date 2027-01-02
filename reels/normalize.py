@@ -20,6 +20,7 @@ import json
 import os
 import plistlib
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -29,6 +30,9 @@ DEFAULT_VAULT = (
 )
 FOLDER = "Inbox/Reels"
 LAUNCH_AGENT = "local.sjel.reels"
+RECORD = Path(__file__).resolve().parents[1] / "web/record"
+# launchd starts the agent without the PATH of a shell.
+UV = ("/opt/homebrew/bin/uv", str(Path.home() / ".local/bin/uv"))
 LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)|(https?://\S+)")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 FRONT = re.compile(r"^---\n(.*?)\n---\n?", re.S)
@@ -125,7 +129,17 @@ def normalize(path: Path, write: bool) -> str | None:
     return action
 
 
-def write_launch_agent(vault: Path) -> Path:
+def send_to_reading(folder: Path) -> int:
+    """The web app gets each new Reel as a link. What it has already stays as it is there."""
+    uv = next((path for path in UV if Path(path).is_file()), None)
+    if not uv:
+        print("reels: uv not found, nothing sent to Reading", file=sys.stderr)
+        return 1
+    command = [uv, "run", "--script", str(RECORD), "links", str(folder), "--write"]
+    return subprocess.run(command).returncode
+
+
+def write_launch_agent(vault: Path, reading: bool) -> Path:
     home = Path.home()
     path = home / "Library/LaunchAgents" / f"{LAUNCH_AGENT}.plist"
     log = str(home / "Library/Logs/sjel-reels.log")
@@ -140,6 +154,7 @@ def write_launch_agent(vault: Path) -> Path:
                 str(Path(__file__).resolve()),
                 "--vault",
                 str(vault),
+                *(["--reading"] if reading else []),
             ],
             "WatchPaths": [str(vault / FOLDER)],
             "ThrottleInterval": 10,
@@ -167,6 +182,11 @@ def main() -> int:
         action="store_true",
         help="generate the plist without loading it",
     )
+    ap.add_argument(
+        "--reading",
+        action="store_true",
+        help="then send the new Reels to Reading in the web app",
+    )
     args = ap.parse_args()
     vault = args.vault.expanduser().absolute()
     folder = vault / FOLDER
@@ -174,7 +194,7 @@ def main() -> int:
         print(f"reels: {folder} not found", file=sys.stderr)
         return 1
     if args.write_launch_agent:
-        print(write_launch_agent(vault))
+        print(write_launch_agent(vault, args.reading))
         return 0
     for path in sorted(folder.glob("*.md")):
         if path.name == "Reels.md":
@@ -182,6 +202,8 @@ def main() -> int:
         action = normalize(path, write=not args.dry_run)
         if action:
             print(f"reels: {action}: {path.name}")
+    if args.reading and not args.dry_run:
+        return send_to_reading(folder)
     return 0
 
 

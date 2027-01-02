@@ -53,3 +53,16 @@ test('the search finds an investment idea by its words and leads to its card', (
 	const found = searchIndex(db, { stack: null, stars: null, decisions: null }).filter(({ kind }) => kind === 'idea');
 	expect(found).toEqual([{ kind: 'idea', title: 'Invented harbours', detail: 'Rejected', more: ' Too many ships', href: `/finance/investments#idea-${id}` }]);
 });
+
+test('the search finds applications and books', () => {
+	const db = openDatabase(':memory:');
+	migrate(db, [records, trips, rooms, finance]);
+	const id = 'aaaaaaaa-0000-4000-8000-000000000001';
+	createRecord(db, 'applications', 'test', { id, name: 'Summer school', values: { kind: 'programme', provider: 'Tide Lab' }, text: '' });
+	createRecord(db, 'books', 'test', { id, name: 'The Salt Road', values: { author: 'Ada Example', status: 'read' }, text: '' });
+	const found = searchIndex(db, { stack: null, stars: null, decisions: null }).filter(({ kind }) => kind === 'application' || kind === 'book');
+	expect(found).toEqual([
+		{ kind: 'application', title: 'Summer school', detail: 'Idea · Programme · Tide Lab', href: `/applications/${id}` },
+		{ kind: 'book', title: 'The Salt Road', detail: 'Read · Ada Example', href: `/books/${id}` }
+	]);
+});

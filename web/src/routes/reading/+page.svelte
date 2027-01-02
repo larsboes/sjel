@@ -7,6 +7,7 @@
 	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import { send } from '#lib/records/send.js';
+	import type { ReadingGroup } from '#lib/reading.js';
 	import { matcher } from '#lib/ui/filter.js';
 	import Capture from './Capture.svelte';
 	import Compare from './Compare.svelte';
@@ -27,13 +28,21 @@
 	let picked = $state<string | null>(null);
 	const visible = $derived.by(() => {
 		const match = matcher(query);
-		return data.entries.filter(({ record: { name, fields }, host, match: best, area }) =>
+		return data.entries.filter(({ record: { name, fields }, group, host, match: best, area }) =>
 			(!status || fields.status === status) &&
-			(!filter || (filter === 'feed' ? fields.captures.some((c) => c.source === 'Feed') : fields.kind === filter)) &&
+			(!filter || (filter === 'feed' ? fields.captures.some((c) => c.source === 'Feed') : filter === 'reels' || filter === 'bookmarks' ? group === filter : fields.kind === filter)) &&
 			match(name, fields.url, host, fields.reason, area, best, ...fields.captures.map((c) => c.reason)));
 	});
+	const groups = $derived({ links: [], reels: [], bookmarks: [], ...Object.groupBy(visible, (entry) => entry.group) });
+	const COLLECTIONS = [{ group: 'reels', title: 'Reels' }, { group: 'bookmarks', title: 'Bookmarks' }] as const;
+	/** Both are closed at first. A search, the filter or the address of one entry opens them. */
+	let opened = $state<Partial<Record<ReadingGroup, boolean>>>(untrack(() => {
+		const at = data.entries.find((entry) => entry.record.id === data.at);
+		return at ? { [at.group]: true } : {};
+	}));
+	const shown = (group: ReadingGroup) => opened[group] ?? (!!query.trim() || filter === group);
 	const selected = $derived(visible.find((r) => r.record.id === (picked ?? data.at)));
-	const unread = $derived(data.entries.filter((r) => r.record.fields.status === 'unread').length);
+	const unread = $derived(data.entries.filter((r) => r.group === 'links' && r.record.fields.status === 'unread').length);
 	/** The search opens the form with this. The state goes away, so Back does not open the form again. */
 	$effect(() => {
 		if (!page.state.create) return;
@@ -103,50 +112,62 @@
 				<select class="input" name="kind" id="kind" bind:value={filter}>
 					<option value="">All links</option><option value="tool">Tools</option><option value="paper">Papers</option>
 					<option value="article">Articles</option><option value="feed">Feeds</option>
+					<option value="reels">Reels</option><option value="bookmarks">Bookmarks</option>
 				</select></div>
 		</search>
 	{/if}
 </div>
 
+{#snippet row(entry: Entry)}
+	{const { id, name, fields } = $derived(entry.record)}
+	{const current = $derived(entry === selected)}
+	<li class={['block', { current }]}>
+		<div class="pick block">
+			<span class="facts">{fields.kind === 'tool' ? 'GitHub' : fields.kind === 'reel' ? 'Reel' : entry.host} · {fields.source} · {entry.age}{!status ? ' · ' + fields.status : ''}</span>
+			<strong><a href={fields.url} rel="noreferrer" target="_blank">{name}</a></strong>
+			{#if fields.reason}<span class="small">{fields.reason}</span>{/if}
+			{#if entry.match}<span class="small hint">{entry.connected ? 'Connected' : entry.known ? 'In inventory' : 'Compare with'} · {entry.match}{entry.area ? ' · ' + entry.area : ''}</span>{/if}
+		</div>
+		<div class="choices">
+			{#if fields.status !== 'dismissed'}<button class="button" aria-expanded={current} onclick={() => picked = current ? '' : id}>{current ? 'Close' : entry.loose ? 'Details' : 'Compare'}</button>{/if}
+			{#if fields.status !== 'kept'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'kept')}>Keep</button>{/if}
+			{#if fields.status !== 'unread'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'unread')}>Unread</button>{/if}
+			{#if fields.status !== 'dismissed'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'dismissed')}>Dismiss</button>{/if}
+		</div>
+		{#if current && !wide.current}
+			<div class="detail">
+				<Compare {entry} options={data.options} against={data.at === id ? data.against : ''} />
+				{#if data.ontology && data.at === id}
+					<OntologyTrail context={data.ontology} />
+				{:else if !entry.loose}
+					<p class="small"><a href="/reading?at={encodeURIComponent(id)}">Connections &amp; history</a> · <a data-sveltekit-reload href="/explore?scope=All&at=reading:{encodeURIComponent(id)}">Open in Explore</a></p>
+				{/if}
+			</div>
+		{/if}
+	</li>
+{/snippet}
+
 {#if visible.length}
 	<div class={['reading', { split: selected }]} data-wide>
-		<ul class="rows" role="list">
-			{#each visible as entry (entry.record.id)}
-				{const { id, name, fields } = $derived(entry.record)}
-				{const current = $derived(entry === selected)}
-				<li class={['block', { current }]}>
-					<div class="pick block">
-						<span class="facts">{fields.kind === 'tool' ? 'GitHub' : entry.host} · {fields.source} · {entry.age}{!status ? ' · ' + fields.status : ''}</span>
-						<strong><a href={fields.url} rel="noreferrer" target="_blank">{name}</a></strong>
-						{#if fields.reason}<span class="small">{fields.reason}</span>{/if}
-						{#if entry.match}<span class="small hint">{entry.connected ? 'Connected' : entry.known ? 'In inventory' : 'Compare with'} · {entry.match}{entry.area ? ' · ' + entry.area : ''}</span>{/if}
-					</div>
-					<div class="choices">
-						{#if fields.status !== 'dismissed'}<button class="button" aria-expanded={current} onclick={() => picked = current ? '' : id}>{current ? 'Close' : 'Compare'}</button>{/if}
-						{#if fields.status !== 'kept'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'kept')}>Keep</button>{/if}
-						{#if fields.status !== 'unread'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'unread')}>Unread</button>{/if}
-						{#if fields.status !== 'dismissed'}<button class="button quiet" disabled={busy} onclick={() => update(entry, 'dismissed')}>Dismiss</button>{/if}
-					</div>
-					{#if current && !wide.current}
-						<div class="detail">
-							<Compare {entry} options={data.options} against={data.at === id ? data.against : ''} />
-							{#if data.ontology && data.at === id}
-								<OntologyTrail context={data.ontology} />
-							{:else}
-								<p class="small"><a href="/reading?at={encodeURIComponent(id)}">Connections &amp; history</a> · <a data-sveltekit-reload href="/explore?scope=All&at=reading:{encodeURIComponent(id)}">Open in Explore</a></p>
-							{/if}
-						</div>
-					{/if}
-				</li>
+		<div class="block">
+			{#if groups.links.length}<ul class="rows" role="list">{#each groups.links as entry (entry.record.id)}{@render row(entry)}{/each}</ul>{/if}
+			{#each COLLECTIONS as { group, title } (group)}
+				{#if groups[group].length}
+					<details class="collection" open={shown(group)}>
+						<!-- The toggle event also comes when a search opens the group, so only a click counts. -->
+						<summary onclick={(event) => { event.preventDefault(); opened[group] = !shown(group); }}>{title} <span class="muted number">{groups[group].length}</span></summary>
+						{#if shown(group)}<ul class="rows" role="list">{#each groups[group] as entry (entry.record.id)}{@render row(entry)}{/each}</ul>{/if}
+					</details>
+				{/if}
 			{/each}
-		</ul>
+		</div>
 		{#if selected && wide.current}
 			<div class="detail panel">
 				{#key selected.record.id}
 					<Compare entry={selected} options={data.options} against={data.at === selected.record.id ? data.against : ''} />
 					{#if data.ontology && data.at === selected.record.id}
 						<OntologyTrail context={data.ontology} />
-					{:else}
+					{:else if !selected.loose}
 						<p class="small"><a href="/reading?at={encodeURIComponent(selected.record.id)}">Connections &amp; history</a> · <a data-sveltekit-reload href="/explore?scope=All&at=reading:{encodeURIComponent(selected.record.id)}">Open in Explore</a></p>
 					{/if}
 				{/key}
@@ -169,6 +190,7 @@
 	.pick { text-align: start; gap: .25rem; overflow-wrap: anywhere; min-block-size: 3rem; }
 	.hint { color: var(--accent); }
 	.choices { display: flex; flex-wrap: wrap; gap: .25rem; }
+	.collection > summary { padding-block: .75rem; font-weight: 600; cursor: pointer; }
 	.current { background: var(--glass); border-radius: var(--radius); }
 	.detail { min-inline-size: 0; overflow-wrap: anywhere; }
 	@media (min-width: 56rem) {

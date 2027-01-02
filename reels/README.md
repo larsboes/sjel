@@ -7,6 +7,10 @@ Longer notes also get a short `reel_note` excerpt for the Saved note column; the
 New captures appear under **Unsorted** until you assign a topic. Vault side:
 `Inbox/Reels/Reels.md`.
 
+With `--reading`, it then sends new captures to [Reading](../web/README.md#reading) in the web app, where they stand in the group **Reels**.
+The note stays the original. Without the app, the next run sends them.
+Add `--reading` to `--write-launch-agent` too, so that the agent does this for each new capture.
+
 The launch agent `local.sjel.reels` runs it whenever `Inbox/Reels/` changes
 (launchd `WatchPaths`, through `/bin/sh`, which has Full Disk Access). Log:
 `~/Library/Logs/sjel-reels.log`.

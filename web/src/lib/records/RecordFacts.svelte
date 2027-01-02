@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import type { FormField } from '#lib/server/records/pages.js';
-	export type RecordData = { record: { text: string }; form: FormField[]; links: { href: string; label: string }[] };
+	export type RecordData = { record: { text: string }; form: (FormField & { options?: { value: string; label: string }[] })[]; links: { href: string; label: string }[] };
 </script>
 
 <script lang="ts">
@@ -18,10 +18,10 @@
 
 {#if facts.length}
 	<dl class="panel detail">
-		{#each facts as { name, label, type, value } (name)}
+		{#each facts as { name, label, type, value, options } (name)}
 			<div>
 				<dt>{label}</dt>
-				<dd>{#if type === 'address' && hostOf(value)}<a href={value} rel="noreferrer">{hostOf(value)}</a>{:else}{value.replaceAll('\n', ', ')}{/if}</dd>
+				<dd>{#if type === 'address' && hostOf(value)}<a href={value} rel="noreferrer">{hostOf(value)}</a>{:else}{(options?.find((o) => o.value === value)?.label ?? value).replaceAll('\n', ', ')}{/if}</dd>
 			</div>
 		{/each}
 	</dl>

@@ -982,6 +982,8 @@ The [Mac shortcut](../mac/Sjel/README.md) also accepts a shared URL.
 Open **Reading** in Search or from Tools. **Add links** accepts one address per line and previews a batch.
 
 Unread manual saves come first. Search by title, reason, tool or area.
+**Reels** and **Bookmarks** are two closed groups below them, because both are large. A search opens them. Keep an entry to compare it and to see it in Explore.
+Instagram links go to Reels. A bookmark comes from a list with `web/record links`, and moves up when you save the same link in another way.
 **Compare** shows where a match runs, the evidence for it and a test to try.
 It uses the [inventory](#tools) and existing alternatives. A star alone does not establish use.
 Your selection, citations and listed alternatives take priority. For inferred matches, project use comes before installations and stars.
@@ -999,6 +1001,9 @@ GitHub repository names, DOI and arXiv identifiers match across variants. Articl
 The original reason and review state survive a second share. Edit them with **Title and reason**.
 **Export links** downloads the records. The database backup also holds graph decisions and undo history.
 
+`web/record links <note or folder>` previews the web links of Markdown notes, and `--write` saves them. A second run sends only new links.
+`--skip <pattern>` leaves out addresses or names, such as account pages. [Reels](../reels/README.md) uses it for each new capture.
+
 Use `web/record list reading --all --json` to get an ID.
 On the Mac, `web/record bookmark <id> --topic "Existing topic"` previews a Library bookmark.
 Add `--write` to create and check it. Existing source URLs are reused.
@@ -1015,7 +1020,7 @@ The [example](test/phone/tools-cases.json) also has the lists that a search and 
 
 ## Records
 
-Items, places, people, tasks, goals, pins, events, outfits, projects, hours and reading links have one format, one editor and one address, for the pages and for the native apps:
+Items, places, people, tasks, goals, pins, events, outfits, projects, hours, reading links, applications and books have one format, one editor and one address, for the pages and for the native apps:
 `{ id, name, revision, fields, text }`. [fields.ts](src/lib/server/records/fields.ts) lists the fields that can change and their types.
 A record can hold other fields, and an edit keeps them. `<kind>` is one of `KINDS` there.
 The Swift apps get the same table: after a change, run `bun src/lib/server/records/swift.ts`. A test compares both.
@@ -1045,7 +1050,7 @@ The Swift apps get the same table: after a change, run `bun src/lib/server/recor
 - **Stale revision:** nothing changes, and several records change together or not at all.
 - **History:** `record_changes` keeps the row before each change. So a deleted record is still in the database and its backups.
 - **A new name of a shelf** also goes into the items that name it.
-- **Pages:** `/people`, `/places` and `/events` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
+- **Pages:** `/people`, `/places`, `/events`, `/applications` and `/books` come from [pages.ts](src/lib/server/records/pages.ts). Gear has its own pages.
   `/people?sort=oldest` starts with the person that you did not see for the longest time. `filter=-` finds people without a relation or summary, and places that you have not visited.
 
 ### Actions
@@ -1137,6 +1142,15 @@ An event is a [record](#records): a link, a day, a venue and a verdict (`go`, `m
 The page of an event has the verdict as three buttons. The same button again takes it back.
 
 The server never opens the link, because it has no way out to the internet. The app that receives the link reads the page.
+
+## Applications and books
+
+An application is a [record](#records) for a programme, a scholarship, a job or a talk. `/applications` starts with the next deadline, and **Still open** shows what I did not send yet.
+The timeline of the calendar shows an open deadline with the tasks. Essays and research stay in Markdown.
+
+A book is a record with its state, its days and the idea that I carry from it. Its file stays in the library of the vault.
+
+Both can name a goal, and Explore draws that link.
 
 ## Outfits
 

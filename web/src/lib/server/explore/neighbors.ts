@@ -80,7 +80,9 @@ const PARENT_RELATIONS: Record<string, { relations: string[]; reverse: boolean }
 		{ relations: ['object'], reverse: false }
 	],
 	scan: [{ relations: ['flat'], reverse: false }],
-	event: [{ relations: ['venue'], reverse: false }]
+	event: [{ relations: ['venue'], reverse: false }],
+	application: [{ relations: ['goal'], reverse: false }],
+	book: [{ relations: ['goal'], reverse: false }]
 };
 
 const SOURCE_ORDER: Record<Source, number> = { record: 0, confirmed: 1, inventory: 2, found: 3 };

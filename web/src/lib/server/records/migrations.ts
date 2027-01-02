@@ -111,6 +111,10 @@ export const records: Area = {
 					key text primary key,
 					data text not null check (json_valid(data))
 				) strict;`
+		},
+		{
+			name: 'applications and books',
+			sql: `${['applications', 'books'].map(recordTable).join('')} insert into record_owners values ('applications', 'app'), ('books', 'app');`
 		}
 	]
 };

@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { readingLink, type ReadingLink } from '#lib/reading.js';
+import { isDate } from '#lib/trips/time.js';
 import { RequestError } from '../body.js';
 import { readAllShared, type SharedRecord } from './store.js';
 
@@ -28,12 +29,15 @@ export function readingRows(db: Database): Reading[] {
 }
 
 /** One source per save. A feed's own ID also survives a second download on another device. */
-export function readingCapture(name: string, id: string, values: Record<string, unknown>, saved_at: string) {
-	const { source = 'Shell', feed_id, entry_id, commit_url, ...editable } = values;
+export function readingCapture(name: string, id: string, values: Record<string, unknown>, now: string) {
+	const { source = 'Shell', saved_at: day, feed_id, entry_id, commit_url, ...editable } = values;
 	const link = typeof editable.url === 'string' && readingLink(editable.url);
 	if (!link) throw new RequestError(422, 'Give a public web link without credentials or access tokens.');
-	if (typeof source !== 'string' || !['Mac', 'iPhone', 'Web', 'Feed', 'Shell'].includes(source))
+	if (typeof source !== 'string' || !['Mac', 'iPhone', 'Web', 'Feed', 'Shell', 'Bookmarks'].includes(source))
 		throw new RequestError(422, 'Choose a known source for this link.');
+	// An import keeps the day on which I saved the link.
+	if (day !== undefined && (typeof day !== 'string' || !isDate(day) || day > now.slice(0, 10))) throw new RequestError(422, 'The day of the save must be a date that is not in the future.');
+	const saved_at = day ? `${day}T00:00:00.000Z` : now;
 	const item: Capture = { id, name, url: link.url, reason: '', source, saved_at };
 	if (source === 'Feed') {
 		if (typeof feed_id !== 'string' || !feed_id.trim() || feed_id.length > 2000 || typeof entry_id !== 'string' || !entry_id.trim() || entry_id.length > 2000)

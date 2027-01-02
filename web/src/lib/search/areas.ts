@@ -29,6 +29,8 @@ const GROUPS: Group[] = [
 			{ href: '/explore', label: 'Explore', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20ZM16 8l-2 6-6 2 2-6Z' },
 			{ href: '/places', label: 'Places', icon: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z' },
 			{ href: '/people', label: 'People', icon: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500a6.500 6.500 0 0 1 13 0M16 4.900a3.500 3.500 0 0 1 0 6.200M18 14.200a6.500 6.500 0 0 1 3.500 5.300' },
+			{ href: '/applications', label: 'Applications', icon: 'M6 3.500h8.500L19 8v12.500H6ZM14 3.500V8.500h5M9.500 15l2 2 3.500-4' },
+			{ href: '/books', label: 'Books', icon: 'M5 4h4v16H5ZM9 4h4v16H9ZM14 5.200l3.800-1 3.700 15-3.800 1Z' },
 			{ href: '/rooms', label: 'Rooms', icon: 'M4 4h16v16H4ZM12 4v6M12 14v6M4 13h4' },
 			{ href: '/finance', label: 'Finance', icon: 'M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5ZM4 10.5h16M8 15h3' }
 		]

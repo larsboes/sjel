@@ -12,7 +12,7 @@
 	let { areas }: { areas: Area[] } = $props();
 	const uid = $props.id();
 	const PATH = '/api/search';
-	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', goal: 'Goals', task: 'Tasks', idea: 'Investment ideas', place: 'Places', event: 'Events', item: 'Gear', project: 'Projects', reading: 'Reading' };
+	const HEADINGS: Record<Kind, string> = { action: 'Actions', page: 'Pages', trip: 'Trips', goal: 'Goals', task: 'Tasks', idea: 'Investment ideas', place: 'Places', event: 'Events', application: 'Applications', item: 'Gear', project: 'Projects', book: 'Books', reading: 'Reading' };
 	const ICONS: Record<Kind, string> = {
 		action: 'M13 3.500 5.500 13.500H12l-1 7 7.500-10H12Z',
 		page: 'M6 3.500h8l4 4v13H6ZM14 3.500v4h4',
@@ -23,6 +23,8 @@
 		idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15.500h7v-1.600A6 6 0 0 0 12 3Z',
 		place: 'M12 21s-7-6.200-7-11.500a7 7 0 0 1 14 0C19 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
 		event: 'M4 7.500h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4Z',
+		application: 'M6 3.500h8.500L19 8v12.500H6ZM14 3.500V8.500h5M9.500 15l2 2 3.500-4',
+		book: 'M5 4h4v16H5ZM9 4h4v16H9ZM14 5.200l3.800-1 3.700 15-3.800 1Z',
 		item: 'M6.500 20V10a5.500 5.500 0 0 1 11 0v10ZM9.500 5V3.500h5V5M9.500 14h5v6h-5Z',
 		project: 'M3.500 6.500h6l2 2.500h9V19h-17Z'
 	};

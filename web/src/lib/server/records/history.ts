@@ -47,6 +47,8 @@ const NODE_PREFIX: Record<string, string> = {
 	projects: 'project',
 	hours: 'hours',
 	reading: 'reading',
+	applications: 'application',
+	books: 'book',
 	trip: 'trip'
 };
 

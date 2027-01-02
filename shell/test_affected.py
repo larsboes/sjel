@@ -267,6 +267,7 @@ class Remembered(unittest.TestCase):
             "web/test/server.test.ts": app,
             "web/film_index.py": scripts,
             "web/trips_api.py": scripts,
+            "web/note_links.py": scripts,
             "web/room_points.py": scripts,
             "web/render-room": scripts,
             "web/send-films": scripts,

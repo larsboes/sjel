@@ -11,6 +11,8 @@ import type { health } from '../overview/health.js';
 import type { SnapshotStore } from '../overview/snapshots.js';
 import { recordTasks } from '../overview/tasks.js';
 import { freshness } from '../overview/views.js';
+import { OPEN_APPLICATION } from '../records/pages.js';
+import { readAllShared } from '../records/store.js';
 import { listTrips, readTrip } from '../trips/service.js';
 
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -53,7 +55,16 @@ export function tripSource(db: Database, now: number): Source {
 	}
 }
 
-/** The open tasks with a due date, from the app and from the vault. */
+/** The deadlines of the applications that I did not send yet. They stand with the tasks, because both wait for me. */
+const deadlines = (db: Database, today: string): Item[] =>
+	readAllShared(db, 'applications').flatMap(({ id, name, fields: { status = 'idea', deadline } }) => {
+		if (typeof deadline !== 'string' || !OPEN_APPLICATION.includes(String(status))) return [];
+		const day = dayNumber(deadline);
+		const late = deadline < today;
+		return [{ key: id, title: name, from: day, until: day + 1, timed: false, href: `/applications/${encodeURIComponent(id)}`, detail: late ? 'Deadline over' : 'Deadline', ...(late && { state: 'late' as const }) }];
+	});
+
+/** The open tasks with a due date, from the app and from the vault, and the deadlines of applications. */
 export function taskSource(db: Database, snapshots: SnapshotStore, now: number): Source {
 	const today = localTime(now, ZONE).date;
 	const vault = snapshots.get('tasks');
@@ -64,7 +75,7 @@ export function taskSource(db: Database, snapshots: SnapshotStore, now: number):
 		const late = due < today;
 		return [{ key: record?.id ?? path, title, from: day, until: day + 1, timed: false, href, detail: [late && 'Overdue', project].filter(Boolean).join(' · '), ...(late && { state: 'late' as const }) }];
 	});
-	return { items, known: true, note: state === 'ok' ? '' : state === 'old' ? `Vault tasks from ${age}` : 'Without the vault' };
+	return { items: [...items, ...deadlines(db, today)], known: true, note: state === 'ok' ? '' : state === 'old' ? `Vault tasks from ${age}` : 'Without the vault' };
 }
 
 const CHECKS = 'Nightly checks';

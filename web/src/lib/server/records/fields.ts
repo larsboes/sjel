@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading', 'applications', 'books'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
@@ -11,7 +11,7 @@ export const isNoteKind = (kind: RecordKind): kind is (typeof NOTE_KINDS)[number
 export const isKind = (value: string): value is RecordKind => (KINDS as readonly string[]).includes(value);
 
 /** Source details accompany a new capture. Editing a record cannot rewrite its history. */
-export const ON_CREATE: Partial<Record<RecordKind, string[]>> = { reading: ['source', 'feed_id', 'entry_id', 'commit_url'] };
+export const ON_CREATE: Partial<Record<RecordKind, string[]>> = { reading: ['source', 'saved_at', 'feed_id', 'entry_id', 'commit_url'] };
 
 export type FieldType =
 	/** One line, or several lines for `long`. */
@@ -215,6 +215,33 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		url: { label: 'Link', type: 'address' },
 		reason: { label: 'Why save this?', type: 'long' },
 		status: { label: 'State', type: 'choice', choices: ['unread', 'kept', 'dismissed'], unset: 'unread' }
+	},
+	/** Something that I apply for: a programme, a scholarship, a job. Its long texts stay in Markdown. */
+	applications: {
+		status: { label: 'State', type: 'choice', choices: ['idea', 'drafting', 'submitted', 'accepted', 'rejected', 'ineligible', 'withdrawn', 'expired'], unset: 'idea' },
+		kind: { label: 'Kind', type: 'choice', choices: ['', 'programme', 'scholarship', 'fellowship', 'grant', 'job', 'talk'] },
+		provider: { label: 'Provider', type: 'text' },
+		deadline: { label: 'Deadline', type: 'date' },
+		next: { label: 'Next step', type: 'text' },
+		submitted_on: { label: 'Submitted on', type: 'date' },
+		starts: { label: 'Starts on', type: 'date' },
+		value_eur: { label: 'Value in euros', type: 'number' },
+		fit: { label: 'Fit, from 1 to 10', type: 'whole' },
+		goal: { label: 'Goal', type: 'record', of: 'goals' },
+		url: { label: 'Link', type: 'address' },
+		summary
+	},
+	/** A book that I want to read, read now or have read. The file of a book is no part of it. */
+	books: {
+		status: { label: 'State', type: 'choice', choices: ['want', 'reading', 'read', 'stopped'], unset: 'want' },
+		author: { label: 'Author', type: 'text' },
+		started: { label: 'Started on', type: 'date' },
+		finished: { label: 'Finished on', type: 'date' },
+		rating: { label: 'Rating, from 1 to 5', type: 'whole' },
+		idea: { label: 'The idea that I carry', type: 'long' },
+		goal: { label: 'Goal', type: 'record', of: 'goals' },
+		url: { label: 'Link', type: 'address' },
+		summary
 	}
 };
 /** More goals than this are a list, not a focus. */

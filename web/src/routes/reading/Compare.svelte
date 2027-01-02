@@ -99,7 +99,7 @@
 	<h2>{record.name}</h2>
 	<div class="choices">
 		<a class="button primary" href={fields.url} rel="noreferrer" target="_blank">Open {entry.host}</a>
-		{#if fields.status !== 'dismissed'}<a class="button" href={graph}>Show in graph</a>{/if}
+		{#if fields.status !== 'dismissed' && !entry.loose}<a class="button" href={graph}>Show in graph</a>{/if}
 	</div>
 	<details>
 		<summary>Title and reason · {fields.captures.length} {fields.captures.length === 1 ? 'save' : 'saves'}</summary>
@@ -145,6 +145,9 @@
 			</div>
 		{/each}
 	{/if}
+	{#if entry.loose}
+		<p class="muted small">Keep this link to compare it with your tools and to see it in Explore.</p>
+	{:else}
 	{#if comparison.known}
 		<h3>In your inventory</h3>
 		{@render facts(comparison.known)}
@@ -186,13 +189,14 @@
 			{/each}
 		</details>
 	{/if}
+	{/if}
 	{#if /^[0-9a-f-]{36}$/i.test(id)}
 		<details><summary>Save to Library on Mac</summary>
 			<p class="small">Preview a bookmark from the repository folder. Replace the topic with an existing one. Add <code>--write</code> to save.</p>
 			<code>web/record bookmark {id} --topic "Existing topic"</code>
 		</details>
 	{/if}
-	<p class="facts"><a href="/tools">Tool inventory</a> {day(comparison.stackAt)} · <a href="/tools/repositories">Repositories</a> {day(comparison.starsAt)}</p>
+	{#if !entry.loose}<p class="facts"><a href="/tools">Tool inventory</a> {day(comparison.stackAt)} · <a href="/tools/repositories">Repositories</a> {day(comparison.starsAt)}</p>{/if}
 </section>
 
 <style>

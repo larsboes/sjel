@@ -12,7 +12,7 @@ import { ideas, type OpenTask } from './overview/tasks.js';
 import { openProjects } from './projects/all.js';
 import { projectRows } from './overview/views.js';
 import { canEdit } from './records/edit.js';
-import { recordRows } from './records/pages.js';
+import { recordRows, type Listed } from './records/pages.js';
 import { readingRows } from './records/reading.js';
 import { readAllShared } from './records/store.js';
 import { latestSplat } from './rooms/splats.js';
@@ -42,6 +42,8 @@ function actions(db: Database): Entry[] {
 		make('New event', '/events#new'),
 		{ ...make('New investment idea', '/finance/investments#new'), more: 'create add finance theme' },
 		{ kind: 'action', title: 'Try an investment mix', detail: 'Past falls of a theme beside world shares', href: '/finance/investments#mix-title', more: 'finance crash' },
+		make('New application', '/applications#new'),
+		make('New book', '/books#new'),
 		...(canEdit(db, 'places') ? [make('New place', '/places#new')] : [])
 	];
 }
@@ -54,6 +56,10 @@ const PAGES: Entry[] = [
 ];
 
 const joined = (...parts: unknown[]) => parts.filter(Boolean).join(' · ');
+
+/** The records that have a plain list and a page. */
+const listed = (db: Database, kind: Listed, as: Entry['kind']) =>
+	recordRows(db, kind).map(({ id, name, detail }): Entry => ({ kind: as, title: name, detail, href: `/${kind}/${encodeURIComponent(id)}` }));
 
 /** The goals that are not dropped. */
 const goals = (db: Database): Entry[] =>
@@ -90,8 +96,10 @@ export function searchIndex(db: Database, snapshots: Snapshots): Entry[] {
 		...goals(db),
 		...tasks(db, snapshots.tasks?.tasks ?? []),
 		...investmentIdeas(db).map(({ id, name, state, why, against }): Entry => ({ kind: 'idea', title: name, detail: STATE_NAMES[state], more: `${why} ${against}`, href: `/finance/investments#idea-${id}` })),
-		...recordRows(db, 'places').map(({ id, name, detail }): Entry => ({ kind: 'place', title: name, detail, href: `/places/${encodeURIComponent(id)}` })),
-		...recordRows(db, 'events').map(({ id, name, detail }): Entry => ({ kind: 'event', title: name, detail, href: `/events/${encodeURIComponent(id)}` })),
+		...listed(db, 'places', 'place'),
+		...listed(db, 'events', 'event'),
+		...listed(db, 'applications', 'application'),
+		...listed(db, 'books', 'book'),
 		...items.map(
 			(item): Entry => ({
 				kind: 'item',

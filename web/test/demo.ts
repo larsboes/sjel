@@ -314,7 +314,7 @@ const picture = async (name: string) => {
 	return id;
 };
 for (const [item, drawn] of [['g-boots', 'peaks'], ['g-swim', 'sea']] as const) storeGearPicture(db, folder, item, await Bun.file(join(import.meta.dir, 'pictures', `${drawn}.jpg`)).bytes());
-const idOf = (kind: number, n: number) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const idOf = (kind: number | string, n: number) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const board: [area: string, name: string, picture: string, ratio: number][] = [
 	['travel', 'Quiet above the clouds', 'peaks', 1.25], ['home', 'Warm light, few things', 'cabin', 1.25], ['people', 'Say yes first, then learn how.', '', 0.7],
 	['travel', 'Mornings like this', 'sea', 1.25], ['body', 'Walk before the hard question', 'forest', 1.25], ['home', 'Fewer things, used for longer.', '', 0.7]
@@ -363,6 +363,18 @@ for (const [relation, to] of [['considered', 'trip:' + id], ['venue', 'place:p-m
 event(1, 'Harbour design fair', { verdict: 'maybe', day: addDays(today, 20), end_day: addDays(today, 22), venue: 'Dock 4', city: 'Salt Coast', coordinates: '38.68, -9.38', url: 'https://events.example/fair' });
 event(2, 'Early run', { verdict: 'not', day: addDays(today, 9), time: '06:30', coordinates: '38.75, -9.5', reason: 'Too early.' });
 event(3, 'Night of open studios', { day: addDays(today, 30), url: 'https://events.example/studios' });
+// Invented applications and books, with an open deadline, one that is over and states that are closed.
+const application = (n: number, name: string, values: Record<string, unknown>, text = '') => createRecord(db, 'applications', 'demo', { id: idOf('a', n), name, values, text });
+application(0, 'Tide Lab summer school', { kind: 'programme', provider: 'Tide Lab', deadline: addDays(today, 12), starts: addDays(today, 90), next: 'Ask for a reference', fit: '8', goal: idOf(5, 0), url: 'https://apply.example/tide' }, 'The essay is in the notes.');
+application(1, 'Harbour scholarship', { status: 'submitted', kind: 'scholarship', provider: 'Harbour Foundation', deadline: addDays(today, -20), submitted_on: addDays(today, -24), value_eur: '5000' });
+application(2, 'Lighthouse fellowship', { status: 'rejected', kind: 'fellowship', provider: 'Lighthouse', deadline: addDays(today, -200) });
+const book = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'books', 'demo', { id: idOf('b', n), name, values, text: '' });
+book(0, 'The Salt Road', { status: 'read', author: 'Ada Example', finished: addDays(today, -30), rating: '4', idea: 'A route is a habit that many people share.' });
+book(1, 'Tides for Beginners', { status: 'reading', author: 'Ben Example', started: addDays(today, -5), goal: idOf(5, 0) });
+book(2, 'Small Harbours', { author: 'Ada Example' });
+// Links of the two collections in Reading.
+for (const [n, name, url, source] of [[0, 'Fold a paper boat', 'https://www.instagram.com/reel/Example0001/', 'iPhone'], [1, 'Knots that hold', 'https://blog.example/knots', 'Bookmarks'], [2, 'Harbour webcam', 'https://harbour.example/webcam', 'Bookmarks']] as const)
+	createRecord(db, 'reading', 'demo', { id: idOf('c', n), name, values: { url, source, saved_at: addDays(today, -60), reason: 'Boats' }, text: '' });
 for (const kind of ['goals', 'tasks', 'events'] as const) for (const one of more?.[kind] ?? []) createRecord(db, kind, 'demo', { ...one, text: '' });
 createRecord(db, 'outfits', 'demo', { id: idOf(8, 0), name: 'Rain in the city', values: { pieces: ['g-shirt', 'g-jacket', 'g-boots'], occasion: 'city', worn: [addDays(today, -4)] }, text: '' });
 createRecord(db, 'outfits', 'demo', { id: idOf(8, 1), name: 'Beach morning', values: { pieces: ['g-shirt', 'g-swim'], planned: today }, text: '' });

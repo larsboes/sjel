@@ -90,6 +90,41 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.getByText('1 already in Reading', { exact: false }).waitFor();
 			is('One repository', await row.count(), 1);
 		},
+		async 'keep a bookmark from its own group in Reading'(tab) {
+			const row = tab.locator('main li').filter({ hasText: 'Knots that hold' });
+			const group = (name) => tab.locator('main summary').filter({ hasText: name });
+			await tab.goto(origin + '/reading', { waitUntil: 'networkidle' });
+			is('A closed group shows no row', await row.count(), 0);
+			await group('Bookmarks').click();
+			await row.waitFor();
+			await tab.getByLabel('Search links and tools').fill('paper boat');
+			await tab.getByRole('link', { name: 'Fold a paper boat' }).waitFor();
+			await tab.getByLabel('Search links and tools').fill('');
+			await tab.getByRole('link', { name: 'Fold a paper boat' }).waitFor({ state: 'hidden' });
+			await row.getByRole('button', { name: 'Details' }).click();
+			await tab.getByText('Keep this link to compare it', { exact: false }).waitFor();
+			await row.getByRole('button', { name: 'Keep', exact: true }).click();
+			await row.waitFor({ state: 'hidden' });
+			await tab.getByLabel('Show').selectOption('kept');
+			await row.getByRole('button', { name: 'Compare' }).waitFor();
+		},
+		async 'add an application for a goal and send it'(tab) {
+			await tab.goto(origin + '/applications', { waitUntil: 'networkidle' });
+			await tab.getByRole('button', { name: 'New application' }).click();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('Name').fill('Night sailing course');
+			await form.getByLabel('Deadline').fill('2099-05-01');
+			await form.getByLabel('Goal').selectOption({ label: 'Cross the high route in summer' });
+			await form.getByRole('button', { name: 'Save' }).click();
+			await tab.waitForURL(/applications\/[0-9a-f-]{36}$/);
+			await tab.locator('main dl.panel').getByText('Cross the high route in summer').waitFor();
+			await tab.getByRole('button', { name: 'Edit' }).click();
+			await form.getByLabel('State').selectOption('submitted');
+			await form.getByRole('button', { name: 'Save' }).click();
+			await tab.locator('main dl.panel').getByText('submitted', { exact: true }).waitFor();
+			await tab.goto(origin + '/applications?filter=-', { waitUntil: 'networkidle' });
+			is('A sent application is not open', await tab.getByRole('link', { name: 'Night sailing course' }).count(), 0);
+		},
 		async 'draw work hours, copy them, change one date and take it back'(tab) {
 			const day = (name) => tab.locator('main li', { has: tab.getByRole('button', { name, exact: true }) });
 			const line = (name) => day(name).locator('p').first().innerText();

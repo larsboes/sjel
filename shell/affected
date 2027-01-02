@@ -253,7 +253,7 @@ CHECKS = {
 WEB_OUTSIDE_APP = (
     r"web/(README\.md|check-live|export-life|export-trips|move-(projects|records|trips)|pull-backup|record|"
     r"push-activity|push-snapshots|release|send-films|send-scans|render-room|render/scene\.py|unlock-node|film_index\.py|"
-    r"trips_api\.py|room_points\.py|test/test[^/]*\.py)"
+    r"trips_api\.py|note_links\.py|room_points\.py|test/test[^/]*\.py)"
 )
 EXCLUDE = {
     "web": WEB_OUTSIDE_APP,

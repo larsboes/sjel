@@ -8,6 +8,7 @@ Usage: web/record fields <kind>                          the fields that can cha
        web/record list <kind> [<field>=<value> ...]      one line for each open record. --all shows the closed ones too
        web/record show <kind> <name or ID>               one record with its text
        web/record bookmark <reading ID> --topic <topic> [--write]
+       web/record links <note or folder> ... [--day <date>] [--skip <pattern>] [--write]
        web/record add <kind> <name> [<field>=<value> ...] a new record. --id makes a second run change nothing
        web/record set <kind> <name or ID> <field>=<value> ...
        web/record undo <batch>                           take one change back
@@ -18,6 +19,8 @@ A field that names another record takes its name or its ID.
 Reading takes url= and an optional reason=. With source=Feed, also give feed_id= and entry_id=.
 For a GitHub project from a feed, add commit_url= with the source commit.
 On the Mac, bookmark previews a link in an existing Library topic. --write saves the link without fetching it.
+`links` previews the web links of Markdown notes for Reading. --write saves them. A second run sends only new ones.
+A Reel note becomes a Reel. Any other note is a list of bookmarks, and the heading above a link becomes its reason.
 SJEL_VAULT selects another vault. The Mac needs bun and the private vault-check tool to write.
 A picture field takes the path of a picture file. The app gets two smaller copies without position, camera or time.
 <name> must be the whole name. When two records share it, use the ID.
@@ -45,16 +48,21 @@ from urllib.parse import quote, urlsplit
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from note_links import links_in  # noqa: E402
 from trips_api import Failed, base_url, call, choose_url  # noqa: E402
 
 PRIVATE = "people"
 VAULT = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault"
 VAULT_CHECK = Path.home() / "Developer/sjel-private/agents/vault-check/vault-check.ts"
-CLOSED = ("done", "cancelled", "dropped", "dismissed")
+CLOSED = (
+    *("done", "cancelled", "dropped", "dismissed"),
+    *("accepted", "rejected", "ineligible", "withdrawn", "expired"),
+    *("read", "stopped"),
+)
 LISTS = ("words", "list", "records", "links", "days")
 WORDING = ("name", "text")
 # What a line of `list` shows, for each kind that has the field.
-COLUMNS = ("status", "priority", "due", "next")
+COLUMNS = ("status", "priority", "due", "deadline", "author", "next")
 MOST_SIMILAR = 5
 # The longer side of both copies, as in src/lib/life/sizes.ts. The app refuses a larger one.
 LARGE, SMALL = 1600, 480
@@ -458,6 +466,66 @@ def cmd_bookmark(records: Records, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_links(records: Records, args: argparse.Namespace) -> int:
+    notes = [
+        note
+        for place in args.notes
+        for note in (sorted(place.glob("*.md")) if place.is_dir() else [place])
+    ]
+    try:
+        skip = re.compile(args.skip) if args.skip else None
+        entries = {
+            entry["id"]: entry
+            for note in notes
+            for entry in links_in(note, "Bookmarks", args.day)
+        }
+    except (OSError, UnicodeError):
+        raise Failed("A note cannot be read.") from None
+    except re.error:
+        raise Failed("--skip is not a regular expression.") from None
+    saves = [
+        save for r in records.all("reading") for save in r["fields"].get("captures", [])
+    ]
+    known, addresses = {save["id"] for save in saves}, {save["url"] for save in saves}
+    there = skipped = saved = 0
+    refused: list[str] = []
+    for entry in entries.values():
+        values = entry["values"]
+        if skip and skip.search(f"{values['url']}\n{entry['name']}"):
+            skipped += 1
+            continue
+        if entry["id"] in known:
+            there += 1
+            continue
+        if values["url"] in addresses:
+            # The entry has its own state by now.
+            values.pop("status", None)
+        try:
+            call(
+                records.url,
+                "/api/actions/create",
+                {
+                    "kind": "reading",
+                    "id": entry["id"],
+                    "values": {"name": entry["name"]} | values,
+                    "preview": not args.write,
+                },
+            )
+        except Failed as problem:
+            refused.append(f"{values['url']}: {problem}")
+            continue
+        saved += 1
+        if not args.write:
+            print(f"{entry['name']}  {values['url']}")
+    for line in refused:
+        print(f"refused: {line}", file=sys.stderr)
+    print(
+        f"{saved} {'saved' if args.write else 'to save'}, {there} there already, "
+        f"{skipped} skipped, {len(refused)} refused"
+    )
+    return 0
+
+
 def save(
     records: Records, args: argparse.Namespace, action: str, body: dict, same: str
 ) -> int:
@@ -544,6 +612,11 @@ def parser() -> argparse.ArgumentParser:
     bookmark.add_argument(
         "--write", action="store_true", help="save the bookmark on this Mac"
     )
+    links = add("links", cmd_links)
+    links.add_argument("notes", nargs="+", type=Path, metavar="note or folder")
+    links.add_argument("--day", help="when I saved the links, such as 2026-07-04")
+    links.add_argument("--skip", help="leave out links whose address or name matches")
+    links.add_argument("--write", action="store_true", help="save the links")
     added = add("add", cmd_add, "kind", "name")
     added.add_argument("values", nargs="*", metavar="field=value")
     added.add_argument("--id", help="a UUID in lower case. Default: a new one")

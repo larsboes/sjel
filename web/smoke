@@ -85,6 +85,10 @@ EXAMPLES = {
     ],
     "/events": ["/events?sort=recent"],
     "/events/[id]": ["/events/77777777-0000-4000-8000-000000000000"],
+    "/applications": ["/applications?filter=-"],
+    "/applications/[id]": ["/applications/aaaaaaaa-0000-4000-8000-000000000000"],
+    "/books": ["/books?sort=recent"],
+    "/books/[id]": ["/books/bbbbbbbb-0000-4000-8000-000000000000"],
     "/explore": [
         "/explore?scope=all",
         "/explore?view=space",

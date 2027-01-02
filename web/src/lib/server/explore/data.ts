@@ -19,6 +19,7 @@ import { geography, type TripText } from './geography.js';
 import { proposals } from './proposals.js';
 import { templateRecords } from './templates.js';
 import { decisions } from './changes.js';
+import { isLoose } from '#lib/reading.js';
 import { readingRows } from '../records/reading.js';
 import { actionState } from '../records/actions.js';
 import type { RecordKind } from '../records/fields.js';
@@ -57,9 +58,11 @@ export function technology(snapshots: SnapshotStore, { every = false, keep = '',
 	// They read the whole inventory, so that a package without a finding is not called unknown.
 	const list = snapshots.get('templates');
 	const templates = list.state === 'ok' ? templateRecords(list.data, { nodes: all, links: everyLink }, sources.stars?.groups) : { nodes: [], links: [] };
-	const reading = db ? readingRows(db).filter((r) => r.fields.status !== 'dismissed') : [];
+	const about = db ? decisions(db, false).filter((e) => e.relation === 'about') : [];
+	const linked = new Set(about.filter((e) => e.active).map((e) => e.from));
+	const reading = db ? readingRows(db).filter((r) => r.fields.status !== 'dismissed' && (!isLoose(r.fields) || linked.has('reading:' + r.id))) : [];
 	const visible = new Set(reading.map((r) => 'reading:' + r.id));
-	const edits = db ? decisions(db, false).filter((e) => e.relation === 'about' && visible.has(e.from)) : [];
+	const edits = about.filter((e) => visible.has(e.from));
 	const confirmed = edits.filter((e) => e.active);
 	const attached = new Set(confirmed.map((e) => e.to));
 	const nodes = new Map([...all, ...templates.nodes].filter((n) => every || n.kind !== 'package' || n.findings || n.id === keep || attached.has(n.id)).map((n) => [n.id, n]));
@@ -132,14 +135,14 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		edgePairs.add(from + '\n' + to);
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
-	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
+	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', 'applications', 'books', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
 		const stateOf = actionState(db, table);
 		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
 			const f = JSON.parse(row.fields) as Fields;
 			const kind = table === 'people' ? 'person' : table.slice(0, -1);
 			const href = kind === 'goal' ? '/life/goals/' + url(row.id)
 				: kind === 'pin' ? '/life/board?pin=' + url(row.id)
-				: ['places', 'tasks', 'events'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
+				: ['places', 'tasks', 'events', 'applications', 'books'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
 			const status = asText(kind === 'event' ? f.verdict : kind === 'person' ? f.can_host : f.status);
 			const detail =
 				kind === 'place'
@@ -148,6 +151,10 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 						? join(asText(f.relation), HOSTS[status] ?? '')
 						: kind === 'event'
 							? join(VERDICTS[status] ?? 'Not judged', asText(f.day), asText(f.venue), asText(f.city))
+						: kind === 'application'
+							? join(asText(f.kind), asText(f.provider), status || 'idea', asText(f.deadline))
+						: kind === 'book'
+							? join(asText(f.author), status || 'want')
 						: join(asText(f.area), status);
 			const id = add(kind, row.id, row.name, detail, { href, status, state: stateOf?.(f) });
 			if (kind === 'event') Object.assign(nodes.get(id)!, { start: asText(f.day) || undefined, end: asText(f.end_day) || undefined }, pointOf(row));
@@ -196,7 +203,7 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			}
 			if (kind === 'task' && asText(f.project))
 				link(id, add('project', asText(f.project), asText(f.project), 'Task project'), 'project', 'Part of');
-			if (kind === 'task' && f.goal) link(id, 'goal:' + asText(f.goal), 'goal', 'Step towards');
+			if (['task', 'application', 'book'].includes(kind) && f.goal) link(id, 'goal:' + asText(f.goal), 'goal', 'Step towards');
 			if (kind === 'goal') {
 				if (fundingTarget(f) !== null) {
 					const plan = add('funding', 'life', 'Goal funding', 'Compare scenarios', { href: '/finance/investments#funding' });
