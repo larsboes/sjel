@@ -22,6 +22,7 @@ It fails without a base.
 --waits [release] prints why the suites in FOLLOW must pass first, and nothing for a small change. The change starts at the
 merge base with origin/main, or with `release` at the last release. --follow MODE prints the suites that may come after it.
 --mark SUITE prints the file that remembers a pass of this suite with the present content.
+--passed SUITE fails unless this suite or check passed in the last day with the present content and tools.
 --snapshot FILE saves the content of every file in the checkout. --since FILE prints the files that differ from it now.
 With suites after FILE, --since prints only the files that these suites are built from or read.
 """
@@ -746,6 +747,8 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--mark"]:
         print(mark(ROOT, argv[1], tools_of(argv[1])))
         return 0
+    if argv[:1] == ["--passed"]:
+        return 0 if has_passed(ROOT, argv[1]) else 1
     if argv[:1] == ["--waits"]:
         since = last_release(ROOT) if argv[1:] == ["release"] else "origin/main"
         sys.stdout.writelines(f"{reason}\n" for reason in waits(ROOT, since))

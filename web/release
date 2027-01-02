@@ -26,14 +26,16 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent
 BUILD = WEB / "build"
 LIVE = WEB / "check-live"
+AFFECTED = WEB.parent / "shell/affected"
 RAIL = WEB.parent / "rail"
 # The train search. It runs beside the app, as `rail/` in the same release.
 RAIL_FILES = ("service.py", "rail.py", "imtakt.py", "connection_risk.py")
+# The server tests build the production app.
+TESTS = (("bun", "run", "check"), ("bun", "run", "test"))
 STEPS = (
     ("bun", "install", "--frozen-lockfile"),
-    ("bun", "run", "check"),
-    ("bun", "run", "test"),
-    # The server tests build the production app. Open every page of that same build.
+    *TESTS,
+    # Open every page of the build that goes to the node.
     ("./smoke",),
     ("uv", "run", "--directory", "../rail", "--locked", "pytest", "-q"),
 )
@@ -147,6 +149,15 @@ def git(*args: str) -> str:
     ).stdout.strip()
 
 
+def steps() -> tuple[tuple[str, ...], ...]:
+    """STEPS, without the tests that passed today with the same files and programs. The build is always made here."""
+    if subprocess.run([str(AFFECTED), "--passed", "web"]).returncode:
+        return STEPS
+    print("The tests passed today with these files. Building again.", flush=True)
+    first = STEPS.index(TESTS[0])
+    return (*STEPS[:first], ("bun", "run", "build"), *STEPS[first + len(TESTS) :])
+
+
 def packed(folder: Path) -> bytes:
     """The build and the train search as a tar file. The service reads it with another account, so all may read it."""
 
@@ -195,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.dry_run:
                 return 1
         commit = git("rev-parse", "HEAD")
-        for step in STEPS:
+        for step in steps():
             run(step)
         run(
             remote(args.node, UPLOAD, commit),

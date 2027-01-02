@@ -74,7 +74,15 @@ class ReleaseTests(unittest.TestCase):
             )
             self.patch(self.release, name, script)
         self.patch(self.release, "BUILD", self.build)
+        self.steps = self.release.STEPS
         self.patch(self.release, "STEPS", ())
+        # A stand-in, so that no test depends on the checks of today.
+        self.affected, self.passed = root / "affected", root / "passed"
+        self.affected.write_text(
+            f'#!/bin/sh\n[ "$*" = "--passed web" ] && [ -e "{self.passed}" ]\n'
+        )
+        self.affected.chmod(0o755)
+        self.patch(self.release, "AFFECTED", self.affected)
         # A stand-in, so that no test reads the running app.
         self.live, self.fault = root / "check-live", root / "fault"
         self.live.write_text(
@@ -146,6 +154,24 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             sorted(p.name for p in (self.app / "releases").iterdir()), ["one", "two"]
         )
+
+    def test_tests_that_passed_today_are_not_repeated_but_the_build_and_its_pages_are(
+        self,
+    ):
+        self.patch(self.release, "STEPS", self.steps)
+        self.assertEqual(self.release.steps(), self.steps)
+        self.passed.touch()
+        with redirect_stdout(StringIO()):
+            steps = self.release.steps()
+        self.assertEqual(
+            steps[:3],
+            (
+                ("bun", "install", "--frozen-lockfile"),
+                ("bun", "run", "build"),
+                ("./smoke",),
+            ),
+        )
+        self.assertEqual(steps[3:], self.steps[4:])
 
     def test_a_problem_of_the_running_app_is_reported_and_keeps_every_release(self):
         self.patch(self.release, "OTHERS_KEPT", 0)
