@@ -1,13 +1,29 @@
 <script lang="ts">
 	// The answer beside the map: one thing with its relations, a what-if or a story.
 	import type { AtlasIndex, RelationGroup } from '#lib/atlas/model.js';
+	import { inState, STATES, type Fact, type Live, type State } from '#lib/atlas/live.js';
+	import { formatAge, formatClock } from '#lib/overview-time.js';
 	import { KINDS, type Entity, type Flow } from '#lib/atlas/types.js';
 	import { byOwner, connections, countsText, href, offSentence, up, type Place, type View } from '#lib/atlas/view.js';
 	import Few from './Few.svelte';
 	import Fold from './Fold.svelte';
 	import Shape from './Shape.svelte';
 
-	let { index, place, shown }: { index: AtlasIndex; place: Place; shown: View } = $props();
+	let { index, place, shown, live, states, lost }: {
+		index: AtlasIndex;
+		place: Place;
+		shown: View;
+		/** How things are now. Null when the map shows only the plan. */
+		live: Live | null;
+		states: ReadonlyMap<string, State>;
+		/** The server does not answer, so `live` is an old answer. */
+		lost: boolean;
+	} = $props();
+
+	const attention = $derived(inState(index, live, ['failed', 'old']));
+	const working = $derived(inState(index, live, ['running']));
+	const measured = $derived(Object.values(live?.facts ?? {}).length);
+	const silent = $derived(inState(index, live, ['unknown']).length);
 
 	const at = $derived(shown.at);
 	const off = $derived(shown.off);
@@ -48,11 +64,33 @@
 	{#if verb}<span class="muted">{verb}</span>{' '}{/if}<a href={href({ at: entity.id })}>{entity.name}</a>{#if label}{' '}<span class="muted">{label}</span>{/if}
 {/snippet}
 
+{#snippet fact({ state, text, at: time }: Fact)}
+	<p class={['fact', 'state-' + state]}>
+		<Shape form={state} />
+		<span><strong>{STATES[state]}</strong> {text}{#if time}{' '}<span class="muted">{formatAge(time, live!.at)}</span>{/if}</span>
+	</p>
+{/snippet}
+
+{#snippet one({ entity, fact: { state, text } }: { entity: Entity; fact: Fact })}
+	<a class={['story', 'state-' + state]} href={href({ at: entity.id })}>
+		<strong><Shape form={state} /> {entity.name}<span class="visually-hidden">, {STATES[state]}</span></strong>
+		<span class="muted">{text}</span>
+	</a>
+{/snippet}
+
 {#snippet story(flow: Flow)}
 	<a class="story" href={href({ story: flow.id })}>
 		<strong>{flow.title}</strong>
 		<span class="muted">{flow.question}</span>
 	</a>
+{/snippet}
+
+{#snippet inside(e: Entity)}
+	{const own = $derived(index.inside(e.id))}
+	{const bad = $derived([...attention, ...working].filter(({ entity }) => own.has(entity.id)))}
+	{#each bad as item (item.entity.id)}{@render one(item)}{:else}
+		<p class="fact state-{states.get(e.id)}"><Shape form={states.get(e.id)!} /> <strong>{STATES[states.get(e.id)!]}</strong></p>
+	{/each}
 {/snippet}
 
 {#snippet affected(title: string, form: 'stops' | 'loses', list: Entity[])}
@@ -73,6 +111,15 @@
 	{#if shown.lost}<p class="lost">This link points to something that is not here.</p>{/if}
 
 	{#if shown.mode === 'rest'}
+		{#if live}
+			<section class="today">
+				<h2>Now</h2>
+				<p class={['fine', { late: lost }]}>{lost ? `No connection. This is from ${formatClock(live.at)}.` : `${formatClock(live.at)} · ${measured} things measured`}{#if silent}, {silent} silent{/if}</p>
+				{#if attention.length}<h3>Needs a look</h3><Few items={attention} first={6} row={one} />{/if}
+				{#if working.length}<h3>At work</h3><Few items={working} first={6} row={one} />{/if}
+				{#if !attention.length && !working.length}<p>{silent === measured ? 'Nothing answers at the moment.' : 'Nothing needs you, and nothing works right now.'}</p>{/if}
+			</section>
+		{/if}
 		<h2 tabindex="-1">Follow one through</h2>
 		<Few items={stories} first={12} row={story} />
 	{:else}
@@ -108,6 +155,9 @@
 				{/each}
 				<p class="actions"><a class="button" href={href({ at: at.id })}>Show it on its own</a></p>
 			{:else}
+				{#each live?.facts[at.id] ?? [] as own, i (i)}{@render fact(own)}{:else}
+					{#if states.has(at.id)}{@render inside(at)}{/if}
+				{/each}
 				<p>{at.summary}</p>
 				{#if at.detail}<p>{at.detail}</p>{/if}
 				{#if countsText(index, at)}<p class="fine">{countsText(index, at)}</p>{/if}
@@ -312,6 +362,29 @@
 
 	.story:hover strong {
 		color: var(--accent);
+	}
+
+	.today {
+		margin-bottom: 1.75rem;
+	}
+
+	.late {
+		color: var(--warn);
+	}
+
+	.fact {
+		display: flex;
+		align-items: baseline;
+		gap: 0.45rem;
+	}
+
+	.fact strong {
+		font-weight: 600;
+	}
+
+	.fact :global(svg),
+	.story :global(svg) {
+		color: var(--state);
 	}
 
 	.steps {

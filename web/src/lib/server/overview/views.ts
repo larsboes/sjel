@@ -40,6 +40,7 @@ const LABELS: Record<Measured, string> = {
 	machine: 'Mac services & packages',
 	storage: 'Mac storage'
 };
+export const isMeasured = (name: string): name is Measured => Object.hasOwn(MAX_AGE, name);
 /** The scopes that a full scan covers. A scan of one repository does not renew their times. */
 const SCOPES = ['repos', 'apps', 'installed', 'posture'];
 

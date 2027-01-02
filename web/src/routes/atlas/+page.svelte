@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { statesOf, type Live } from '#lib/atlas/live.js';
 	import { AtlasIndex } from '#lib/atlas/model.js';
 	import { count, href, machineColumns, offSentence, readPlace, up, view } from '#lib/atlas/view.js';
 	import AtlasList from './AtlasList.svelte';
@@ -20,6 +21,50 @@
 		const n = (kind: string) => index.atlas.entities.filter((e) => e.kind === kind).length;
 		const machines = machineColumns(index).machines.length;
 		return `${count(n('area'), 'area')}, ${count(n('project'), 'project')} and the ${count(machines, 'machine')} they run on. Pick anything.`;
+	});
+
+	// --- How things are now ------------------------------------------------------------------------------
+	const EVERY = 15_000;
+	const KEY = 'sjel-atlas-now';
+	let now = $state(true);
+	let answer = $state.raw<Live | null>(null);
+	let lost = $state(false);
+	/** The page load and the repeated question can each be the newer one. */
+	const measured = $derived(data.live && answer ? (answer.at > data.live.at ? answer : data.live) : data.live);
+	const live = $derived(now ? measured : null);
+	const states = $derived(statesOf(index, live));
+	async function ask() {
+		if (document.hidden || !now || !measured) return;
+		try {
+			const response = await fetch('/api/atlas/live', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+			if (!response.ok) throw new Error(String(response.status));
+			answer = await response.json();
+			lost = false;
+		} catch {
+			lost = true;
+		}
+	}
+	function toggle() {
+		now = !now;
+		try {
+			localStorage.setItem(KEY, now ? '1' : '0');
+		} catch {
+			// The choice then lasts until the page closes.
+		}
+		void ask();
+	}
+	onMount(() => {
+		try {
+			now = localStorage.getItem(KEY) !== '0';
+		} catch {
+			// Shows the state.
+		}
+		const timer = setInterval(ask, EVERY);
+		document.addEventListener('visibilitychange', ask);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', ask);
+		};
 	});
 
 	let main = $state<HTMLElement>();
@@ -70,17 +115,18 @@
 <div class="atlas" data-wide bind:this={main} onclick={follow} data-sveltekit-preload-data="false">
 	<header>
 		<h1>Atlas</h1>
-		<p class="muted">{#if data.state === 'ok'}{summary} {/if}<a href="/atlas/data">See the data behind it</a> · <a data-sveltekit-reload href="/explore?scope=all">Explore all layers</a></p>
+		<p class="muted">{#if data.state === 'ok'}{summary}{' '}{/if}<a href="/atlas/data">See the data behind it</a> · <a data-sveltekit-reload href="/explore?scope=all">Explore all layers</a></p>
 		{#if data.state !== 'ok'}
 			<p class="notice">{data.state === 'missing' ? 'The Mac has not sent the atlas yet.' : 'This app cannot read the atlas from the Mac.'}</p>
 		{/if}
+		{#if measured}<label class="chip"><input type="checkbox" checked={now} onchange={toggle} />Show how it is now</label>{/if}
 		{#if data.state === 'ok'}<a class="skip" href="#atlas-map">Skip to the map</a>{/if}
 	</header>
 
 	{#if data.state === 'ok'}
 	<div class="board">
-		<Panel {index} {place} {shown} />
-		<Ground {index} {place} {shown} />
+		<Panel {index} {place} {shown} {live} {states} {lost} />
+		<Ground {index} {place} {shown} {states} />
 	</div>
 
 	{#if shown.strong && back}
@@ -115,8 +161,29 @@
 		--radius-pill: 2rem;
 	}
 
+	/* One colour for each state, for the map and the panel. The form says the same. */
+	.atlas :global(.state-failed) {
+		--state: var(--danger);
+	}
+	.atlas :global(.state-old) {
+		--state: var(--warn);
+	}
+	.atlas :global(:is(.state-running, .state-ok)) {
+		--state: var(--accent);
+	}
+	.atlas :global(:is(.state-unknown, .state-off)) {
+		--state: var(--muted);
+	}
+	.atlas :global(.ground [class*='state-'] svg) {
+		color: var(--state);
+	}
+
 	header {
 		margin-bottom: 1.5rem;
+	}
+
+	.chip {
+		margin-top: 0.75rem;
 	}
 
 	.skip {

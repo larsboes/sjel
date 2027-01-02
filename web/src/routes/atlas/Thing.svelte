@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One thing on the map: a link that selects it. Its look and its spoken name follow from the view.
 	import type { Entity } from '#lib/atlas/types.js';
+	import { STATES, type State } from '#lib/atlas/live.js';
 	import type { View } from '#lib/atlas/view.js';
 	import Shape, { isForm } from './Shape.svelte';
 
@@ -8,11 +9,14 @@
 		entity,
 		shown,
 		href,
+		state,
 		shape = false
 	}: {
 		entity: Entity;
 		shown: View;
 		href: string;
+		/** How it is now, when somebody measures it. */
+		state?: State;
 		/** Put the form of its kind before the name. */
 		shape?: boolean;
 	} = $props();
@@ -39,6 +43,7 @@
 		<Shape form={entity.kind} />
 	{/if}
 	<span class="name">{entity.name}</span>
+	{#if state && !mark}<span class={['now', 'state-' + state]}><Shape form={state} /><span class="visually-hidden">, {STATES[state]}</span></span>{/if}
 	{#if mark === 'off'}<span class="off"><span class="visually-hidden">, </span>Off</span>{/if}
 	{#if mark === 'stops'}<span class="visually-hidden">, stops</span>{/if}
 	{#if mark === 'loses'}<span class="visually-hidden">, loses something</span>{/if}

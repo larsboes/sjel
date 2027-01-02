@@ -3,12 +3,13 @@
 	// Parts and running things are only forms at rest, and get names when something is picked.
 	import type { Snippet } from 'svelte';
 	import type { AtlasIndex } from '#lib/atlas/model.js';
+	import type { State } from '#lib/atlas/live.js';
 	import { LAYERS, type Entity, type Layer } from '#lib/atlas/types.js';
 	import { areaColumns, count, href, machineColumns, up, type Place, type Strip, type View } from '#lib/atlas/view.js';
 	import Shape, { isForm } from './Shape.svelte';
 	import Thing from './Thing.svelte';
 
-	let { index, place, shown }: { index: AtlasIndex; place: Place; shown: View } = $props();
+	let { index, place, shown, states }: { index: AtlasIndex; place: Place; shown: View; /** How each thing is now. Empty when the map shows only the plan. */ states: ReadonlyMap<string, State> } = $props();
 
 	const areas = $derived(areaColumns(index));
 	const { machines, elsewhere } = $derived(machineColumns(index));
@@ -19,8 +20,8 @@
 		return href({ at: e.id, ...(shown.off ? { off: shown.off.entity.id } : {}) });
 	};
 
-	/** What runs on a machine: agents and queues have names at rest, the rest are forms. */
-	const named = (e: Entity) => e.kind === 'agent' || e.kind === 'queue';
+	/** What runs on a machine: agents and queues have names at rest, and so has what works or needs a look. The rest are forms. */
+	const named = (e: Entity) => e.kind === 'agent' || e.kind === 'queue' || ['failed', 'old', 'running'].includes(states.get(e.id) ?? '');
 </script>
 
 {#snippet layer(id: Layer, body: Snippet)}
@@ -41,7 +42,7 @@
 			<h3><a href={to(owner)}>{row.title}</a></h3>
 			<ul>
 				{#each row.items as e (e.id)}
-					<li><Thing entity={e} {shown} href={to(e)} shape /></li>
+					<li><Thing entity={e} {shown} state={states.get(e.id)} href={to(e)} shape /></li>
 				{/each}
 			</ul>
 		</div>
@@ -55,7 +56,7 @@
 		{#each areas as { area } (area?.id)}
 			<li>
 				{#if area}
-					<Thing entity={area} {shown} href={to(area)} />
+					<Thing entity={area} {shown} state={states.get(area.id)} href={to(area)} />
 					<p class="line">{area.summary}</p>
 				{:else}
 					<p class="loose">Not sorted yet</p>
@@ -73,7 +74,7 @@
 				<h3 class="narrow">{#if area}<a href={to(area)}>{area.name}</a>{:else}Not sorted yet{/if}</h3>
 				<ul>
 					{#each projects as e (e.id)}
-						<li><Thing entity={e} {shown} href={to(e)} /></li>
+						<li><Thing entity={e} {shown} state={states.get(e.id)} href={to(e)} /></li>
 					{/each}
 				</ul>
 			</div>
@@ -112,13 +113,13 @@
 				<div class="column">
 					<ul aria-label="On {machine.name}">
 						{#each things.filter(named) as e (e.id)}
-							<li><Thing entity={e} {shown} href={to(e)} shape /></li>
+							<li><Thing entity={e} {shown} state={states.get(e.id)} href={to(e)} shape /></li>
 						{/each}
 					</ul>
 					{#if rest.length}
 						<div class="forms">
 							<span class="group" title={rest.map((e) => e.name).join(', ')}>
-								{#each rest as e (e.id)}{#if isForm(e.kind)}<Shape form={e.kind} />{/if}{/each}
+								{#each rest as e (e.id)}{#if isForm(e.kind)}<span class={states.has(e.id) ? `state-${states.get(e.id)}` : undefined}><Shape form={e.kind} /></span>{/if}{/each}
 							</span>
 							<span class="visually-hidden">{count(rest.length, 'other thing')}</span>
 						</div>
@@ -133,7 +134,7 @@
 	<ul class="columns">
 		{#each machines as e (e.id)}
 			<li>
-				<Thing entity={e} {shown} href={to(e)} />
+				<Thing entity={e} {shown} state={states.get(e.id)} href={to(e)} />
 				{#if shown.off?.entity.id !== e.id}<p class="line">{e.summary}</p>{/if}
 			</li>
 		{/each}
@@ -143,7 +144,7 @@
 			<h3>Elsewhere</h3>
 			<ul>
 				{#each elsewhere as e (e.id)}
-					<li><Thing entity={e} {shown} href={to(e)} /></li>
+					<li><Thing entity={e} {shown} state={states.get(e.id)} href={to(e)} /></li>
 				{/each}
 			</ul>
 		</div>
@@ -286,6 +287,10 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		gap: 0.25rem;
+	}
+
+	.group > span {
+		display: inline-flex;
 	}
 
 	.part .group :global(svg) {

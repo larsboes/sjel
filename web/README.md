@@ -818,7 +818,23 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 - **Content:** YAML files in a private folder. The one line in `~/.config/sjel/atlas-folder` names it. `push-snapshots` sends them as the
   snapshot `atlas`. A later file adds to an earlier one, and its texts win. This repository has only the code and an [invented example](samples/atlas.yaml).
 - **Mistake:** the app refuses the upload, names the file and the entry, and keeps the last atlas.
-- **Not live:** the map says how things are meant to be. Home says how the node is now.
+- **Now:** an entry with `live:` also shows how it is now, as a small form and in the panel. Projects, parts and areas show the worst state inside them.
+  The page asks again every 15 seconds while it is open. **Show how it is now** turns this off on that device.
+  A silent source gives "Not known now", never "Fine". A thing without `live:` shows no state.
+
+| `live:` | Asks |
+|---|---|
+| `here` | The machine that runs this app: temperature, load, memory, failed units |
+| `unit:<service>` | A service in the node report, or on another machine of the homelab |
+| `node:<name>` | A machine of the homelab |
+| `from:activity` | The Mac: whether it has sent its activity lately |
+| `job:<name>` | The last run of a schedule on the Mac |
+| `agent:<name>` | Open sessions of a coding agent |
+| `repo:<path>` | Agents at work, checks on GitHub and open changes of a repository |
+| `snapshot:<name>` | The age of a file from the Mac |
+| `backup:<name>` | The age of the last copy on the node: `usb-backup` or `mac-copy` |
+
+[live.ts](src/lib/server/atlas/live.ts) measures them. Several entries make a list, and the worst one shows on the map.
 
 [types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
 

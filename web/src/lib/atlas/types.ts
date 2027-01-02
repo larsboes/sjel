@@ -59,6 +59,8 @@ export interface Entity {
 	past?: true;
 	/** Address of a page of this app about it. */
 	page?: string;
+	/** How to measure it now: one or more of `PROBES` in live.ts, such as "unit:example-web". */
+	live?: string[];
 }
 
 export interface Relation {

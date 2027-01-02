@@ -18,6 +18,7 @@ things:
                 name: Baking
                 summary: Bakes the bread at night.
                 runs-on: machine:pc
+                live: unit:sjel-baking
                 reads:
                   store:recipes: the time and the temperature
           - id: part:bakery/shop
@@ -28,6 +29,7 @@ things:
                 name: Till
                 summary: Counts what is sold.
                 runs-on: [machine:mac, machine:pc]
+                live: unit:sjel-till
                 writes: store:orders
                 uses:
                   service:baking: asks for bread
@@ -48,10 +50,12 @@ things:
     name: Orders
     summary: Who wants which bread.
     page: /atlas/data
+    live: snapshot:tasks
     runs-on: machine:mac
   - id: machine:mac
     name: Counter Mac
     summary: Stands in the shop.
+    live: here
   - id: machine:pc
     name: Kitchen PC
     summary: Stands beside the oven.

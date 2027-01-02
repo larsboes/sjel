@@ -1,4 +1,5 @@
 import { YAML } from 'bun';
+import { PROBES } from '#lib/atlas/live.js';
 import { KINDS, RELATIONS, type Entity, type Kind, type Relation, type RelationKind, type Source } from '#lib/atlas/types.js';
 
 const GITHUB = 'https://github.com/larsboes';
@@ -17,7 +18,7 @@ export function kindOf(id: string): Kind | undefined {
 }
 
 const TEXTS = ['name', 'summary', 'detail', 'source', 'page'] as const;
-const FIELDS = new Set<string>(['id', 'in', 'has', 'repos', 'past', ...TEXTS, ...Object.keys(RELATIONS)]);
+const FIELDS = new Set<string>(['id', 'in', 'has', 'repos', 'past', 'live', ...TEXTS, ...Object.keys(RELATIONS)]);
 
 /**
  * Reads one file of the atlas. Its format, with an example: web/README.md, section "Atlas".
@@ -53,6 +54,10 @@ export function read(text: string, file: string): Source {
 		if (up) entity.parent = up;
 		if (raw.repos) entity.repos = list(raw.repos, id, 'repos') as string[];
 		if (raw.past) entity.past = true;
+		if (raw.live) {
+			entity.live = typeof raw.live === 'string' ? [raw.live] : (list(raw.live, id, 'live') as string[]);
+			for (const probe of entity.live) if (!/^(here|[a-z]+:.+)$/.test(probe) || !Object.hasOwn(PROBES, probe.split(':')[0]!)) fail(id, `"live" is one of ${Object.keys(PROBES).join(', ')}, with a name after a colon`);
+		}
 		out.entities.push(entity);
 
 		for (const relation of Object.keys(RELATIONS) as RelationKind[]) {
