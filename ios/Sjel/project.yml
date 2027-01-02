@@ -68,6 +68,8 @@ targets:
         SjelConfig: $(SJEL_CONFIG)
         # The address in ~/.config/sjel/web-url. deploy.py sets it; empty in a test and in a build without the file.
         SjelWebURL: $(SJEL_WEB_URL)
+        # Its host. iOS runs the service worker of the web app only on a domain in this list.
+        WKAppBoundDomains: [$(SJEL_WEB_HOST)]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIRequiredDeviceCapabilities: [arkit]

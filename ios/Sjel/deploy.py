@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import install_link
 
@@ -482,15 +483,16 @@ def check_no_night(request: Request) -> None:
 
 
 def web_options() -> list[str]:
-    """The build setting that puts the address in WEB_URL into the app's Info.plist. It never enters the project files."""
+    """The build settings that put the address in WEB_URL and its host into the app's Info.plist. They never enter the project files."""
     try:
         address = WEB_URL.read_text().strip()
     except FileNotFoundError:
         eprint(f"No {WEB_URL}: Gear will be empty.")
         return []
-    if not address.startswith(("https://", "http://")):
+    host = urlsplit(address).hostname
+    if not address.startswith(("https://", "http://")) or not host:
         raise DeployError(f"error: {WEB_URL} must hold the address of the web app.")
-    return [f"SJEL_WEB_URL={address}"]
+    return [f"SJEL_WEB_URL={address}", f"SJEL_WEB_HOST={host}"]
 
 
 def config_options() -> list[str]:

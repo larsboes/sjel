@@ -92,6 +92,12 @@ import WebKit
         for hidden in ["person:7", "circle:7"] { #expect(address(hidden).hasSuffix("/explore/map")) }
     }
 
+    @Test func keepsCopiesOnlyForTheDomainOfTheBuild() throws {
+        let server = try #require(URL(string: "https://sjel.example:8443"))
+        #expect(SjelWebModel.isAppBound(server, domains: ["sjel.example"]))
+        for other in [nil, [""], ["example"]] as [[String]?] { #expect(!SjelWebModel.isAppBound(server, domains: other)) }
+    }
+
     @Test func showsThatTheHomelabIsAway() async throws {
         // Nothing listens on port 9.
         let model = SjelWebModel(server: try #require(URL(string: "http://127.0.0.1:9")), start: .area(.life))

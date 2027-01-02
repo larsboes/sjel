@@ -98,5 +98,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>$(SJEL_WEB_HOST)</string>
+	</array>
 </dict>
 </plist>

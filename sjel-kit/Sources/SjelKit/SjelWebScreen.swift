@@ -243,11 +243,21 @@ private struct SjelWebPage: View {
         let links = Links()
         var configuration = WebPage.Configuration()
         configuration.applicationNameForUserAgent = Self.agent
+        #if os(iOS)
+        // Only then does iOS run the service worker, which keeps the pages for a time without a connection.
+        configuration.limitsNavigationsToAppBoundDomains = Self.isAppBound(server, domains: Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains"))
+        #endif
         page = WebPage(configuration: configuration, navigationDecider: links, dialogPresenter: FileDialogs())
         links.model = self
         #if DEBUG
         page.isInspectable = true
         #endif
+    }
+
+    /// A page on another domain would not load with the limit. A build without the address has an empty entry.
+    static func isAppBound(_ server: URL, domains: Any?) -> Bool {
+        guard let host = server.host(), let domains = domains as? [String] else { return false }
+        return domains.contains(host)
     }
 
     /// Runs until the view goes, or until a problem that the owner has to see.
