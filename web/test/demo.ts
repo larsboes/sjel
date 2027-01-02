@@ -389,9 +389,9 @@ application(0, 'Tide Lab summer school', { kind: 'programme', provider: 'Tide La
 application(1, 'Harbour scholarship', { status: 'submitted', kind: 'scholarship', provider: 'Harbour Foundation', deadline: addDays(today, -20), submitted_on: addDays(today, -24), value_eur: '5000' });
 application(2, 'Lighthouse fellowship', { status: 'rejected', kind: 'fellowship', provider: 'Lighthouse', deadline: addDays(today, -200) });
 const book = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'books', 'demo', { id: idOf('b', n), name, values, text: '' });
-book(0, 'The Salt Road', { status: 'read', author: 'Ada Example', finished: addDays(today, -30), rating: '4', idea: 'A route is a habit that many people share.' });
+book(0, 'The Salt Road', { status: 'read', author: 'Mira Example', finished: addDays(today, -30), rating: '4', idea: 'A route is a habit that many people share.' });
 book(1, 'Tides for Beginners', { status: 'reading', author: 'Ben Example', started: addDays(today, -5), goal: idOf(5, 0) });
-book(2, 'Small Harbours', { author: 'Ada Example' });
+book(2, 'Small Harbours', { author: 'Mira Example' });
 // Links of the two collections in Reading.
 for (const [n, name, url, source] of [[0, 'Fold a paper boat', 'https://www.instagram.com/reel/Example0001/', 'iPhone'], [1, 'Knots that hold', 'https://blog.example/knots', 'Bookmarks'], [2, 'Harbour webcam', 'https://harbour.example/webcam', 'Bookmarks']] as const)
 	createRecord(db, 'reading', 'demo', { id: idOf('c', n), name, values: { url, source, saved_at: addDays(today, -60), reason: 'Boats' }, text: '' });
