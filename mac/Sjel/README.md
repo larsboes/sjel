@@ -373,7 +373,7 @@ used as proof of duplicates. The reviewer does not need Photos access or import 
 3. Open **Shortlist → Check Originals**. The preview shows what's new by day, what's already
    attached, and which originals aren't ready. The first check is local only. Use **Download &
    Recheck** if an original needs iCloud, or explicitly choose to save only the ready photos.
-   When GPS points to one nearby existing Place note, you can opt in to a journal link.
+   When GPS points to one saved place nearby, you can opt in to a journal link. The places come from the web app, or from their copy on this Mac.
 4. **Save to Journal**, then **Open in Obsidian**. The note goes to
    `Journal/Reflections/<trip> — Trip Journal.md`, with originals in its local
    `Assets/<trip> — Trip Journal/` directory. The gallery groups photos in the plan's calendar

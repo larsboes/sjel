@@ -27,7 +27,8 @@ struct TripPlace: Sendable {
     /// The places of the web app with a position. The copy on this Mac also works without a connection.
     static func all(in store: RecordStore?) async throws -> [Self] {
         guard let store else { throw RecordStore.Failure.unreachable }
-        do { try await store.refresh(.places) } catch RecordStore.Failure.unreachable where await store.canEdit(.places) {}
+        // `canEdit` is true once a copy is here.
+        do { try await store.refresh(.places) } catch RecordStore.Failure.unreachable { guard await store.canEdit(.places) else { throw RecordStore.Failure.unreachable } }
         return try await store.records(.places).compactMap(Self.init)
     }
 
