@@ -22,37 +22,50 @@ export const readAllShared = (db: Database, kind: RecordKind): SharedRecord[] =>
 
 /** Changes when any record of the kind changes. A device that has this state gets no body again. */
 export function stateOf(db: Database, kind: RecordKind, more: unknown = null): string {
-	const rows = db.query<{ id: string; hash: string }, []>(`select id, hash from ${kind} order by id`).all();
-	return `"${hashOf([FORMAT, canEdit(db, kind), rows, more]).slice(0, 32)}"`;
+	return tagOf(db, kind, revisions(db, kind), more);
 }
+type Revision = { id: string; hash: string };
+const revisions = (db: Database, kind: RecordKind) => db.query<Revision, []>(`select id, hash from ${kind} order by id`).all();
+const tagOf = (db: Database, kind: RecordKind, rows: Revision[], more: unknown) => `"${hashOf([FORMAT, canEdit(db, kind), rows, more]).slice(0, 32)}"`;
 
 /** Latest monotonic change ID in `record_changes` for incremental `?since=` sync. */
 export function changeCursor(db: Database): number {
 	return db.query<{ id: number | null }, []>('select max(id) as id from record_changes').get()?.id ?? 0;
 }
 
-/** Incremental delta of records changed or deleted since `since`. Returns null when `since` is ahead of history or the vault still owns `kind`. */
+/**
+ * The records that changed or went away since `since`, for a device whose copy has the state `state`.
+ * Null when it needs the full list: the vault owns the kind, the history is older than the cursor, or a record
+ * changed without the history, as after a return from the vault or a restored backup.
+ */
 export function changesSince(
 	db: Database,
 	kind: RecordKind,
-	since: number
+	since: number,
+	state: string | null
 ): { cursor: number; changed: SharedRecord[]; deleted: string[] } | null {
 	if (!canEdit(db, kind)) return null;
 	const cursor = changeCursor(db);
 	if (since > cursor) return null;
-	if (since === cursor) return { cursor, changed: [], deleted: [] };
-	const ids = db
-		.query<{ record_id: string }, [string, number]>(
-			'select distinct record_id from record_changes where kind = ? and id > ? order by record_id'
+	// The first change after the cursor knows the revision that the device has. No revision means that the record was new.
+	const first = db
+		.query<{ id: string; hash: string | null }, [string, number]>(
+			"select record_id as id, before ->> 'hash' as hash, min(id) from record_changes where kind = ? and id > ? group by record_id"
 		)
-		.all(kind, since)
-		.map((r) => r.record_id);
-	if (!ids.length) return { cursor, changed: [], deleted: [] };
-	const rows = db
-		.query<Row, [string]>(`select id, name, hash, fields, text from ${kind} where id in (select value from json_each(?))`)
+		.all(kind, since);
+	const then = new Map(revisions(db, kind).map(({ id, hash }) => [id, hash]));
+	for (const { id, hash } of first) {
+		if (hash === null) then.delete(id);
+		else then.set(id, hash);
+	}
+	// The same order as `order by id`.
+	const rows = [...then].map(([id, hash]) => ({ id, hash })).sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)));
+	if (tagOf(db, kind, rows, null) !== state) return null;
+	const ids = first.map(({ id }) => id).sort();
+	const changed = db
+		.query<Row, [string]>(`select id, name, hash, fields, text from ${kind} where id in (select value from json_each(?)) order by id`)
 		.all(JSON.stringify(ids))
 		.map(toShared);
-	const present = new Set(rows.map((r) => r.id));
-	const deleted = ids.filter((id) => !present.has(id));
-	return { cursor, changed: rows, deleted };
+	const present = new Set(changed.map(({ id }) => id));
+	return { cursor, changed, deleted: ids.filter((id) => !present.has(id)) };
 }

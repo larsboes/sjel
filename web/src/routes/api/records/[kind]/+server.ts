@@ -7,22 +7,18 @@ import { MAX_EDIT_BYTES, parseEdits, parseKind, parseNew } from '#lib/server/rec
 import { changeCursor, changesSince, FORMAT, readAllShared, stateOf } from '#lib/server/records/store.js';
 import type { RequestHandler } from './$types.js';
 
-/** Every record of a kind, or an incremental delta with `?since=<cursor>`. A device sends `If-None-Match` for 304. */
+/** Every record of a kind, or only the changes with `?since=<cursor>`. A device sends the state of its copy as `If-None-Match`. */
 export const GET: RequestHandler = ({ params: { kind }, url, request }) => {
 	if (!isKind(kind)) return Response.json({ error: 'There is no such kind of record.' }, { status: 404 });
 	const { db } = getApp();
 	const sinceRaw = url.searchParams.get('since');
 	if (sinceRaw !== null && /^\d+$/.test(sinceRaw)) {
-		const since = Number(sinceRaw);
-		const delta = changesSince(db, kind, since);
-		if (!delta) return Response.json({ error: 'Cursor is out of range. Fetch the full list.' }, { status: 410 });
+		const delta = changesSince(db, kind, Number(sinceRaw), request.headers.get('If-None-Match'));
+		if (!delta) return Response.json({ error: 'This copy is too old for a list of changes. Load the full list.' }, { status: 410 });
 		const headers = { ETag: stateOf(db, kind) };
 		const hasChanges = delta.changed.length > 0 || delta.deleted.length > 0;
-		const ifNoneMatch = request.headers.get('If-None-Match');
-		if (!hasChanges && ifNoneMatch === headers.ETag) return new Response(null, { status: 304, headers });
-		if (!hasChanges && ifNoneMatch && ifNoneMatch !== headers.ETag)
-			return Response.json({ error: 'Record state changed outside history. Fetch the full list.' }, { status: 410 });
-		const similar = kind === 'tasks' && hasChanges ? similarTasks(readAllShared(db, 'tasks')) : undefined;
+		if (!hasChanges) return new Response(null, { status: 304, headers });
+		const similar = kind === 'tasks' ? similarTasks(readAllShared(db, 'tasks')) : undefined;
 		return Response.json(
 			{ schema: FORMAT, kind, delta: true, cursor: delta.cursor, editable: canEdit(db, kind), changed: delta.changed, deleted: delta.deleted, ...(similar ? { similar } : {}) },
 			{ headers }

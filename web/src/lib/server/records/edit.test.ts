@@ -13,7 +13,7 @@ import { records } from './migrations.js';
 import { moveRecords, parseRecordMove, recordReport } from './owner.js';
 import { recordList } from '#lib/records/list.js';
 import { formOf, recordRows } from './pages.js';
-import { readAllShared, readShared, stateOf } from './store.js';
+import { changeCursor, changesSince, readAllShared, readShared, stateOf } from './store.js';
 
 const ME = 'me@example.com';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -312,4 +312,35 @@ test('undo never gives a day a second record', () => {
 	expect(readAllShared(db, 'hours').map((h) => h.fields).toSorted((a, b) => String(a.weekday).localeCompare(String(b.weekday)))).toEqual([{ weekday: 'mon', ...newer }, { weekday: 'tue', ...old }]);
 	// The other days can still be saved.
 	expect(saveHours(db, ME, [{ weekday: 'wed', revision: null, parts: old }]).changed).toBe(1);
+});
+
+test('a device loads only what changed, and everything when its copy does not fit the history', () => {
+	add('items', 'Lighthouse', { brand: 'Lumo' });
+	add('items', 'Harbour', {}, OTHER);
+	const since = changeCursor(db), state = stateOf(db, 'items');
+	expect(changesSince(db, 'items', since, state)).toEqual({ cursor: since, changed: [], deleted: [] });
+
+	const NEW = '33333333-3333-4333-8333-333333333333';
+	change('items', ID, { values: { brand: 'Other' } });
+	change('items', ID, { name: 'Lighthouse lamp' });
+	remove('items', OTHER);
+	add('items', 'Pier', {}, NEW);
+	add('places', 'Pier');
+	const delta = changesSince(db, 'items', since, state)!;
+	expect(delta).toEqual({ cursor: changeCursor(db), changed: [readShared(db, 'items', ID)!, readShared(db, 'items', NEW)!], deleted: [OTHER] });
+	// An item that came and went in between is only gone.
+	remove('items', NEW);
+	expect(changesSince(db, 'items', since, state)!.deleted).toEqual([OTHER, NEW]);
+
+	// A copy of another state, a cursor from a newer database, and a kind of the vault.
+	expect(changesSince(db, 'items', since, '"other"')).toBeNull();
+	expect(changesSince(db, 'items', since, null)).toBeNull();
+	expect(changesSince(db, 'items', changeCursor(db) + 1, stateOf(db, 'items'))).toBeNull();
+	// The vault or a restored backup changed a record without the history. The next change must not hide that.
+	const other = readAllShared(db, 'items').find(({ id }) => id !== ID)!;
+	db.query("update items set hash = 'elsewhere' where id = ?").run(other.id);
+	change('items', ID, { name: 'Lighthouse' });
+	expect(changesSince(db, 'items', since, state)).toBeNull();
+	db.run("update record_owners set owner = 'vault' where kind = 'items'");
+	expect(changesSince(db, 'items', since, state)).toBeNull();
 });

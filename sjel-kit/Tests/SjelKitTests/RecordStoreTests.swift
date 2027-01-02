@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import SjelKit
 
@@ -28,6 +29,41 @@ import Testing
         await #expect(throws: RecordStore.Failure.unreachable) { try await later.refresh(.items) }
         #expect(try await later.records(.items).count == 2)
         #expect(try await later.records(.people).isEmpty)
+    }
+
+    @Test func aListOfChangesUpdatesTheCopyAndARefusedOneLoadsEverything() async throws {
+        // Each answer of the web app in turn: everything, the changes, nothing new, no list of changes, everything.
+        let answers: [(Int, String, String)] = [
+            (200, "s1", #"{"schema":1,"cursor":5,"editable":true,"records":[{"id":"a","name":"Lamp","revision":"1","fields":{},"text":""},{"id":"b","name":"Desk","revision":"1","fields":{},"text":""},{"id":"c","name":"Chair","revision":"1","fields":{},"text":""}]}"#),
+            (200, "s2", #"{"schema":1,"delta":true,"cursor":9,"editable":true,"changed":[{"id":"a","name":"Light","revision":"2","fields":{"later":"kept"},"text":""},{"id":"d","name":"Shelf","revision":"1","fields":{},"text":""}],"deleted":["b"]}"#),
+            (304, "s2", ""),
+            (410, "", #"{"error":"Load the full list."}"#),
+            (200, "s3", #"{"schema":1,"cursor":2,"editable":true,"records":[{"id":"e","name":"Stool","revision":"1","fields":{},"text":""}]}"#),
+        ]
+        let asked = Mutex([(query: String?, state: String?)]())
+        func store() -> RecordStore {
+            RecordStore(server: URL(string: "https://sjel.example")!, folder: folder) { request in
+                let (status, state, body) = asked.withLock { asked in
+                    asked.append((request.url?.query(), request.value(forHTTPHeaderField: "If-None-Match")))
+                    return answers[asked.count - 1]
+                }
+                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["ETag": state])!)
+            }
+        }
+        let first = store()
+        try await first.refresh(.items)
+        try await first.refresh(.items)
+        #expect(try await first.records(.items).map(\.name) == ["Chair", "Light", "Shelf"])
+
+        // A restart reads the merged copy with its place in the history.
+        let later = store()
+        #expect(try await later.records(.items).first { $0.id == "a" }?.fields["later"]?.text == "kept")
+        try await later.refresh(.items)
+        #expect(try await later.records(.items).count == 3)
+        try await later.refresh(.items)
+        #expect(try await later.records(.items).map(\.name) == ["Stool"])
+        #expect(asked.withLock { $0.map(\.query) } == [nil, "since=5", "since=9", "since=9", nil])
+        #expect(asked.withLock { $0.map(\.state) } == [nil, "s1", "s2", "s2", "s2"])
     }
 
     @Test func aChangeOfSeveralRecordsIsAllOrNothing() async throws {
