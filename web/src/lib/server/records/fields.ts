@@ -2,7 +2,7 @@
  * The fields that the owner can change, for each kind of record. The editor, the forms and the native apps use this
  * table. A record can hold other fields. They stay as they are.
  */
-export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading', 'applications', 'books'] as const;
+export const KINDS = ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading', 'applications', 'books', 'recipes'] as const;
 /** The records with one editor. A trip is a plan with its own service. */
 export type RecordKind = (typeof KINDS)[number];
 /** The kinds that came from notes. Notes name their records, so two of them cannot have the same name. */
@@ -181,6 +181,16 @@ export const FIELDS: Record<RecordKind, Record<string, Field>> = {
 		price: { label: 'Price', type: 'text' },
 		url: { label: 'Link', type: 'address' },
 		reason: { label: 'Reason', type: 'long' },
+		summary
+	},
+	/** The method is the Markdown text of the record. */
+	recipes: {
+		category: { label: 'Category', type: 'text' },
+		servings: { label: 'Servings', type: 'text' },
+		ingredients: { label: 'Ingredients', type: 'long' },
+		source: { label: 'Source', type: 'text' },
+		url: { label: 'Source link', type: 'address' },
+		picture: { label: 'Picture', type: 'picture' },
 		summary
 	},
 	/** Clothes that go together. The pieces are items. */

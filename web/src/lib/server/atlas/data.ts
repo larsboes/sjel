@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { BrokenRef, DataField, DataHealth, DataLink, DataModel, DataTable } from '#lib/atlas/data.js';
-import { FIELDS, isKind } from '../records/fields.js';
+import { FIELDS, isKind, KINDS } from '../records/fields.js';
 
 type About = {
 	title: string;
@@ -41,6 +41,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		pins: { title: 'Pin', summary: 'A picture, line or link on the board, with its place there.' },
 		events: { title: 'Event', summary: 'Something to go to, from a link, with my verdict.' },
 		outfits: { title: 'Outfit', summary: 'Clothes that go together, and when I wore them.', links: { pieces: ['items'] } },
+		recipes: { title: 'Recipe', summary: 'A dish with its ingredients, steps and source.' },
 		projects: { title: 'Project', summary: 'The state, priority and next step of something that I work on. Its text is a note.', links: { goal: ['goals'] } },
 		hours: { title: 'Hours', summary: 'When I work and when I have time, for a weekday or one date.' },
 		reading: { title: 'Reading', summary: 'One entry per saved link, with its sources and review state.' },
@@ -55,7 +56,7 @@ export const ABOUT: Record<string, Record<string, About>> = {
 		room_fronts: { title: 'Furniture fronts', summary: 'Which way a sofa of a scan looks, from its LiDAR points.' }
 	},
 	Upkeep: {
-		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: ['items', 'places', 'people', 'tasks', 'goals', 'pins', 'events', 'outfits', 'projects', 'hours', 'reading', 'applications', 'books'] } },
+		record_changes: { title: 'Change', summary: 'The record before each change, for undo.', links: { record_id: [...KINDS] } },
 		record_owners: { title: 'Owner', summary: 'Whether the vault or the app may change a kind of record.' },
 		gear_changes: { title: 'Old change', summary: 'No longer used. An older release reads it.', links: { item_id: ['items'] } },
 		decision_answers: { title: 'Answer', summary: 'My answer to a security decision, until the Mac applies it.' },

@@ -374,6 +374,11 @@ createRecord(db, 'projects', 'demo', { id: idOf(9, 2), name: 'Repair the old rad
 // Tasks with a day, two of them on the same one, for the timeline of the calendar.
 for (const [n, [name, days]] of ([['Renew the library card', 4], ['Return the borrowed tent', 4], ['Pay the invented invoice', 24]] as const).entries())
 	createRecord(db, 'tasks', 'demo', { id: idOf(6, 6 + n), name, values: { project: 'Demo', priority: 'later', due: addDays(today, days) }, text: '' });
+createRecord(db, 'recipes', 'demo', {
+	id: idOf(3, 5), name: 'Mint tea',
+	values: { category: 'Drinks', servings: '2', ingredients: '- Mint leaves\n- Hot water', source: 'Kitchen notes', url: 'https://kitchen.example/tea' },
+	text: '1. Rinse the leaves.\n2. Steep for **five minutes**.'
+});
 // Invented events, one for each verdict and one that waits for it.
 const event = (n: number, name: string, values: Record<string, unknown>) => createRecord(db, 'events', 'demo', { id: idOf(7, n), name, values, text: '' });
 event(0, 'Lantern concert', { verdict: 'go', day: addDays(today, 3), time: '20:00', venue: 'Tide Hall', city: 'Salt Coast', coordinates: '38.72, -9.43', price: '18 €', url: 'https://events.example/lantern', reason: 'Small room, good sound.' });

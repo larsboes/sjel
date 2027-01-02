@@ -115,6 +115,10 @@ export const records: Area = {
 		{
 			name: 'applications and books',
 			sql: `${['applications', 'books'].map(recordTable).join('')} insert into record_owners values ('applications', 'app'), ('books', 'app');`
+		},
+		{
+			name: 'recipes',
+			sql: `${recordTable('recipes')} insert into record_owners values ('recipes', 'app');`
 		}
 	]
 };

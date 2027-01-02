@@ -135,18 +135,20 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 		edgePairs.add(from + '\n' + to);
 		edges.push({ from, to, relation, label, source: 'Record', ...more });
 	}
-	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', 'applications', 'books', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
+	for (const table of ['places', 'tasks', 'goals', 'pins', 'events', 'applications', 'books', 'recipes', ...(people ? ['people' as const] : [])] satisfies RecordKind[]) {
 		const stateOf = actionState(db, table);
 		for (const row of db.query<Row, []>(`select id, name, fields, links from ${table} order by name collate nocase`).all()) {
 			const f = JSON.parse(row.fields) as Fields;
 			const kind = table === 'people' ? 'person' : table.slice(0, -1);
 			const href = kind === 'goal' ? '/life/goals/' + url(row.id)
 				: kind === 'pin' ? '/life/board?pin=' + url(row.id)
-				: ['places', 'tasks', 'events', 'applications', 'books'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
+				: ['places', 'tasks', 'events', 'applications', 'books', 'recipes'].includes(table) ? '/' + table + '/' + url(row.id) : undefined;
 			const status = asText(kind === 'event' ? f.verdict : kind === 'person' ? f.can_host : f.status);
 			const detail =
 				kind === 'place'
 					? join(asText(f.kind), asText(f.city), asText(f.country))
+					: kind === 'recipe'
+						? join(asText(f.category), asText(f.servings))
 					: kind === 'person'
 						? join(asText(f.relation), HOSTS[status] ?? '')
 						: kind === 'event'

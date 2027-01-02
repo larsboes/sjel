@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { shrink, upload } from '#lib/life/picture.js';
 	import type { FormField } from '#lib/server/records/pages.js';
 	import { send } from './send.js';
 
@@ -25,6 +26,7 @@
 	/** One page can hold two forms, such as a project and its new task. */
 	const uid = $props.id();
 	let dialog: HTMLDialogElement;
+	let picture = $state<HTMLInputElement>();
 	let start = $state<Record<string, string>>({});
 	let values = $state<Record<string, string>>({});
 	let name = $state('');
@@ -45,6 +47,7 @@
 		// A second try after a lost answer sends the same ID, so it cannot make the record twice.
 		id = record?.id ?? crypto.randomUUID();
 		problem = '';
+		if (picture) picture.value = '';
 		deleting = false;
 		dialog.showModal();
 	}
@@ -70,8 +73,21 @@
 		saved({ id, name: name.trim(), batch: answer.done.batch, deleted: method === 'DELETE' });
 	}
 	const path = $derived(`/api/records/${kind}`);
-	function save(event: SubmitEvent) {
+	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy) return;
+		const file = picture?.files?.[0];
+		if (file) {
+			busy = true;
+			const image = await shrink(file);
+			const stored = image ? await upload(image) : { problem: 'Choose a picture that this browser can read.' };
+			busy = false;
+			if ('problem' in stored) {
+				problem = stored.problem;
+				return;
+			}
+			values.picture = stored.id;
+		}
 		if (!from) return run('POST', path, { id, name, values: changes(), text });
 		return run('PATCH', `${path}/${encodeURIComponent(id)}`, {
 			revision: from.revision,
@@ -86,7 +102,7 @@
 	const TYPES: Partial<Record<FormField['type'], string>> = { date: 'date', time: 'time', moment: 'datetime-local', address: 'url' };
 </script>
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby="{uid}-title">
+<dialog bind:this={dialog} class="sheet" aria-labelledby="{uid}-title" oncancel={(event) => { if (busy) event.preventDefault(); }}>
 	<form onsubmit={save}>
 		<h2 id="{uid}-title">{from ? `Edit ${from.name}` : `New ${one}`}</h2>
 		<div class="field">
@@ -110,6 +126,14 @@
 							<option value={option}>{option ? upper(option) : 'Not set'}</option>
 						{/each}
 					</select>
+				{:else if field.type === 'picture'}
+					<input {id} name={field.name} class="input" type="file" accept="image/*" disabled={busy} bind:this={picture} />
+					{#if values[field.name]}
+						<button type="button" class="button quiet" disabled={busy} onclick={() => {
+							values[field.name] = '';
+							if (picture) picture.value = '';
+						}}>Remove picture</button>
+					{/if}
 				{:else if field.type === 'long' || isList(field.type)}
 					<textarea {id} class="input" rows="2" bind:value={values[field.name]}></textarea>
 				{:else}
@@ -128,7 +152,7 @@
 		{/each}
 		{#if !hasNote}
 			<div class="field">
-				<label for="{uid}-text">Note</label>
+				<label for="{uid}-text">{kind === 'recipes' ? 'Steps' : 'Note'}</label>
 				<textarea id="{uid}-text" class="input" rows="6" bind:value={text}></textarea>
 			</div>
 		{/if}

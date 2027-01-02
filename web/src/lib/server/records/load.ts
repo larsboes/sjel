@@ -7,8 +7,6 @@ import { canEdit } from './edit.js';
 import { formOf, recordRows, storedFields, VIEWS, type FormField, type Listed, type View } from './pages.js';
 import { readAllShared, readShared, type SharedRecord } from './store.js';
 
-const NODE_KIND: Record<Listed, string> = { places: 'place', people: 'person', events: 'event', applications: 'application', books: 'book' };
-
 /** A field that names another record offers the records by name. */
 const withChoices = (db: Database, form: FormField[]) =>
 	form.map((field) =>
@@ -53,7 +51,7 @@ export function loadRecord(kind: Listed, id: string, links: (record: SharedRecor
 		stored: storedFields(record.fields),
 		links: links(record),
 		editable: canEdit(db, kind),
-		ontology: recordContext(db, snapshots, `${NODE_KIND[kind]}:${id}`, {
+		ontology: recordContext(db, snapshots, `${VIEWS[kind].one}:${id}`, {
 			recordKind: kind,
 			recordId: id,
 			includePeople: kind === 'people'

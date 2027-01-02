@@ -44,6 +44,7 @@ const NODE_PREFIX: Record<string, string> = {
 	pins: 'pin',
 	events: 'event',
 	outfits: 'outfit',
+	recipes: 'recipe',
 	projects: 'project',
 	hours: 'hours',
 	reading: 'reading',

@@ -40,6 +40,7 @@ export const ABOUT_KINDS: Record<string, Record<string, About>> = {
 		footage: { title: 'Film location', summary: 'A rounded area where a camera was.' }
 	},
 	Things: {
+		recipe: { title: 'Recipe', summary: 'A dish with its ingredients, steps and source.', records: 'recipes' },
 		gear: { title: 'Item', summary: 'A thing that I own or want.', records: 'items' },
 		outfit: { title: 'Outfit', summary: 'Clothes that go together.', records: 'outfits' },
 		room: { title: 'Room', summary: 'Where an item is kept.' },

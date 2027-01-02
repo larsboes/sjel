@@ -234,6 +234,24 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
 			await tab.getByText(/^Due 20/).waitFor({ state: 'detached' });
 		},
+		async 'find a recipe by ingredient, change its steps and undo'(tab) {
+			await tab.goto(origin + '/recipes', { waitUntil: 'networkidle' });
+			const search = tab.getByRole('searchbox', { name: 'Search recipes' });
+			await search.fill('pepper');
+			await tab.getByText('Nothing matches.', { exact: false }).waitFor();
+			await search.fill('hot water');
+			await tab.getByRole('link', { name: 'Mint tea' }).tap();
+			await tab.getByRole('heading', { name: 'Ingredients' }).waitFor();
+			await tab.getByRole('link', { name: 'kitchen.example' }).waitFor();
+			await tab.locator('strong', { hasText: 'five minutes' }).waitFor();
+			await tab.getByRole('button', { name: 'Edit', exact: true }).tap();
+			const form = tab.getByRole('dialog');
+			await form.getByLabel('Steps').fill('Let it cool.');
+			await saved(tab, () => form.getByRole('button', { name: 'Save' }).tap());
+			await tab.getByText('Let it cool.', { exact: true }).waitFor();
+			await saved(tab, () => tab.getByRole('button', { name: 'Undo' }).tap());
+			await tab.locator('strong', { hasText: 'five minutes' }).waitFor();
+		},
 		async 'judge an event and save a place for a trip on their pages'(tab) {
 			const write = (path, data) => tab.request.post(`${origin}/api/${path}`, { headers: { 'X-Sjel': '1' }, data });
 			const [event, place] = ['d', 'e'].map((n) => `88888888-0000-4000-8000-00000000000${n}`);

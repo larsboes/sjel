@@ -110,6 +110,8 @@ EXAMPLES = {
     "/people": ["/people?sort=recent"],
     "/people/[id]": ["/people/h-ada"],
     "/places/[id]": ["/places/p-market"],
+    "/recipes": ["/recipes?q=mint"],
+    "/recipes/[id]": ["/recipes/33333333-0000-4000-8000-000000000005"],
     "/journal": ["/journal?q=sea", "/journal?q=nothing-like-this"],
     "/journal/[...id]": [
         "/journal/Monthly/2030-05",

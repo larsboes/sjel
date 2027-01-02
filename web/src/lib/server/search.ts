@@ -48,8 +48,9 @@ function actions(db: Database): Entry[] {
 	];
 }
 
-/** The pages behind Finance, which the sidebar does not list. */
+/** Pages that the sidebar does not list. */
 const PAGES: Entry[] = [
+	{ kind: 'page', title: 'Recipes', detail: 'Food', href: '/recipes', more: 'ingredients cooking meals' },
 	{ kind: 'page', title: 'Investments', detail: 'Finance', href: '/finance/investments', more: 'portfolio holdings ideas rules shares' },
 	{ kind: 'page', title: 'Investment records', detail: 'Finance', href: '/finance/investments/records', more: 'statements funding performance gain' },
 	{ kind: 'page', title: 'Taxes', detail: 'Finance', href: '/finance/taxes', more: 'exemption return allowance' }

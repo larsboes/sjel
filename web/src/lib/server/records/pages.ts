@@ -22,6 +22,12 @@ export type View = {
 /** The states in which I still do something for an application. */
 export const OPEN_APPLICATION = ['idea', 'drafting'];
 export const VIEWS = {
+	recipes: {
+		title: 'Recipes',
+		one: 'recipe',
+		detail: ['category', 'servings', 'source'],
+		filter: { field: 'category', all: 'All categories' }
+	},
 	people: {
 		title: 'People',
 		one: 'person',

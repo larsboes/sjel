@@ -1184,6 +1184,17 @@ A book is a record with its state, its days and the idea that I carry from it. I
 
 Both can name a goal, and Explore draws that link.
 
+## Recipes
+
+Find **Recipes** in Search or open `/recipes`. Filter by category or search the ingredients, steps and source.
+Keep ingredients in `ingredients` and the steps in the Markdown text of the [record](#records).
+The editor and `web/record` store smaller copies of the picture without camera or location data. Keep the original with its source.
+
+```sh
+web/record add recipes "Mint tea" category=Drinks servings=2 ingredients="Mint leaves and water" text="Steep the mint for five minutes."
+web/record set recipes "Mint tea" picture=tea.jpg source="Kitchen notes"
+```
+
 ## Outfits
 
 An outfit is a [record](#records) that names its `pieces`, which are items of [Gear](#gear). `worn` holds the days, the newest first. The apps have the screen.
