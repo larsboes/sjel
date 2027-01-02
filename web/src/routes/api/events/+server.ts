@@ -1,7 +1,8 @@
 import { subscribeEvents } from '#lib/server/events.js';
 import type { RequestHandler } from './$types.js';
 
-const KEEPALIVE_MS = 25_000;
+/** Bun ends a connection that is silent for 10 seconds. */
+const KEEPALIVE_MS = 8_000;
 
 /**
  * Authenticated Server-Sent Events stream for topic-only invalidations (`records`, `snapshot`, `trips`, `explore`).

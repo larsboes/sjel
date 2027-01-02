@@ -111,9 +111,11 @@
 			if (document.hidden || source) return;
 			source = new EventSource('/api/events');
 			source.onmessage = () => {
-				if (typed || document.querySelector('dialog[open]')) return;
 				clearTimeout(refreshTimer);
-				refreshTimer = setTimeout(() => void refreshAll(), 250);
+				// The owner can start to type while this waits. New data would put the old text back.
+				refreshTimer = setTimeout(() => {
+					if (!typed && !document.querySelector('dialog[open]')) void refreshAll();
+				}, 250);
 			};
 			source.onerror = () => {
 				// Let the browser stop retrying after lost access; visibility/focus checks recover on return.
