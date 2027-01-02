@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DataAge from '#lib/ui/DataAge.svelte';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import Severity from '#lib/ui/Severity.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
 	import { someOf } from '#lib/ui/text.js';
@@ -54,6 +55,8 @@
 	</p>
 	<DataAge of={data.age} />
 </div>
+
+<OntologyTrail context={data.ontology} />
 
 <dl class="rows">
 	{#if t.because}

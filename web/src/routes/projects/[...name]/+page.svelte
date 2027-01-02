@@ -2,6 +2,7 @@
 	import { clientPage } from '#lib/explore/folders.js';
 	import DataAge from '#lib/ui/DataAge.svelte';
 	import Lead from '#lib/ui/Lead.svelte';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import TaskRows from '#lib/tasks/TaskRows.svelte';
 	import Updates from '#lib/ui/Updates.svelte';
 	import Verdict from '#lib/ui/Verdict.svelte';
@@ -26,6 +27,7 @@
 	{#if data.plan}<p>Part of <a href={data.plan.href}>{data.plan.name}</a></p>{/if}
 	<p class="small"><a href="/map?at={encodeURIComponent(`project:${project.name}`)}">Show on the map</a></p>
 	<DataAge of={data.age} />
+	<OntologyTrail context={data.ontology} mode="crumbs" />
 </div>
 
 {#if lead}<Lead href={lead.href} picture={lead.picture} above="Next in {lead.name}" title={lead.next} />{/if}
@@ -94,6 +96,8 @@
 		</ul>
 	</section>
 {/if}
+
+<OntologyTrail context={data.ontology} />
 
 <style>
 	summary {

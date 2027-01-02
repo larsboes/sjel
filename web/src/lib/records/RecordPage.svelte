@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
+	import type { RecordContext } from '#lib/server/explore/neighbors.js';
 	import type { FormField } from '#lib/server/records/pages.js';
 	import type { SharedRecord } from '#lib/server/records/store.js';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import RecordFacts from './RecordFacts.svelte';
 	import RecordForm from './RecordForm.svelte';
 	import Undo from './Undo.svelte';
@@ -17,6 +19,7 @@
 			stored: { name: string; value: string }[];
 			links: { href: string; label: string }[];
 			editable: boolean;
+			ontology?: RecordContext;
 		};
 	};
 	let { data }: Props = $props();
@@ -40,6 +43,7 @@
 			· <a data-sveltekit-reload href="/explore?at={data.kind.slice(0, -1)}:{encodeURIComponent(record.id)}">Connections</a>
 		{/if}
 	</p>
+	{#if data.ontology}<OntologyTrail context={data.ontology} mode="crumbs" />{/if}
 	<div class="page-head">
 		<h1>{record.name}</h1>
 		{#if data.editable}<button type="button" class="button" onclick={() => sheet?.open()}>Edit</button>{/if}
@@ -49,6 +53,8 @@
 </div>
 
 <RecordFacts {data} />
+
+{#if data.ontology}<OntologyTrail context={data.ontology} />{/if}
 
 <details>
 	<summary>Everything stored</summary>

@@ -16,9 +16,27 @@ export type DataTable = {
 	rows: number;
 	/** Who may change it, for the records that can still belong to the vault. */
 	owner: 'vault' | 'app' | null;
+	/** Most recent edit timestamp in `record_changes`, if any. */
+	latestChange: string | null;
 	fields: DataField[];
 	/** What the owner can fill in. The database keeps it as one JSON text. */
 	inside: DataField[];
+};
+export type BrokenRef = {
+	kind: string;
+	id: string;
+	name: string;
+	field: string;
+	missingId: string;
+	href: string;
+};
+/** Structural health counts and offending record links for the authenticated `/atlas/data` screen. */
+export type DataHealth = {
+	brokenLinks: number;
+	itemsWithoutRoom: number;
+	brokenByKind: Record<string, number>;
+	brokenRefs: BrokenRef[];
+	itemsMissingRoom: { id: string; name: string; href: string }[];
 };
 /** What the diagram draws: the tables, or the kinds of records. */
 export type Chart = {

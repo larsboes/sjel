@@ -1,5 +1,6 @@
 import { getApp } from '#lib/server/app.js';
 import { decisions } from '#lib/server/explore/changes.js';
+import { recordContext } from '#lib/server/explore/neighbors.js';
 import { loadAll } from '#lib/server/overview/views.js';
 import { readingCatalog } from '#lib/server/reading/compare.js';
 import { metadata, privateKeys } from '#lib/server/reading/metadata.js';
@@ -34,5 +35,9 @@ export const load: PageServerLoad = ({ url }) => {
 			privateRepo: blocked.has(fields.key), info: meta?.info, pending: !!meta?.request, failed: !!meta?.failed
 		};
 	}).sort((a, b) => Number(a.feed) - Number(b.feed) || b.record.fields.saved_at.localeCompare(a.record.fields.saved_at));
-	return { entries, options: catalog.options, ages: [sources.freshness('stack'), sources.freshness('stars')], at, against };
+	const ontology =
+		at && entries.some((e) => e.record.id === at)
+			? recordContext(db, snapshots, `reading:${at}`, { recordKind: 'reading', recordId: at })
+			: null;
+	return { entries, options: catalog.options, ages: [sources.freshness('stack'), sources.freshness('stars')], at, against, ontology };
 };

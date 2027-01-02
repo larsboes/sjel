@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import Notice from '#lib/life/Notice.svelte';
 	import Picture from '#lib/life/Picture.svelte';
 	import { Saved, upper } from '#lib/life/saved.svelte.js';
+	import { send } from '#lib/records/send.js';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import Sheet from '#lib/trips/ui/Sheet.svelte';
 	import { counted } from '#lib/ui/text.js';
@@ -12,6 +14,19 @@
 	const next = $derived(data.years.next);
 	let rewording = $state(false);
 	let name = $derived(goal?.name ?? '');
+	let undoing = $state(false);
+
+	async function undoBatch(batch: string) {
+		if (undoing) return;
+		undoing = true;
+		const answer = await send<{ undone: number }>('POST', '/api/records/undo', { batch });
+		undoing = false;
+		if ('problem' in answer) saved.message = answer.problem;
+		else {
+			saved.message = answer.done.undone > 0 ? 'Change undone.' : 'Nothing could be undone.';
+			await invalidateAll();
+		}
+	}
 
 	const answer = (values: Record<string, string>, done: string, reworded?: string) =>
 		saved.change('goals', [{ id: goal!.id, revision: goal!.revision, values, ...(reworded ? { name: reworded } : {}) }], done);
@@ -45,6 +60,33 @@
 		<h1>{data.years.ending} is sorted</h1>
 		<p class="muted">What you kept is under Goals.</p>
 		<p><a class="button primary" href="/life/board">Collect for {next}</a></p>
+	{/if}
+
+	{#if data.activity.length > 0}
+		<details class="activity">
+			<summary>Recent changes <span class="muted number">{data.activity.length}</span></summary>
+			<ul role="list">
+				{#each data.activity as item (item.id)}
+					<li>
+						<span class="act-meta">
+							{#if item.type === 'record'}
+								<span>{item.kind} {item.action}</span>
+								<span class="muted small">{item.changedAt.slice(0, 10)} · {item.login}</span>
+							{:else if item.type === 'link'}
+								<span>{item.active ? 'Linked' : 'Unlinked'} · {item.label}</span>
+								<span class="muted small">{item.changedAt.slice(0, 10)} · {item.login}</span>
+							{:else}
+								<span>Trip revision {item.revision}</span>
+								<span class="muted small">{item.changedAt.slice(0, 10)}</span>
+							{/if}
+						</span>
+						{#if item.type === 'record' && item.canUndo}
+							<button type="button" class="button quiet small" disabled={undoing} onclick={() => undoBatch(item.batch)}>Undo</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{/if}
 </div>
 
@@ -98,6 +140,37 @@
 	.when {
 		overflow-wrap: anywhere;
 		white-space: pre-line;
+	}
+	.activity {
+		margin-top: 1rem;
+		border-top: 1px solid var(--line);
+	}
+	.activity summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: var(--target);
+		font-weight: 550;
+		cursor: pointer;
+	}
+	.activity ul {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	.activity li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-block: 0.45rem;
+		border-top: 1px solid var(--line);
+	}
+	.act-meta {
+		display: grid;
+		gap: 0.1rem;
+		text-transform: capitalize;
 	}
 	.answers {
 		display: grid;

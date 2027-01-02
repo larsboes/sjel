@@ -33,6 +33,7 @@ export const load: PageServerLoad = ({ url, cookies }) => {
 	if (view === 'map' && scope !== 'Technology') redirect(307, mapHref(at));
 	return {
 		dataset, technology: inventory, bridge: both, offered: offered(), scope, by, at: inLife || inTools ? at : '',
+		q: url.searchParams.get('q')?.trim() ?? '',
 		version: at.startsWith('package:') ? url.searchParams.get('version') : null,
 		view: view === 'outlines' && scope !== 'Technology' ? 'Map' : view === 'list' ? 'List' : 'Graph',
 		flat: view !== 'space'

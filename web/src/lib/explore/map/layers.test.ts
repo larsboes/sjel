@@ -3,7 +3,7 @@ import type { ExploreLink, ExploreNode } from '../types.js';
 import { bow, focusOn, isSure, routeOf } from './connect.js';
 import { contentOf, drawn, GROUPS, layerOf, layers, usual, worldOf, yearsOf } from './layers.js';
 import { boxOf, core } from './overlay.js';
-import { mapHref, readView, writeView } from './view.js';
+import { graphHref, mapHref, readLens, readView, writeView } from './view.js';
 
 const TODAY = '2030-06-01';
 const node = (id: string, more: Partial<ExploreNode> = {}): ExploreNode => ({ id, kind: id.split(':')[0]!, label: id, detail: '', href: '/', ...more }) as ExploreNode;
@@ -95,6 +95,10 @@ test('the address keeps the view and never a person', () => {
 	expect(asked).toEqual({ camera: undefined, on: new Set(['places']), at: '', year: '' });
 	expect(mapHref('circle:x')).toBe('/explore/map');
 	expect(mapHref('place:a')).toBe('/explore/map?at=place:a');
+	expect(mapHref('place:a', { scope: 'All', q: 'tokyo' })).toBe('/explore/map?at=place:a&scope=all&q=tokyo');
+	expect(readLens(new URLSearchParams('scope=all&q=tokyo'))).toEqual({ scope: 'all', q: 'tokyo' });
+	expect(graphHref('place:a', { scope: 'all', q: 'tokyo' })).toBe('/explore?at=place:a&scope=all&q=tokyo');
+	expect(graphHref('person:p1', { scope: 'life', q: '' })).toBe('/explore?view=graph&scope=life');
 });
 test('a section stays the same text when it opens again, also where the number of digits changes', () => {
 	for (let zoom = 0; zoom <= 22; zoom += 0.013) {

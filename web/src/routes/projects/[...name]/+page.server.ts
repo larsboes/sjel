@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { clientOf } from '#lib/explore/folders.js';
 import { getApp } from '#lib/server/app.js';
+import { recordContext } from '#lib/server/explore/neighbors.js';
 import { goalMarks } from '#lib/server/life/views.js';
 import { planRows, tasksOf } from '#lib/server/overview/notes.js';
 import { priorities, recordTasks } from '#lib/server/overview/tasks.js';
@@ -29,6 +30,7 @@ export const load: PageServerLoad = ({ params }) => {
 		/** The project of the folder around this repository. */
 		plan: outer && !projects.includes(outer) ? { name: outer.name, href: outer.href } : null,
 		client: clientOf(params.name, repositories.groups),
-		age: all.freshness('stack')
+		age: all.freshness('stack'),
+		ontology: recordContext(db, snapshots, `project:${params.name}`)
 	};
 };

@@ -11,12 +11,27 @@
 	let { data } = $props();
 
 	const byId = $derived(new Map(data.model.tables.map((t) => [t.id, t])));
+	const kindOfTable = $derived(new Map<string, string>(data.kinds.kinds.flatMap((k) => (k.records ? [[k.records, k.id] as const] : []))));
+	const tableOfKind = (records: string | null) => (records ? (byId.get(records) ?? null) : null);
 	const at = $derived(byId.get(page.url.searchParams.get('at') ?? '') ?? null);
 	const lost = $derived(page.url.searchParams.has('at') && !at);
 	const links = $derived(at ? around(data.model, at.id) : null);
 	const kind = $derived(data.kinds.kinds.find((k) => k.id === page.url.searchParams.get('kind')) ?? null);
 	const noKind = $derived(page.url.searchParams.has('kind') && !kind);
 	const tables = $derived(page.url.searchParams.has('at') || page.url.searchParams.get('view') === 'tables');
+	const EDGE_SOURCES = [
+		{ id: 'record', label: 'Stored' },
+		{ id: 'confirmed', label: 'Confirmed' },
+		{ id: 'inventory', label: 'Snapshot' },
+		{ id: 'found', label: 'Inferred' }
+	] as const;
+	let shownSources = $state(new Set<string>(EDGE_SOURCES.map((s) => s.id)));
+	function toggleSource(id: string) {
+		const next = new Set(shownSources);
+		if (next.has(id) && next.size > 1) next.delete(id);
+		else next.add(id);
+		shownSources = next;
+	}
 	const charts = $derived({
 		tables: {
 			groups: data.model.groups,
@@ -25,20 +40,27 @@
 		},
 		kinds: {
 			groups: data.kinds.groups,
-			boxes: data.kinds.kinds.map(({ id, title, group }) => ({ id, title, group })),
-			links: kindLinks(data.kinds)
+			boxes: data.kinds.kinds.map(({ id, title, group, records }) => ({
+				id,
+				title,
+				group,
+				count: records ? byId.get(records)?.rows : undefined
+			})),
+			links: kindLinks(data.kinds, shownSources)
 		}
 	} satisfies Record<string, Chart>);
 	/** One line for each pair, also when several links lead from one kind to the other. */
-	function kindLinks({ links }: typeof data.kinds): Chart['links'] {
+	function kindLinks({ links }: typeof data.kinds, sources: ReadonlySet<string>): Chart['links'] {
 		const lines = new Map<string, Chart['links'][number]>();
-		for (const link of links)
+		for (const link of links) {
+			if (!sources.has(link.source)) continue;
 			for (const from of link.from)
 				for (const to of link.to) {
 					const line = lines.get(`${from} ${to}`) ?? { from, to, solid: false };
 					line.solid ||= link.source === 'record';
 					lines.set(`${from} ${to}`, line);
 				}
+		}
 		return [...lines.values()];
 	}
 	const title = (id: string) => byId.get(id)?.title ?? id;
@@ -101,17 +123,53 @@
 	{#if noKind}<p class="notice">There is no kind with this name.</p>{/if}
 
 	{#if !tables}
+	<div class="filters" role="group" aria-label="Show links by source">
+		{#each EDGE_SOURCES as s (s.id)}
+			<button type="button" class={['chip', { active: shownSources.has(s.id) }]} aria-pressed={shownSources.has(s.id)} onclick={() => toggleSource(s.id)}>{s.label}</button>
+		{/each}
+	</div>
 	<div class="board">
 		<aside aria-label="Details">
 			{#if kind}
 				<h2 bind:this={heading} tabindex="-1">{kind.title}</h2>
-				<Kind model={data.kinds} {kind} />
+				<Kind
+					model={data.kinds}
+					{kind}
+					table={tableOfKind(kind.records)}
+					broken={data.health.brokenByKind[kind.id] ?? 0}
+					brokenRefs={data.health.brokenRefs.filter((r) => r.kind === kind.id)}
+				/>
 			{:else}
 				<h2>Pick a kind</h2>
 				<p class="muted">It shows its links, its fields and its actions. A solid line is in the records. A dashed line comes from a scan or an inventory, or you confirm it in Explore.</p>
+				{#if data.health.brokenLinks > 0 || data.health.itemsWithoutRoom > 0}
+					<div class="health">
+						<h3>Data health</h3>
+						<ul role="list" class="small">
+							{#if data.health.brokenLinks > 0}
+								<li>
+									{counted(data.health.brokenLinks, 'unresolved link')} in
+									{#each Object.keys(data.health.brokenByKind) as k, i (k)}{i ? ', ' : ''}<a href="/atlas/data?kind={k}">{k}</a>{/each}
+								</li>
+							{/if}
+							{#if data.health.itemsWithoutRoom > 0}
+								<li>
+									<details>
+										<summary><a href="/gear">{counted(data.health.itemsWithoutRoom, 'owned item')}</a> without a room</summary>
+										<ul role="list">
+											{#each data.health.itemsMissingRoom as item (item.id)}
+												<li><a href={item.href}>{item.name}</a></li>
+											{/each}
+										</ul>
+									</details>
+								</li>
+							{/if}
+						</ul>
+					</div>
+				{/if}
 			{/if}
 		</aside>
-		<Diagram chart={charts.kinds} at={kind?.id ?? null} near={kind && around(charts.kinds, kind.id).near} href={(id) => (id ? `/atlas/data?kind=${id}` : '/atlas/data')} unit={['', '']} />
+		<Diagram chart={charts.kinds} at={kind?.id ?? null} near={kind && around(charts.kinds, kind.id).near} href={(id) => (id ? `/atlas/data?kind=${id}` : '/atlas/data')} unit={['record', 'records']} />
 	</div>
 	{:else}
 	<div class="board">
@@ -120,8 +178,11 @@
 				<h2 bind:this={heading} tabindex="-1">{at.title}</h2>
 				<p>{at.summary}</p>
 				<p class="muted small">
-					{counted(at.rows, 'row')} in <code>{at.id}</code>{#if at.owner}. {at.owner === 'app' ? 'This app owns it.' : 'The vault owns it, so it is read-only here.'}{/if}
+					{counted(at.rows, 'row')} in <code>{at.id}</code>{#if at.owner}. {at.owner === 'app' ? 'This app owns it.' : 'The vault owns it, so it is read-only here.'}{/if}{#if at.latestChange} Last change {at.latestChange.slice(0, 10)}.{/if}
 				</p>
+				{#if kindOfTable.get(at.id)}
+					<p><a class="button small" href="/atlas/data?kind={kindOfTable.get(at.id)}">See kind in ontology</a></p>
+				{/if}
 				{@render ends('Points to', links.out, 'to')}
 				{@render ends('Used by', links.back, 'from')}
 				{#if at.inside.length}
@@ -169,6 +230,20 @@
 	nav {
 		width: fit-content;
 		margin-top: 1rem;
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.filters .chip.active {
+		background: color-mix(in oklab, var(--accent) 18%, transparent);
+		border-color: var(--accent);
+	}
+	.health {
+		margin-top: 1rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--line);
 	}
 	aside {
 		min-width: 0;

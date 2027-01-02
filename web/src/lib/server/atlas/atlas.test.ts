@@ -13,7 +13,7 @@ import { records } from '../records/migrations.js';
 import { rooms } from '../rooms/migrations.js';
 import { settings } from '../settings/migrations.js';
 import { trips } from '../trips/migrations.js';
-import { ABOUT, dataModel } from './data.js';
+import { ABOUT, dataModel, ontologyHealth } from './data.js';
 
 let folder: string;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
@@ -47,6 +47,15 @@ test('the data view describes every table of the app and invents none', () => {
 	expect(model.links).toContainEqual({ from: 'trip_stops', to: 'trip_days', via: 'trip_id, day_position', enforced: true });
 	expect(model.links).toContainEqual({ from: 'finance_scenario_events', to: 'finance_scenarios', via: 'scenario', enforced: true });
 	expect([...around(model, 'places').near].sort()).toEqual(['record_changes', 'trip_stops']);
-	expect(model.tables.find((t) => t.id === 'items')).toMatchObject({ owner: 'vault', rows: 0 });
+	expect(model.tables.find((t) => t.id === 'items')).toMatchObject({ owner: 'vault', rows: 0, latestChange: null });
+	db.query(`insert into tasks (id, source, name, fields, text, links, extra, hash, imported_at) values ('t1', 't1', 'Task 1', '{"goal":"missing-goal"}', '', '[]', '{}', 'h1', '')`).run();
+	db.query(`insert into items (id, source, name, fields, text, links, extra, hash, imported_at) values ('i1', 'i1', 'Item 1', '{"status":"owned"}', '', '[]', '{}', 'h2', '')`).run();
+	expect(ontologyHealth(db)).toEqual({
+		brokenLinks: 1,
+		itemsWithoutRoom: 1,
+		brokenByKind: { task: 1 },
+		brokenRefs: [{ kind: 'task', id: 't1', name: 'Task 1', field: 'goal', missingId: 'missing-goal', href: '/tasks/t1' }],
+		itemsMissingRoom: [{ id: 'i1', name: 'Item 1', href: '/gear/i1' }]
+	});
 	db.close();
 });

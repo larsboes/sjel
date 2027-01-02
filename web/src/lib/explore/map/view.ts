@@ -59,5 +59,36 @@ export function keepView({ camera, on }: Pick<View, 'camera' | 'on'>): void {
 		// Then the next visit shows everything.
 	}
 }
-/** The map with one record chosen. */
-export const mapHref = (at = '') => '/explore/map' + writeView({ on: usual(), at, year: '' });
+/** Optional cross-lens state carried between Explore Graph and Map. */
+export type LensExtra = { scope?: string; q?: string };
+
+export function readLens(query: Pick<URLSearchParams, 'get'>): LensExtra {
+	const rawScope = (query.get('scope') ?? '').toLowerCase();
+	const scope = rawScope === 'life' || rawScope === 'all' ? rawScope : undefined;
+	const q = query.get('q')?.trim() || undefined;
+	return { ...(scope ? { scope } : {}), ...(q ? { q } : {}) };
+}
+
+/** The map with one record chosen, optionally preserving Explore scope and search query. */
+export function mapHref(at = '', extra?: LensExtra): string {
+	const base = writeView({ on: usual(), at, year: '' });
+	if (!extra) return '/explore/map' + base;
+	const query = new URLSearchParams(base.slice(1));
+	const scope = (extra.scope ?? '').toLowerCase();
+	if (scope === 'life' || scope === 'all') query.set('scope', scope);
+	const q = extra.q?.trim();
+	if (q) query.set('q', q);
+	return '/explore/map' + (query.size ? '?' + query.toString().replaceAll('%2C', ',').replaceAll('%3A', ':') : '');
+}
+
+/** The Explore graph link preserving selected record, scope and search query. */
+export function graphHref(at = '', extra?: LensExtra): string {
+	const query = new URLSearchParams();
+	if (at && !isPrivate(at)) query.set('at', at);
+	else query.set('view', 'graph');
+	const scope = (extra?.scope ?? '').toLowerCase();
+	if (scope === 'life' || scope === 'all') query.set('scope', scope);
+	const q = extra?.q?.trim();
+	if (q) query.set('q', q);
+	return '/explore?' + query.toString().replaceAll('%3A', ':');
+}

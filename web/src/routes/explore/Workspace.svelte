@@ -70,7 +70,7 @@
 		day = $state(''),
 		layer = $state('');
 	// The search and these filters apply to every view.
-	let search = $state(''),
+	let search = $state(untrack(() => data.q ?? '')),
 		searching = $state(false),
 		hidden = $state.raw<ReadonlySet<string>>(untrack(() => aside(data.by))),
 		sources = $state(EVERY_SOURCE),
@@ -334,7 +334,7 @@
 		<h1>Explore</h1>
 		<div class="segments views">
 			{#each tools ? ['Graph', 'List'] : ['Graph', 'Map', 'List'] as v}
-				<label><input name="view" type="radio" value={v} checked={mode === v} onchange={() => (v === 'Map' ? goto(mapHref(selected)) : ((mode = v), remember()))} />{v}</label>
+				<label><input name="view" type="radio" value={v} checked={mode === v} onchange={() => (v === 'Map' ? goto(mapHref(selected, { scope, q: search })) : ((mode = v), remember()))} />{v}</label>
 			{/each}
 		</div>
 	</div>
@@ -521,13 +521,18 @@
 		</section>
 		<aside class="panel" bind:this={inspector} aria-label="Details">
 			<Inspector
-				{nodes} {links} suggestions={dataset.suggestions} {selected} path={drawn ? path : []} {people} {busy} {address}
+				{nodes} {links} suggestions={dataset.suggestions} {selected} path={path} {people} {busy} {address}
 				trail={history.map((step) => byId.get(step.id)?.label ?? (tools ? 'Workshop' : 'Life'))}
 				indexed={dataset.filmDate}
 				overview={tools ? 'Workshop' : 'Life'}
 				onselect={(id) => pick(id)}
 				onback={back}
 				onconnect={(from, to, relation, active) => (empty(), void records.connect(from, to, relation, active))}
+				onfindpath={() => {
+					finding = !finding;
+					if (!finding) destination = '';
+					else if (!drawn) mode = 'Graph';
+				}}
 				offered={data.offered} onact={records.act.bind(records)}
 				extra={known ? workshop : undefined} told={known ? TOLD : undefined}
 			>
@@ -543,6 +548,7 @@
 			</Inspector>
 			<footer class="small">
 				<a href={tools ? '/explore?scope=life' : '/explore?tools=1'}>{tools ? 'Explore life' : 'Technology graph'}</a>
+				<a href="/atlas/data">Ontology &amp; data</a>
 				{#if !tools}<a href="/api/explore" download="connections.json">Export without people</a>{/if}
 			</footer>
 		</aside>

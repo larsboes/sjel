@@ -2,6 +2,7 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import EditItem from './EditItem.svelte';
 	import ItemFacts from '../ItemFacts.svelte';
 
@@ -30,6 +31,7 @@
 
 <div class="block">
 	<p><a class="back" href="/gear">Gear</a> · <a data-sveltekit-reload href="/explore?at=gear:{encodeURIComponent(item.id)}">Connections</a></p>
+	<OntologyTrail context={data.ontology} mode="crumbs" />
 	<div class="page-head">
 		<h1>{item.name}</h1>
 		{#if data.editable}
@@ -51,6 +53,8 @@
 </div>
 
 <ItemFacts {data} />
+
+<OntologyTrail context={data.ontology} />
 
 <details>
 	<summary>Everything stored</summary>

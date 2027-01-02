@@ -5,6 +5,7 @@
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import { send } from '#lib/records/send.js';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 
 	let { data } = $props();
 	const { record } = $derived(data);
@@ -43,6 +44,7 @@
 
 <div class="block">
 	<p><a class="back" href="/tasks">Tasks</a> · <a data-sveltekit-reload href="/explore?at=task:{encodeURIComponent(record.id)}">Connections</a></p>
+	<OntologyTrail context={data.ontology} mode="crumbs" />
 	<div class="page-head">
 		<h1>{record.name}</h1>
 		<button type="button" class="button" onclick={() => sheet?.open()}>Edit</button>
@@ -75,6 +77,8 @@
 		<NoteText of={blocksOf(record.text, inApp)} sections ontick={(line, done) => change({ text: tick(record.text, line, done) }, 'Saved.')} />
 	</section>
 {/if}
+
+<OntologyTrail context={data.ontology} />
 
 {#key record.id}<RecordForm bind:this={sheet} kind="tasks" one="task" form={data.form} {record} {saved} />{/key}
 

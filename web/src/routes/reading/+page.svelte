@@ -4,6 +4,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import DataAge from '#lib/ui/DataAge.svelte';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 	import Undo from '#lib/records/Undo.svelte';
 	import { send } from '#lib/records/send.js';
 	import { matcher } from '#lib/ui/filter.js';
@@ -120,6 +121,11 @@
 					{#if current && !wide.current}
 						<div class="detail">
 							<Compare {entry} options={data.options} against={data.at === id ? data.against : ''} />
+							{#if data.ontology && data.at === id}
+								<OntologyTrail context={data.ontology} />
+							{:else}
+								<p class="small"><a href="/reading?at={encodeURIComponent(id)}">Connections &amp; history</a> · <a data-sveltekit-reload href="/explore?scope=All&at=reading:{encodeURIComponent(id)}">Open in Explore</a></p>
+							{/if}
 						</div>
 					{/if}
 				</li>
@@ -129,6 +135,11 @@
 			<div class="detail panel">
 				{#key selected.record.id}
 					<Compare entry={selected} options={data.options} against={data.at === selected.record.id ? data.against : ''} />
+					{#if data.ontology && data.at === selected.record.id}
+						<OntologyTrail context={data.ontology} />
+					{:else}
+						<p class="small"><a href="/reading?at={encodeURIComponent(selected.record.id)}">Connections &amp; history</a> · <a data-sveltekit-reload href="/explore?scope=All&at=reading:{encodeURIComponent(selected.record.id)}">Open in Explore</a></p>
+					{/if}
 				{/key}
 			</div>
 		{/if}

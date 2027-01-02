@@ -11,7 +11,7 @@
 	import { isSure } from './connect.js';
 	import { isApproximate } from './layers.js';
 
-	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, offered, told, onselect, onback, onclose, onconnect, onact, extra, children }: {
+	let { nodes, links, suggestions = [], selected, path = [], people = false, busy = false, trail = [], indexed = '', overview = '', address = (node) => node.href, offered, told, onselect, onback, onclose, onconnect, onact, onfindpath, extra, children }: {
 		nodes: ExploreNode[];
 		links: ExploreLink[];
 		suggestions?: Suggestion[];
@@ -34,6 +34,8 @@
 		onclose?: () => void;
 		onconnect: (from: string, to: string, relation: Relation, active: boolean) => void;
 		onact: Links['act'];
+		/** Optional callback to open or clear the path tracer from any Explore lens. */
+		onfindpath?: () => void;
 		/** More about the record, before its links. */
 		extra?: Snippet;
 		/** The links that `extra` says already. */
@@ -112,7 +114,10 @@
 	{#if lost(record)}<p class="small">No position yet. Open the {record.kind} to add one.</p>{/if}
 	{#if record.findings}<p>{record.findings} {record.findings === 1 ? 'finding' : 'findings'} across versions</p>{/if}
 	{#key record.id}
-		<Actions {record} {nodes} {links} {offered} {busy} {onact} bind:open={acting} more={available.length ? [{ id: 'link', label: 'Add link', expanded: linking, run: () => (linking = !linking) }] : []}>
+		<Actions {record} {nodes} {links} {offered} {busy} {onact} bind:open={acting} more={[
+			...(available.length ? [{ id: 'link', label: 'Add link', expanded: linking, run: () => (linking = !linking) }] : []),
+			...(onfindpath ? [{ id: 'path', label: path.length ? 'End path' : 'Trace path', expanded: path.length > 0, run: onfindpath }] : [])
+		]}>
 			{#snippet lead()}
 				{#if record.href}
 					<a class={['button', { primary: !acting && !linking }]} href={address(record)} data-sveltekit-reload>{record.kind === 'scan' && record.detail === 'Gaussian splat' ? 'Walk inside' : 'Open ' + record.kind}</a>

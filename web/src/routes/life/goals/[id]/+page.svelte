@@ -11,6 +11,7 @@
 	import RecordForm from '#lib/records/RecordForm.svelte';
 	import Icon from '#lib/trips/ui/Icon.svelte';
 	import Sheet from '#lib/trips/ui/Sheet.svelte';
+	import OntologyTrail from '#lib/ui/OntologyTrail.svelte';
 
 	let { data } = $props();
 	const saved = new Saved();
@@ -146,6 +147,8 @@
 		</section>
 	</div>
 </div>
+
+<OntologyTrail context={data.ontology} />
 
 <Notice {saved} />
 

@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import type { DataField, DataLink, DataModel, DataTable } from '#lib/atlas/data.js';
+import type { BrokenRef, DataField, DataHealth, DataLink, DataModel, DataTable } from '#lib/atlas/data.js';
 import { FIELDS, isKind } from '../records/fields.js';
 
 type About = {
@@ -74,6 +74,9 @@ export function dataModel(db: Database): DataModel {
 	const owners = new Map(
 		db.query<{ kind: string; owner: 'vault' | 'app' }, []>('select kind, owner from record_owners').all().map((r) => [r.kind, r.owner])
 	);
+	const latest = new Map(
+		db.query<{ kind: string; at: string }, []>('select kind, max(changed_at) as at from record_changes group by kind').all().map((r) => [r.kind, r.at])
+	);
 	for (const [group, members] of Object.entries(ABOUT)) {
 		for (const [id, about] of Object.entries(members)) {
 			const fields = db
@@ -92,7 +95,7 @@ export function dataModel(db: Database): DataModel {
 				: [];
 			// The name is a key of ABOUT, never a text from outside.
 			const rows = db.query<{ n: number }, []>(`select count(*) as n from "${id}"`).get()!.n;
-			tables.push({ id, title: about.title, summary: about.summary, group, rows, owner: owners.get(id) ?? null, fields, inside });
+			tables.push({ id, title: about.title, summary: about.summary, group, rows, owner: owners.get(id) ?? null, latestChange: latest.get(id) ?? null, fields, inside });
 
 			const keys = new Map<number, Key[]>();
 			for (const key of db.query<Key, [string]>('select id, "table", "from" from pragma_foreign_key_list(?) order by id, seq').all(id))
@@ -104,4 +107,49 @@ export function dataModel(db: Database): DataModel {
 		}
 	}
 	return { groups: Object.keys(ABOUT), tables, links };
+}
+
+/** Counts and lists unresolved soft JSON references and active items missing a room. */
+export function ontologyHealth(db: Database): DataHealth {
+	const count = (sql: string) => db.query<{ n: number }, []>(sql).get()?.n ?? 0;
+	const brokenByKind: Record<string, number> = {};
+	const brokenRefs: BrokenRef[] = [];
+	const add = (kind: string, n: number) => {
+		if (n > 0) brokenByKind[kind] = (brokenByKind[kind] ?? 0) + n;
+	};
+	const collect = (sql: string, kind: string, field: string, hrefOf: (id: string) => string) => {
+		const rows = db.query<{ id: string; name: string; missing: string }, []>(sql).all();
+		for (const row of rows) {
+			if (brokenRefs.length >= 40) break;
+			brokenRefs.push({ kind, id: row.id, name: row.name, field, missingId: row.missing, href: hrefOf(row.id) });
+		}
+	};
+
+	const taskSql = "from tasks where coalesce(fields ->> 'goal', '') <> '' and not exists (select 1 from goals where goals.id = tasks.fields ->> 'goal')";
+	const projectSql = "from projects where coalesce(fields ->> 'goal', '') <> '' and not exists (select 1 from goals where goals.id = projects.fields ->> 'goal')";
+	const coverSql = "from goals where coalesce(fields ->> 'cover', '') <> '' and not exists (select 1 from pins where pins.id = goals.fields ->> 'cover')";
+	const pinsSql = "from goals, json_each(case when json_type(goals.fields, '$.pins') = 'array' then json_extract(goals.fields, '$.pins') else '[]' end) where value <> '' and not exists (select 1 from pins where pins.id = value)";
+	const outfitSql = "from outfits, json_each(case when json_type(outfits.fields, '$.pieces') = 'array' then json_extract(outfits.fields, '$.pieces') else '[]' end) where value <> '' and not exists (select 1 from items where items.id = value)";
+
+	add('task', count(`select count(*) as n ${taskSql}`));
+	add('project', count(`select count(*) as n ${projectSql}`));
+	add('goal', count(`select count(*) as n ${coverSql}`));
+	add('goal', count(`select count(*) as n ${pinsSql}`));
+	add('outfit', count(`select count(*) as n ${outfitSql}`));
+
+	collect(`select id, name, fields ->> 'goal' as missing ${taskSql} limit 20`, 'task', 'goal', (id) => `/tasks/${encodeURIComponent(id)}`);
+	collect(`select id, name, fields ->> 'goal' as missing ${projectSql} limit 20`, 'project', 'goal', () => '/projects');
+	collect(`select id, name, fields ->> 'cover' as missing ${coverSql} limit 20`, 'goal', 'cover', (id) => `/life/goals/${encodeURIComponent(id)}`);
+	collect(`select goals.id as id, goals.name as name, cast(value as text) as missing ${pinsSql} limit 20`, 'goal', 'pins', (id) => `/life/goals/${encodeURIComponent(id)}`);
+	collect(`select outfits.id as id, outfits.name as name, cast(value as text) as missing ${outfitSql} limit 20`, 'outfit', 'pieces', () => '/gear');
+
+	const missingRoomSql = "from items where coalesce(fields ->> 'status', 'owned') = 'owned' and trim(coalesce(fields ->> 'location', '')) = ''";
+	const itemsWithoutRoom = count(`select count(*) as n ${missingRoomSql}`);
+	const itemsMissingRoom = db
+		.query<{ id: string; name: string }, []>(`select id, name ${missingRoomSql} order by name limit 20`)
+		.all()
+		.map((r) => ({ id: r.id, name: r.name, href: `/gear/${encodeURIComponent(r.id)}` }));
+
+	const brokenLinks = Object.values(brokenByKind).reduce((sum, n) => sum + n, 0);
+	return { brokenLinks, itemsWithoutRoom, brokenByKind, brokenRefs, itemsMissingRoom };
 }

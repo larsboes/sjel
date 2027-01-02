@@ -1,7 +1,7 @@
 import { AtlasIndex } from '#lib/atlas/model.js';
 import { getApp } from '#lib/server/app.js';
 import { loadAtlas } from '#lib/server/atlas/content.js';
-import { dataModel } from '#lib/server/atlas/data.js';
+import { dataModel, ontologyHealth } from '#lib/server/atlas/data.js';
 import { model } from '#lib/server/records/model.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -11,6 +11,7 @@ export const load: PageServerLoad = () => {
 	const index = new AtlasIndex(atlas);
 	return {
 		model: dataModel(db),
+		health: ontologyHealth(db),
 		kinds: model(),
 		/** Every place on the map that keeps data, with who touches it. */
 		stores: atlas.entities
