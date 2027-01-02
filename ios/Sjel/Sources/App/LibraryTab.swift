@@ -16,7 +16,9 @@ struct LibraryTab: View {
                     case .travel: TravelPage(services: services, navigator: navigator)
                     case .savedMap: SavedMapPage(services: services)
                     case .bike: VanMoofView(bike: services.bike, audioInUse: audioInUse)
-                    case .places: PlacesPage(store: Vault.records).webPage(.places)
+                    case .places: PlacesPage(store: Vault.records).webPage(.places, doesMore: true)
+                    case .place(let id): SavedPlacePage(id: id, store: Vault.records)
+                    case .trip(let id): TripPage(id: id, trips: services.trips, tracker: services.tripTracker)
                     case .inbox: InboxTriageView()
                     case .tasks: PlanTasksPage()
                     case .events: PlanEventsPage()
@@ -31,10 +33,10 @@ struct LibraryTab: View {
                     case .homelab: HomelabPage()
                     case .projects: ProjectsPage(model: services.projects).webPage(.projects)
                     case .project(let name): ProjectPage(name: name, model: services.projects)
-                    case .security: SecurityPage(model: services.projects).webPage(.security)
+                    case .security: SecurityPage(model: services.projects).webPage(.security, doesMore: true)
                     case .tools: ToolsPage(model: services.tools)
                     case .tool(let name): ToolsPage(model: services.tools, open: name)
-                    case .packages: PackagesPage(model: services.tools).webPage(.packages)
+                    case .packages: PackagesPage(model: services.tools).webPage(.packages, doesMore: true)
                     case .repositories: RepositoriesPage(model: services.tools)
                     case .map(let id): MapPage(model: services.map, screen: services.mapScreen, open: { navigator.libraryPath.append($0) }, chosen: id).webPage(.map)
                     }
@@ -69,7 +71,7 @@ private struct LibraryView: View {
         SjelGroupPage(hour: TodayClock.hour) {
             if vault.root == nil || vault.lastError != nil { VaultChoice(picking: $picking) }
             ForEach(LibraryScreen.Group.allCases, id: \.self) { group in
-                let screens = LibraryScreen.all.filter { $0.group == group && $0.isShown }
+                let screens = LibraryScreen.listed().filter { $0.group == group && $0.isShown() }
                 if !screens.isEmpty {
                     SjelGroup(group.rawValue) {
                         ForEach(screens) { LibraryRow(screen: $0, value: value($0.page)) }
@@ -121,11 +123,14 @@ private struct LibraryView: View {
 
 extension View {
     /// A button to the page of the web app that still does something better than this native one.
-    func webPage(_ area: SjelWebArea) -> some View {
+    /// - Parameter doesMore: it has something that this app has nowhere else, so Native Only keeps the button too.
+    func webPage(_ area: SjelWebArea, doesMore: Bool = false) -> some View {
         toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { WebAreaPage(area: area) } label: { Label(area.title, systemImage: area.symbol) }
-                    .accessibilityIdentifier("sjel.web.\(area.rawValue)")
+            if doesMore || area.standIn == nil || !ScreenChoice.shared.isNativeOnly {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { WebAreaPage(area: area) } label: { Label(area.title, systemImage: area.symbol) }
+                        .accessibilityIdentifier("sjel.web.\(area.rawValue)")
+                }
             }
         }
     }

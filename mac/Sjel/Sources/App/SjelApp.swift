@@ -228,7 +228,7 @@ private let captureSceneID = "capture"
             CommandMenu("Workspace") {
                 Button("New Task, Idea or Note") { openCapture() }.keyboardShortcut(SjelShortcut.capture.combination)
                 Divider()
-                ForEach(SjelTool.allCases.filter { !$0.info.leftOut.contains(.menu) }, id: \.self) { tool in
+                ForEach(SjelTool.allCases.filter { !$0.info.leftOut.contains(.menu) && !$0.isLeftOut() }, id: \.self) { tool in
                     Button(tool.info.title) { openTool(tool) }.keyboardShortcut(tool.info.shortcut?.combination)
                 }
                 Divider()
@@ -258,6 +258,7 @@ private let captureSceneID = "capture"
         .onChange(of: soundscape.mode) { _, newMode in
             syncSonyANC(for: newMode)
         }
+        .onChange(of: ScreenChoice.shared.mix) { _, mix in if mix == .nativeOnly { leaveWebPages() } }
 
         Window("Capture", id: captureSceneID) { MacCapturePanel().sjelAccent() }
             .defaultLaunchBehavior(.suppressed)
@@ -332,12 +333,21 @@ private let captureSceneID = "capture"
         switch route {
         case .media(let link): media.sharedLink = link
         case .capture: return openCapture()
-        default: MacPlan.books.choose(route)
+        default: MacPlan.books.choose(ScreenChoice.shared.isNativeOnly ? route.nativeRecord : route)
         }
         navigator.open(route)
         NSApp.setActivationPolicy(.regular)
         openWindow(id: workspaceSceneID)
         NSApp.activate()
+    }
+
+    /// Also while the window is closed, so it does not reopen on a web page.
+    private func leaveWebPages() {
+        navigator.leaveWebPages(from: storedTool.info.route)
+        guard storedTool.webArea != nil else { return }
+        let place = navigator.current.macPlace
+        if let tab = place.tab { appInventoryTab = tab }
+        storedTool = place.tool
     }
 
     /// The ticket opens in its own app, and the window stays on the trip.
@@ -527,7 +537,7 @@ struct SjelWindow: View {
             tool?.sidebarRow
         } set: { row in
             guard let row, row != tool?.sidebarRow else { return }
-            tool = lastTabByRow[row] ?? row
+            tool = lastTabByRow[row].flatMap { $0.isLeftOut() ? nil : $0 } ?? row
         }
     }
 
@@ -564,10 +574,10 @@ struct SjelWindow: View {
     var body: some View {
         NavigationSplitView {
             List(selection: sidebarSelection) {
-                ForEach([SjelTool.today, .worldMap, .graph], id: \.self) { sidebarRow($0) }
+                ForEach([SjelTool.today, .worldMap, .graph].filter { !$0.isLeftOut() || $0 == tool }, id: \.self) { sidebarRow($0) }
                 ForEach(SjelTool.Group.allCases, id: \.self) { group in
                     // An open tool has its row, also when the owner hides it.
-                    let rows = group.tools.filter { $0.sidebarRow == $0 && ($0.isShown || $0 == tool?.sidebarRow) }
+                    let rows = group.tools.filter { $0.sidebarRow == $0 && ($0.isShown() || $0 == tool?.sidebarRow) }
                     if !rows.isEmpty {
                         Section(group.rawValue) { ForEach(rows, id: \.self) { sidebarRow($0) } }
                     }

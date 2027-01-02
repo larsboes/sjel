@@ -21,6 +21,19 @@ public struct NavigationHistory: Equatable, Sendable {
         current = route
     }
 
+    /// Puts another route in the place of each step. Equal neighbours become one step.
+    public mutating func replace(_ route: (SjelRoute) -> SjelRoute) {
+        current = route(current)
+        func steps(_ old: [SjelRoute]) -> [SjelRoute] {
+            var new: [SjelRoute] = []
+            for step in old.map(route) where step != new.last { new.append(step) }
+            // The last one is beside the current route.
+            if new.last == current { new.removeLast() }
+            return new
+        }
+        (back, forward) = (steps(back), steps(forward))
+    }
+
     public mutating func goBack() {
         guard let previous = back.popLast() else { return }
         forward.append(current)

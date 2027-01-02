@@ -2,15 +2,20 @@ import MapKit
 import SjelKit
 import SwiftUI
 
-/// The one map. The web page has the better map and every source. Without the homelab the native map opens the saved records.
+/// The one map. The web page has the better map and every source. Without the homelab, and in Native Only, the native map opens the saved records.
 struct MacWorldMap: View {
     @State private var isNative = SjelPaths.webApp == nil
     private let books = MacPlan.books
+    private let choice = ScreenChoice.shared
 
     var body: some View {
-        if isNative {
+        map.onChange(of: choice.mix) { isNative = SjelPaths.webApp == nil }
+    }
+
+    @ViewBuilder private var map: some View {
+        if isNative || choice.isNativeOnly {
             MacMapPage().toolbar {
-                if SjelPaths.webApp != nil { Button("Full Map", systemImage: "map") { isNative = false }.help("Open the map of the homelab") }
+                if SjelPaths.webApp != nil, !choice.isNativeOnly { Button("Full Map", systemImage: "map") { isNative = false }.help("Open the map of the homelab") }
             }
         } else {
             SjelWebScreen(server: SjelPaths.webApp, area: .world, record: Bindable(books).chosenOnMap) { isNative = true }

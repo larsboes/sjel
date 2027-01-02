@@ -28,7 +28,7 @@ struct AppShell: View {
     }
 
     private func open(_ route: SjelRoute) {
-        services.plan.choose(route)
+        services.plan.choose(ScreenChoice.shared.isNativeOnly ? route.nativeRecord : route)
         navigator.open(route, keepsBikePage: services.bike.progress != nil)
     }
 
@@ -69,6 +69,7 @@ struct AppShell: View {
             }
         }
         .preferredColorScheme(appearance.colorScheme)
+        .onChange(of: ScreenChoice.shared.mix) { _, mix in if mix == .nativeOnly { navigator.leaveWebPages() } }
         .onAppear {
             services.loadSavedToday()
             // `--open-tab` takes the host of any `sjel://` link, for example `transit`.

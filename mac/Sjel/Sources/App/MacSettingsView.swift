@@ -32,15 +32,16 @@ struct MacSettingsView: View {
 }
 
 /// Which tools the sidebar, the tabs and the popover list.
-private struct ScreensSettings: View {
-    private let choice = ScreenChoice.shared
+struct ScreensSettings: View {
+    var choice = ScreenChoice.shared
 
     var body: some View {
         Form {
+            Section { ScreenMixRows(choice, search: "⌘K") }
             ForEach(SjelTool.Group.allCases, id: \.self) { group in
                 Section(group.rawValue) {
-                    ForEach(group.tools, id: \.self) { tool in
-                        Toggle(isOn: Binding { tool.isShown } set: { choice.show($0, tool.info.name, byDefault: tool.isShownByDefault) }) {
+                    ForEach(group.tools.filter { !$0.isLeftOut(choice) }, id: \.self) { tool in
+                        Toggle(isOn: Binding { tool.isShown(choice) } set: { tool.show($0, choice) }) {
                             Label(tool.info.title, systemImage: tool.info.symbol)
                         }
                         .accessibilityIdentifier("sjel.screens.\(tool.info.name)")

@@ -56,6 +56,26 @@ import Testing
         #expect(!SjelRoute.reflectCheckIn.isDetail)
     }
 
+    @Test func aWebRecordHasANativeLinkWhereItCanBeChosen() {
+        #expect(SjelRoute.webRecord(.world, "event:a").nativeRecord == .map(record: "event:a"))
+        #expect(SjelRoute.webRecord(.tasks, "a").nativeRecord == .task("a"))
+        #expect(SjelRoute.webRecord(.people, "a").nativeRecord == .webRecord(.people, "a") && SjelRoute.web(.tasks).nativeRecord == .web(.tasks))
+    }
+
+    @Test func historyReplacesItsSteps() {
+        var history = NavigationHistory()
+        for route in [SjelRoute.tasks, .web(.tasks), .gear, .web(.life), .rooms] { history.open(route) }
+        history.goBack()
+        history.replace { $0 == .web(.tasks) ? .tasks : $0 == .web(.life) ? .goals : $0 }
+        #expect(history.current == .goals && history.canGoForward)
+        history.goBack()
+        #expect(history.current == .gear)
+        history.goBack()
+        #expect(history.current == .tasks)
+        history.goBack()
+        #expect(history.current == .today && !history.canGoBack, "two equal steps are one")
+    }
+
     @Test func trailStartsAtToday() {
         #expect(SjelRoute.package("zod").trail == [.today, .mac(.needsYou), .mac(.projects), .package("zod")])
         #expect(SjelRoute.securityTarget("own/alpha").trail == [.today, .mac(.needsYou), .mac(.security), .securityTarget("own/alpha")])

@@ -13,6 +13,7 @@ of the [web app's records](../web/README.md#records). Mac security and project s
 | Records | [RecordStore.swift](Sources/SjelKit/RecordStore.swift) | Reads and changes the web app's records, with a copy on the device. |
 | Trip | [HomelabTrip.swift](Sources/SjelKit/HomelabTrip.swift) | Reads the running or next trip of the web app, with a [copy on the device](#trip). |
 | Homelab | [SavedAnswer.swift](Sources/SjelKit/SavedAnswer.swift) | Reads projects, security, tools, the map and the search index of the web app, with a [copy on the device](#homelab). |
+| Screens | [ScreenChoice.swift](Sources/SjelKit/ScreenChoice.swift) | Which screens the lists of this device show, and **Best of Both** or **Native Only**. In Native Only, `SjelWebArea.standIn` of each app names the native screen of a web page. |
 | Tokens | [SjelTokens.swift](Sources/SjelKit/SjelTokens.swift) | Surface and text colours, spacing steps and corner radii. |
 | Accent | [Accent.xcassets](Accent.xcassets/AccentColor.colorset/Contents.json) | The accent colour that both apps compile. |
 | Components | [SjelComponents.swift](Sources/SjelKit/SjelComponents.swift) | `SjelCard`, `SjelRow`, `SjelChevron`, `SjelChip`, status pill, range pill, the prominent button style and `sjelCount` plurals. |
@@ -175,8 +176,8 @@ Mac and keeps the current tab on the iPhone.
 | `sjel://bike` | The Bike page inside Travel (iPhone) |
 | `sjel://photos`, `sjel://calendar`, `sjel://documents`, `sjel://rooms`, `sjel://gear` | Review tools, Rooms, Gear |
 | `sjel://mail` | The [mail review](../mac/Sjel/README.md#mail) of the Mac. The iPhone opens Today. |
-| `sjel://web/<area>` | One page of the [web app](../web/README.md#single-web-screens), such as `sjel://web/life`. [`SjelWebArea`](Sources/SjelKit/SjelWebArea.swift) has the names. |
-| `sjel://web/<area>/<id>` | One record of that page, such as a place. The iPhone opens the page without the record. |
+| `sjel://web/<area>` | One page of the [web app](../web/README.md#single-web-screens), such as `sjel://web/life`. [`SjelWebArea`](Sources/SjelKit/SjelWebArea.swift) has the names. In Native Only it opens the native screen for the same job, where there is one. |
+| `sjel://web/<area>/<id>` | One record of that page, such as a place. The iPhone opens the page without the record. In Native Only the native screen opens, with the record where it can choose one. |
 | `sjel://tasks`, `sjel://task/<id>`, `sjel://capture`, `sjel://week` | Tasks, one task, the capture field and the week review |
 | `sjel://events`, `sjel://event/<id>` | Events, and one event |
 | `sjel://goals`, `sjel://goal/<id>` | Goals, and one goal |

@@ -250,7 +250,7 @@ struct FinanceTargetsSection: View {
             HStack(alignment: .firstTextBaseline, spacing: SjelSpacing.s) {
                 FinanceNote("Until the plan is complete, Sjel names no amounts.")
                 Spacer(minLength: SjelSpacing.s)
-                if let navigator { Button("Open Plan") { navigator.open(.web(.investments)) }.help("Opens the Investments page, where you write the plan") }
+                if let navigator { Button("Open Plan") { navigator.open(.web(.investments), asWebPage: true) }.help("Opens the Investments page, where you write the plan") }
             }
         }
         FinanceGapList(texts: policy.problems)

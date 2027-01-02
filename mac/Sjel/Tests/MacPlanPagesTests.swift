@@ -42,6 +42,21 @@ struct MacPlanPagesTests {
         }
     }
 
+    @Test func drawsTheSettingsOfTheScreens() async throws {
+        let name = "sjel-screens-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let choice = ScreenChoice(defaults: defaults)
+        for mix in ScreenMix.allCases {
+            choice.mix = mix
+            for scheme in [ColorScheme.light, .dark] {
+                let image = try #require(try await SecurityViewSnapshotTests.render(ScreensSettings(choice: choice).frame(height: 720), width: 620, scheme: scheme))
+                #expect(TodaySnapshotTests.colors(in: image) > 8)
+                try TodaySnapshotTests.save(image, as: "screens-\(mix.rawValue)-\(scheme == .dark ? "dark" : "light")")
+            }
+        }
+    }
+
     private func draw(_ view: some View, _ name: String, _ scheme: ColorScheme) async throws {
         let page = NavigationStack { view }.frame(height: 760).environment(\.sjelCardOpacity, 0.6)
         let image = try #require(try await SecurityViewSnapshotTests.render(page, width: 1100, scheme: scheme))

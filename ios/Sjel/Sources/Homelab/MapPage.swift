@@ -8,7 +8,7 @@ struct MapPage: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     let model: SavedAnswerModel<HomelabMap>
-    /// The web page of the map. Until this device has it, and when it fails, the native map stands in.
+    /// The web page of the map. Until this device has it, when it fails and in Native Only, the native map stands in.
     let screen: SavedAnswerModel<HomelabMapScreen>
     let open: (LibraryPage) -> Void
     /// The ID of the node in the middle. Without one, the project with the most links is there.
@@ -17,6 +17,7 @@ struct MapPage: View {
     @State private var wantsList: Bool?
     @State private var finding = false
     @State private var webFailed = false
+    private var isNativeOnly: Bool { ScreenChoice.shared.isNativeOnly }
 
     var body: some View {
         let map = model.answer, middle = map.flatMap { map in chosen.flatMap(map.node) ?? map.mostLinkedProject }
@@ -30,7 +31,7 @@ struct MapPage: View {
                         MapCard(node: middle)
                         HomelabMapGroups(groups, move: move)
                     }
-                } else if !webFailed, let page = screen.answer {
+                } else if !webFailed, !isNativeOnly, let page = screen.answer {
                     VStack(spacing: SjelSpacing.s) {
                         AnswerLine(model: model).padding(.horizontal, SjelSpacing.l)
                         HomelabMapWebView(screen: page, map: map, chosen: chosen) { id in
@@ -74,7 +75,7 @@ struct MapPage: View {
         }
         .sensoryFeedback(.selection, trigger: chosen)
         .task { await model.refreshIfOld() }
-        .task { await screen.refreshIfOld() }
+        .task(id: isNativeOnly) { if !isNativeOnly { await screen.refreshIfOld() } }
     }
 
     private func move(to id: String) {

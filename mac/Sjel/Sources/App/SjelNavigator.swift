@@ -6,6 +6,7 @@ import SjelKit
 /// by hand. A detail route (a package, a project, a technology, a target or a decision) opens its page with the inspector.
 @MainActor @Observable final class SjelNavigator {
     private(set) var history = NavigationHistory()
+    private let choice: ScreenChoice
     /// False until something opens a route. A fresh window then keeps its restored tool.
     private(set) var opened = false
     /// The decision the walk-through starts at. Needs You takes it and clears it.
@@ -15,9 +16,19 @@ import SjelKit
     var canGoBack: Bool { history.canGoBack }
     var canGoForward: Bool { history.canGoForward }
 
-    func open(_ route: SjelRoute) {
+    init(choice: ScreenChoice = .shared) { self.choice = choice }
+
+    /// - Parameter asWebPage: for what only the web page can do, such as planning a trip. Without it, Native Only opens the native screen.
+    func open(_ route: SjelRoute, asWebPage: Bool = false) {
         opened = true
-        history.open(route)
+        history.open(choice.isNativeOnly && !asWebPage ? route.native : route)
+    }
+
+    /// Native Only was just turned on. Web pages give way to their native screens, and an open one without a native screen to Today.
+    /// `page` is what the window shows, or showed before it closed.
+    func leaveWebPages(from page: SjelRoute) {
+        history.replace(\.native)
+        if page.isWebPage { open(page.native.isWebPage ? .today : page.native) }
     }
 
     /// Records a page the window shows. Nothing changes if the current route is on that page,
@@ -44,7 +55,39 @@ struct MacPlace: Equatable {
     var tab: AppInventoryView.Tab?
 }
 
+extension SjelWebArea {
+    /// The native screen for the same job, which Native Only opens instead. A new area does not compile without a decision.
+    var standIn: SjelRoute? {
+        switch self {
+        case .world: .map(record: nil)
+        case .tasks: .tasks
+        case .life: .goals
+        case .trips: .transit
+        case .rooms: .rooms
+        case .wishlist: .gear
+        case .finance, .investments: .mac(.finance)
+        case .map: .mac(.stack)
+        case .security: .mac(.security)
+        case .packages: .mac(.projects)
+        case .mac: .mac(.services)
+        // No native screen shows this: a canvas, the journal, a week (Calendar finds duplicates), the plans behind the repositories.
+        case .board, .journal, .calendar, .timeline, .hours, .projects: nil
+        case .explore, .people, .places, .reading, .atlas: nil
+        }
+    }
+}
+
 extension SjelRoute {
+    /// The native screen for a page of the web app, where there is one. Every other route stays as it is.
+    var native: SjelRoute {
+        switch nativeRecord {
+        case .web(let area), .webRecord(let area, _): area.standIn ?? self
+        case let route: route
+        }
+    }
+
+    var isWebPage: Bool { macPlace.tool.webArea != nil }
+
     /// The window place for this route. Routes that only the iPhone shows open Today.
     var macPlace: MacPlace {
         switch page {

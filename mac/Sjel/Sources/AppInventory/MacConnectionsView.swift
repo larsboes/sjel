@@ -6,7 +6,7 @@ import SwiftUI
 struct MacConnectionsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: SavedAnswerModel<HomelabMap>
-    /// The web page of the map. Until this Mac has it, and when it fails, the native map stands in.
+    /// The web page of the map. Until this Mac has it, when it fails and in Native Only, the native map stands in.
     var screen: SavedAnswerModel<HomelabMapScreen>?
     /// The text in the search field of the page.
     let search: String
@@ -16,6 +16,7 @@ struct MacConnectionsView: View {
     /// The search that was answered with a click.
     @State private var answered = ""
     @State private var webFailed = false
+    private var isNativeOnly: Bool { ScreenChoice.shared.isNativeOnly }
     @State private var isWide = true
 
     var body: some View {
@@ -24,7 +25,7 @@ struct MacConnectionsView: View {
             if let map = model.answer {
                 if !search.isEmpty, search != answered {
                     HomelabMapResults(map: map, search: search) { answered = search; move(to: $0) }
-                } else if !webFailed, let page = screen?.answer {
+                } else if !webFailed, !isNativeOnly, let page = screen?.answer {
                     HomelabMapWebView(screen: page, map: map, chosen: chosen) { id in
                         if let route = map.node(id)?.route { open(route) }
                     } failed: { webFailed = true }
@@ -40,7 +41,7 @@ struct MacConnectionsView: View {
             }
         }
         .task { await model.refreshIfOld() }
-        .task { await screen?.refreshIfOld() }
+        .task(id: isNativeOnly) { if !isNativeOnly { await screen?.refreshIfOld() } }
     }
 
     private func connections(_ map: HomelabMap, _ middle: HomelabMap.Node) -> some View {

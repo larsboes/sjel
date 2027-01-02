@@ -22,6 +22,8 @@ stay on the Mac.
 - **Moments:** [SjelKit](../../sjel-kit/README.md#moments) picks and orders them by rules that the Mac shares. The
   phone gives it booked trips, sleep and homelab alerts, and Today adds the homelab's events, tasks and decisions.
 - **Capture (+)** on Today and in the Library: [Photo & Scan](#photo--scan), Note, Dictate, Import Ticket and Check-in.
+- **Native Only:** Settings → Screens chooses between **Best of Both** and **Native Only**. Native Only opens the native map at once, and the native page for each web page that has one.
+  The other web pages leave the lists, but the search and links still open them. Each way keeps its own switches.
 - **Settings** on Today: appearance, vault folder, calendars, Apple Health, reminders and homelab alerts.
 - **Inbox** files, archives or deletes notes, and each action has **Undo**. A deleted note goes to `.trash/` in the vault, below its old path.
   **Recently Deleted** brings it back. The note that collects the quick captures can only be read there.
@@ -140,7 +142,7 @@ In UI tests, [`SampleHomelabServer`](../../sjel-kit/Sources/SjelKit/SampleHomela
   `Journal/Monthly/<yyyy-MM>.md`. If that month's note is missing, it first creates the note from
   `Resources/Templates/Monthly.md`. See [capture rules](../../sjel-kit/README.md#plan).
 
-- The **Map** tab shows [the map of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records, also at **More Screens → Offline Map**. There: Filter by year or search by name.
+- The **Map** tab shows [the map of the web app](../../web/README.md#the-map). Without the homelab it shows the [copy of the page](../../web/README.md#offline-copy), or the native map of the saved records. That one is also at **More Screens → Offline Map**. There: Filter by year or search by name.
   The chips over the map show or hide places, trips, films, events and people. Close pins become one circle with a number.
   An event is green for Go and orange for Maybe. An event that is over, or that you said Not to, does not show without a year.
   Choose a trip for its numbered stops, or a single day. The dashed lines show stop order. A film can also have approximate filming areas.

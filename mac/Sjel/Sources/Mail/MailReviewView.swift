@@ -5,7 +5,7 @@ struct MacMailPage: View {
     @Environment(SjelNavigator.self) private var navigator: SjelNavigator?
 
     var body: some View {
-        MailReviewView(review: .shared, hour: MacPlan.hour, tripPage: SjelPaths.tripPage) { navigator?.open(.web(.trips)) }
+        MailReviewView(review: .shared, hour: MacPlan.hour, tripPage: SjelPaths.tripPage) { navigator?.open(.web(.trips), asWebPage: true) }
             .navigationTitle("Mail")
     }
 }

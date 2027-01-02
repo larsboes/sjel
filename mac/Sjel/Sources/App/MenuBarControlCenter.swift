@@ -797,7 +797,7 @@ struct MenuBarControlCenter: View {
                 .padding(.leading, SjelSpacing.s)
                 .padding(.bottom, SjelSpacing.xs)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(group.tools.filter { $0.isShown && !$0.info.leftOut.contains(.popover) }, id: \.self) { tool in
+            ForEach(group.tools.filter { $0.isShown() && !$0.info.leftOut.contains(.popover) }, id: \.self) { tool in
                 MenuBarToolRow(title: tool.info.title, icon: tool.info.symbol) { onOpenTool(tool) }
             }
         }

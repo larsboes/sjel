@@ -14,7 +14,25 @@ struct LibraryScreen: Identifiable {
     let isShownByDefault: Bool
     var id: String { page.id }
 
-    @MainActor var isShown: Bool { ScreenChoice.shared.isShown(id, byDefault: isShownByDefault) }
+    private var area: SjelWebArea? { if case .web(let area) = page { area } else { nil } }
+
+    /// The screens that the lists can show. Native Only leaves out the web pages, and the offline map, because it is the Map tab then.
+    @MainActor static func listed(_ choice: ScreenChoice = .shared) -> [LibraryScreen] {
+        choice.isNativeOnly ? all.filter { $0.area == nil && $0.page != .savedMap } : all
+    }
+
+    @MainActor func isShown(_ choice: ScreenChoice = .shared) -> Bool {
+        choice.isShown(id, byDefault: isShownByDefault, standsIn: standsIn(choice))
+    }
+
+    @MainActor func show(_ isShown: Bool, _ choice: ScreenChoice = .shared) {
+        choice.show(isShown, id, byDefault: isShownByDefault, standsIn: standsIn(choice))
+    }
+
+    /// A web page with this native screen was in the Library.
+    @MainActor private func standsIn(_ choice: ScreenChoice) -> Bool {
+        Self.all.contains { $0.area?.standIn == page && choice.isShownInBoth($0.id, byDefault: $0.isShownByDefault) }
+    }
 
     static let all: [LibraryScreen] = [
         screen(.travel, "Travel", "tram.fill", "trip train ticket route", .plan, shown: true),
@@ -57,22 +75,44 @@ struct LibraryScreen: Identifiable {
     }
 }
 
+extension SjelWebArea {
+    /// The native page for the same job, which Native Only opens instead. A new area does not compile without a decision.
+    var standIn: LibraryPage? {
+        switch self {
+        case .world: .savedMap
+        case .tasks: .tasks
+        case .life: .goals
+        case .trips: .travel
+        case .places: .places
+        case .rooms: .rooms
+        case .wishlist: .gallery
+        case .map: .map(nil)
+        case .security: .security
+        case .packages: .packages
+        // No native page shows this: a canvas, the months of the journal, a week, the plans behind the repositories.
+        case .board, .journal, .calendar, .timeline, .hours, .projects: nil
+        case .explore, .people, .finance, .investments, .reading, .atlas, .mac: nil
+        }
+    }
+}
+
 /// Every screen that the Library does not list. Choose moves a screen between this page and the Library.
 struct MoreScreensPage: View {
     /// The page in Settings has only the switches.
     let inSettings: Bool
     @State private var isChoosing: Bool
-    private let choice = ScreenChoice.shared
+    private let choice: ScreenChoice
 
-    init(inSettings: Bool = false) {
-        self.inSettings = inSettings
+    init(inSettings: Bool = false, choice: ScreenChoice = .shared) {
+        (self.inSettings, self.choice) = (inSettings, choice)
         _isChoosing = State(initialValue: inSettings)
     }
 
     var body: some View {
         SjelGroupPage(hour: TodayClock.hour) {
+            if inSettings { SjelGroup { ScreenMixRows(choice, search: "Search") } }
             ForEach(LibraryScreen.Group.allCases, id: \.self) { group in
-                let screens = LibraryScreen.all.filter { $0.group == group && (isChoosing || !$0.isShown) }
+                let screens = LibraryScreen.listed(choice).filter { $0.group == group && (isChoosing || !$0.isShown(choice)) }
                 if !screens.isEmpty {
                     SjelGroup(group.rawValue) {
                         ForEach(screens) { screen in
@@ -99,7 +139,7 @@ struct MoreScreensPage: View {
     }
 
     private func toggle(_ screen: LibraryScreen) -> some View {
-        Toggle(isOn: Binding { screen.isShown } set: { choice.show($0, screen.id, byDefault: screen.isShownByDefault) }) {
+        Toggle(isOn: Binding { screen.isShown(choice) } set: { screen.show($0, choice) }) {
             Label(screen.title, systemImage: screen.symbol).symbolVariant(.fill)
         }
         .padding(.horizontal, SjelSpacing.m)

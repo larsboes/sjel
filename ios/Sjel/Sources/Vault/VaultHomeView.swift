@@ -135,7 +135,8 @@ struct GearPage: View {
                 linkCard("All Gear", detail: "Search, filter, and set the room and shelf.", systemImage: "square.grid.2x2")
             }
             .buttonStyle(.plain)
-            webCard(.wishlist, detail: "Compare wishes and decide on each one.")
+            // All Gear shows the wishes too.
+            if !ScreenChoice.shared.isNativeOnly { webCard(.wishlist, detail: "Compare wishes and decide on each one.") }
             SjelCard {
                 DisclosureGroup(isExpanded: $scanListExpanded) {
                     LazyVStack(alignment: .leading, spacing: 0) {

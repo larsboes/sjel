@@ -87,6 +87,7 @@ If another app keeps choosing the headset, Sjel stops and says so. Change the in
 - **Appearance:** window glass, Always dark and card opacity. The percentage shows the preview’s actual opacity. Light mode and solid windows keep the saved dark-mode value until you move the slider.
 - **Today:** Today spacing, accent, backdrop and adaptivity settings.
 - **Screens:** which tools the sidebar, the tabs in the toolbar and the menu-bar popover list. Rare ones start switched off. `SjelTool` has the table.
+  **Native Only** opens the native map and the native screen for each web page that has one. The other web pages leave the lists and the Workspace menu, but ⌘K and links still open them. Each way keeps its own switches.
 - **Calendars:** which calendars Today and its widget show. A new calendar shows by itself. Birthdays start switched off. The iPhone has its own choice in **Settings → Calendars**.
 - **Connections:** Gmail, the Sjel web app and [API keys](../../shell/README.md#api-keys) for Sjel, terminals and agents. Press ⌘K and choose **Connections & Keys**. A saved key stays in Keychain. Sjel never reads its value back.
 
@@ -105,7 +106,7 @@ For Bluetooth, try connecting from **Headphones** if Sjel isn't listed yet.
 **Today** (⌘0), **Map** and **Graph** stand on top of the sidebar. Below them are **Plan** (Travel, Tasks ⌘9, Calendar ⌘2, Goals ⌘8, Events, Mail),
 **Home** (Soundscape ⌘4, Gear, Rooms ⌘5, People, Finance, Photos ⌘1, Media ⌘6) and **Workshop** (Apps & Security ⌘7).
 Rare tools start switched off: Documents ⌘3, Projects, Homelab, Ports & Services, Atlas and AI Agents. The [settings](#settings) turn them on. An open tool shows its row anyway.
-**Map** is [a page of the web app](../../web/README.md#the-map). Without the homelab it shows the native map of the saved records. Some rows have tabs: Week Review in Tasks, the Planner in Travel, Outfits and Wishlist in Gear, 3D in Rooms, and in Finance the Portfolio, the Investments page of the web app. More tabs come with their screens, such as Places or the Board. Some screens are [single web screens](../../web/README.md#single-web-screens).
+**Map** is [a page of the web app](../../web/README.md#the-map). Without the homelab and in Native Only it shows the native map of the saved records. Some rows have tabs: Week Review in Tasks, the Planner in Travel, Outfits and Wishlist in Gear, 3D in Rooms, and in Finance the Portfolio, the Investments page of the web app. More tabs come with their screens, such as Places or the Board. Some screens are [single web screens](../../web/README.md#single-web-screens).
 Apps & Security has tabs for Needs You, Projects, Stack, Security and Inventory. Inventory reopens its
 last list. Each list has one line per item. Click a line for its details and actions in the inspector. The Workspace menu and ⌘K open each tool directly.
 In Apps & Security, Gear, Services, payment sorting and trip photo pickers, ⌘F focuses the filter.

@@ -238,6 +238,15 @@ public enum SjelRoute: Hashable, Sendable {
         }
     }
 
+    /// A record of a web page by the link of its native screen, where that one can choose it. Every other route stays as it is.
+    public var nativeRecord: SjelRoute {
+        switch self {
+        case .webRecord(.world, let id): .map(record: id)
+        case .webRecord(.tasks, let id): .task(id)
+        default: self
+        }
+    }
+
     /// True for one item on a page, such as a package, a project, a technology or a decision.
     public var isDetail: Bool {
         switch self {

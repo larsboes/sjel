@@ -894,7 +894,7 @@ The iPhone and Mac apps show single pages of this app as screens beside their na
 | [Reading](#reading) | More Screens → Workshop | Screens → Workshop | Compare the same inventory and follow links into the technology graph. Capture and offline retries stay native. |
 | Tasks | More Screens or a synced task → Steps and Connections | Tasks → All Tasks or a synced task → Steps and Connections | Edit steps and connections in one place. The native list keeps quick edits and offline use |
 | Trips | Travel | Travel → Planner | Ideas, costs, compare, trains. Native shows the trip on the way |
-| [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). The native map opens without the homelab |
+| [Map](#the-map) | Map tab | Sidebar → Map | Vector tiles from our own server, layers with their sources, and links between records (MapLibre). Without the homelab the copy of the page opens, and the native map when the device has none |
 | Explore | Library, Map → Graph | Sidebar → Graph | Graph in 2D and 3D, and path search |
 | Places | More Screens → Places | Travel → Places | Create and edit |
 | People | Library | Sidebar | No native screen yet |
@@ -911,6 +911,10 @@ A page that is off by default on the Mac waits in Settings → Screens. More Scr
 
 Not shown in the apps, because native is as good or better: Home, Tools, Repositories, Gear.
 
+**Best of Both or Native Only:** Settings → Screens of each app chooses. This table is **Best of Both**. In **Native Only** the apps open the native screen
+for the same job instead, from `SjelWebArea.standIn` ([iPhone](../ios/Sjel/Sources/App/LibraryScreens.swift), [Mac](../mac/Sjel/Sources/App/SjelNavigator.swift)).
+A page without one leaves the lists, and the search and links still open it. A new page does not compile without this decision.
+
 - **Without the menu:** the apps add `SjelScreen/` to their user agent. The [layout](src/routes/+layout.svelte) then leaves out the menu, the search
   and the choice of light or dark ([embedded.ts](src/lib/screens/embedded.ts)). A browser and an app from before 2026-12-30 get the menu.
   So release the web app before an app that shows a new page.
@@ -923,6 +927,8 @@ Not shown in the apps, because native is as good or better: Home, Tools, Reposit
   It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
 - **File fields** need a picker from the app. The iPhone shows the photo picker, so a page there can ask only for pictures and videos. The Mac shows the file dialog.
+- **Without a network:** the map, the atlas, the projects, Packing and Goals open from the [offline copy](#offline-copy), also in the apps. iOS runs a service worker only for the
+  domains in `WKAppBoundDomains` of the app, which `deploy.py` fills from `~/.config/sjel/web-url`. A build without the address keeps no copy.
 - **Access:** the device signs in through Tailscale, as in a browser. The view says when the homelab is away or refuses the device.
 - **Without a connection** the view shows only that message. A page that must open offline is a [screen](#screens-in-the-apps).
 

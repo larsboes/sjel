@@ -57,6 +57,89 @@ enum SjelNavigationTests {
         #expect(SjelTool(rawValue: "web") == nil, "a saved Web selection opens Today")
     }
 
+    /// `SjelWebArea.standIn` has no default case, so a new area does not compile without a decision. This table says which one.
+    @Test static func nativeOnlyOpensTheNativeScreenOfEachWebPage() {
+        let screens: [SjelWebArea: SjelRoute] = [
+            .world: .map(record: nil), .tasks: .tasks, .life: .goals, .trips: .transit, .rooms: .rooms, .wishlist: .gear,
+            .finance: .mac(.finance), .investments: .mac(.finance), .map: .mac(.stack), .security: .mac(.security), .packages: .mac(.projects), .mac: .mac(.services),
+        ]
+        for area in SjelWebArea.allCases {
+            #expect(area.standIn == screens[area], "\(area)")
+            #expect(SjelRoute.web(area).native == screens[area] ?? .web(area), "\(area)")
+            if let screen = screens[area] { #expect(screen.macPlace.tool.webArea == nil, "\(area)") }
+        }
+        #expect(SjelRoute.webRecord(.world, "event:a").native == .map(record: "event:a") && SjelRoute.webRecord(.tasks, "a").native == .task("a"))
+        #expect(SjelRoute.webRecord(.people, "a").native == .webRecord(.people, "a") && SjelRoute.gear.native == .gear)
+    }
+
+    private static func withChoice(_ work: @MainActor (ScreenChoice) throws -> Void) throws {
+        let name = "sjel-screens-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        try work(ScreenChoice(defaults: defaults))
+    }
+
+    @Test static func nativeOnlyLeavesTheWebPagesOutOfTheListsAndBringsThemBack() throws {
+        try withChoice { choice in
+            @MainActor func shown() -> [SjelTool] { SjelTool.allCases.filter { $0.isShown(choice) } }
+            // The owner uses the web list of the tasks, not the native one with its row, and hides the travel row with its planner tab.
+            SjelTool.tasks.show(true, choice)
+            SjelTool.atlas.show(true, choice)
+            SjelTool.techMap.show(true, choice)
+            SjelTool.appsInventory.show(false, choice)
+            SjelTool.trip.show(false, choice)
+            let before = shown()
+            #expect(before.contains(.graph) && before.contains(.techMap) && !before.contains(.appsInventory))
+
+            choice.mix = .nativeOnly
+            #expect(shown().allSatisfy { $0.webArea == nil } && shown().contains(.worldMap))
+            #expect(shown().contains(.appsInventory), "the native screen shows for its web page")
+            #expect(!shown().contains(.trip), "a tab of a hidden row was not in the lists")
+            #expect(SjelTool.graph.isLeftOut(choice) && !SjelTool.worldMap.isLeftOut(choice))
+            #expect(SjelTool.gear.shownTabs(open: .gear, choice).map(\.tool) == [.gear, .outfits])
+            #expect(SjelTool.calendarReview.shownTabs(open: .calendarReview, choice).isEmpty)
+            #expect(SjelTool.calendarReview.shownTabs(open: .hours, choice).map(\.tool) == [.calendarReview, .hours], "an open page has its tab")
+            SjelTool.gear.show(false, choice)
+            #expect(!shown().contains(.gear))
+
+            choice.mix = .both
+            #expect(shown() == before)
+        }
+    }
+
+    @Test static func nativeOnlyReplacesTheOpenWebPage() throws {
+        try withChoice { choice in
+            let navigator = SjelNavigator(choice: choice)
+            navigator.open(.gear)
+            navigator.open(.web(.tasks))
+            navigator.open(.web(.explore))
+            choice.mix = .nativeOnly
+            navigator.leaveWebPages(from: .web(.explore))
+            #expect(navigator.current == .today, "no native screen shows the graph")
+            navigator.goBack()
+            navigator.goBack()
+            #expect(navigator.current == .tasks)
+            navigator.open(.web(.trips))
+            #expect(navigator.current == .transit)
+            navigator.open(.web(.trips), asWebPage: true)
+            #expect(navigator.current.macPlace == MacPlace(tool: .planner), "Plan a Trip still works")
+            navigator.open(.web(.people))
+            #expect(navigator.current == .web(.people), "a link still opens a page without a native screen")
+
+            // The window was not open yet, so the history knows nothing of its page.
+            let closed = SjelNavigator(choice: choice)
+            closed.leaveWebPages(from: .web(.map))
+            #expect(closed.current.macPlace == MacPlace(tool: .appsInventory, tab: .stack))
+            let native = SjelNavigator(choice: choice)
+            native.leaveWebPages(from: .photos)
+            #expect(native.current == .today && !native.opened, "a native page stays")
+
+            choice.mix = .both
+            navigator.open(.web(.tasks))
+            #expect(navigator.current == .web(.tasks))
+        }
+    }
+
     @Test static func readingIsQuietAndThePaletteAcceptsOnePublicLink() {
         #expect(!SjelTool.reading.isShownByDefault)
         #expect(SjelTool.reading.info.route == .web(.reading))

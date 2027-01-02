@@ -144,7 +144,22 @@ enum SjelTool: String, Hashable, CaseIterable {
     var isShownByDefault: Bool { !Self.quiet.contains(self) }
 
     /// The sidebar, the tabs of a row and the popover list it.
-    @MainActor var isShown: Bool { ScreenChoice.shared.isShown(info.name, byDefault: isShownByDefault) }
+    @MainActor func isShown(_ choice: ScreenChoice = .shared) -> Bool {
+        !isLeftOut(choice) && choice.isShown(info.name, byDefault: isShownByDefault, standsIn: standsIn(choice))
+    }
+
+    @MainActor func show(_ isShown: Bool, _ choice: ScreenChoice = .shared) {
+        choice.show(isShown, info.name, byDefault: isShownByDefault, standsIn: standsIn(choice))
+    }
+
+    /// No list has a page of the web app in Native Only. ⌘K and a link still open it.
+    @MainActor func isLeftOut(_ choice: ScreenChoice = .shared) -> Bool { choice.isNativeOnly && webArea != nil }
+
+    /// A web page with this native screen was in the lists. A tab was there only with its row.
+    @MainActor private func standsIn(_ choice: ScreenChoice) -> Bool {
+        func wasShown(_ tool: SjelTool) -> Bool { choice.isShownInBoth(tool.info.name, byDefault: tool.isShownByDefault) }
+        return Self.allCases.contains { $0.webArea?.standIn?.macPlace.tool == self && wasShown($0) && wasShown($0.sidebarRow) }
+    }
 
     /// The tool for what the iPhone showed. A place without its own tool opens Today.
     static func tool(for destination: SjelHandoff.Destination?) -> SjelTool {
@@ -172,8 +187,8 @@ enum SjelTool: String, Hashable, CaseIterable {
     ]
 
     /// The tabs of this row that show, with the open one. One alone needs no tab bar.
-    @MainActor func shownTabs(open: SjelTool?) -> [SjelRowTab] {
-        let tabs = (Self.rowTabs[self] ?? []).filter { $0.tool == self || $0.tool == open || $0.tool.isShown }
+    @MainActor func shownTabs(open: SjelTool?, _ choice: ScreenChoice = .shared) -> [SjelRowTab] {
+        let tabs = (Self.rowTabs[self] ?? []).filter { $0.tool == self || $0.tool == open || $0.tool.isShown(choice) }
         return tabs.count > 1 ? tabs : []
     }
 
