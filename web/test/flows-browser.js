@@ -1465,11 +1465,11 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await tab.waitForFunction(() => !!navigator.serviceWorker.controller);
 			const held = () => tab.evaluate(async () => {
 				const keys = (await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))).flat().map(({ url }) => new URL(url).pathname);
-				return ['/explore/map', '/atlas', '/projects'].filter((path) => keys.includes(path) && keys.includes(`${path}/__data.json`)).length;
+				return ['/explore/map', '/atlas', '/projects', '/gear', '/gear/wishlist'].filter((path) => keys.includes(path) && keys.includes(`${path}/__data.json`)).length;
 			});
 			const end = Date.now() + TIMEOUT;
-			while ((await held()) < 3) {
-				if (Date.now() >= end) throw new Error('The device never had the three pages');
+			while ((await held()) < 5) {
+				if (Date.now() >= end) throw new Error('The device never had all pages');
 				await tab.waitForTimeout(100);
 			}
 			const lost = tab.getByText(/^No connection\. This page is from/);
@@ -1485,6 +1485,9 @@ async (page, { origin, trip, engine, workers, filter }) => {
 			await lost.waitFor();
 			await tab.getByRole('link', { name: 'Trips', exact: true }).click();
 			await tab.waitForURL(`${origin}/trips/offline`);
+			await tab.goto(`${origin}/gear/wishlist`);
+			await tab.getByText('Oak Shelf').first().waitFor();
+			await lost.waitFor();
 			await tab.goto(`${origin}/atlas`);
 			await lost.waitFor();
 			await context.setOffline(false);

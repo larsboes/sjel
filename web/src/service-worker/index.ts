@@ -51,9 +51,9 @@ async function store(path: string, response?: Response): Promise<void> {
 async function wantedPictures(): Promise<Set<string>> {
 	const cache = await caches.open(CACHE);
 	const copy = decodeLife(await (await cache.match(LIFE_COPY))?.json());
-	// The data of the map stands in its page, with the ID of each picture of a trip.
-	const map = (await (await cache.match('/explore/map'))?.text()) ?? '';
-	return new Set([...(copy ? picturesOf(copy) : []), ...[...map.matchAll(/\bpicture:"([\w-]+)"/g)].map(([, id]) => `${PICTURES}${id}?size=small`)]);
+	// The data of a page stands in it, with the ID of each picture of a trip or an item.
+	const pages = (await Promise.all(KEPT.map(async (path) => (await (await cache.match(path))?.text()) ?? ''))).join('\n');
+	return new Set([...(copy ? picturesOf(copy) : []), ...[...pages.matchAll(/\bpicture:"([\w-]+)"/g)].map(([, id]) => `${PICTURES}${id}?size=small`)]);
 }
 
 const keptAt = new Map<string, number>();
@@ -76,7 +76,7 @@ async function keep(path: string): Promise<void> {
 	await Promise.all([cache.put(path, copy(page, html.replace('<head>', `<head><meta name="${COPIED}" content="${at}">`))), cache.put(path + DATA, copy(data, json))]);
 	await storePictures();
 }
-/** The small pictures of the goals and trips in the copies, and no others. An ID always means the same picture. */
+/** The small pictures of the goals, trips and items in the copies, and no others. An ID always means the same picture. */
 async function storePictures(): Promise<void> {
 	const cache = await caches.open(PICTURES_CACHE);
 	const wanted = await wantedPictures();

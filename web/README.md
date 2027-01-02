@@ -480,7 +480,7 @@ The [service worker](src/service-worker/index.ts) stores the app files and two p
 | `/trips/offline` | `/api/trips/offline` | The running or next trip, with its places and packing list, and without the original vault fields |
 | `/life/offline` | `/api/life/offline` | The open goals with why, done when, the open steps and the small picture. No funding target, no board |
 
-It also keeps three pages as the server gave them last, each with its data: the [map](#the-map), the [atlas](#atlas) and [Projects](#projects).
+It also keeps some pages as the server gave them last, each with its data: the [map](#the-map), the [atlas](#atlas), [Projects](#projects), Gear and its wishlist.
 `KEPT` in [copies.ts](src/lib/memory/copies.ts) lists them. Each visit renews the copy, at most once a minute. A page with a copy waits three seconds for the server.
 Then the copy shows, with the time of its data, until the server answers. The copy of the map holds home and every trip and place, and no person.
 
@@ -491,7 +491,7 @@ Reject unknown versions before replacing a usable copy. Show the save time even 
 Fetch the whole copy again on reconnect. A packing tick or place edit does not advance the plan revision.
 A trip revision is an integer. A record revision is an opaque string. Do not compare the two.
 
-- Without the server, the pages of Life open the goals, the three pages open their copy, and every other page opens the trip, each with its age. The address of a goal opens that goal.
+- Without the server, the pages of Life open the goals, the kept pages open their copy, and every other page opens the trip, each with its age. The address of a goal opens that goal.
   The copies are read-only. A change is refused, never queued.
 - **Refresh:** Home and Life ask for new goals, Life also after each change there. A step that is ticked on another page waits for the next visit.
 - A picture leaves the copy when no open goal and no trip uses it. The cache of the browser can hold it longer.
@@ -927,7 +927,7 @@ A page without one leaves the lists, and the search and links still open it. A n
   It never reloads a page where something was typed or a dialog is open. This works the same in a browser.
 - **Links:** pages of this app open in the same view. Another site and a `sjel://` link open outside, and only after a tap.
 - **File fields** need a picker from the app. The iPhone shows the photo picker, so a page there can ask only for pictures and videos. The Mac shows the file dialog.
-- **Without a network:** the map, the atlas, the projects, Packing and Goals open from the [offline copy](#offline-copy), also in the apps. iOS runs a service worker only for the
+- **Without a network:** the map, the atlas, the projects, Gear, its wishlist, Packing and Goals open from the [offline copy](#offline-copy), also in the apps. iOS runs a service worker only for the
   domains in `WKAppBoundDomains` of the app, which `deploy.py` fills from `~/.config/sjel/web-url`. A build without the address keeps no copy.
 - **Access:** the device signs in through Tailscale, as in a browser. The view says when the homelab is away or refuses the device.
 - **Without a connection** the view shows only that message. A page that must open offline is a [screen](#screens-in-the-apps).
