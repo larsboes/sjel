@@ -8,7 +8,7 @@
 	import GlanceCard, { type Glance } from '#lib/explore/map/GlanceCard.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
 	import LayerPanel from '#lib/explore/map/LayerPanel.svelte';
-	import { contentOf, drawn, layerOf, layers, worldOf, yearsOf, type LayerId } from '#lib/explore/map/layers.js';
+	import { contentOf, drawn, layerOf, layers, usual, worldOf, yearsOf, type LayerId } from '#lib/explore/map/layers.js';
 	import Notice from '#lib/explore/Notice.svelte';
 	import OneMap, { type Ground, type Pointed } from '#lib/explore/map/OneMap.svelte';
 	import { core } from '#lib/explore/map/overlay.js';
@@ -45,11 +45,72 @@
 		for (const { layer, records } of contents) for (const record of records) if (!all.has(record.id)) all.set(record.id, { point: record as Point, opens: record.id, label: record.label, layer, look: layer.look });
 		return all;
 	});
+	const DEFAULT_LAYERS = usual();
+	const QUICK_LAYERS: { id: LayerId; label: string }[] = [
+		{ id: 'trips', label: 'Trips' },
+		{ id: 'plans', label: 'Plans' },
+		{ id: 'places', label: 'Places' },
+		{ id: 'go', label: 'Events' },
+		{ id: 'films', label: 'Films' },
+		{ id: 'stays', label: 'Stays' }
+	];
+	const hiddenCount = $derived([...DEFAULT_LAYERS].filter((id) => !on.has(id)).length);
+	const customLayers = $derived(hiddenCount > 0 || [...on].some((id) => !DEFAULT_LAYERS.has(id)));
+	const activeFilter = $derived(Boolean(year) || customLayers);
+	function setPreset(next: Set<LayerId>) {
+		stop();
+		on = new Set(next);
+		if (!layers.some((one) => one.source === 'people' && on.has(one.id))) forget();
+		remember();
+	}
+	function resetFilters() {
+		stop();
+		year = '';
+		on = usual();
+		forget();
+		remember();
+		void tick().then(() => everything());
+	}
+	let searchFocused = $state(false);
+	let blurTimer: ReturnType<typeof setTimeout>;
+	$effect(() => () => clearTimeout(blurTimer));
+	const quickJumps = $derived(
+		dataset.nodes
+			.filter((node) => node.kind === 'trip' || node.kind === 'film')
+			.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
+			.slice(0, 5)
+	);
 	const pair = (id: LayerId) => layerOf(id).colour[Number(dark)]!;
 	const routes = $derived(shown.filter(({ layer }) => layer.route).flatMap(({ layer, records }) => records.flatMap((trip) => routeOf(world, trip.id).map((line) => ({ ...line, colour: layer.colour[Number(dark)]! })))));
 	const record = $derived(world.byId.get(selected));
 	const focus = $derived(record ? focusOn(world, selected, dataset.suggestions) : null);
 	const years = $derived(yearsOf(world));
+	const yearCounts = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const y of years) {
+			const total = layers
+				.filter((layer) => layer.days)
+				.reduce((sum, layer) => sum + contentOf(layer, world, y).records.length, 0);
+			counts.set(y, total);
+		}
+		return counts;
+	});
+	const maxYearCount = $derived(Math.max(1, ...yearCounts.values()));
+	const totalDatedCount = $derived([...yearCounts.values()].reduce((sum, n) => sum + n, 0));
+	const orderedYears = $derived(['', ...years.toReversed()]);
+	const yearIndex = $derived(Math.max(0, orderedYears.indexOf(year)));
+	const activeYearSummary = $derived.by(() => {
+		if (!year) return '';
+		const parts = contents
+			.filter(({ layer, records }) => layer.days && records.length && on.has(layer.id))
+			.map(({ layer, records }) => `${records.length} ${layer.label.toLowerCase()}`);
+		return parts.join(' · ');
+	});
+	function stepYear(delta: -1 | 1) {
+		const idx = Math.max(0, orderedYears.indexOf(year));
+		const nextIdx = (idx + delta + orderedYears.length) % orderedYears.length;
+		setYear(orderedYears[nextIdx]!);
+	}
 
 	let map = $state<ReturnType<typeof OneMap>>();
 	let ground = $state<Ground>();
@@ -79,7 +140,7 @@
 
 	/** The pixels that the panels cover, so that a chosen place lands beside them. */
 	function inset() {
-		const edges = { top: head?.offsetHeight ?? 0, right: 0, bottom: 0, left: 0 };
+		const edges = { top: (head?.offsetHeight ?? 0) + (!panel ? 40 : 0), right: 0, bottom: 0, left: 0 };
 		if (wide) {
 			if (panel && side) edges.left = side.offsetLeft + side.offsetWidth;
 			if (sheet && stage) edges.right = stage.clientWidth - sheet.offsetLeft;
@@ -128,11 +189,21 @@
 	function key(event: KeyboardEvent) {
 		if (event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('input, select, textarea, dialog')) return;
 		if (event.key === 'Escape') {
-			if (several.length) several = [];
+			if (query) {
+				query = '';
+				searchFocused = false;
+			} else if (several.length) several = [];
 			else if (selected) choose('');
-			else if (panel && !wide) panel = false;
+			else if (panel) panel = false;
 			else return;
+		} else if (event.key === '/') {
+			event.preventDefault();
+			field?.focus();
+			return;
+		} else if (event.key === 'l' || event.key === 'L') {
+			panel = !panel;
 		} else if (event.key === 'n' || event.key === 'p') step(event.key === 'n' ? 1 : -1);
+		else if ((event.key === '[' || event.key === ']') && years.length) stepYear(event.key === '[' ? -1 : 1);
 		else return;
 		stop();
 		event.preventDefault();
@@ -223,11 +294,12 @@
 	function play(at = 0) {
 		const trip = journeys[at];
 		if (!trip) return stop(), everything();
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		playing = true;
 		trail = [];
-		choose(trip.id);
+		choose(trip.id, reduced ? 'gentle' : 'fly');
 		trail = [];
-		next = setTimeout(() => play(at + 1), STEP);
+		next = setTimeout(() => play(at + 1), reduced ? STEP + 1200 : STEP);
 	}
 	function setYear(value: string) {
 		stop();
@@ -257,7 +329,7 @@
 		const leave = () => (document.hidden ? (forget(), stop()) : undefined);
 		look();
 		size();
-		panel = wide;
+		panel = false;
 		const last = location.search ? undefined : lastView();
 		if (last) {
 			on = last.on;
@@ -352,23 +424,75 @@
 			<h1>Map</h1>
 			<input
 				bind:this={field} bind:value={query} oninput={() => (picked = 0)} onkeydown={searchKey}
-				type="search" placeholder="Find a place, trip or film" aria-label="Find on the map" autocomplete="off" role="combobox" aria-expanded={found.length > 0} aria-controls="found" aria-activedescendant={found[picked] ? `found-${picked}` : undefined}
+				onfocus={() => (searchFocused = true)}
+				onblur={() => {
+					clearTimeout(blurTimer);
+					blurTimer = setTimeout(() => (searchFocused = false), 140);
+				}}
+				type="search" placeholder="Find a place, trip or film" aria-label="Find on the map" autocomplete="off" role="combobox" aria-expanded={found.length > 0 || (searchFocused && !query.trim() && quickJumps.length > 0)} aria-controls="found" aria-activedescendant={found[picked] ? `found-${picked}` : undefined}
 			/>
-			<a class="button icon" aria-label="Switch to graph view" title="Switch to graph view" href={graphHref(selected, lens)}>{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
-			<button class="button icon" aria-label="Layers" aria-expanded={panel} onclick={() => (panel = !panel)}>{@render symbol('m12 4 8.500 4.500-8.500 4.500-8.500-4.500ZM4 12.500l8 4.250 8-4.250M4 16.250l8 4.250 8-4.250')}</button>
-		</div>
-		<div id="found" class={['found', 'glass', { none: !query.trim() }]} role="listbox" aria-label="Found">
-			{#each found as node, i (node.id)}
-				<button id="found-{i}" role="option" aria-selected={i === picked} tabindex="-1" onclick={() => take(node)}>
-					<strong>{node.label}</strong><small>{[node.kind, node.start ?? node.detail].filter(Boolean).join(' · ')}</small>
+			{#if query}
+				<button type="button" class="button icon clear-btn" aria-label="Clear search" onclick={() => ((query = ''), field?.focus())}>
+					{@render symbol('M6 6l12 12M18 6 6 18')}
 				</button>
-			{:else}<p class="muted small">Nothing found.</p>{/each}
+			{/if}
+			<a class="button icon" aria-label="Switch to graph view" title="Switch to graph view" href={graphHref(selected, lens)}>{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
+			<button class="button icon layers-btn" aria-label="Layers" title="Layers (L)" aria-expanded={panel} onclick={() => (panel = !panel)}>
+				{@render symbol('m12 4 8.500 4.500-8.500 4.500-8.500-4.500ZM4 12.500l8 4.250 8-4.250M4 16.250l8 4.250 8-4.250')}
+				{#if hiddenCount}<span class="dot" aria-hidden="true"></span>{/if}
+			</button>
 		</div>
+		<div id="found" class={['found', 'glass', { none: !query.trim() && !(searchFocused && quickJumps.length) }]} role="listbox" aria-label="Found">
+			{#if query.trim()}
+				{#each found as node, i (node.id)}
+					{const face = $derived(faces.get(node.id))}
+					<button id="found-{i}" role="option" aria-selected={i === picked} tabindex="-1" onclick={() => take(node)}>
+						<span class="swatch" style:--hue={face?.layer.colour[Number(dark)] ?? 'var(--accent)'} aria-hidden="true"></span>
+						<strong>{node.label}</strong>
+						<small>{[node.kind, node.start ?? node.detail].filter(Boolean).join(' · ')}</small>
+					</button>
+				{:else}<p class="muted small">Nothing found.</p>{/each}
+			{:else if searchFocused && quickJumps.length}
+				<p class="eyebrow small muted">Recent trips &amp; films</p>
+				{#each quickJumps as node (node.id)}
+					{const face = $derived(faces.get(node.id))}
+					<button role="option" aria-selected="false" tabindex="-1" onpointerdown={(e) => e.preventDefault()} onclick={() => take(node)}>
+						<span class="swatch" style:--hue={face?.layer.colour[Number(dark)] ?? 'var(--accent)'} aria-hidden="true"></span>
+						<strong>{node.label}</strong>
+						<small>{node.start ?? node.kind}</small>
+					</button>
+				{/each}
+			{/if}
+		</div>
+		{#if mounted && !panel}
+			<div class="quick" role="group" aria-label="Quick layer filters">
+				{#each QUICK_LAYERS as item (item.id)}
+					{const meta = $derived(layerOf(item.id))}
+					{const count = $derived(contents.find((c) => c.layer.id === item.id)?.records.length ?? 0)}
+					<button
+						type="button"
+						class={['pill-chip', 'glass', { active: on.has(item.id) }]}
+						style:--hue={meta.colour[Number(dark)]}
+						aria-pressed={on.has(item.id)}
+						onclick={() => layer(item.id, !on.has(item.id))}
+					>
+						<i class={{ dashed: meta.look === 'dashed' }} aria-hidden="true"></i>
+						<span>{item.label}</span>
+						{#if count}<span class="num number">{count}</span>{/if}
+					</button>
+				{/each}
+				{#if activeFilter}
+					<button type="button" class="pill-chip glass reset" onclick={resetFilters}>
+						{year ? `${year} · Reset` : 'Reset'} ×
+					</button>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if panel && mounted}
 		<div class="side glass" bind:this={side} role="region" aria-label="Layers">
-			<LayerPanel {contents} {world} {on} sources={data.sources} people={links.people} busy={links.busy} {dark} {year} onlayer={layer} onselect={(id) => ((panel = wide), stop(), choose(id))} onclose={() => (panel = false)} />
+			<LayerPanel {contents} {world} {on} sources={data.sources} people={links.people} busy={links.busy} {dark} {year} onlayer={layer} onpreset={setPreset} onselect={(id) => ((panel = wide), stop(), choose(id))} onclose={() => (panel = false)} />
 		</div>
 	{/if}
 
@@ -394,15 +518,44 @@
 	{/if}
 
 	{#if mounted && years.length && !(panel && !wide) && !(!wide && (record || several.length))}
-		<div class="years glass">
+		<div class="years glass" role="region" aria-label="Time scrubber">
 			<button class="button icon" aria-label={playing ? 'Stop' : 'Play the trips'} disabled={!journeys.length} onclick={() => (playing ? stop() : play())}>
 				{@render symbol(playing ? 'M8.500 6v12M15.500 6v12' : 'M8.500 5.500v13L18.500 12Z')}
 			</button>
-			<div class="list" role="group" aria-label="Year">
-				{#each ['', ...years.toReversed()] as value (value)}
-					<button aria-pressed={year === value} onclick={() => setYear(value)}>{value || 'All'}</button>
-				{/each}
+			<button class="button icon step" aria-label="Previous year" onclick={() => stepYear(-1)}>
+				{@render symbol('M14.500 6 8.500 12l6 6')}
+			</button>
+			<div class="scrub">
+				<div class="list" role="group" aria-label="Year">
+					{#each orderedYears as value (value)}
+						{const count = $derived(value ? (yearCounts.get(value) ?? 0) : totalDatedCount)}
+						<button aria-pressed={year === value} onclick={() => setYear(value)} title={value ? `${value}: ${count} dated records` : `All years: ${count} dated records`}>
+							<span>{value || 'All'}</span>
+							{#if value}
+								<i class="bar" style:--fill={Math.max(0.18, count / maxYearCount)} aria-hidden="true"></i>
+							{/if}
+						</button>
+					{/each}
+				</div>
+				{#if orderedYears.length > 2}
+					<input
+						class="range"
+						type="range"
+						aria-label="Scrub through years"
+						aria-valuetext={year ? `${year}${activeYearSummary ? ` · ${activeYearSummary}` : ''}` : `All years · ${totalDatedCount} dated records`}
+						min="0"
+						max={orderedYears.length - 1}
+						step="1"
+						value={yearIndex}
+						style:--slider-progress={`${(yearIndex / Math.max(1, orderedYears.length - 1)) * 100}%`}
+						oninput={(e) => setYear(orderedYears[Number(e.currentTarget.value)] ?? '')}
+					/>
+				{/if}
 			</div>
+			<button class="button icon step" aria-label="Next year" onclick={() => stepYear(1)}>
+				{@render symbol('M9.500 6l6 6-6 6')}
+			</button>
+			{#if activeYearSummary}<span class="tally small muted">{activeYearSummary}</span>{/if}
 		</div>
 	{/if}
 	<div class="zoom glass">
@@ -429,20 +582,21 @@
 		overflow: hidden;
 		isolation: isolate;
 	}
-	/* What floats. While the map moves, the blur would be drawn again for each picture, so the panels are solid then. */
+	/* What floats. Keep a smooth frosted surface with a bright top rim during pan/zoom (no flashing blur drop). */
 	.stage :is(.find, .found, .side, .sheet, .hover, .years, .zoom) {
 		position: absolute;
 		border-radius: 1.5rem;
-		background: var(--glass);
-		box-shadow: var(--shadow);
+		background: light-dark(rgb(250 252 252 / 0.8), rgb(13 24 29 / 0.8));
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.1)),
+			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
+			var(--shadow);
 	}
 	.stage :is(.found, .side, .sheet, .hover) {
-		background: light-dark(rgb(250 253 253 / 0.86), rgb(14 24 29 / 0.86));
+		background: light-dark(rgb(250 253 253 / 0.9), rgb(12 22 27 / 0.9));
 	}
 	.stage.moving .glass {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: var(--glass-strong);
+		opacity: 0.96;
 	}
 	@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
 		.stage .glass {
@@ -510,53 +664,146 @@
 		display: none;
 	}
 	.find .button {
-		width: 2.75rem;
-		min-height: 2.75rem;
+		position: relative;
+		width: 2.5rem;
+		min-height: 2.5rem;
 		color: var(--text);
+	}
+	.find .clear-btn {
+		width: 2rem;
+		min-height: 2rem;
+		color: var(--muted);
+	}
+	.layers-btn .dot {
+		position: absolute;
+		top: 0.45rem;
+		right: 0.45rem;
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 50%;
+		background: var(--accent);
 	}
 	.find [aria-expanded='true'] {
 		background: var(--control);
 		color: var(--accent);
 	}
 	.stage .found {
+		z-index: 4;
 		inset: calc(100% + 0.5rem) 0 auto;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		padding: 0.375rem;
-		background: var(--glass-strong);
+		border-radius: 1.25rem;
+		background: light-dark(rgb(250 253 253 / 0.94), rgb(12 22 27 / 0.94));
 	}
 	.stage .found.none {
 		display: none;
 	}
+	.found .eyebrow {
+		padding: 0.375rem 0.75rem 0.125rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
 	.found button {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
-		min-height: 2.75rem;
-		padding: 0.625rem 0.75rem;
+		align-items: center;
+		gap: 0.625rem;
+		min-height: 2.625rem;
+		padding: 0.5rem 0.75rem;
 		border: 0;
-		border-radius: 1.125rem;
+		border-radius: 0.95rem;
 		background: none;
 		text-align: left;
 		cursor: pointer;
+	}
+	.found .swatch {
+		flex: none;
+		width: 0.625rem;
+		height: 0.625rem;
+		border-radius: 50%;
+		background: var(--hue);
 	}
 	.found :is([aria-selected='true'], button:hover) {
 		background: var(--fill);
 	}
 	.found strong {
+		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-weight: 600;
+		font-weight: 590;
 	}
 	.found small {
 		flex: none;
-		max-width: 50%;
+		max-width: 44%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
+	}
+	.quick {
+		position: absolute;
+		top: calc(100% + 0.5rem);
+		left: 0;
+		right: 0;
+		display: flex;
+		gap: 0.375rem;
+		overflow-x: auto;
+		scrollbar-width: none;
+		padding: 0.125rem 0;
+	}
+	.pill-chip {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2rem;
+		padding: 0.25rem 0.7rem;
+		border: 0;
+		border-radius: 2rem;
+		background: light-dark(rgb(250 252 252 / 0.76), rgb(13 24 29 / 0.74));
+		color: var(--muted);
+		font-size: 0.8125rem;
+		font-weight: 550;
+		white-space: nowrap;
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.08)),
+			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
+			0 4px 12px rgb(0 0 0 / 0.08);
+		cursor: pointer;
+		transition:
+			background-color var(--quick),
+			color var(--quick);
+	}
+	.pill-chip i {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 50%;
+		border: 1.5px solid var(--hue);
+		background: transparent;
+	}
+	.pill-chip i.dashed {
+		border-style: dashed;
+	}
+	.pill-chip.active {
+		background: light-dark(rgb(255 255 255 / 0.92), rgb(22 39 46 / 0.92));
+		color: var(--text);
+	}
+	.pill-chip.active i:not(.dashed) {
+		background: var(--hue);
+	}
+	.pill-chip .num {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.pill-chip.reset {
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.pill-chip:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.found p {
 		padding: 0.625rem 0.75rem;
@@ -672,6 +919,68 @@
 		min-height: 2.75rem;
 		color: var(--accent);
 	}
+	.years .scrub {
+		display: grid;
+		min-width: 0;
+		gap: 0.125rem;
+	}
+	/* Cross-browser styled range slider following modern-web-guidance/forms/slider.md. */
+	.years .range {
+		--slider-track-size: 0.25rem;
+		--slider-thumb-size: 0.85rem;
+		--slider-track-color: var(--fill-strong);
+		--slider-fill-color: var(--accent);
+		appearance: none;
+		inline-size: calc(100% - 1rem);
+		block-size: 1.125rem;
+		margin: -0.25rem auto 0.0625rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+	.years .range::-webkit-slider-runnable-track {
+		block-size: var(--slider-track-size);
+		border-radius: 999px;
+		background: linear-gradient(
+			to right,
+			var(--slider-fill-color) var(--slider-progress, 0%),
+			var(--slider-track-color) var(--slider-progress, 0%)
+		);
+	}
+	.years .range::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		appearance: none;
+		inline-size: var(--slider-thumb-size);
+		block-size: var(--slider-thumb-size);
+		margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+		border: 0;
+		border-radius: 50%;
+		background: var(--slider-fill-color);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+	}
+	.years .range::-moz-range-track {
+		block-size: var(--slider-track-size);
+		border-radius: 999px;
+		background: var(--slider-track-color);
+	}
+	.years .range::-moz-range-progress {
+		block-size: var(--slider-track-size);
+		border-radius: 999px;
+		background: var(--slider-fill-color);
+	}
+	.years .range::-moz-range-thumb {
+		inline-size: var(--slider-thumb-size);
+		block-size: var(--slider-thumb-size);
+		border: 0;
+		border-radius: 50%;
+		background: var(--slider-fill-color);
+	}
+	.years .range:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 0.5rem;
+	}
 	.years .list {
 		display: flex;
 		min-width: 0;
@@ -681,7 +990,12 @@
 		border-radius: 2rem;
 	}
 	.years .list button {
+		position: relative;
 		flex: none;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 0.125rem;
 		min-width: 2.75rem;
 		min-height: 2.75rem;
 		padding: 0 0.75rem;
@@ -693,6 +1007,33 @@
 		font-weight: 560;
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
+	}
+	.years .bar {
+		width: calc(var(--fill, 0.2) * 100%);
+		min-width: 0.45rem;
+		height: 2px;
+		border-radius: 1px;
+		background: currentColor;
+		opacity: 0.45;
+	}
+	.years [aria-pressed='true'] .bar {
+		background: var(--accent);
+		opacity: 1;
+	}
+	.years .step {
+		width: 2rem;
+		min-width: 2rem;
+		color: var(--muted);
+	}
+	.years .tally {
+		display: none;
+		padding: 0 0.625rem 0 0.25rem;
+		white-space: nowrap;
+	}
+	@media (width >= 68rem) {
+		.years .tally {
+			display: inline;
+		}
 	}
 	.years .list button:focus-visible {
 		outline-offset: -3px;
@@ -779,12 +1120,18 @@
 		:global(.screen) .stage {
 			left: 0;
 		}
-		.head,
-		.stage .side {
+		.head {
 			right: auto;
-			width: 20.5rem;
+			width: 24.5rem;
+		}
+		.quick {
+			right: auto;
+			width: max-content;
+			max-width: calc(100vw - 18rem - 2 * var(--gap));
 		}
 		.stage .side {
+			right: auto;
+			width: 21rem;
 			top: calc(env(safe-area-inset-top) + var(--gap) + 3.875rem);
 			bottom: auto;
 			max-height: calc(100% - 3.875rem - 2 * var(--gap));
@@ -812,7 +1159,7 @@
 		}
 		.stage .years {
 			left: 50%;
-			max-width: 26rem;
+			max-width: 34rem;
 			translate: -50%;
 		}
 		.years > .button,

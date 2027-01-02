@@ -158,6 +158,7 @@ export function similar(s: Survey, project: string, most: number): Similar[] {
 
 // --- Templates --------------------------------------------------------------------------------------
 
+export type VersionDiff = { node: ExploreNode; project: string; template: string };
 export type Difference = {
 	template: ExploreNode;
 	project: ExploreNode;
@@ -168,14 +169,26 @@ export type Difference = {
 	added: Tool[];
 	/** What only the template has. */
 	missing: Tool[];
+	/** Shared tools where the recorded version differs from the template. */
+	versions: VersionDiff[];
 };
+const versionSummary = (t: Tool) => (t.parts.length ? t.parts.map((p) => [p.label, p.version].filter(Boolean).join(' ')).join(', ') : t.version);
 function difference(s: Survey, project: string, template: string): Difference {
 	const [mine, theirs] = [toolsOf(s, project), toolsOf(s, template)];
+	const byTemplate = new Map(theirs.map((t) => [t.node.id, t]));
 	const [has, wanted] = [new Set(mine.map((t) => t.node.id)), new Set(theirs.map((t) => t.node.id))];
 	const added = mine.filter((t) => !wanted.has(t.node.id));
+	const versions: VersionDiff[] = [];
+	for (const tool of mine) {
+		const other = byTemplate.get(tool.node.id);
+		if (!other) continue;
+		const a = versionSummary(tool).trim();
+		const b = versionSummary(other).trim();
+		if (a && b && a !== b) versions.push({ node: tool.node, project: a, template: b });
+	}
 	return {
 		template: s.byId.get(template)!, project: s.byId.get(project)!, known: mine.length > 0 && theirs.length > 0,
-		same: mine.length - added.length, added, missing: theirs.filter((t) => !has.has(t.node.id))
+		same: mine.length - added.length, added, missing: theirs.filter((t) => !has.has(t.node.id)), versions
 	};
 }
 /** The templates that a project was made from. */

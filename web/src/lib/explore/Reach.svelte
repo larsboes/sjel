@@ -40,7 +40,7 @@
 	const versionText = ({ parts, version }: { parts: Tool['parts']; version: string }) => (parts.length ? parts.map(partText).join(', ') : version);
 	const wayText = (a: Affected) => (a.through.length ? `through ${a.through.map((t) => t.label).join(' › ')}` + (a.version ? ` ${a.version}` : '') : versionText(a) || 'Version unknown');
 	const toolText = (t: Tool) => [versionText(t), t.node.kind === 'technology' ? t.node.status || 'No verdict' : t.node.status].filter(Boolean).join(' · ');
-	const changes = (d: Difference) => [d.added.length && `${d.added.length} added`, d.missing.length && `${d.missing.length} missing`].filter(Boolean).join(' · ') || 'Same tools';
+	const changes = (d: Difference) => [d.added.length && `${d.added.length} added`, d.missing.length && `${d.missing.length} missing`, d.versions.length && `${d.versions.length} version${d.versions.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || 'Same tools';
 
 	/** A new tab stays possible. */
 	function follow(event: MouseEvent, id: string) {
@@ -78,7 +78,7 @@
 {#snippet differs(d: Difference)}
 	{#if !d.known}
 		<p class="note small muted">The inventory has no tools to compare.</p>
-	{:else if !d.added.length && !d.missing.length}
+	{:else if !d.added.length && !d.missing.length && !d.versions.length}
 		<p class="note small muted">Same tools</p>
 	{:else}
 		<details class="differs">
@@ -89,6 +89,10 @@
 					<ul>{#each list as t (t.node.id)}{@render entry(t.node, toolText(t))}{/each}</ul>
 				{/if}
 			{/each}
+			{#if d.versions.length}
+				<p class="small muted">Version differs</p>
+				<ul>{#each d.versions as v (v.node.id)}{@render entry(v.node, `${v.project} (template ${v.template})`)}{/each}</ul>
+			{/if}
 		</details>
 	{/if}
 {/snippet}

@@ -265,6 +265,12 @@
 	];
 	const size = (p: { w: number; d: number }) => `${Math.round(p.w * 100)} × ${Math.round(p.d * 100)} cm`;
 	const found = $derived(troubles.find((t) => t.id === selected)?.found ?? []);
+	const pieceGear = $derived(current ? data.gear.filter((g) => g.pieceId === current.id || (current.item && g.id === current.item)) : []);
+	const pieceTasks = $derived(
+		pieceGear.length
+			? data.roomTasks.filter((t) => pieceGear.some((g) => g.name.toLowerCase() === t.matched.toLowerCase()))
+			: []
+	);
 </script>
 
 <svelte:head><title>{data.layout?.name ?? data.flat} · Rooms · Sjel</title></svelte:head>
@@ -443,6 +449,34 @@
 					<button class="button" aria-label="Turn right by 15 degrees" onclick={() => turn(current.id, 15)}>+15°</button>
 					<button class="button" aria-label="Turn by 90 degrees" onclick={() => turn(current.id, 90)}>90°</button>
 				</div>
+				{#if pieceGear.length}
+					<div class="stored">
+						<h3>Stored here</h3>
+						<ul role="list" class="gear-list">
+							{#each pieceGear as g (g.id)}
+								<li>
+									<a href="/gear/{encodeURIComponent(g.id)}">{g.name}</a>
+									{#if g.packing}
+										<a class="chip small" href="/trips/{encodeURIComponent(g.packing.tripId)}">{g.packing.packed ? 'Packed' : 'Pack'} · {g.packing.tripTitle}</a>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+				{#if pieceTasks.length}
+					<div class="stored">
+						<h3>Open tasks</h3>
+						<ul role="list" class="gear-list">
+							{#each pieceTasks as t (t.id)}
+								<li>
+									<a href="/tasks/{encodeURIComponent(t.id)}">{t.name}</a>
+									{#if t.due}<span class="muted small number">{t.due}</span>{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 				<p class="buttons">
 					<button class="button" onclick={() => (selected = '')}>Done</button>
 					<button class="button danger" onclick={() => takeOut(current)}>{current.added ? 'Remove' : 'Put away'}</button>
@@ -453,8 +487,48 @@
 				<h2>In the room <span class="muted number">{here.length}</span></h2>
 				<p class="muted small">Choose a piece to move or turn it. The scan stays as it is.</p>
 				<div class="pieces">
-					{#each here as p (p.id)}<button class="chip" onclick={() => (selected = p.id)}>{p.label}</button>{/each}
+					{#each here as p (p.id)}
+						<button class="chip" onclick={() => (selected = p.id)}>
+							{p.label}{#if data.gear.some((g) => g.pieceId === p.id || (p.item && g.id === p.item))} <span class="muted">· {data.gear.filter((g) => g.pieceId === p.id || (p.item && g.id === p.item)).length}</span>{/if}
+						</button>
+					{/each}
 				</div>
+				{#if data.gear.length}
+					<div class="stored">
+						<h3>Gear in this room <span class="muted number">{data.gear.length}</span></h3>
+						<ul role="list" class="gear-list">
+							{#each data.gear as g (g.id)}
+								<li>
+									<a href="/gear/{encodeURIComponent(g.id)}">{g.name}</a>
+									<span class="gear-meta">
+										{#if g.pieceId && here.some((p) => p.id === g.pieceId)}
+											<button type="button" class="link small" onclick={() => (selected = g.pieceId)}>Show piece</button>
+										{/if}
+										{#if g.packing}
+											<a class="chip small" href="/trips/{encodeURIComponent(g.packing.tripId)}">{g.packing.packed ? 'Packed' : 'Pack'} · {g.packing.tripTitle}</a>
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+				{#if data.roomTasks.length}
+					<div class="stored">
+						<h3>Open tasks <span class="muted number">{data.roomTasks.length}</span></h3>
+						<ul role="list" class="gear-list">
+							{#each data.roomTasks as t (t.id)}
+								<li>
+									<a href="/tasks/{encodeURIComponent(t.id)}">{t.name}</a>
+									<span class="gear-meta">
+										{#if t.due}<span class="muted small number">{t.due}</span>{/if}
+										{#if t.matched !== data.flat}<span class="muted small">{t.matched}</span>{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			</section>
 		{/if}
 
@@ -718,5 +792,36 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--target);
+	}
+	.stored {
+		display: grid;
+		gap: 0.375rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--line);
+	}
+	.stored h3 {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.gear-list {
+		display: grid;
+		gap: 0.375rem;
+	}
+	.gear-list li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.375rem;
+	}
+	.gear-meta {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.gear-list .chip {
+		text-decoration: none;
+		font-size: 0.75rem;
 	}
 </style>

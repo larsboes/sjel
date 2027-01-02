@@ -5,13 +5,14 @@ import { bundle, scan } from '../../../../test/fixtures.js';
 import { changesOf, compareGaps, freePlace, frontOf, gaps, gapWords, mainAngle, problems, snap, type Piece } from '../../../routes/rooms/plan.js';
 import { RequestError } from '../body.js';
 import { migrate, openDatabase } from '../database.js';
+import { createRecord } from '../records/edit.js';
 import { importBundle, parseBundle } from '../records/import.js';
 import { records } from '../records/migrations.js';
 import { rooms } from './migrations.js';
 import { ceilingHeight, headroom, holesOf, hull, outward, standing } from '../../../routes/rooms/space.js';
 import { Box3 } from 'three';
 import { bodyOf, kindOf } from '../../../routes/rooms/[flat]/[stamp]/furniture.js';
-import { changeLayout, createLayout, deleteLayout, listScans, readLayout, readArranged, readPlan, readRoom, storeFronts, storeScan, thingsToTry } from './store.js';
+import { changeLayout, createLayout, deleteLayout, gearInRoom, listScans, readLayout, readArranged, readPlan, readRoom, storeFronts, storeScan, tasksInRoom, thingsToTry } from './store.js';
 
 let db: Database;
 beforeEach(() => {
@@ -319,4 +320,28 @@ test('the comparison ignores the original piece but measures a nearby obstacle a
 	expect(rows[0]).toEqual({ side: 'right', before: 20, after: -30 });
 	expect(rows[1]).toEqual({ side: 'below', before: 125, after: -10 });
 	expect(rows[2]).toEqual({ side: 'left', before: 150, after: 100 });
+});
+
+test('gearInRoom links items by scan_object piece id and room name while ignoring retired items', () => {
+	const [a] = bundle().items;
+	const item = (id: string, fields: Record<string, unknown>) => ({ ...a!, id, source: `Notes/${id}.md`, name: id, fields });
+	importBundle(
+		db,
+		parseBundle({
+			...bundle(),
+			items: [
+				item('Camera', { scan_object: `${FLAT}/${STAMP}/sofa-1` }),
+				item('Lamp', { location: FLAT }),
+				item('OldBox', { location: FLAT, status: 'retired' }),
+				item('Elsewhere', { location: 'Garage' })
+			]
+		}),
+		() => {}
+	);
+	const found = gearInRoom(db, FLAT, STAMP);
+	expect(found.map((g) => [g.name, g.pieceId])).toEqual([['Camera', 'sofa-1'], ['Lamp', '']]);
+	createRecord(db, 'tasks', ME, { id: '88888888-0000-4000-8000-000000000001', name: 'Replace Lamp bulb', values: { status: 'open', due: '2027-02-01' }, text: '' });
+	createRecord(db, 'tasks', ME, { id: '88888888-0000-4000-8000-000000000002', name: 'Vacuum sofa', values: { status: 'done' }, text: '' });
+	const tasks = tasksInRoom(db, FLAT, found);
+	expect(tasks.map((t) => [t.name, t.matched])).toEqual([['Replace Lamp bulb', 'Lamp']]);
 });

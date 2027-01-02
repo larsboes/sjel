@@ -141,6 +141,9 @@
 		</div>
 	{/if}
 	{#if record.kind === 'film'}{#key record.id}<LocalFilm />{/key}{/if}
+	{#if ['trip', 'place', 'event', 'film'].includes(record.kind)}
+		<p class="small"><a href="/journal?q={encodeURIComponent(record.label)}" data-sveltekit-reload>Search journal</a></p>
+	{/if}
 	{@render extra?.()}
 	{#if path.length}
 		<h3>How they connect</h3>

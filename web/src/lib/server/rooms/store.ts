@@ -7,6 +7,7 @@ import { RequestError } from '../body.js';
 import { filled, flag, integer, list, number, object, record, ShapeError, text, type Shape } from '../shape.js';
 import { splatOf } from './splats.js';
 import { parseScan, planOf, spaceOf } from './scan.js';
+import { listTrips } from '../trips/service.js';
 
 const refuse = (status: number, message: string): never => {
 	throw new RequestError(status, message);
@@ -113,6 +114,113 @@ export function thingsToTry(db: Database, item: string | null = null): Thing[] {
 		)
 		.all(item)
 		.map((r) => ({ id: r.id, name: r.name, wish: r.status === 'wishlist', w: r.w / 100, d: r.d / 100, h: (r.h ?? 0) / 100, tint: tintOf(r.colour ?? '') || tintOf(r.material ?? '') || tintOf(r.name), price: r.price || null }));
+}
+
+export type RoomGear = {
+	id: string;
+	name: string;
+	location: string;
+	scanObject: string;
+	/** Piece id within this scan when `scanObject` starts with `<flat>/<stamp>/`. */
+	pieceId: string;
+	status: string;
+	packing: { tripId: string; tripTitle: string; packed: boolean } | null;
+};
+
+/** Gear linked to this room scan (`scan_object`) or stored in a room matching `flat`, plus its latest active packing state. */
+export function gearInRoom(db: Database, flat: string, stamp: string): RoomGear[] {
+	const prefix = `${flat}/${stamp}/`;
+	const flatKey = flat.trim().toLowerCase();
+	type ItemRow = { id: string; name: string; location: string | null; scan_object: string | null; status: string | null };
+	const items = db
+		.query<ItemRow, []>(
+			`select id, name, fields ->> 'location' as location, fields ->> 'scan_object' as scan_object,
+				lower(fields ->> 'status') as status
+			from items where coalesce(lower(fields ->> 'status'), '') <> 'retired'
+			order by name collate nocase`
+		)
+		.all();
+	const matched = items.filter((row) => {
+		const obj = (row.scan_object ?? '').trim();
+		const loc = (row.location ?? '').trim().toLowerCase();
+		return obj.startsWith(prefix) || obj === `${flat}/${stamp}` || (flatKey && loc === flatKey);
+	});
+	if (!matched.length) return [];
+	const packingByItem = new Map<string, { tripId: string; tripTitle: string; packed: boolean }>();
+	try {
+		const activeTrips = listTrips(db)
+			.filter((t) => !t.newer && !t.sample && !['done', 'cancelled'].includes(t.status.toLowerCase()))
+			.sort((a, b) => (a.start ?? '9999').localeCompare(b.start ?? '9999'));
+		const tripMap = new Map(activeTrips.map((t) => [t.id, t]));
+		if (tripMap.size) {
+			type PackRow = { item_id: string; trip_id: string; packed: number };
+			const rows = db
+				.query<PackRow, []>('select item_id, trip_id, packed from trip_packing where item_id is not null')
+				.all();
+			const byTripOrder = activeTrips.flatMap((trip) => rows.filter((r) => r.trip_id === trip.id));
+			for (const row of byTripOrder) {
+				const trip = tripMap.get(row.trip_id);
+				if (trip && !packingByItem.has(row.item_id)) {
+					packingByItem.set(row.item_id, { tripId: trip.id, tripTitle: trip.title, packed: row.packed === 1 });
+				}
+			}
+		}
+	} catch {
+		// Older databases without trip tables stay unaffected.
+	}
+	return matched.map((row) => {
+		const obj = (row.scan_object ?? '').trim();
+		const pieceId = obj.startsWith(prefix) ? obj.slice(prefix.length) : '';
+		return {
+			id: row.id,
+			name: row.name,
+			location: (row.location ?? '').trim(),
+			scanObject: obj,
+			pieceId,
+			status: row.status ?? 'owned',
+			packing: packingByItem.get(row.id) ?? null
+		};
+	});
+}
+
+export type RoomTask = { id: string; name: string; status: string; due: string; matched: string };
+
+/** Open tasks whose project or title mentions this room or an item stored in it. */
+export function tasksInRoom(db: Database, flat: string, gear: RoomGear[]): RoomTask[] {
+	const flatKey = flat.trim().toLowerCase();
+	const itemKeys = gear
+		.map((g) => ({ name: g.name, key: g.name.trim().toLowerCase() }))
+		.filter((entry) => entry.key.length >= 3);
+	if (!flatKey && !itemKeys.length) return [];
+	type TaskRow = { id: string; name: string; status: string | null; due: string | null; project: string | null };
+	let rows: TaskRow[];
+	try {
+		rows = db
+			.query<TaskRow, []>(
+				`select id, name, lower(fields ->> 'status') as status, fields ->> 'due' as due, fields ->> 'project' as project
+				from tasks where coalesce(lower(fields ->> 'status'), 'open') not in ('done', 'cancelled')
+				order by coalesce(fields ->> 'due', '9999') asc, name collate nocase`
+			)
+			.all();
+	} catch {
+		return [];
+	}
+	const out: RoomTask[] = [];
+	for (const row of rows) {
+		const hay = `${row.name} ${row.project ?? ''}`.toLowerCase();
+		const item = itemKeys.find((entry) => hay.includes(entry.key));
+		const roomHit = flatKey.length >= 3 && hay.includes(flatKey);
+		if (item || roomHit) {
+			out.push({
+				id: row.id,
+				name: row.name,
+				status: row.status ?? 'open',
+				due: (row.due ?? '').trim(),
+				matched: item ? item.name : flat
+			});
+		}
+	}
+	return out;
 }
 
 // --- Layouts ---------------------------------------------------------------------------------------

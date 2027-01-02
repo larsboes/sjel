@@ -5,6 +5,7 @@
 	import Notice from '#lib/life/Notice.svelte';
 	import { Saved } from '#lib/life/saved.svelte.js';
 	import { addDays, formatDuration, formatRange, isDate, longDay, weekday } from '#lib/trips/time.js';
+	import CalendarHead from '../CalendarHead.svelte';
 	import { Agenda } from '../agenda.svelte.js';
 	import { minutes } from '../week.js';
 	import DayBar from './DayBar.svelte';
@@ -17,7 +18,8 @@
 
 	/** The Monday of a real week, or null for the usual one. */
 	const monday = $derived.by(() => {
-		const asked = page.url.searchParams.get('week');
+		// The date field of the head sends a day beside the week of the page.
+		const asked = page.url.searchParams.get('date') ?? page.url.searchParams.get('week');
 		return isDate(asked) ? mondayOf(asked) : null;
 	});
 	const thisWeek = $derived(mondayOf(data.today));
@@ -66,16 +68,22 @@
 
 <svelte:head><title>Hours · Sjel</title></svelte:head>
 
-<header class="page-head" data-wide>
-	<h1>Hours</h1>
-	<a class="button quiet" href="/calendar?view=week{monday ? `&date=${monday}` : ''}">Calendar</a>
-</header>
-<nav class="segments" aria-label="Week" data-sveltekit-reset="false">
-	<a aria-current={!monday ? 'page' : undefined} href="/calendar/hours">Usual week</a>
-	<a aria-current={monday === thisWeek ? 'page' : undefined} href="/calendar/hours?week={thisWeek}">This week</a>
-	<a aria-current={monday === nextWeek ? 'page' : undefined} href="/calendar/hours?week={nextWeek}">Next week</a>
-</nav>
-{#if monday && monday !== thisWeek && monday !== nextWeek}<h2>{formatRange(monday, addDays(monday, 6))}</h2>{/if}
+<CalendarHead
+	view="hours"
+	date={monday}
+	selected={monday ?? data.today}
+	range={monday ? formatRange(monday, addDays(monday, 6)) : 'Usual week'}
+	step="week"
+	action="/calendar/hours"
+	keep={['week', monday ?? thisWeek]}
+	moves={[`/calendar/hours?week=${addDays(monday ?? thisWeek, -7)}`, `/calendar/hours?week=${thisWeek}`, `/calendar/hours?week=${addDays(monday ?? thisWeek, 7)}`]}
+>
+	<nav class="segments" aria-label="Week" data-sveltekit-reset="false">
+		<a aria-current={!monday ? 'page' : undefined} href="/calendar/hours">Usual week</a>
+		<a aria-current={monday === thisWeek ? 'page' : undefined} href="/calendar/hours?week={thisWeek}">This week</a>
+		<a aria-current={monday === nextWeek ? 'page' : undefined} href="/calendar/hours?week={nextWeek}">Next week</a>
+	</nav>
+</CalendarHead>
 
 <section class="panel" aria-label={monday ? 'This week' : 'Usual week'}>
 	<div class="head">

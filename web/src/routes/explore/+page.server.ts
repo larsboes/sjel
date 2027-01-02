@@ -18,7 +18,7 @@ export const load: PageServerLoad = ({ url, cookies }) => {
 	const by = ARRANGEMENTS.find((one) => one !== 'kind' && one === url.searchParams.get('by')) ?? 'kind';
 	const dataset = life(db, snapshots);
 	const inventory = technology(snapshots, { every: by !== 'kind', keep: asked, db });
-	const both = bridge(dataset, inventory, snapshots);
+	const both = bridge(dataset, inventory, snapshots, db);
 	const at = both.same[asked] ?? asked;
 	const has = (nodes: { id: string }[]) => nodes.some((n) => n.id === at);
 	// An address with a record or a choice says what it wants. The device remembers the rest.
@@ -36,6 +36,7 @@ export const load: PageServerLoad = ({ url, cookies }) => {
 		q: url.searchParams.get('q')?.trim() ?? '',
 		version: at.startsWith('package:') ? url.searchParams.get('version') : null,
 		view: view === 'outlines' && scope !== 'Technology' ? 'Map' : view === 'list' ? 'List' : 'Graph',
-		flat: view !== 'space'
+		flat: view !== 'space',
+		impact: url.searchParams.get('impact') === '1'
 	};
 };

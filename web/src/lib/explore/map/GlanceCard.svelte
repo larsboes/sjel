@@ -40,7 +40,7 @@
 			{#if count}<span>{count === 1 ? '1 link' : `${count} links`}</span>{/if}
 		</small>
 	</div>
-	{#if onopen}<button class="button" onclick={() => onopen(one.id)}>Details</button>{/if}
+	{#if onopen}<button class="button primary open-btn" onclick={() => onopen(one.id)}>Details</button>{/if}
 {:else}
 	<div class="many">
 		<p class="head"><strong>{glance.total} here</strong></p>
@@ -132,8 +132,21 @@
 	}
 	button.line {
 		min-height: 2.75rem;
-		border-radius: 1rem;
+		padding: 0.375rem 0.5rem;
+		margin: 0 -0.5rem;
+		width: calc(100% + 1rem);
+		border-radius: 0.875rem;
 		cursor: pointer;
+	}
+	button.line + button.line {
+		border-top: 1px solid var(--line);
+		border-radius: 0.5rem;
+	}
+	.open-btn {
+		flex: none;
+		min-height: 2.25rem;
+		padding: 0 0.875rem;
+		font-size: 0.875rem;
 	}
 	button.line:hover {
 		background: var(--fill);

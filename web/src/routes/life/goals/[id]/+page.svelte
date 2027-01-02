@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { formatEur } from '#lib/finance-format.js';
+	import { ZONE } from '#lib/overview-time.js';
+	import { localTime } from '#lib/trips/time.js';
 	import { LIFE_COPY } from '#lib/life/offline.js';
 	import { keepCopy } from '#lib/trips/ui/offline.js';
 	import Notice from '#lib/life/Notice.svelte';
@@ -21,6 +23,24 @@
 		keepCopy(LIFE_COPY);
 	});
 	const mine = $derived(goal.pinIds.map((id) => data.pins.find((pin) => pin.id === id)).filter((pin) => !!pin));
+	const today = localTime(Date.now(), ZONE).date;
+	const lateSteps = $derived(goal.steps.filter((s) => !s.done && s.due && s.due < today).length);
+	const nextDated = $derived(goal.steps.find((s) => !s.done && s.due)?.due ?? '');
+	const threadStages = $derived(
+		[
+			mine.length ? { label: `Pins ${mine.length}`, href: `/life/board?goal=${encodeURIComponent(goal.id)}` } : null,
+			data.projects.length ? { label: `Projects ${data.projects.length}`, href: data.projects[0]!.href } : null,
+			goal.steps.length
+				? {
+						label: `Steps ${goal.steps.filter((s) => !s.done).length}/${goal.steps.length}${lateSteps ? ` · ${lateSteps} late` : ''}`,
+						href: '#goal-steps'
+					}
+				: null,
+			nextDated ? { label: nextDated, href: `/calendar?view=week&date=${nextDated}` } : null,
+			data.links.length ? { label: `Linked ${data.links.length}`, href: '#goal-links' } : null,
+			goal.target ? { label: 'Funding', href: '/finance/investments#funding' } : null
+		].filter((s): s is { label: string; href: string } => s !== null)
+	);
 	let form = $state<ReturnType<typeof RecordForm>>();
 	let sheet = $state<'' | 'pins' | 'links' | 'swap'>('');
 	let shownPin = $state('');
@@ -91,7 +111,16 @@
 
 <div class="two">
 	<div class="column">
-		<section class="panel">
+		{#if threadStages.length > 1}
+			<nav class="thread" aria-label="Goal thread">
+				{#each threadStages as stage, i (stage.href + stage.label)}
+					{#if i}<span class="muted" aria-hidden="true">→</span>{/if}
+					<a class="chip" href={stage.href}>{stage.label}</a>
+				{/each}
+				<a class="chip" data-sveltekit-reload href="/explore?scope=all&at=goal:{encodeURIComponent(goal.id)}">Graph</a>
+			</nav>
+		{/if}
+		<section class="panel" id="goal-steps">
 			<h2>Next steps</h2>
 			<Steps steps={goal.steps} {saved} open />
 			<form class="add" onsubmit={addStep}>
@@ -138,7 +167,7 @@
 				<p class="muted">{#if data.pins.length}Nothing chosen yet.{:else}<a href="/life/board">Open the board</a>{/if}</p>
 			{/if}
 		</section>
-		<section class="block">
+		<section class="block" id="goal-links">
 			<div class="line"><h2>Belongs to</h2><button type="button" class="button quiet" onclick={() => (sheet = 'links')}>{data.links.length ? 'Change' : 'Add'}</button></div>
 			<a data-sveltekit-reload href="/explore?at=goal:{encodeURIComponent(goal.id)}">Connections</a>
 			{#if data.links.length}
@@ -216,6 +245,16 @@
 		margin: calc(-1 * (env(safe-area-inset-top) + 1.25rem)) calc(-1 * var(--gutter)) 0;
 		padding: calc(env(safe-area-inset-top) + 1rem) var(--gutter) 1rem;
 		border-radius: 0 0 2rem 2rem;
+	}
+	.thread {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.thread .chip {
+		text-decoration: none;
+		font-size: 0.85rem;
 	}
 	.picture {
 		position: absolute;

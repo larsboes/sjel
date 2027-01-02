@@ -8,12 +8,12 @@ import type { Tiles } from './tiles.js';
  */
 type Ground = { sea: string; land: string; wood: string; field: string; dry: string; ice: string; town: string; river: string; road: string; highway: string; rail: string; border: string; region: string; country: string; city: string; faint: string; seaText: string; halo: string };
 const LIGHT: Ground = {
-	sea: '#c5dfe5', land: '#f3f5f1', wood: '#dbe8dc', field: '#ebf1e6', dry: '#f1ede1', ice: '#fbfdfd', town: '#e7eae8', river: '#b9d8df',
-	road: '#dde3e1', highway: '#cfd9d8', rail: '#d3dbda', border: '#8ba3a6', region: '#c3d0cf', country: '#40595d', city: '#4b6265', faint: '#75898b', seaText: '#6d97a3', halo: 'rgba(247,249,246,0.86)'
+	sea: '#b8d7e0', land: '#f4f3ee', wood: '#d6e5d5', field: '#eaece2', dry: '#efe8d9', ice: '#fafcfd', town: '#e4e6e2', river: '#a7ccd6',
+	road: '#dde1de', highway: '#cdd6d4', rail: '#cbd4d3', border: '#7f999d', region: '#bccac8', country: '#334d52', city: '#3f575b', faint: '#6d8285', seaText: '#558391', halo: 'rgba(248,248,244,0.9)'
 };
 const DARK: Ground = {
-	sea: '#0b1f29', land: '#1a2e35', wood: '#1a3533', field: '#1c3236', dry: '#222f35', ice: '#2a414a', town: '#22393f', river: '#0f2833',
-	road: '#294249', highway: '#35535a', rail: '#2a444b', border: '#5d7f85', region: '#2f4a54', country: '#a3bcbf', city: '#92acaf', faint: '#6a868a', seaText: '#3f6874', halo: 'rgba(12,26,31,0.82)'
+	sea: '#071a24', land: '#14262e', wood: '#14302d', field: '#172b30', dry: '#1e2b31', ice: '#274049', town: '#1d3239', river: '#0b222d',
+	road: '#243c44', highway: '#324f57', rail: '#253f46', border: '#54777d', region: '#2a454f', country: '#b0c9cc', city: '#9bb5b8', faint: '#68858a', seaText: '#3b6a77', halo: 'rgba(8,21,26,0.88)'
 };
 
 const SOURCE = 'ground';

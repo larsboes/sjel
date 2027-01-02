@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Source } from '#lib/server/explore/sources.js';
 	import type { ExploreNode } from '../types.js';
-	import { GROUPS, type Content, type LayerId, type World } from './layers.js';
+	import { GROUPS, usual, type Content, type LayerId, type World } from './layers.js';
 
-	let { contents, world, on, sources, people, busy, dark, year, onlayer, onselect, onclose }: {
+	let { contents, world, on, sources, people, busy, dark, year, onlayer, onpreset, onselect, onclose }: {
 		contents: Content[];
 		world: World;
 		on: Set<LayerId>;
@@ -14,6 +14,7 @@
 		dark: boolean;
 		year: string;
 		onlayer: (id: LayerId, shown: boolean) => void;
+		onpreset: (next: Set<LayerId>) => void;
 		onselect: (id: string) => void;
 		onclose: () => void;
 	} = $props();
@@ -27,7 +28,7 @@
 		if (layer.source !== 'films' || !films) return null;
 		return { text: films.state === 'ok' ? `Index from ${films.age}` : `Index: ${STATES[films.state]}`, bad: films.state !== 'ok' };
 	}
-	const usual = $derived(sources.some((source) => source.state !== 'ok') ? 'Some are old' : 'All fresh');
+	const freshness = $derived(sources.some((source) => source.state !== 'ok') ? 'Some are old' : 'All fresh');
 </script>
 
 {#snippet row(content: Content)}
@@ -44,7 +45,8 @@
 				{#if layer.tally}<small>{layer.tally(world)}</small>{/if}
 				{#if layer.none && !records.length}<small>{layer.none}</small>{/if}
 			</span>
-			<span class="number count">{hidden ? '' : records.length}</span>
+			{#if !hidden}<span class="number count">{records.length}</span>{/if}
+			<span class="toggle" aria-hidden="true"><i></i></span>
 		</label>
 		{#if missing.length && !hidden}
 			<button class="missing" aria-expanded={open === layer.id} onclick={() => (open = open === layer.id ? '' : layer.id)}>{missing.length} without a position</button>
@@ -62,10 +64,16 @@
 	<h2>Layers{#if year}<span class="count"> · {year}</span>{/if}</h2>
 	<button class="button icon" aria-label="Close the layers" onclick={onclose}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
 </div>
+<div class="presets" role="group" aria-label="Quick layer sets">
+	<button type="button" class="chip" onclick={() => onpreset(usual())}>Default</button>
+	<button type="button" class="chip" onclick={() => onpreset(new Set<LayerId>(['trips', 'plans', 'visits', 'films']))}>Journeys</button>
+	<button type="button" class="chip" onclick={() => onpreset(new Set<LayerId>(['places', 'stays', 'go', 'maybe']))}>Explore</button>
+</div>
 <div class="scroll">
 	{#each groups as { id, question, rows } (id)}
+		{const activeInGroup = $derived(rows.filter(({ layer }) => on.has(layer.id)).length)}
 		<section aria-label={question}>
-			<h3>{question}</h3>
+			<h3 class="group-head"><span>{question}</span><span class="number">{activeInGroup}/{rows.length}</span></h3>
 			{#each rows as content (content.layer.id)}{@render row(content)}{/each}
 			{#if id === 'sleep'}
 				<p class="note">{people ? 'People go away when you leave this page.' : 'People load only when you switch them on.'}</p>
@@ -73,7 +81,7 @@
 		</section>
 	{/each}
 	<details>
-		<summary>Where does it come from?<small>{usual}</small></summary>
+		<summary>Where does it come from?<small>{freshness}</small></summary>
 		<p class="note">Trips, places, events and people are live records of this app. The rest are copies from the Mac.</p>
 		<ul class="sources">
 			{#each sources as { name, label, count, unit, state, age: old, time, href } (name)}
@@ -282,6 +290,50 @@
 		border: 1.5px solid var(--muted);
 	}
 	.sources .number {
+		font-size: 0.8125rem;
+	}
+	.presets {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		padding: 0.375rem 1.125rem 0.625rem;
+	}
+	.presets .chip {
+		min-height: 2rem;
+		padding: 0.25rem 0.65rem;
+		font-size: 0.8125rem;
+	}
+	.group-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.toggle {
+		flex: none;
+		display: flex;
+		align-items: center;
+		width: 2rem;
+		height: 1.2rem;
+		padding: 0.125rem;
+		border-radius: 1rem;
+		background: var(--fill-strong);
+		transition: background-color var(--quick);
+	}
+	.toggle i {
+		width: 0.95rem;
+		height: 0.95rem;
+		border-radius: 50%;
+		background: light-dark(#ffffff, #dce8e9);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+		transition: translate var(--quick);
+	}
+	.name:has(:checked) .toggle {
+		background: var(--accent);
+	}
+	.name:has(:checked) .toggle i {
+		translate: 0.8rem 0;
+	}
+	.name .count {
 		font-size: 0.8125rem;
 	}
 </style>

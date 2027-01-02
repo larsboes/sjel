@@ -27,7 +27,7 @@ export type Pin = ReturnType<typeof pinOf>;
 export const pinsOf = (db: Database): Pin[] =>
 	readAllShared(db, 'pins').toSorted((a, b) => Number(a.fields.order ?? 0) - Number(b.fields.order ?? 0)).map(pinOf);
 
-const stepOf = ({ id, name, revision, fields }: SharedRecord) => ({ id, name, revision, href: taskPage(id), done: fields.status === 'done', doing: fields.status === 'doing' });
+const stepOf = ({ id, name, revision, fields }: SharedRecord) => ({ id, name, revision, href: taskPage(id), done: fields.status === 'done', doing: fields.status === 'doing', due: textOf(fields.due) });
 export type Step = ReturnType<typeof stepOf>;
 
 function goalOf({ id, name, revision, fields }: SharedRecord, pins: Pin[], tasks: SharedRecord[]) {

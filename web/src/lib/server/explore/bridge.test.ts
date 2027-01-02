@@ -78,5 +78,24 @@ test('packages without a finding come only when somebody asks for them', () => {
 test('two repositories with one name are not mixed', () => {
 	const tools = technology(store);
 	const twin = { ...tools, nodes: [...tools.nodes, { id: 'project:clients/auto', kind: 'project', label: 'auto', detail: '' }] };
-	expect(bridge(life(db, store), twin, store).same['project:AUTO']).toBeUndefined();
+	expect(bridge(life(db, store), twin, store, db).same['project:AUTO']).toBeUndefined();
+});
+
+test('explicit project repository link wins and unlinked project records do not join by name', () => {
+	createRecord(db, 'projects', 'demo', {
+		id: '77777777-0000-4000-8000-000000000001',
+		name: 'Renamed tool',
+		values: { status: 'open', repository: 'own/auto' },
+		text: ''
+	});
+	createRecord(db, 'projects', 'demo', {
+		id: '77777777-0000-4000-8000-000000000002',
+		name: 'Auto',
+		values: { status: 'open' },
+		text: ''
+	});
+	const [mine, tools] = [life(db, store), technology(store)];
+	const result = bridge(mine, tools, store, db);
+	expect(result.same['project:Renamed tool']).toBe('project:own/auto');
+	expect(result.same['project:Auto']).toBeUndefined();
 });

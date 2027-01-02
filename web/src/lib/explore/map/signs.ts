@@ -20,9 +20,9 @@ const disc = (ctx: CanvasRenderingContext2D, radius: number) => {
 	ctx.arc(0, 0, radius, 0, Math.PI * 2);
 };
 const shade = (ctx: CanvasRenderingContext2D, dark: boolean, blur: number) => {
-	ctx.shadowColor = dark ? 'rgba(0,0,0,0.6)' : 'rgba(12,44,52,0.32)';
+	ctx.shadowColor = dark ? 'rgba(0,0,0,0.68)' : 'rgba(10,38,46,0.28)';
 	ctx.shadowBlur = blur * RATIO;
-	ctx.shadowOffsetY = 1.5 * RATIO;
+	ctx.shadowOffsetY = 2 * RATIO;
 };
 const still = (ctx: CanvasRenderingContext2D) => (ctx.shadowColor = 'transparent');
 
@@ -33,10 +33,15 @@ export function markSign({ icon, colour, look, dark, chosen, number }: Face): Si
 	const radius = chosen ? 15 : 11.5;
 	return draw(chosen ? 60 : 36, (ctx) => {
 		if (chosen) {
-			ctx.globalAlpha = 0.22;
+			ctx.globalAlpha = 0.16;
 			ctx.fillStyle = colour;
-			disc(ctx, 26);
+			disc(ctx, 27);
 			ctx.fill();
+			ctx.globalAlpha = 0.36;
+			ctx.lineWidth = 1.5;
+			ctx.strokeStyle = colour;
+			disc(ctx, 21.5);
+			ctx.stroke();
 			ctx.globalAlpha = 1;
 		}
 		const full = look === 'filled' || chosen;

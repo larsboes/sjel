@@ -5,12 +5,16 @@
 	import { Links } from '#lib/explore/edits.svelte.js';
 	import { keepChoice } from '#lib/explore/memory.js';
 	import Notice from '#lib/explore/Notice.svelte';
+	import GoalThread from '#lib/explore/GoalThread.svelte';
+	import Impact from '#lib/explore/Impact.svelte';
 	import Space from '#lib/explore/Space.svelte';
 	import World from '#lib/explore/World.svelte';
 	import Reach from '#lib/explore/Reach.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
 	import { arrange, ARRANGEMENTS, ASIDE, sections, type Arrangement } from '#lib/explore/arrange.js';
+	import { blastRadius } from '#lib/explore/impact.js';
 	import { BETWEEN, isTool, isUser, reach as reachOf, survey } from '#lib/explore/reach.js';
+	import { goalThread } from '#lib/explore/thread.js';
 	import { mapHref } from '#lib/explore/map/view.js';
 	import { located } from '#lib/explore/geo.js';
 	import { EVERY_SOURCE, filtered, search as searchIn } from '#lib/explore/filter.js';
@@ -138,7 +142,19 @@
 	const path = $derived(destination ? pathBetween(visible.links, selected, destination) : []);
 	/** How many tools can stand between the selected tool and a project. */
 	let between = $state<number>(BETWEEN[1]);
+	/** Cross-layer blast radius highlight and depth. */
+	let impacting = $state(untrack(() => Boolean(data.impact && initial)));
+	let impactHops = $state(3);
+	let lastSelected = untrack(() => initial);
+	$effect.pre(() => {
+		if (selected !== lastSelected) {
+			lastSelected = selected;
+			impacting = false;
+		}
+	});
 	const record = $derived(byId.get(selected));
+	const impact = $derived(selected ? blastRadius(nodes, links, selected, impactHops) : undefined);
+	const thread = $derived(record?.kind === 'goal' ? goalThread(nodes, links, record.id) : []);
 	/** The records that have more to say than their links: what a tool reaches, and the tools of a project. */
 	const inWorkshop = $derived(scope !== 'Life' && record && (isTool(record.kind) || isUser(record.kind)) ? record : undefined);
 	const everything = $derived(survey((whole ?? data.technology).nodes, (whole ?? data.technology).links));
@@ -316,6 +332,12 @@
 {/snippet}
 
 {#snippet workshop()}
+	{#if thread.length}
+		<GoalThread stages={thread} onselect={(id) => pick(id)} />
+	{/if}
+	{#if impact && impact.items.length}
+		<Impact result={impact} active={impacting} bind:hops={impactHops} ontoggle={(next) => (impacting = next)} onselect={(id) => pick(id)} />
+	{/if}
 	{#if known && inWorkshop}
 		<Reach record={inWorkshop} survey={known} reach={reached} bind:between partial={missed && lacking} href={placeOf} onselect={(id) => byId.has(id) && (pick(id), true)} />
 	{/if}
@@ -455,7 +477,7 @@
 			<!-- It stays while another view is open, so it is where somebody left it. -->
 			<div hidden={!drawn} class="view">
 				{#if opened && nodes.length}
-					<Space {nodes} {links} {regions} ways={reached?.ways} shown={visible.shown} {sources} {found} {selected} {path} bind:flat={() => flat, (value) => ((flat = value), remember())} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
+					<Space {nodes} {links} {regions} ways={impacting && impact?.ways.length ? impact.ways : reached?.ways} shown={visible.shown} {sources} {found} {selected} {path} bind:flat={() => flat, (value) => ((flat = value), remember())} onselect={(id) => pick(id)} onback={() => (history.length ? back() : pick(''))}>
 						{#if selected}
 							<div class="trace">
 								{#if finding}
@@ -534,7 +556,7 @@
 					else if (!drawn) mode = 'Graph';
 				}}
 				offered={data.offered} onact={records.act.bind(records)}
-				extra={known ? workshop : undefined} told={known ? TOLD : undefined}
+				extra={known || thread.length || (impact && impact.items.length) ? workshop : undefined} told={known ? TOLD : undefined}
 			>
 				{#if templates.length}
 					<h2>Templates</h2>
@@ -549,6 +571,7 @@
 			<footer class="small">
 				<a href={tools ? '/explore?scope=life' : '/explore?tools=1'}>{tools ? 'Explore life' : 'Technology graph'}</a>
 				<a href="/atlas/data">Ontology &amp; data</a>
+				<a href="/atlas">System layers</a>
 				{#if !tools}<a href="/api/explore" download="connections.json">Export without people</a>{/if}
 			</footer>
 		</aside>

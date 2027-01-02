@@ -70,7 +70,7 @@
 <div class="atlas" data-wide bind:this={main} onclick={follow} data-sveltekit-preload-data="false">
 	<header>
 		<h1>Atlas</h1>
-		<p class="muted">{#if data.state === 'ok'}{summary} {/if}<a href="/atlas/data">See the data behind it</a></p>
+		<p class="muted">{#if data.state === 'ok'}{summary} {/if}<a href="/atlas/data">See the data behind it</a> · <a data-sveltekit-reload href="/explore?scope=all">Explore all layers</a></p>
 		{#if data.state !== 'ok'}
 			<p class="notice">{data.state === 'missing' ? 'The Mac has not sent the atlas yet.' : 'This app cannot read the atlas from the Mac.'}</p>
 		{/if}

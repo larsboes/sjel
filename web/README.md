@@ -632,7 +632,7 @@ Open `/explore` from Search. Select a record and switch between Graph, Map and L
 Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the graph in 3D. The [grouped technology map](#map) still has versions and findings.
 
 - **Life, Technology or All** sets the scope, also as `?scope=all`. In **All**, a finding leads to its package, the project, its tasks and the goal.
-  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project note with the repository of the same name, by the rule of `/api/projects`.
+  [bridge.ts](src/lib/server/explore/bridge.ts) joins a project record to its explicit `repository` field (and leaves unlinked project records unjoined). Vault tasks without a project record still match unambiguous folder names, by the rule of `/api/projects`.
   Technology has only the packages with a finding. The filter **Packages without findings too** loads the others.
 - **Technology view:** `/explore?by=area` opens with only the projects, templates, technologies and packages. A tool stands in its area, with its packages beside it.
   `/explore?by=folder` puts each tool into the one folder of projects that uses it, or into **Shared tools**. Kind, Area and Folder in the picture, or **Arrange by** in the list, change it in place.
@@ -645,6 +645,7 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 - The device remembers the last scope and the last view (graph, 3D or list) in the cookie `sjel-explore`, so the server draws the page with them.
 - The map opens at the section and with the layers that this device showed last ([`view.ts`](src/lib/explore/map/view.ts)). An address with a record or a choice wins. **Show everything** goes back to all records.
   An address with a record, a scope or a view comes first. The cookie never holds a record.
+- **Cross-layer impact and goal thread:** selecting any record offers **What this affects** (`1–5` hops across Technology, Life, Things, Places and Finance, highlighting reachable paths in the graph). `?impact=1` opens Explore with it active. Selecting a goal shows its **Goal thread** (Pins → Projects → Tasks → Calendar dates → Funding target, without amounts).
 - **Actions:** the details offer what the [model](#actions) allows for the record in its state now, such as Go, Maybe or Not for an event, a due date
   for a task, a trip for a place and the focus for a goal. A tap shows the change in one line. **Save** writes it, and the notice has **Undo**.
   When the record changed meanwhile, nothing is saved and the preview starts again from the new values. People offer no actions here.
@@ -673,7 +674,7 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 - **People** load only when you switch on their layer, through `/api/records/people/explore`. They go away when you hide or leave the page.
   The address never holds a person, and it stays as it is while people are on the map.
 - **Address:** `c=<latitude>,<longitude>,<zoom>`, `layers`, `at=<record>` and `year`. The years filter only what has a date.
-- **Keyboard:** the arrow keys move the map, plus and minus zoom, N and P go from record to record, and Escape closes the details.
+- **Keyboard:** the arrow keys move the map, plus and minus zoom, `/` focuses search, `L` toggles Layers, N and P go from record to record, `[` and `]` step through the years in the time scrubber, and Escape clears search, selection, or the open panel.
 - [Inspector.svelte](src/lib/explore/map/Inspector.svelte) shows the details here and in Explore, with the [actions](#explore).
 
 **Base map.** [MapLibre GL](https://github.com/maplibre/maplibre-gl-js) draws vector tiles from [PMTiles](https://github.com/protomaps/PMTiles) files. Both have the BSD 3-Clause licence.

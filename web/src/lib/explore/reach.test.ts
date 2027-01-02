@@ -82,3 +82,12 @@ test('a project shows what it added to its template and what it lacks, and says 
 	expect(madeFrom(s, 'template:Starter').map((g) => [g.title, ...g.entries.map((d) => [d.node.label, d.known])])).toEqual([['My projects', ['mill', true], ['quiet', false]]]);
 	expect(templatesOf(s, 'project:own/pond')).toEqual([]);
 });
+
+test('templates report version differences for shared tools', () => {
+	const withVersions = survey(nodes, [
+		...links.filter((l) => !(l.from === 'template:Starter' && l.to === 'technology:Amber')),
+		link('template:Starter', 'technology:Amber', 'uses', '2.0')
+	]);
+	const [mill] = templatesOf(withVersions, 'project:own/mill');
+	expect(mill!.versions).toEqual([{ node: nodes[7]!, project: 'amber 1.0, amber-kit 2.0', template: '2.0' }]);
+});

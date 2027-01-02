@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { clientOf, clientPage } from '#lib/explore/folders.js';
 import { describe, Places, title } from '#lib/gear/lists.js';
 import type { Entry } from '#lib/search/match.js';
 import { formatRange } from '#lib/trips/time.js';
@@ -65,6 +66,9 @@ export function searchIndex(db: Database, snapshots: Parameters<typeof projectRo
 			})
 		),
 		...openProjects(db, snapshots.notes?.notes ?? []).map(({ name, summary, href }): Entry => ({ kind: 'project', title: name, detail: '', more: summary, href })),
-		...projectRows(snapshots).map(({ name }): Entry => ({ kind: 'project', title: name, detail: '', href: `/projects/${name}` }))
+		...projectRows(snapshots).map(({ name }): Entry => ({ kind: 'project', title: name, detail: '', href: `/projects/${name}` })),
+		...[...new Set(projectRows(snapshots).map(({ name }) => clientOf(name, snapshots.stars?.groups)).filter((c): c is string => Boolean(c)))]
+			.sort((a, b) => a.localeCompare(b, 'en'))
+			.map((client): Entry => ({ kind: 'project', title: client, detail: 'Client', more: 'client work projects', href: clientPage(client) }))
 	];
 }

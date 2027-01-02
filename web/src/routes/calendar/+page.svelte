@@ -19,4 +19,4 @@
 
 <CalendarHead {view} date={selected} {selected} {range} step={view} action="/calendar" keep={['view', view]} moves={[link(addDays(selected, -days)), link(data.today), link(addDays(selected, days))]} />
 <Schedule {start} {days} hours={data.hours} />
-<p class="muted small">Berlin time. Change the events in <a href="https://calendar.google.com/calendar/" rel="noreferrer">Google Calendar</a>.</p>
+<p class="muted small">Berlin time · <a href="/calendar/hours?week={monday}">Edit hours</a>. Change the events in <a href="https://calendar.google.com/calendar/" rel="noreferrer">Google Calendar</a>.</p>

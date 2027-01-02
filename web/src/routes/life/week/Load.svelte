@@ -32,6 +32,7 @@
 		<div><dt>Free time</dt><dd>{total ? time(total.available) : '–'}</dd></div>
 	</dl>
 	{#if gap}<p class="short">{time(gap.short)} too much by {shortDay(gap.date)}</p>{/if}
+	<p class="small"><a href="/calendar/hours">Edit free hours</a></p>
 	{#if !total}<p class="muted">{agenda.message || 'Free time needs seven current days from all calendars.'}</p>{/if}
 	{#if missing}<p class="muted">{counted(missing, 'task')} without a time, so the work is more than this.</p>{/if}
 {/if}
@@ -39,9 +40,16 @@
 {#if days}
 	<details>
 		<summary>Day by day</summary>
-		<ul class="small number" role="list">
+		<ul class="small number bars" role="list">
+			{const peak = $derived(Math.max(1, ...days.map((d) => Math.max(d.planned, d.available))))}
 			{#each days as { date, planned, available, short } (date)}
-				<li>{shortDay(date)} · {time(planned)} due · {time(available)} free{short ? ` · ${time(short)} short` : ''}</li>
+				<li>
+					<span>{shortDay(date)} · {time(planned)} due · {time(available)} free{short ? ` · ${time(short)} short` : ''}</span>
+					<span class="meter" aria-hidden="true">
+						<i class="free" style:width={`${Math.round((available / peak) * 100)}%`}></i>
+						<i class={['due', { short: short > 0 }]} style:width={`${Math.round((planned / peak) * 100)}%`}></i>
+					</span>
+				</li>
 			{/each}
 		</ul>
 		<p class="small muted">Added up through each day, with overdue work. Free time counts gaps of 30 minutes or more in your <a href="/calendar/hours">free hours</a>. Timed events of all calendars have a buffer of ten minutes. All-day events leave the day open.</p>
@@ -59,6 +67,38 @@
 </p>
 
 <style>
+	.bars {
+		display: grid;
+		gap: 0.45rem;
+	}
+	.bars li {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.meter {
+		position: relative;
+		display: grid;
+		gap: 2px;
+		height: 0.5rem;
+		border-radius: 0.25rem;
+		overflow: hidden;
+		background: var(--fill);
+	}
+	.meter i {
+		display: block;
+		height: 100%;
+		border-radius: 0.25rem;
+	}
+	.meter .free {
+		background: var(--accent);
+		opacity: 0.35;
+	}
+	.meter .due {
+		background: var(--accent);
+	}
+	.meter .due.short {
+		background: var(--danger);
+	}
 	.figures {
 		background: var(--fill);
 		box-shadow: none;

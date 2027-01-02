@@ -25,6 +25,14 @@
 	});
 
 	const canStop = $derived(at && (at.layer === 'run' || at.layer === 'machine'));
+	const exploreHref = $derived.by(() => {
+		if (!at) return '';
+		if (at.kind === 'project') {
+			const repo = at.repos?.[0];
+			return `/explore?scope=all&impact=1&at=${encodeURIComponent('project:' + (repo ?? at.name))}`;
+		}
+		return '';
+	});
 	const back = $derived(up(place, index));
 
 	/** A short list is open. A long one shows its numbers first. */
@@ -103,9 +111,10 @@
 				<p>{at.summary}</p>
 				{#if at.detail}<p>{at.detail}</p>{/if}
 				{#if countsText(index, at)}<p class="fine">{countsText(index, at)}</p>{/if}
-				{#if canStop || at.source || at.page}
+				{#if canStop || at.source || at.page || exploreHref}
 					<p class="actions">
 						{#if canStop}<a class="button" href={href({ off: at.id })}>What if it {at.layer === 'machine' ? 'is off' : 'stops'}?</a>{/if}
+						{#if exploreHref}<a class="button" data-sveltekit-reload href={exploreHref}>Trace in Explore</a>{/if}
 						{#if at.page}<a class="button" href={at.page}>Open the page</a>{/if}
 						{#if at.source}<a href={at.source}>{at.source.includes('github.com') ? 'Open the code' : 'Read more'}</a>{/if}
 					</p>

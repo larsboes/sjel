@@ -136,6 +136,15 @@
 		busy = false;
 	}
 	const dayOf = (time: number) => localTime(time, ZONE).date;
+	const doneCount = $derived.by(() => {
+		const card = byId.get('done');
+		return card?.id === 'done' ? card.finished.length : 0;
+	});
+	const decisionsLeft = $derived.by(() => {
+		const late = byId.get('late');
+		const events = byId.get('events');
+		return (late?.id === 'late' ? late.tasks.length + late.projects.length : 0) + (events?.id === 'events' ? events.events.length : 0);
+	});
 	/** The clock is enough for today. An older copy also says its age. */
 	const when = (time: number) => (dayOf(time) === dayOf(data.made) ? `read ${formatClock(time)}` : `from ${formatTime(time)}, ${formatAge(time, data.made)}`);
 	const STATES = { ok: '', old: 'Old', missing: 'No data yet', unreadable: 'Not readable' };
@@ -148,6 +157,7 @@
 	<header>
 		<a class="back" href="/life">Life</a>
 		<h1>Weekly review</h1>
+		<p class="small muted number">{doneCount} done · {decisionsLeft ? `${decisionsLeft} ${decisionsLeft === 1 ? 'decision' : 'decisions'} left` : 'nothing waiting'}</p>
 	</header>
 
 	<nav aria-label="Cards of the review">
