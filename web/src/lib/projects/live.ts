@@ -97,7 +97,7 @@ export function sessionsOf(agents: Agent[], measured: number | null, now: number
 	const rows = agents.map((one) => {
 		const works = current && isWorking(one, now);
 		const waits = current && !works && one.live && one.turn === 'yours';
-		return { ...one, name: agentName(one.agent), works, waits, state: works ? 'works' : waits ? 'your turn' : current ? 'ended' : '' };
+		return { ...one, name: agentName(one.agent), works, waits, state: works ? 'is working' : waits ? 'waits for you' : current ? 'has ended' : '' };
 	});
 	return { open: rows.filter(({ works, waits }) => works || waits).sort((a, b) => Number(b.works) - Number(a.works)), ended: rows.filter(({ works, waits }) => !works && !waits) };
 }

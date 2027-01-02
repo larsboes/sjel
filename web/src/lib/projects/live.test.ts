@@ -36,8 +36,8 @@ test('old data says nothing about now, and keeps what stays true', () => {
 test('a session works while it is live or gave a fresh sign', () => {
 	const states = (agent: object) => sessionsOf([session(agent)], ago(1), NOW);
 	expect(states({ live: false }).open).toHaveLength(1);
-	expect(states({ live: false, at: ago(20) }).ended).toMatchObject([{ state: 'ended' }]);
-	expect(states({ turn: 'yours', at: ago(300) }).open).toMatchObject([{ state: 'your turn', works: false }]);
+	expect(states({ live: false, at: ago(20) }).ended).toMatchObject([{ state: 'has ended' }]);
+	expect(states({ turn: 'yours', at: ago(300) }).open).toMatchObject([{ state: 'waits for you', works: false }]);
 	expect(states({ turn: 'yours', live: false }).ended).toHaveLength(1);
 });
 

@@ -17,8 +17,9 @@ export const load: PageServerLoad = ({ params }) => {
 	const all = loadAll(snapshots, recordTasks(db));
 	const activity = activityOf(snapshots);
 	const repos = activity.of([params.name]);
+	const listed = project(all, params.name);
 	/** A repository without a package is only in the activity. */
-	const found = project(all, params.name) ?? (repos.length ? { name: params.name, findings: null, technologies: [], packages: [], updates: null } : null);
+	const found = listed ?? (repos.length ? { name: params.name, findings: null, technologies: [], packages: [], updates: null } : null);
 	if (!found) error(404, `The data has no project "${params.name}".`);
 	const repositories = repositoriesIn(all, snapshots);
 	const joined = match(projectsOf(db, all.notes?.notes ?? []), repositories);
@@ -28,6 +29,8 @@ export const load: PageServerLoad = ({ params }) => {
 	const now = Date.now();
 	return {
 		project: found,
+		/** The map and Explore know only these. */
+		listed: Boolean(listed),
 		projects: planRows(projects, tasks, goalMarks(db).pictures, now),
 		tasks: priorities([...new Set(projects.flatMap((one) => tasksOf(one, tasks)))], now),
 		work: workshop(all, snapshots, [params.name])!,

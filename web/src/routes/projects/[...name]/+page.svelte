@@ -26,7 +26,7 @@
 	<p class="small"><a href="/projects">Projects</a>{#if data.client}{' · '}<a href={clientPage(data.client)}>{data.client}</a>{/if}</p>
 	<h1>{project.name}</h1>
 	{#if data.plan}<p>Part of <a href={data.plan.href}>{data.plan.name}</a></p>{/if}
-	<p class="small"><a href="/map?at={encodeURIComponent(`project:${project.name}`)}">Show on the map</a></p>
+	{#if data.listed}<p class="small"><a href="/map?at={encodeURIComponent(`project:${project.name}`)}">Show on the map</a></p>{/if}
 	<DataAge of={data.age} />
 	<OntologyTrail context={data.ontology} mode="crumbs" />
 </div>
@@ -99,7 +99,7 @@
 	</section>
 {/if}
 
-<OntologyTrail context={data.ontology} />
+{#if data.listed}<OntologyTrail context={data.ontology} />{/if}
 
 <style>
 	summary {

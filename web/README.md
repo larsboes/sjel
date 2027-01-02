@@ -532,6 +532,31 @@ A note whose record does not exist counts as a note without `record`. **New proj
   If the note changed, review and copy the submitted text before dismissing it. Only one text edit can wait per project.
 - **Two folders:** to move a project to another folder, name both folders in the setting.
 
+### Live activity
+
+Projects shows which agents work, the checks on GitHub, the released version and the last commit. **Now** stands above the next step and has only what runs or failed.
+Each project has one line. Its page also has the titles of the sessions, the commit, the changed files and the commits that are not pushed.
+
+[push-activity](push-activity) reads this on the Mac and sends it as the snapshot `activity`. `web/push-activity --print` shows it and sends nothing.
+It needs `agent-sessions` and a signed-in `gh`. It only reads, and it does not fetch: a commit that another computer pushed shows after the next `git fetch`.
+
+| Field | Source and rule |
+|---|---|
+| `repos` | The repositories below `~/Developer` that the `stack` snapshot also reads. One without an agent and without a commit for 30 days is left out. |
+| `agents` | `agent-sessions` of the last two hours. A worktree belongs to its main repository. A session whose turn is not known is left out. |
+| `commit`, `ahead` | The last commit on the default branch of the remote, and the commits that are on no branch of it |
+| `checks` | GitHub's answer for exactly that commit. `at` is the time of the answer. A cancelled or stale check gives `missing`. A skipped one does not count. |
+| `release` | The newest GitHub release, or a newer version tag that is on the remote branch |
+| `jobs` | The LaunchAgents of this repository. `ok` also means that a job has not run since the login. |
+| `nodes` | `nodes.json` beside the status address in `~/.config/sjel/apps.json`. Without an answer, an `on_demand` node is `off` and any other one `unknown`. |
+| `problems` | The sources that did not answer. The rest is still sent. |
+
+- **GitHub** is asked again for a new commit, while checks run, and when the answer is older than `ANSWER`. The answers are in `~/.local/state/sjel/web-activity.json`.
+  Without GitHub, the last answer stays with its time and commit. For another commit than the last one, the page says **Checks not known**.
+- **Sending:** a change goes at once. Without one, the Mac sends after `QUIET_MINUTES`, so the age stays right.
+- **Age:** [live.ts](src/lib/projects/live.ts) works out the words in the browser each minute. After `LIVE_FOR` the page no longer says that something runs, and it shows the age.
+- **Reading it on the server:** `activityOf` in [activity.ts](src/lib/server/activity/activity.ts) returns the data with its age.
+
 ### Repositories of a project
 
 [match.ts](src/lib/server/projects/match.ts) compares the names without case, spaces and signs. [workshop.ts](src/lib/server/projects/workshop.ts) puts together what the snapshots know.
@@ -1294,6 +1319,7 @@ SJEL_RAIL_SOCKET=/tmp/sjel-rail.sock SJEL_DEV_LOGIN=me@example.com SJEL_ADMINS=m
 | Go back to the release before | `web/release <node> --rollback` |
 | Apply the waiting [answers](#answers-to-decisions) and send the overview files | `web/push-snapshots https://<node>.<tailnet>.ts.net:8443` |
 | Refresh and send them each hour | Write the address to `~/.config/sjel/web-url`, then run `shell/schedules/install.sh local.sjel.web-snapshots`. Log: `~/Library/Logs/sjel-web-snapshots.log` |
+| Send the [live activity](#live-activity) every three minutes | `shell/schedules/install.sh local.sjel.web-activity`. It uses the same address. Log: `~/Library/Logs/sjel-web-activity.log` |
 
 A release needs committed changes in `web/` and `rail/`, and unlocked storage on the node. It also contains the four Python files of
 the train search and restarts `sjel-rail` where that service exists. A problem of the search never stops a release. If the new release does not answer,

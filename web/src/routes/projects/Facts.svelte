@@ -13,6 +13,10 @@
 		overflow-wrap: anywhere;
 		font-variant-numeric: tabular-nums;
 	}
+	span {
+		display: inline-block;
+		max-width: 100%;
+	}
 	.runs,
 	.failed {
 		color: var(--text);
