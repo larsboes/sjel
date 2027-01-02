@@ -2,12 +2,13 @@
 	import Picture from '#lib/life/Picture.svelte';
 
 	/** What matters most on a page of a list: a large picture, or the calm field without one. A page has one at most. */
-	let { href, picture, above, title, below = '' }: { href: string; picture: string; above: string; title: string; below?: string } = $props();
+	let { href, picture, src = '', above, title, below = '' }: { href: string; picture: string; /** Instead of a picture of a record. */ src?: string; above: string; title: string; below?: string } = $props();
+	const pictured = $derived(Boolean(picture || src));
 </script>
 
-<a class={{ pictured: picture }} {href}>
-	{#if picture}<Picture id={picture} large />{/if}
-	<span class={['text', { pane: picture }]}>
+<a class={{ pictured }} {href}>
+	{#if picture}<Picture id={picture} large />{:else if src}<img {src} alt="" fetchpriority="high" draggable="false" />{/if}
+	<span class={['text', { pane: pictured }]}>
 		<span class="small-line">{above}</span>
 		<span class={['title', { long: title.length > 48 }]}>{title}</span>
 		{#if below}<span class="small-line">{below}</span>{/if}
@@ -39,6 +40,14 @@
 		border-radius: 1.875rem;
 		box-shadow: var(--raise);
 		overflow: clip;
+	}
+	img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		border-radius: inherit;
+		object-fit: cover;
 	}
 	.pane {
 		position: relative;

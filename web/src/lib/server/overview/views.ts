@@ -28,7 +28,8 @@ const MAX_AGE: Record<Measured, number> = {
 	finance: 24 * HOUR,
 	machine: 3 * HOUR,
 	storage: 48 * HOUR,
-	activity: LIVE_FOR
+	activity: LIVE_FOR,
+	studio: 24 * HOUR
 };
 const LABELS: Record<Measured, string> = {
 	tasks: 'Project tasks',
@@ -41,7 +42,8 @@ const LABELS: Record<Measured, string> = {
 	finance: 'Finance ledger',
 	machine: 'Mac services & packages',
 	storage: 'Mac storage',
-	activity: 'Live activity'
+	activity: 'Live activity',
+	studio: 'Studio plan'
 };
 export const isMeasured = (name: string): name is Measured => Object.hasOwn(MAX_AGE, name);
 /** The scopes that a full scan covers. A scan of one repository does not renew their times. */
@@ -80,8 +82,8 @@ export function freshness(
 }
 
 /** `own` are the open tasks of the app. They join the ones from the vault, and show also without that snapshot. */
-/** The journal is private and has its own page, so no list of the other pages gets it. `activityOf` reads the activity. */
-export type Shared = Exclude<Measured, 'journal' | 'activity'>;
+/** The journal is private and has its own page, as the Studio has, so no list of the other pages gets it. `activityOf` reads the activity. */
+export type Shared = Exclude<Measured, 'journal' | 'activity' | 'studio'>;
 const ALL_SHARED: Shared[] = ['decisions', 'stack', 'stars', 'tasks', 'notes', 'nightly', 'finance', 'machine', 'storage'];
 
 export function loadAll(snapshots: SnapshotStore, own: OpenTask[] = [], only: readonly Shared[] = ALL_SHARED) {

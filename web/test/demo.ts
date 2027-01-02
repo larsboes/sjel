@@ -90,6 +90,26 @@ const journal = {
 		{ id: 'Reflections/Slow mornings', type: 'note', summary: 'Why the first hour stays empty.', status: 'active-practice', body: '# Slow mornings\n\n> The first hour belongs to nobody.\n' }
 	]
 };
+/** Two one-coloured pictures, as the Studio sends its drawings. */
+const studio = {
+	schema_version: 1,
+	generated: new Date().toISOString(),
+	next: 'ask the landlord about a sign at the door.',
+	goal: 'find out whether a turning model sells more bread.',
+	sections: {
+		steps: '1. [x] Rent a room.\n2. [ ] Agreement with the first client. Waits for: the landlord.\n3. [ ] Starter kit for a [website](site.md). Waits for: step 2.\n4. [ ] Logo, some day.',
+		questions: '- [ ] Which offer comes first?',
+		shape: '- **Offer:** a website with a tool behind it.',
+		order: '1. [x] **A bakery that turns**\n2. [ ] **One loaf to turn**',
+		result: '| Question | Answer |\n|---|---|\n| Is it smooth? | On a laptop, yes. |',
+		tests: '1. [ ] Show it to a baker.',
+		counts: '- the page works without 3D'
+	},
+	pictures: [
+		{ id: '00000000000000a1', caption: 'The bakery at dawn', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwqOgBAAJAAUU2AQjJAAAAAElFTkSuQmCC' },
+		{ id: '00000000000000a2', caption: 'One loaf', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPY1xMFAAOwAaVMl3H5AAAAAElFTkSuQmCC' }
+	]
+};
 /** One template is a project of its own, and one is only a list. */
 const [firstUser, ...otherUsers] = [...new Set(stack.technologies.flatMap((t) => t.projects.map((p) => p.name)))];
 const templates = {
@@ -220,7 +240,7 @@ const activity = {
 		{ name: 'pc', state: 'off', on_demand: true, generated: null, alerts: 0, failed: 0, services: [] }
 	]
 };
-for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity }) as [SnapshotName, object][])
+for (const [name, content] of Object.entries({ decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity, studio }) as [SnapshotName, object][])
 	snapshots.put(name, Buffer.from(JSON.stringify(content)));
 storeScan(db, 'demo', scan());
 

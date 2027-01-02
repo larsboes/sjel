@@ -51,7 +51,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		console.log(`${event.request.method} ${pathname} ${response.status}`);
 	for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value);
 	// The ID is the hash of the picture, so the browser can keep it.
-	if (event.route.id === PICTURE_ROUTE && response.status === 200 && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+	if ((event.route.id === PICTURE_ROUTE || event.route.id === '/api/studio/pictures/[id]') && response.status === 200 && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
 	if (event.route.id === '/gear/[id]/picture' && (response.status === 200 || response.status === 304) && event.request.method === 'GET') response.headers.set('Cache-Control', 'private, no-cache');
 	if (event.route.id === MAP_FILE_ROUTE && response.ok) response.headers.set('Cache-Control', event.url.searchParams.has('v') ? 'private, max-age=31536000, immutable' : 'private, no-cache');
 	if (event.route.id === SPLAT_ROUTE && response.ok && response.headers.get('ETag') === `"${event.url.searchParams.get('v')}"`) response.headers.set('Cache-Control', 'private, max-age=31536000, immutable');

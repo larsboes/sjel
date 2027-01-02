@@ -7,7 +7,9 @@
 		// web/smoke, web/load-trips and shell/record-contract start these.
 		"test/*.{ts,js}",
 		// web/render-room starts this.
-		"render/model.ts"
+		"render/model.ts",
+		// web/push-snapshots starts this.
+		"studio.ts"
 	],
 	"project": ["src/**/*.{ts,js,svelte}", "test/**/*.{ts,js}", "render/*.ts"]
 }

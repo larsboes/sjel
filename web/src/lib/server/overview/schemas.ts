@@ -8,6 +8,7 @@ import { journalNote } from '../journal/views.js';
 import { note } from './notes.js';
 import { templates } from './templates.js';
 import { task } from './tasks.js';
+import { studio } from '../studio.js';
 import {
 	exactly,
 	filled,
@@ -207,7 +208,7 @@ const films = object({
 	})), [])
 });
 
-export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity };
+export const SCHEMAS = { films, decisions, stack, stars, tasks, notes, journal, nightly, backups, atlas, templates, finance, machine, storage, activity, studio };
 export type SnapshotName = keyof typeof SCHEMAS;
 export type Snapshot<N extends SnapshotName> = Of<(typeof SCHEMAS)[N]>;
 

@@ -39,6 +39,7 @@ const GROUPS: Group[] = [
 		title: 'Workshop',
 		areas: [
 			{ href: '/projects', label: 'Projects', phone: true, icon: 'M3.5 6.5h6l2 2.5h9V19h-17Z' },
+			{ href: '/studio', label: 'Studio', icon: 'M12 3.5 19.500 7.750v8.500L12 20.500l-7.500-4.250v-8.500ZM4.500 7.750 12 12l7.500-4.250M12 12v8.500' },
 			{ href: '/security', label: 'Security', icon: 'M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z' },
 			{ href: '/tools', label: 'Tools', icon: 'm12 3.5 8.5 4.5-8.5 4.5L3.5 8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5' },
 			{ href: '/reading', label: 'Reading', icon: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14' },

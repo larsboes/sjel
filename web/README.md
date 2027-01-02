@@ -682,6 +682,18 @@ The notes stay Markdown. `~/.config/sjel/journal-folder` on the Mac names their 
 | `POST /api/journal/text` with `{ note, was, body }` | Like `POST /api/projects/text` |
 | `POST /api/journal/settle` with `{ entries, texts }` | The Mac wrote these. A text with a `problem` stays for the owner |
 
+## Studio
+
+`/studio` shows the plan of a side business: its steps with what each one waits for, the 3D experiments with pictures, and the open decisions.
+The notes stay Markdown in a private repository. The page only reads.
+
+- **Setting:** `~/.config/sjel/studio-folder` on the Mac. Its first line is the folder with `docs/plan.md` and `docs/3d-experiments.md`.
+  Each further line is `Name = other words`, and the Mac replaces that name everywhere before it sends. A client without a line here shows with its name.
+- **To the app:** [studio.ts](studio.ts) sends only the sections in `SECTIONS` of [plan.ts](src/lib/studio/plan.ts), as the snapshot `studio`. Other sections and notes stay on the Mac.
+  A heading that is missing stops it, and the app keeps its last copy. `bun studio.ts ~/.config/sjel/studio-folder` prints what the page gets.
+- **A step** is a numbered line with a box. Write `Waits for:` at its end. `step 2` there becomes a link, and step 2 says what it holds up.
+- **Pictures:** a line with only `![caption](path)` in the note of the experiments. The first one leads the page.
+
 ## Explore
 
 Open `/explore` from Search. Select a record and switch between Graph, Map and List. Map leads to the map with the same record. **Find a path** follows up to four links.

@@ -697,6 +697,9 @@ class PushTests(unittest.TestCase):
                 self.push, "JOURNAL_SETTING", self.file.parent / "journal-folder"
             ),
             mock.patch.object(
+                self.push, "STUDIO_SETTING", self.file.parent / "studio-folder"
+            ),
+            mock.patch.object(
                 self.push, "FINANCE_SETTING", self.file.parent / "finance-on-web"
             ),
             mock.patch.object(self.push.subprocess, "run", runs or mock.Mock()),
@@ -843,6 +846,19 @@ class PushTests(unittest.TestCase):
         runs.side_effect = [done, OSError()]
         self.assertEqual(self.run_main(self.url, runs=runs)[0], 1)
         self.assertFalse([p for p, _, _ in self.requests if "journal" in p])
+
+    def test_the_studio_is_opt_in_and_a_broken_plan_sends_nothing(self):
+        runs = mock.Mock(return_value=mock.Mock(stdout=b'{"next":"x"}'))
+        self.assertEqual(self.run_main(self.url, runs=runs), (0, ""))
+        self.assertFalse([p for p, _, _ in self.requests if "studio" in p])
+        (self.file.parent / "studio-folder").write_text("~/none\n")
+        self.assertEqual(self.run_main(self.url, runs=runs), (0, ""))
+        self.assertEqual(self.requests[-1][0], "/api/snapshots/studio")
+        self.requests.clear()
+        code, err = self.run_main(self.url, runs=mock.Mock(side_effect=OSError()))
+        self.assertEqual(code, 1)
+        self.assertIn("studio: cannot read the plan", err)
+        self.assertFalse([p for p, _, _ in self.requests if "studio" in p])
 
     def test_refresh_makes_the_stack_each_time_and_old_stars_only(self):
         (self.file.parent / "web-url").write_text(f"{self.url}\n")
