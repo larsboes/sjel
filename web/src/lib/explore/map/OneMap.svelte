@@ -68,6 +68,8 @@
 	}
 
 	/** A finger covers more than the point below it. */
+	/** How far from a pin the pointer may be, in pixels. A card shows exactly where a click opens its record. */
+	const REACH = 12;
 	function under({ x, y }: { x: number; y: number }, reach: number) {
 		const area: [PointLike, PointLike] = [[x - reach, y - reach], [x + reach, y + reach]];
 		const found = map!.queryRenderedFeatures(area, { layers: TOUCHED });
@@ -81,7 +83,7 @@
 	const opened = (list: { properties: MarkProperties }[]) => [...new Set(list.map((one) => one.properties.opens))];
 
 	async function tap(event: MapMouseEvent) {
-		const hit = under(event.point, matchMedia('(pointer: coarse)').matches ? 16 : 6);
+		const hit = under(event.point, matchMedia('(pointer: coarse)').matches ? 16 : REACH);
 		if (!hit) return onopen([]);
 		if (hit.layer.id !== CLUSTERS) return onopen([(hit.properties as MarkProperties).opens]);
 		const leaves = await members(hit.properties.cluster_id as number, hit.properties.point_count as number);
@@ -93,7 +95,7 @@
 	let asked = 0;
 	async function point(event: MapMouseEvent) {
 		const now = ++asked;
-		const hit = event.originalEvent.buttons ? undefined : under(event.point, 4);
+		const hit = event.originalEvent.buttons ? undefined : under(event.point, REACH);
 		map!.getCanvas().style.cursor = hit ? 'pointer' : '';
 		if (!hit) return onpoint(null);
 		const { x, y } = map!.project((hit.geometry as GeoJSON.Point).coordinates as [number, number]);

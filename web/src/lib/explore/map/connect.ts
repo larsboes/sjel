@@ -13,12 +13,38 @@ export const isSure = (link: ExploreLink) =>
 export const stopsOf = (world: World, trip: string) =>
 	(world.links.get(trip) ?? []).filter((link) => link.from === trip && link.relation === 'stop').sort((a, b) => a.order! - b.order!);
 
+export type TripDay = { day: string; count: number };
+/** Unique dated days of a trip's scheduled stops, in chronological order. */
+export function tripDaysOf(world: World, trip: string): TripDay[] {
+	const counts = new Map<string, number>();
+	for (const link of stopsOf(world, trip)) {
+		if (!link.day) continue;
+		counts.set(link.day, (counts.get(link.day) ?? 0) + 1);
+	}
+	return [...counts.entries()]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([day, count]) => ({ day, count }));
+}
+
+export type OrderedStop = { id: string; label: string; order: number; day?: string; located: boolean };
+/** Numbered stops of a trip for the in-map itinerary strip (optionally filtered to one day). */
+export function orderedStopsOf(world: World, trip: string, day = ''): OrderedStop[] {
+	return stopsOf(world, trip)
+		.filter((link) => !day || link.day === day)
+		.flatMap((link) => {
+			const node = world.byId.get(link.to);
+			if (!node) return [];
+			return [{ id: node.id, label: node.label, order: link.order ?? 0, day: link.day, located: located(node) }];
+		});
+}
+
 /** The way from stop to stop. Across a stop without a position the line is not sure. */
-export function routeOf(world: World, trip: string): Line[] {
+export function routeOf(world: World, trip: string, day = ''): Line[] {
 	const lines: Line[] = [];
 	let last: Point | undefined;
 	let order = 0;
 	for (const link of stopsOf(world, trip)) {
+		if (day && link.day !== day) continue;
 		const point = world.byId.get(link.to);
 		if (!point || !located(point)) continue;
 		if (last && last.id !== point.id) lines.push({ from: last, to: point, sure: order + 1 === link.order });
@@ -47,12 +73,12 @@ const apart = (a: Point, b: Point) => Math.hypot(wrap(a.lon - b.lon), north(a.la
 
 export type Focus = { points: Map<string, Point>; lines: Line[]; routes: Line[]; order: Map<string, number[]>; own: Set<string>; missing: ExploreNode[] };
 /** What belongs to a record: its places, the lines to linked places, and the linked records without a position. */
-export function focusOn(world: World, id: string, suggestions: Suggestion[] = []): Focus {
+export function focusOn(world: World, id: string, suggestions: Suggestion[] = [], day = ''): Focus {
 	const focus: Focus = { points: new Map(), lines: [], routes: [], order: new Map(), own: new Set(), missing: [] };
 	const node = world.byId.get(id);
 	if (!node) return focus;
 	const add = (points: Point[]) => points.forEach((point) => focus.points.set(point.id, point));
-	const own = standsAt(world, id);
+	const own = node.kind === 'trip' && day ? [] : standsAt(world, id);
 	add(own);
 	own.forEach((point) => focus.own.add(point.id));
 	const trips = new Set(node.kind === 'trip' ? [id] : []);
@@ -64,9 +90,10 @@ export function focusOn(world: World, id: string, suggestions: Suggestion[] = []
 		// The plan of a trip is a way, not a star of lines.
 		if (link.relation === 'stop') {
 			trips.add(link.from);
-			if (link.from === id && !located(other)) focus.missing.push(other);
+			if (link.from === id && (!day || link.day === day) && !located(other)) focus.missing.push(other);
 			continue;
 		}
+		if (day && node.kind === 'trip') continue;
 		const there = standsAt(world, other.id);
 		if (!there.length) {
 			focus.missing.push(other);
@@ -88,8 +115,10 @@ export function focusOn(world: World, id: string, suggestions: Suggestion[] = []
 		focus.lines.push(best);
 	}
 	for (const trip of trips) {
-		focus.routes.push(...routeOf(world, trip));
+		const activeDay = node.kind === 'trip' ? day : '';
+		focus.routes.push(...routeOf(world, trip, activeDay));
 		for (const link of stopsOf(world, trip)) {
+			if (activeDay && link.day !== activeDay) continue;
 			const point = world.byId.get(link.to);
 			if (!point || !located(point)) continue;
 			focus.points.set(point.id, point);

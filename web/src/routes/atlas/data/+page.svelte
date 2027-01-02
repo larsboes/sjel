@@ -7,6 +7,7 @@
 	import { counted } from '#lib/ui/text.js';
 	import Kind from './Kind.svelte';
 	import Diagram from './Diagram.svelte';
+	import LinkMatrix from './LinkMatrix.svelte';
 
 	let { data } = $props();
 
@@ -18,7 +19,8 @@
 	const links = $derived(at ? around(data.model, at.id) : null);
 	const kind = $derived(data.kinds.kinds.find((k) => k.id === page.url.searchParams.get('kind')) ?? null);
 	const noKind = $derived(page.url.searchParams.has('kind') && !kind);
-	const tables = $derived(page.url.searchParams.has('at') || page.url.searchParams.get('view') === 'tables');
+	const view = $derived(page.url.searchParams.has('at') || page.url.searchParams.get('view') === 'tables' ? 'tables' : data.links ? 'links' : 'kinds');
+	const tables = $derived(view === 'tables');
 	const EDGE_SOURCES = [
 		{ id: 'record', label: 'Stored' },
 		{ id: 'confirmed', label: 'Confirmed' },
@@ -107,22 +109,27 @@
 		<p class="small"><a href="/atlas">Atlas</a></p>
 		<h1>Data</h1>
 		<p class="muted">
-			{#if tables}
+			{#if view === 'tables'}
 				What this app keeps, read from its own database: {counted(data.model.tables.length, 'table')} and how they connect.
+			{:else if view === 'links'}
+				How many links each pair of kinds has, and where none exist yet.
 			{:else}
 				{counted(data.kinds.kinds.length, 'kind')} of things, how they connect, and what you or an agent can do with them.
 			{/if}
 		</p>
 		<nav class="segments" aria-label="What the diagram shows" data-sveltekit-reset="false">
-			<a href="/atlas/data" aria-current={tables ? undefined : 'page'}>Kinds</a>
-			<a href="/atlas/data?view=tables" aria-current={tables ? 'page' : undefined}>Tables</a>
+			<a href="/atlas/data" aria-current={view === 'kinds' ? 'page' : undefined}>Kinds</a>
+			<a href="/atlas/data?view=tables" aria-current={view === 'tables' ? 'page' : undefined}>Tables</a>
+			<a href="/atlas/data?view=links" aria-current={view === 'links' ? 'page' : undefined}>Links</a>
 		</nav>
 	</header>
 
 	{#if lost}<p class="notice">There is no table with this name.</p>{/if}
 	{#if noKind}<p class="notice">There is no kind with this name.</p>{/if}
 
-	{#if !tables}
+	{#if data.links}
+		<LinkMatrix data={data.links} />
+	{:else if !tables}
 	<div class="filters" role="group" aria-label="Show links by source">
 		{#each EDGE_SOURCES as s (s.id)}
 			<button type="button" class={['chip', { active: shownSources.has(s.id) }]} aria-pressed={shownSources.has(s.id)} onclick={() => toggleSource(s.id)}>{s.label}</button>
@@ -201,7 +208,7 @@
 	</div>
 	{/if}
 
-	{#if data.stores.length}
+	{#if data.stores.length && view !== 'links'}
 	<section class="block">
 		<h2>Where data lives <span class="count">{data.stores.length}</span></h2>
 		<p class="muted">Every place on the map that keeps data, and who touches it.</p>

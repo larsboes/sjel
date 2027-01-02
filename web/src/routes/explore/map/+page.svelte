@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { Links } from '#lib/explore/edits.svelte.js';
 	import { located, type Point } from '#lib/explore/geo.js';
-	import { focusOn, routeOf } from '#lib/explore/map/connect.js';
+	import { focusOn, orderedStopsOf, routeOf, tripDaysOf } from '#lib/explore/map/connect.js';
 	import GlanceCard, { type Glance } from '#lib/explore/map/GlanceCard.svelte';
 	import Inspector from '#lib/explore/map/Inspector.svelte';
 	import LayerPanel from '#lib/explore/map/LayerPanel.svelte';
@@ -12,7 +12,7 @@
 	import Notice from '#lib/explore/Notice.svelte';
 	import OneMap, { type Ground, type Pointed } from '#lib/explore/map/OneMap.svelte';
 	import { core } from '#lib/explore/map/overlay.js';
-	import { graphHref, isPrivate, keepView, lastView, readLens, readView, writeView, type Camera } from '#lib/explore/map/view.js';
+	import { graphHref, isPrivate, keepView, lastView, MODES, readLens, readView, writeView, type Camera, type Mode } from '#lib/explore/map/view.js';
 	import { neighbours } from '#lib/explore/journey.js';
 	import type { ExploreNode } from '#lib/explore/types.js';
 	import { ZONE } from '#lib/overview-time.js';
@@ -25,6 +25,7 @@
 	const lens = untrack(() => readLens(page.url.searchParams));
 
 	// --- What is shown ---------------------------------------------------------------------------------
+	let mode = $state<Mode>(first.mode);
 	let on = $state.raw(first.on);
 	let year = $state(first.year);
 	let selected = $state(untrack(() => (data.dataset.nodes.some((node) => node.id === first.at) ? first.at : '')));
@@ -36,7 +37,33 @@
 	const world = $derived(worldOf(dataset.nodes, dataset.links, today));
 	const contents = $derived(layers.map((layer) => contentOf(layer, world, year)));
 	const shown = $derived(contents.filter(({ layer }) => on.has(layer.id)));
-	const marks = $derived(drawn(shown));
+	const allMarks = $derived(drawn(shown));
+	/** Trips and plans, also those without a position. */
+	const tours = $derived(contents.filter(({ layer }) => layer.id === 'trips' || layer.id === 'plans'));
+	/** One pin for each trip, in the middle of its places. */
+	const tripAnchors = $derived.by(() => {
+		const out: typeof allMarks = [];
+		for (const content of tours) {
+			for (const trip of content.records) {
+				const own = content.layer.marks?.(trip, world) ?? [];
+				if (!own.length) continue;
+				const lat = own.reduce((sum, mark) => sum + mark.point.lat, 0) / own.length;
+				// The mean of the angles, so a trip across the date line keeps its middle.
+				const sin = own.reduce((sum, mark) => sum + Math.sin((mark.point.lon * Math.PI) / 180), 0);
+				const cos = own.reduce((sum, mark) => sum + Math.cos((mark.point.lon * Math.PI) / 180), 0);
+				const lon = (Math.atan2(sin, cos) * 180) / Math.PI;
+				out.push({
+					point: { id: trip.id, kind: 'trip', label: trip.label, detail: trip.detail, lat, lon },
+					opens: trip.id,
+					label: trip.label,
+					layer: content.layer,
+					look: content.layer.look
+				});
+			}
+		}
+		return out;
+	});
+	const marks = $derived(mode === 'trips' ? tripAnchors : allMarks);
 	/** How a place looks in the details, also when its layer is off. */
 	const faces = $derived.by(() => {
 		const all = new Map(drawn(layers.map((layer) => contentOf(layer, world))).map((mark) => [mark.point.id, mark]));
@@ -81,10 +108,52 @@
 			.slice(0, 5)
 	);
 	const pair = (id: LayerId) => layerOf(id).colour[Number(dark)]!;
-	const routes = $derived(shown.filter(({ layer }) => layer.route).flatMap(({ layer, records }) => records.flatMap((trip) => routeOf(world, trip.id).map((line) => ({ ...line, colour: layer.colour[Number(dark)]! })))));
+	function setMode(next: Mode) {
+		if (next === mode) return;
+		stop();
+		mode = next;
+		// Only the timeline shows its year, so no other mode hides records by it.
+		if (next !== 'timeline') year = '';
+		if (next !== 'all') panel = false;
+		void tick().then(() => !selected && map?.show(core(marks.map((mark) => mark.point))));
+		remember();
+	}
+	function togglePanel() {
+		const open = !panel;
+		if (open) setMode('all');
+		panel = open;
+	}
+	const routes = $derived(
+		(mode === 'trips' ? tours : shown.filter(({ layer }) => layer.route))
+			.flatMap(({ layer, records }) => records.flatMap((trip) => routeOf(world, trip.id).map((line) => ({ ...line, colour: layer.colour[Number(dark)]! }))))
+	);
 	const record = $derived(world.byId.get(selected));
-	const focus = $derived(record ? focusOn(world, selected, dataset.suggestions) : null);
+	let asked = $state(first.day);
+	let copied = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout>;
+	$effect(() => () => clearTimeout(copyTimer));
+	const tripDays = $derived(record?.kind === 'trip' ? tripDaysOf(world, record.id) : []);
+	/** A day that the plan no longer has shows the whole trip. */
+	const day = $derived(tripDays.some((one) => one.day === asked) ? asked : '');
+	const orderedStops = $derived(record?.kind === 'trip' ? orderedStopsOf(world, record.id, day) : []);
+	const focus = $derived(record ? focusOn(world, selected, dataset.suggestions, day) : null);
 	const years = $derived(yearsOf(world));
+	function pickDay(next: string) {
+		asked = next;
+		remember();
+		void tick().then(() => focus?.points.size && map?.show([...focus.points.values()], false));
+	}
+	async function copyLink() {
+		try {
+			// Not the address bar: it waits, and it stays as it is while people show.
+			await navigator.clipboard.writeText(location.origin + location.pathname + writeView({ camera: links.people ? undefined : camera, on, at: selected, year, mode, day }));
+			copied = true;
+			clearTimeout(copyTimer);
+			copyTimer = setTimeout(() => (copied = false), 1600);
+		} catch {
+			// The browser refused. The button keeps its name, so nothing claims a copy.
+		}
+	}
 	const yearCounts = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const y of years) {
@@ -109,6 +178,7 @@
 	function stepYear(delta: -1 | 1) {
 		const idx = Math.max(0, orderedYears.indexOf(year));
 		const nextIdx = (idx + delta + orderedYears.length) % orderedYears.length;
+		if (mode !== 'timeline') setMode('timeline');
 		setYear(orderedYears[nextIdx]!);
 	}
 
@@ -131,23 +201,53 @@
 	let stage = $state<HTMLElement>();
 
 	const linkCount = (id: string) => neighbours(dataset.links, id).length;
+	const tripPicture = (node: ExploreNode): string | undefined => {
+		if (node.picture) return node.picture;
+		const hit = (world.links.get(node.id) ?? []).find((link) => {
+			const other = world.byId.get(link.from === node.id ? link.to : link.from);
+			return other?.kind === 'trip' && other.picture;
+		});
+		if (!hit) return undefined;
+		return world.byId.get(hit.from === node.id ? hit.to : hit.from)?.picture;
+	};
+	const tripSummary = (node: ExploreNode): string | undefined => {
+		if (node.kind !== 'trip') return undefined;
+		const edges = world.links.get(node.id) ?? [];
+		const stops = edges.filter((link) => link.from === node.id && link.relation === 'stop').length;
+		const films = edges.filter((link) => link.to === node.id && link.relation === 'film').length;
+		const dates = node.start ? (node.end && node.end !== node.start ? `${node.start} – ${node.end}` : node.start) : '';
+		return [dates, stops ? `${stops} ${stops === 1 ? 'stop' : 'stops'}` : '', films ? `${films} ${films === 1 ? 'film' : 'films'}` : ''].filter(Boolean).join(' · ') || undefined;
+	};
 	const glanceOf = (ids: string[], total = ids.length): Glance | undefined => {
 		const nodes = ids.map((id) => world.byId.get(id)).filter((node): node is ExploreNode => Boolean(node));
-		return nodes.length ? { nodes, total, faces, links: linkCount } : undefined;
+		if (!nodes.length) return undefined;
+		const single = nodes.length === 1 && total === 1 ? nodes[0] : undefined;
+		return {
+			nodes,
+			total,
+			faces,
+			links: linkCount,
+			picture: single ? tripPicture(single) : undefined,
+			summary: single ? tripSummary(single) : undefined
+		};
 	};
+	const heroPicture = $derived(record ? tripPicture(record) : undefined);
+	const tripCards = $derived(
+		tours.flatMap(({ records }) => records).sort((a, b) => (b.start || '0').localeCompare(a.start || '0'))
+	);
 	let pointed = $state.raw<Pointed | null>(null);
 	const hover = $derived(pointed && !moving && !(pointed.ids.length === 1 && pointed.ids[0] === selected) ? glanceOf(pointed.ids, pointed.total) : undefined);
 
 	/** The pixels that the panels cover, so that a chosen place lands beside them. */
 	function inset() {
-		const edges = { top: (head?.offsetHeight ?? 0) + (!panel ? 40 : 0), right: 0, bottom: 0, left: 0 };
+		const edges = { top: (head?.offsetHeight ?? 0) + (mode === 'all' && !panel ? 82 : 42), right: 0, bottom: 0, left: 0 };
 		if (wide) {
 			if (panel && side) edges.left = side.offsetLeft + side.offsetWidth;
 			if (sheet && stage) edges.right = stage.clientWidth - sheet.offsetLeft;
 			edges.bottom = 72;
 		} else if (stage) {
 			// The bar of the phone, and the card or sheet above it.
-			const up = sheet ?? stage.querySelector<HTMLElement>('.years');
+			const up = sheet ?? stage.querySelector<HTMLElement>('.years, .day-bar, .trip-rail');
 			edges.bottom = up ? stage.clientHeight - up.offsetTop : 80;
 		}
 		return edges;
@@ -161,6 +261,7 @@
 		if (id && selected) trail = [...trail.slice(-39), selected];
 		if (!id) trail = [];
 		selected = id;
+		asked = '';
 		if (!keep) whole = false;
 		sheet?.scrollTo(0, 0);
 		void tick().then(() => focus?.points.size && map?.show(record && located(record) && look === 'gentle' ? [record] : [...focus.points.values()], look === 'gentle'));
@@ -201,7 +302,7 @@
 			field?.focus();
 			return;
 		} else if (event.key === 'l' || event.key === 'L') {
-			panel = !panel;
+			togglePanel();
 		} else if (event.key === 'n' || event.key === 'p') step(event.key === 'n' ? 1 : -1);
 		else if ((event.key === '[' || event.key === ']') && years.length) stepYear(event.key === '[' ? -1 : 1);
 		else return;
@@ -243,9 +344,9 @@
 		timer = setTimeout(() => {
 			// With people on the map, its middle can be where one of them lives.
 			if (links.people || !mounted) return;
-			const query = writeView({ camera, on, at: selected, year });
+			const query = writeView({ camera, on, at: selected, year, mode, day });
 			if (query !== location.search) replaceState(location.pathname + query, {});
-			keepView({ camera, on });
+			keepView({ camera, on, mode });
 		}, 300);
 	}
 
@@ -333,6 +434,7 @@
 		const last = location.search ? undefined : lastView();
 		if (last) {
 			on = last.on;
+			mode = last.mode;
 			camera = opening = last.camera;
 		}
 		mounted = true;
@@ -377,6 +479,8 @@
 			pulled = false;
 		}
 	};
+	/** The list of the route says these links already. */
+	const STOPS: ReadonlySet<'stop'> = new Set(['stop'] as const);
 	const rooms = $derived(record?.use === 'home' ? dataset.nodes.filter((node) => node.kind === 'room') : []);
 	const GROUND: Record<Ground, string> = { tiles: '', outlines: 'Outlines only · Natural Earth', nothing: 'No base map' };
 </script>
@@ -386,12 +490,32 @@
 
 {#snippet symbol(path: string)}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>{/snippet}
 {#snippet details()}
+	{#if heroPicture}
+		<div class="hero-photo"><img src="/api/life/pictures/{heroPicture}" alt="" loading="lazy" decoding="async" draggable="false" /></div>
+	{/if}
 	<Inspector
 		nodes={dataset.nodes} links={dataset.links} suggestions={dataset.suggestions} {selected} people={links.people} busy={links.busy} indexed={dataset.filmDate}
 		trail={trail.map((id) => world.byId.get(id)?.label ?? '')} onselect={(id) => (stop(), choose(id, 'fly', true))} onback={back} onclose={() => (stop(), choose(''))} onconnect={links.connect.bind(links)}
-		offered={data.offered} onact={links.act.bind(links)}
+		offered={data.offered} onact={links.act.bind(links)} told={orderedStops.length ? STOPS : undefined}
 	>
 		{#snippet extra()}
+			{#if record && !isPrivate(record.id)}<p class="small"><button type="button" class="button quiet copy" onclick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button></p>{/if}
+			{#if orderedStops.length}
+				<section class="itinerary" aria-label="Ordered stops">
+					<h3 class="rooms">Route {day ? `· ${day}` : ''} <span class="muted number">{orderedStops.length}</span></h3>
+					<ol class="stop-list" role="list">
+						{#each orderedStops as stopItem (`${stopItem.order}-${stopItem.id}`)}
+							<li>
+								<button type="button" class={['stop-row', { unplaced: !stopItem.located }]} onclick={() => (stop(), choose(stopItem.id, 'fly', true))}>
+									<span class="num number">{stopItem.order}</span>
+									<span class="label">{stopItem.label}</span>
+									{#if !day && stopItem.day}<span class="muted small number">{stopItem.day.slice(5)}</span>{/if}
+								</button>
+							</li>
+						{/each}
+					</ol>
+				</section>
+			{/if}
 			{#if rooms.length}
 				<h3 class="rooms">Rooms and gear</h3>
 				<ul class="rooms">
@@ -437,10 +561,15 @@
 				</button>
 			{/if}
 			<a class="button icon" aria-label="Switch to graph view" title="Switch to graph view" href={graphHref(selected, lens)}>{@render symbol('M6 8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM18 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM11 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.400 6.300l7.200.900M7 8.300l3 7.400M16.700 9.600l-4.200 6.300')}</a>
-			<button class="button icon layers-btn" aria-label="Layers" title="Layers (L)" aria-expanded={panel} onclick={() => (panel = !panel)}>
+			<button class="button icon layers-btn" aria-label="Layers" title="Layers (L)" aria-expanded={panel} onclick={togglePanel}>
 				{@render symbol('m12 4 8.500 4.500-8.500 4.500-8.500-4.500ZM4 12.500l8 4.250 8-4.250M4 16.250l8 4.250 8-4.250')}
 				{#if hiddenCount}<span class="dot" aria-hidden="true"></span>{/if}
 			</button>
+		</div>
+		<div class="modes glass" role="group" aria-label="Map mode">
+			{#each MODES as item (item.id)}
+				<button type="button" aria-pressed={mode === item.id} onclick={() => setMode(item.id)}>{item.label}</button>
+			{/each}
 		</div>
 		<div id="found" class={['found', 'glass', { none: !query.trim() && !(searchFocused && quickJumps.length) }]} role="listbox" aria-label="Found">
 			{#if query.trim()}
@@ -464,7 +593,7 @@
 				{/each}
 			{/if}
 		</div>
-		{#if mounted && !panel}
+		{#if mounted && !panel && mode === 'all'}
 			<div class="quick" role="group" aria-label="Quick layer filters">
 				{#each QUICK_LAYERS as item (item.id)}
 					{const meta = $derived(layerOf(item.id))}
@@ -514,10 +643,37 @@
 
 	{#if hover && pointed && wide}
 		{const left = $derived(pointed.x > (stage?.clientWidth ?? 0) - 340 - (selected ? 390 : 0))}
-		<div class={['hover', 'card', 'glass', { left }]} style:translate="{pointed.x}px {pointed.y}px" aria-hidden="true"><GlanceCard glance={hover} {dark} /></div>
+		{const flip = $derived(pointed.y < 190 ? 'down' : pointed.y > (stage?.clientHeight ?? 800) - 190 ? 'up' : '')}
+		<div class={['hover', 'card', 'glass', flip, { left }]} style:translate="{pointed.x}px {pointed.y}px" aria-hidden="true"><GlanceCard glance={hover} {dark} /></div>
 	{/if}
 
-	{#if mounted && years.length && !(panel && !wide) && !(!wide && (record || several.length))}
+	{#if mounted && record?.kind === 'trip' && tripDays.length > 1 && !(panel && !wide)}
+		<nav class="day-bar glass" aria-label="Filter trip by day">
+			<button type="button" aria-pressed={day === ''} onclick={() => pickDay('')}>All days</button>
+			{#each tripDays as item, idx (item.day)}
+				<button type="button" aria-pressed={day === item.day} onclick={() => pickDay(item.day)}>
+					Day {idx + 1} <span class="muted number">{item.day.slice(5)}</span>
+				</button>
+			{/each}
+		</nav>
+	{/if}
+
+	{#if mounted && mode === 'trips' && !selected && !panel && !several.length && tripCards.length}
+		<nav class="trip-rail" aria-label="Trips">
+			{#each tripCards as card (card.id)}
+				<button type="button" class="trip-pill glass" onclick={() => (stop(), choose(card.id))}>
+					{#if card.picture}
+						<img src="/api/life/pictures/{card.picture}?size=small" alt="" loading="lazy" decoding="async" draggable="false" />
+					{:else}
+						<span class="trip-dot" aria-hidden="true"></span>
+					{/if}
+					<span>{card.label}{#if card.start}<span class="visually-hidden">, {card.start}</span>{/if}</span>
+				</button>
+			{/each}
+		</nav>
+	{/if}
+
+	{#if mounted && mode === 'timeline' && years.length && !(record?.kind === 'trip' && tripDays.length > 1) && !(panel && !wide) && !(!wide && (record || several.length))}
 		<div class="years glass" role="region" aria-label="Time scrubber">
 			<button class="button icon" aria-label={playing ? 'Stop' : 'Play the trips'} disabled={!journeys.length} onclick={() => (playing ? stop() : play())}>
 				{@render symbol(playing ? 'M8.500 6v12M15.500 6v12' : 'M8.500 5.500v13L18.500 12Z')}
@@ -744,7 +900,7 @@
 	}
 	.quick {
 		position: absolute;
-		top: calc(100% + 0.5rem);
+		top: calc(100% + 3.1rem);
 		left: 0;
 		right: 0;
 		display: flex;
@@ -883,15 +1039,216 @@
 		top: 0;
 		left: 0;
 		width: max-content;
-		max-width: 19rem;
-		padding: 0.6875rem 1rem 0.6875rem 0.75rem;
+		max-width: 17.5rem;
+		padding: 0.6rem 0.85rem 0.6rem 0.7rem;
 		border-radius: 1.25rem;
-		transform: translate(1.375rem, -50%);
+		transform: translate(1.25rem, -50%);
 		pointer-events: none;
-		animation: appear 140ms 90ms backwards;
+		animation: appear 140ms 60ms backwards;
+	}
+	.stage .hover:has(:global(.cover)) {
+		width: 17.5rem;
+		padding: 0.45rem 0.65rem 0.65rem;
 	}
 	.stage .hover.left {
-		transform: translate(calc(-100% - 1.375rem), -50%);
+		transform: translate(calc(-100% - 1.25rem), -50%);
+	}
+	.stage .hover.down {
+		transform: translate(1.25rem, 0.75rem);
+	}
+	.stage .hover.left.down {
+		transform: translate(calc(-100% - 1.25rem), 0.75rem);
+	}
+	.stage .hover.up {
+		transform: translate(1.25rem, calc(-100% - 0.75rem));
+	}
+	.stage .hover.left.up {
+		transform: translate(calc(-100% - 1.25rem), calc(-100% - 0.75rem));
+	}
+	.hero-photo {
+		position: relative;
+		width: calc(100% + 2.5rem);
+		margin: -0.75rem -1.25rem 0.625rem;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		background: var(--fill);
+	}
+	.hero-photo img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.copy {
+		margin-left: -0.75rem;
+	}
+	.itinerary {
+		display: grid;
+		gap: 0.35rem;
+		margin-top: 0.65rem;
+	}
+	.stop-list {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.stop-row {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		min-height: 2.25rem;
+		padding: 0.35rem 0.55rem;
+		border: 0;
+		border-radius: 0.65rem;
+		background: var(--fill);
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+	}
+	.stop-row:hover {
+		background: var(--fill-strong);
+	}
+	.stop-row.unplaced {
+		opacity: 0.68;
+	}
+	.stop-row .num {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		border-radius: 50%;
+		background: color-mix(in oklab, var(--accent) 20%, transparent);
+		color: var(--accent);
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
+	.stop-row .label {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.875rem;
+		font-weight: 540;
+	}
+	.day-bar {
+		position: absolute;
+		z-index: 2;
+		left: max(var(--gap), env(safe-area-inset-left));
+		right: calc(max(var(--gap), env(safe-area-inset-right)) + 3.75rem);
+		bottom: var(--foot);
+		display: flex;
+		gap: 0.25rem;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+		padding: 0.25rem;
+		border-radius: 2rem;
+		background: light-dark(rgb(250 252 252 / 0.86), rgb(13 24 29 / 0.86));
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)),
+			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
+			0 4px 14px rgb(0 0 0 / 0.12);
+	}
+	.day-bar button {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		min-height: 2.125rem;
+		padding: 0 0.7rem;
+		border: 0;
+		border-radius: 2rem;
+		background: none;
+		color: var(--muted);
+		font-size: 0.8125rem;
+		font-weight: 560;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.day-bar button[aria-pressed='true'] {
+		background: var(--glass-chosen);
+		color: var(--text);
+		box-shadow: var(--shine);
+	}
+	.trip-rail {
+		position: absolute;
+		z-index: 2;
+		left: max(var(--gap), env(safe-area-inset-left));
+		right: calc(max(var(--gap), env(safe-area-inset-right)) + 3.75rem);
+		bottom: var(--foot);
+		display: flex;
+		gap: 0.45rem;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+		padding: 0.125rem 0;
+	}
+	.trip-pill {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.5rem;
+		padding: 0.25rem 0.8rem 0.25rem 0.25rem;
+		border: 0;
+		border-radius: 2rem;
+		background: light-dark(rgb(250 252 252 / 0.84), rgb(13 24 29 / 0.82));
+		color: var(--text);
+		font-size: 0.85rem;
+		font-weight: 580;
+		white-space: nowrap;
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)),
+			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
+			0 4px 14px rgb(0 0 0 / 0.12);
+		cursor: pointer;
+	}
+	.trip-pill:hover {
+		background: light-dark(rgb(255 255 255 / 0.94), rgb(22 39 46 / 0.94));
+	}
+	.trip-pill img {
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		object-fit: cover;
+	}
+	.trip-dot {
+		width: 0.625rem;
+		height: 0.625rem;
+		margin-left: 0.5rem;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.modes {
+		position: absolute;
+		top: calc(100% + 0.5rem);
+		left: 0;
+		display: inline-flex;
+		padding: 0.2rem;
+		border-radius: 2rem;
+		background: light-dark(rgb(250 252 252 / 0.8), rgb(13 24 29 / 0.8));
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.68), rgb(255 255 255 / 0.08)),
+			0 0 0 0.5px light-dark(rgb(15 37 41 / 0.12), rgb(230 245 247 / 0.12)),
+			0 4px 14px rgb(0 0 0 / 0.1);
+	}
+	.modes button {
+		min-height: 2rem;
+		padding: 0 0.75rem;
+		border: 0;
+		border-radius: 2rem;
+		background: none;
+		color: var(--muted);
+		font-size: 0.8125rem;
+		font-weight: 560;
+		cursor: pointer;
+	}
+	.modes button[aria-pressed='true'] {
+		background: var(--glass-chosen);
+		color: var(--text);
+		box-shadow: var(--shine);
 	}
 	@keyframes appear {
 		from {
@@ -1132,9 +1489,9 @@
 		.stage .side {
 			right: auto;
 			width: 21rem;
-			top: calc(env(safe-area-inset-top) + var(--gap) + 3.875rem);
+			top: calc(env(safe-area-inset-top) + var(--gap) + 6.5rem);
 			bottom: auto;
-			max-height: calc(100% - 3.875rem - 2 * var(--gap));
+			max-height: calc(100% - 6.5rem - 2 * var(--gap));
 			animation-name: appear;
 		}
 		.stage .sheet,

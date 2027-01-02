@@ -4,7 +4,16 @@
 	import { isApproximate } from './layers.js';
 
 	/** One record, or the first few of a cluster: what it is before it opens. */
-	export type Glance = { nodes: ExploreNode[]; total: number; faces: Map<string, Drawn>; links: (id: string) => number };
+	export type Glance = {
+		nodes: ExploreNode[];
+		total: number;
+		faces: Map<string, Drawn>;
+		links: (id: string) => number;
+		/** Optional cover photo ID (from the record itself or its linked trip). */
+		picture?: string;
+		/** Optional short highlight meta (e.g. "6 stops · 1 film"). */
+		summary?: string;
+	};
 	let { glance, dark, onopen, onclose }: {
 		glance: Glance;
 		dark: boolean;
@@ -30,17 +39,27 @@
 {/snippet}
 
 {#if one}
-	{@render badge(one)}
-	<div class="about">
-		<strong>{one.label}</strong>
-		<small>{line(one) || one.kind}</small>
-		<small class="facts">
-			{#if isApproximate(one)}<span class="tag">Approximate</span>{/if}
-			{#if one.sample}<span class="tag">Example</span>{/if}
-			{#if count}<span>{count === 1 ? '1 link' : `${count} links`}</span>{/if}
-		</small>
+	{const cover = $derived(glance.picture || one.picture)}
+	<div class={['single', { pictured: Boolean(cover && !onopen) }]}>
+		{#if cover}
+			<div class="cover">
+				<img src="/api/life/pictures/{cover}?size=small" alt="" loading="lazy" decoding="async" draggable="false" />
+			</div>
+		{/if}
+		<div class="body">
+			{@render badge(one)}
+			<div class="about">
+				<strong>{one.label}</strong>
+				<small>{glance.summary || line(one) || one.kind}</small>
+				<small class="facts">
+					{#if isApproximate(one)}<span class="tag">Approximate</span>{/if}
+					{#if one.sample}<span class="tag">Example</span>{/if}
+					{#if count && !glance.summary}<span>{count === 1 ? '1 link' : `${count} links`}</span>{/if}
+				</small>
+			</div>
+			{#if onopen}<button class="button primary open-btn" onclick={() => onopen(one.id)}>Details</button>{/if}
+		</div>
 	</div>
-	{#if onopen}<button class="button primary open-btn" onclick={() => onopen(one.id)}>Details</button>{/if}
 {:else}
 	<div class="many">
 		<p class="head"><strong>{glance.total} here</strong></p>
@@ -57,6 +76,32 @@
 {#if onclose}<button class="button icon" aria-label="Close" onclick={onclose}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>{/if}
 
 <style>
+	.single {
+		flex: 1;
+		display: grid;
+		gap: 0.55rem;
+		min-width: 0;
+	}
+	.cover {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		border-radius: 0.9rem;
+		overflow: hidden;
+		background: var(--fill);
+	}
+	.cover img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.body {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		min-width: 0;
+	}
 	.badge {
 		flex: none;
 		display: grid;

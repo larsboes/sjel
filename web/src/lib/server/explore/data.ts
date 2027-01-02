@@ -223,7 +223,8 @@ export function life(db: Database, snapshots: SnapshotStore, people = false) {
 			href: '/trips/' + url(trip.id),
 			start: trip.start ?? undefined,
 			end: trip.end ?? undefined,
-			status: trip.status
+			status: trip.status,
+			picture: trip.picture || undefined
 		});
 		targets.set(trip.id, id);
 		if (trip.newer) continue;

@@ -667,6 +667,15 @@ Open `/explore/map` for [the map](#the-map) or `/explore?view=space` for the gra
 
 `/explore/map` shows trips, visits, films, places, events, stays, people and home on one full screen map. `/explore?view=map` leads there.
 
+| Mode | Shows |
+|---|---|
+| **All** (default) | Every chosen layer, with quick chips and the Layers panel |
+| **Trips** | One pin and the route of each trip, with its picture. A trip without a position is only in the row below the map |
+| **Timeline** | One year at a time, and the playback |
+
+The device remembers the last mode. The address keeps the mode, the record and the chosen day of a trip, and never a person.
+A dashed route goes over a stop without a position.
+
 - **Layers** answer a question, such as Where can I sleep. Each one is an entry in [layers.ts](src/lib/explore/map/layers.ts) with its records, look and count.
   The panel, the drawing and the address read it from there. A record without a position is in the list of its layer.
 - **Solid is certain, dashed is open:** a dashed mark is a plan, an event to decide or an approximate area. A dashed line was found or suggested,
@@ -814,6 +823,7 @@ in every layer. `?off=` works out what stops without a machine or a service, and
 [types.ts](src/lib/atlas/types.ts) has every kind, relation and field.
 
 `/atlas/data` shows the kinds of records, how they connect and the [actions](#actions) of each kind.
+**Links** counts the links between each pair of kinds and shows which ones no record has yet. It leaves people out.
 **Tables** there is a class diagram of this app's database. The tables, columns, row counts and foreign keys come from the database itself, and
 the fields of a record from [fields.ts](src/lib/server/records/fields.ts). `ABOUT` in [data.ts](src/lib/server/atlas/data.ts) adds only the
 names, and the links that the database does not enforce. A test fails when a table has no entry there. The page shows no value of a record.

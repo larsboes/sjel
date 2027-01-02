@@ -11,6 +11,8 @@ export type ExploreNode = {
 	start?: string;
 	end?: string;
 	status?: string;
+	/** Picture ID served by `/api/life/pictures/<id>` (e.g. trip cover). */
+	picture?: string;
 	sample?: boolean;
 	findings?: number;
 	urgent?: boolean;

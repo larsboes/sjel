@@ -71,7 +71,11 @@ EXAMPLES = {
         "/atlas?off=machine:pc",
         "/atlas?story=order&step=2",
     ],
-    "/atlas/data": ["/atlas/data?at=trip_stops", "/atlas/data?kind=task"],
+    "/atlas/data": [
+        "/atlas/data?at=trip_stops",
+        "/atlas/data?kind=task",
+        "/atlas/data?view=links",
+    ],
     "/events": ["/events?sort=recent"],
     "/events/[id]": ["/events/77777777-0000-4000-8000-000000000000"],
     "/explore": [
@@ -85,6 +89,8 @@ EXAMPLES = {
         "/explore?by=area&at=template:Data%20starter",
     ],
     "/explore/map": [
+        "/explore/map?mode=trips",
+        "/explore/map?mode=timeline",
         "/explore/map?at=trip:{trip}",
         "/explore/map?c=46.2,13.9,7.5&layers=places,stays",
     ],

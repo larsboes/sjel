@@ -89,10 +89,16 @@ test('the address keeps the view and never a person', () => {
 	const view = { camera: { lat: 46.12345, lon: 13.5, zoom: 9 }, on: new Set([...usual(), 'hosts' as const]), at: 'trip:past', year: '2029' };
 	const written = writeView(view);
 	expect(written).toBe('?c=46.123,13.500,9.0&at=trip:past&year=2029');
-	expect(readView(new URLSearchParams(written))).toEqual({ camera: { lat: 46.123, lon: 13.5, zoom: 9 }, on: usual(), at: 'trip:past', year: '2029' });
+	expect(readView(new URLSearchParams(written))).toEqual({ camera: { lat: 46.123, lon: 13.5, zoom: 9 }, on: usual(), at: 'trip:past', year: '2029', mode: 'timeline', day: '' });
 	expect(writeView({ on: new Set(['hosts']), at: 'person:h', year: '' })).toBe('?layers=none');
 	const asked = readView(new URLSearchParams('layers=hosts,places&at=person:h&c=900,1,2&year=x'));
-	expect(asked).toEqual({ camera: undefined, on: new Set(['places']), at: '', year: '' });
+	expect(asked).toEqual({ camera: undefined, on: new Set(['places']), at: '', year: '', mode: 'all', day: '' });
+	const trip = { on: usual(), at: 'trip:past', year: '', mode: 'trips' as const, day: '2029-05-02' };
+	expect(writeView(trip)).toBe('?mode=trips&at=trip:past&day=2029-05-02');
+	expect(readView(new URLSearchParams(writeView(trip)))).toEqual({ camera: undefined, ...trip });
+	// Only the timeline shows its year, so nothing hides records by a year that the page does not name.
+	expect(readView(new URLSearchParams('mode=all&year=2029'))).toMatchObject({ mode: 'all', year: '' });
+	expect(readView(new URLSearchParams('mode=x&at=person:h&day=2029-05-02'))).toMatchObject({ mode: 'all', day: '' });
 	expect(mapHref('circle:x')).toBe('/explore/map');
 	expect(mapHref('place:a')).toBe('/explore/map?at=place:a');
 	expect(mapHref('place:a', { scope: 'All', q: 'tokyo' })).toBe('/explore/map?at=place:a&scope=all&q=tokyo');
