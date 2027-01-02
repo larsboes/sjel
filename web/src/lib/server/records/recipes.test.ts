@@ -3,7 +3,7 @@ import { recordList } from '#lib/records/list.js';
 import { migrate, openDatabase } from '../database.js';
 import { canEdit, changeRecords, createRecord, undoChange } from './edit.js';
 import { records } from './migrations.js';
-import { recordRows } from './pages.js';
+import { recipeSources, recordRows } from './pages.js';
 import { readShared } from './store.js';
 
 test('adding recipes preserves older records and keeps a recipe intact through a change and undo', () => {
@@ -31,4 +31,11 @@ test('adding recipes preserves older records and keeps a recipe intact through a
 	expect(undoChange(db, 'demo', batch)).toEqual({ undone: 1, kept: 0 });
 	expect(readShared(db, 'recipes', id)).toEqual(recipe);
 	db.close();
+});
+
+test('recipe sources open a vault file once and never invoke other actions', () => {
+	const url = 'obsidian://open?vault=Example&file=Kitchen%2FRice';
+	const link = '[Page](' + url + ')';
+	expect(recipeSources(link + link + '[Other](obsidian://new?vault=Example&file=Other)')).toEqual([{ href: url, label: 'Page' }]);
+	expect(recipeSources(link.replace('Rice', '..') + link.replace('open?', 'open?command=x&'))).toEqual([]);
 });

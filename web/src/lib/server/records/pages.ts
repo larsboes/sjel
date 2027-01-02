@@ -104,3 +104,16 @@ export const storedFields = (fields: Fields) =>
 		name,
 		value: Array.isArray(value) ? value.map((v) => linkTarget(v) || JSON.stringify(v)).join(', ') : value !== null && typeof value === 'object' ? JSON.stringify(value) : linkTarget(value) || asText(value)
 	}));
+
+/** Only the open action can link a recipe to a page or picture in the vault. */
+export function recipeSources(text: string) {
+	const sources = new Map<string, string>();
+	for (const match of text.matchAll(/\[([^\]\n]+)\]\((obsidian:\/\/open\?[^\s)]+)\)/g)) {
+		const url = new URL(match[2]!);
+		const path = url.searchParams.get('file');
+		if (!url.searchParams.get('vault') || !path || path.split('/').some((part) => !part || part.startsWith('.'))) continue;
+		if ([...url.searchParams.keys()].some((key) => key !== 'file' && key !== 'vault')) continue;
+		sources.set(url.href, match[1]!);
+	}
+	return Array.from(sources, ([href, label]) => ({ href, label }));
+}

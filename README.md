@@ -75,6 +75,10 @@ flowchart LR
   ([the rule](AGENTS.md#web-or-swift)).
 - **Each tool stands alone.** It builds and runs with its own dependencies. There is no shared build layer and no manager on top.
 
+Start a new screen on the web so the same view works on both devices.
+Use native code when a device API, offline capture or a measured performance advantage calls for it.
+Keep validation, sync and undo on the server. [Web or Swift](AGENTS.md#web-or-swift) covers the choice.
+
 ### Where data lives
 
 The [Obsidian](https://obsidian.md) vault keeps knowledge. Everything else moves to Sjel one kind at a time, and stays in the vault until then.
@@ -82,9 +86,9 @@ Each kind has one home:
 
 | Data | Home | In the vault |
 |---|---|---|
-| Gear | The [web app](web/README.md#records) | Old notes, photos, models and documents |
-| Places and people | The [web app](web/README.md#records) | The old notes, which nothing updates |
-| Trips: plans, packing lists and costs | The [web app](web/README.md#trips) | The old trip notes, tickets, documents and the journal |
+| Gear | The [web app](web/README.md#records) | Photos and models used by the apps |
+| Places and people | The [web app](web/README.md#records) | Links to records |
+| Trips: plans, packing lists and costs | The [web app](web/README.md#trips) | Trip notes and assets used by native features |
 | Tasks with steps or a date | The [web app](web/README.md#tasks) | |
 | Links to read and publications to follow | [Reading](web/README.md#reading) and the [private subscription file](feed-triage/README.md#daily-subscriptions) | Knowledge, saved articles, papers and books |
 | Ledger and finance settings | `~/Library/Application Support/Sjel/Finance`, as CSV and TOML ([Finance](finance/README.md)) | Statements, decisions and the note `Ledger.md` |
@@ -92,7 +96,9 @@ Each kind has one home:
 | Content of the [atlas](web/README.md#atlas) | The private repository | |
 | Personal settings | `~/.config/sjel` ([private values](shell/README.md#private-values)) | |
 | Journal | Markdown in the private repository, shown and edited in the [web app](web/README.md#journal) | Native capture files and trip assets |
-| Everything else, also personal documents | The vault | |
+| Documents and coursework files | Local Documents, grouped by subject. Credential papers stay in confidential storage. | Course notes, learning assets and links |
+| Reading copies of papers and books | Library in the vault | Files and notes |
+| Recipes and event proposals | [Web records](web/README.md#records) | Sources and supporting assets |
 
 To move another kind, the owner decides first. Then extend the backup, compare the tool's results before and after,
 and update this table and the Vault Contract in the same change.
